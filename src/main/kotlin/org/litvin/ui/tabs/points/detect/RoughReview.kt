@@ -315,6 +315,7 @@ internal class RoughReview(
     private val markup: ReviewMarkup? = host.markup { scoreChanged() }?.apply {
         onChanged = { scoreChanged() }
         onSwitchServer = { switchServer() }
+        onPick = { action -> pickOnRow(action) }
     }
 
     private val sub = JLabel().apply {
@@ -558,7 +559,10 @@ internal class RoughReview(
         foreground = Palette.RED_TEXT
         isVisible = false
     }
-    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME, listOf("R")) { acceptAndNext() }
+    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME, listOf("R")) { acceptAndNext() }.apply {
+        // The text is "Next" on a reviewed point (the user, 2026-12-27): the button keeps the width of the longer text
+        widthText = listOf(tr("detect.review.accept"), tr("detect.review.next")).maxBy { preferredWidthFor(it) }
+    }
 
     /** S2 (option B): the point before the selected row (Shift+R, as in the Points tab). */
     private val previousButton =
@@ -1250,6 +1254,8 @@ internal class RoughReview(
 
     /** A197 item 17: the other player serves the selected point (the serve button or S), as S in the Points tab. */
     private fun switchServer() {
+        // The user (2026-12-27): a row to check is not the point before it
+        if (selectedRowToCheck()) return
         val id = selectedId ?: return
         host.switchServer(id)
         scoreChanged()
@@ -1563,6 +1569,9 @@ internal class RoughReview(
         // Any selected rule row, also a fault serve that a rule removed, names itself on the video
         val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
         acceptButton.isEnabled = point != null
+        val reviewed = point != null && point.auto?.checked != false
+        acceptButton.text = tr(if (reviewed) "detect.review.next" else "detect.review.accept")
+        acceptButton.toolTipText = tr(if (reviewed) "detect.review.nextTip" else "detect.review.acceptTip")
         deleteButton.isEnabled = point != null
         // S2 (option B, as the design): a row to check has its own actions in the list; the point actions hide
         val onRow = selectedRowToCheck()
@@ -1582,7 +1591,11 @@ internal class RoughReview(
         deleteButton.isVisible = !onRow
         addButton.isVisible = !onRow
         editPair.isVisible = !onRow
-        if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
+        // The user (2026-12-27): on a row to check the markup shows no point (point is the point before the row), and a
+        // pick on a row that can become a point makes it one ([pickOnRow])
+        val markupId = if (onRow) null else point?.id
+        if (markup != null && markup.pointId != markupId) markup.pointId = markupId
+        markup?.pickable = onRow && pickRow() != null
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         // S2 (option B): the tag on the video: the point and its place in the list, or the kind of the row to check
         val ruleTag = when {
@@ -1985,7 +1998,7 @@ internal class RoughReview(
         stopAtMs = null
         if (host.setBounds(point.id, startMs, endMs)) {
             say("")
-            host.markChecked(listOf(point.id))
+            // The user (2026-12-27): a new start or end does not review the point; only an accept does
             analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.MOVED))
         } else {
             say(tr("detect.review.badBounds"))
@@ -1993,19 +2006,21 @@ internal class RoughReview(
         reload()
     }
 
-    /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
+    /**
+     * R, Enter and the accept button (the user, 2026-12-27): accepts the selected point when it is not reviewed, and then
+     * plays the next point of the list, also a reviewed one ([nextAfterAccept]). Only an accept marks a point as reviewed.
+     */
     private fun acceptAndNext() {
         // The rows to check (S2, option B: all kinds): R and Enter add a point there.
         if (runSelectedRow(ReviewGapAction.ADD)) return
         val current = selectedPoint() ?: return
         // The user did what the first hint teaches
         hints.dismiss(HintId.REVIEW_ACCEPT)
-        host.markChecked(listOf(current.id))
+        if (current.auto?.checked == false) host.markChecked(listOf(current.id))
         analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT))
         if (addedToAccept == current.id) addedToAccept = null
         reload()
-        val open = points.filter { it.auto?.checked == false }
-        val next = open.firstOrNull { it.startMs > current.startMs } ?: open.firstOrNull()
+        val next = nextAfterAccept(points, current.id)
         if (next != null) select(next.id, play = true) else say(tr("detect.review.allDone"))
     }
 
@@ -2445,6 +2460,7 @@ internal class RoughReview(
      * same cause. It closes no other warning of the point. Ctrl+Z undoes it.
      */
     internal fun answerEnds() {
+        if (selectedRowToCheck()) return
         val id = selectedPoint()?.id ?: return
         if (endsWarning?.first != id) return
         hints.dismiss(HintId.REVIEW_WARNING)
@@ -2467,6 +2483,7 @@ internal class RoughReview(
      * added or removed there, or another winner).
      */
     internal fun dismissWarning() {
+        if (selectedRowToCheck()) return
         val id = selectedPoint()?.id ?: return
         hints.dismiss(HintId.REVIEW_WARNING)
         val across = endsWarning?.first == id
@@ -2571,24 +2588,7 @@ internal class RoughReview(
         }
         when (action) {
             ReviewGapAction.PLAY -> playRemoved(row)
-            ReviewGapAction.ADD -> if (row.candidate) addAtCandidate(row, dir) else if (row.gapItem) addAtGapItem(row, dir) else {
-                player.pause()
-                val point = PointV1(
-                    id = row.pointId, startMs = row.pointStartMs, endMs = row.pointEndMs,
-                    auto = AutoMarkV1(AutoKind.RALLY, checked = true),
-                )
-                if (points.any { it.startMs < point.endMs && point.startMs < it.endMs } || !host.restorePoint(point, Outcome.NONE)) {
-                    say(tr("detect.review.noRoom"))
-                    return
-                }
-                // The host removes the record of a restored point; the window needs it for Ctrl+Z
-                runCatching { DetectDeclined.remove(dir, row.pointId) }
-                pushUndo(UndoStep.BroughtBack(row))
-                if (selectedGap == removedKey(row)) selectedGap = null
-                reload()
-                select(point.id, play = true)
-                say(trUndo("detect.review.removed.back"))
-            }
+            ReviewGapAction.ADD -> if (row.candidate) addAtCandidate(row, dir) else if (row.gapItem) addAtGapItem(row, dir) else bringBack(row, dir)
             ReviewGapAction.CLOSE -> if (row.candidate) closeCandidate(row, dir) else {
                 runCatching { DetectDeclined.put(dir, row.copy(kept = true)) }
                 if (row.gapItem) pushUndo(UndoStep.Kept(row))
@@ -2596,6 +2596,62 @@ internal class RoughReview(
                 reload()
                 say(tr(if (row.gapItem) "detect.review.gapClosed" else "detect.review.removed.kept"))
             }
+        }
+    }
+
+    /**
+     * "Add it back" of the removed point [row]: an automatic point that the user checked, with no winner. It plays the
+     * point when [play]. Returns the id of the point, or null when there is no room (nothing is saved then). Ctrl+Z
+     * removes it again.
+     */
+    private fun bringBack(row: DeclinedPoint, dir: File, play: Boolean = true): String? {
+        player.pause()
+        val point = PointV1(
+            id = row.pointId, startMs = row.pointStartMs, endMs = row.pointEndMs,
+            auto = AutoMarkV1(AutoKind.RALLY, checked = true),
+        )
+        if (points.any { it.startMs < point.endMs && point.startMs < it.endMs } || !host.restorePoint(point, Outcome.NONE)) {
+            say(tr("detect.review.noRoom"))
+            return null
+        }
+        // The host removes the record of a restored point; the window needs it for Ctrl+Z
+        runCatching { DetectDeclined.remove(dir, row.pointId) }
+        pushUndo(UndoStep.BroughtBack(row))
+        if (selectedGap == removedKey(row)) selectedGap = null
+        reload()
+        select(point.id, play = play)
+        say(trUndo("detect.review.removed.back"))
+        return point.id
+    }
+
+    /** The selected row to check that a pick of the markup makes a point (a possible point, a removed point), or null. */
+    private fun pickRow(): DeclinedPoint? =
+        selectedGap?.let { key -> removedRows.firstOrNull { !it.gapItem && removedKey(it) == key } }
+
+    /**
+     * The user (2026-12-27): a winner, an ending, X or L on a possible point or a removed point makes it a point with
+     * that pick, in one action. The new point stays selected and checked. The video does not start again: the playhead
+     * stays where it was (when it is in the point), and a video that played goes on to the end of the point. One Ctrl+Z
+     * removes the point with its pick, and the row is open again. With no room, nothing is saved.
+     */
+    private fun pickOnRow(action: (String) -> Unit) {
+        val row = pickRow() ?: return
+        val dir = reviewDir ?: return
+        val at = player.currentTimeMs()
+        val playing = player.status() == PlayerStatus.PLAYING
+        hints.dismiss(if (row.candidate) HintId.REVIEW_CANDIDATE else HintId.REVIEW_REMOVED)
+        val id = (if (row.candidate) addAtCandidate(row, dir, play = false) else bringBack(row, dir, play = false)) ?: return
+        action(id)
+        scoreChanged()
+        val point = points.firstOrNull { it.id == id } ?: return
+        if (at in point.startMs.toLong() until point.endMs.toLong()) {
+            player.seek(at)
+            showTime(at)
+            if (playing) {
+                stopAtMs = point.endMs.toLong()
+                player.play()
+            }
+            refreshPlayButton()
         }
     }
 
@@ -2693,11 +2749,12 @@ internal class RoughReview(
     }
 
     /**
-     * "Make it a point" of the possible point [row]: an automatic point that the user checked, with no winner. Its
+     * "Make it a point" of the possible point [row]: an automatic point that the user checked, with no winner. It plays
+     * the point when [play]. Returns the id of the point, or null when there is no room (nothing is saved then). Its
      * times: the stretch with the clip padding of the import, cut at the points around it. The decided record keeps the
      * stretch and the point ([DeclinedPoint.addedId]). Ctrl+Z removes the point and opens the row again.
      */
-    private fun addAtCandidate(row: DeclinedPoint, dir: File) {
+    private fun addAtCandidate(row: DeclinedPoint, dir: File, play: Boolean = true): String? {
         player.pause()
         val settings = (newestRun?.first?.settings ?: org.litvin.autodetect.DetectSettings()).normalized()
         val lower = points.filter { it.startMs < row.pointStartMs }.maxOfOrNull { it.endMs.toLong() } ?: 0L
@@ -2709,15 +2766,16 @@ internal class RoughReview(
         val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = AutoMarkV1(AutoKind.RALLY, checked = true))
         if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, Outcome.NONE)) {
             say(tr("detect.review.noRoom"))
-            return
+            return null
         }
         val recordId = "cand-$id"
         runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true, addedId = id)) }
         pushUndo(UndoStep.CandidateDone(recordId, id))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
-        select(id, play = true)
+        select(id, play = play)
         say(trUndo("detect.review.candidate.back"))
+        return id
     }
 
     /** "Not a point" of the possible point [row]: a decided record, so the row does not show again. Ctrl+Z opens it. */
@@ -3261,8 +3319,6 @@ internal class RoughReview(
             }
         }
 
-        /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
-        /** A red warning triangle with "!", its left side at [x] and its middle at [midY] (the lab review look). */
         /** The racket of the server on a disc in [color], centered at [SERVER_RING_X] + [SERVER_DISC] / 2. */
         private fun paintServer(g2: java.awt.Graphics2D, color: Color, midY: Int) {
             val x = SERVER_RING_X - (SERVER_DISC - 8) / 2
@@ -3281,25 +3337,20 @@ internal class RoughReview(
         /** The star of a favorite, and the outline star of the row under the pointer: the look of the Points tab. */
         private val favoriteIcon by lazy { UiKit.icon(Material2MZ.STAR, STAR_ICON, Palette.YELLOW) }
         private val starIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.FG_3) }
+        private val warningStarIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.WARNING_ROW_TEXT) }
 
-        private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
-            val top = midY - SIGN_SIZE / 2
-            g2.color = Palette.RED
-            g2.fillPolygon(intArrayOf(x, x + SIGN_SIZE / 2, x + SIGN_SIZE), intArrayOf(top + SIGN_SIZE, top, top + SIGN_SIZE), 3)
-            g2.color = Palette.VIDEO_BG
-            g2.font = UiKit.font(10f, UiKit.Weight.BOLD)
-            val metrics = g2.fontMetrics
-            g2.drawString("!", x + (SIGN_SIZE - metrics.stringWidth("!")) / 2, top + SIGN_SIZE - 2)
-        }
-
+        /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
         private fun paintPoint(g: Graphics, current: Row) {
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
-                // A197 item 20: the row where the server changes inside a game is red, as in the lab review
+                // The row of a point with a warning is dark yellow, also when it is selected (the user, 2026-12-27: the red
+                // triangle was not very noticeable; before, the row was dark red)
+                val warning = current.midGame
+                val muted = if (warning) Palette.WARNING_ROW_TEXT else Palette.FG_3
                 g2.color = when {
+                    warning -> if (selected) Palette.WARNING_ROW_SELECTED else Palette.WARNING_ROW
                     selected -> Palette.SELECTED
-                    current.midGame -> Palette.RED_ROW
                     else -> Palette.PANEL
                 }
                 g2.fillRect(0, 0, width, height)
@@ -3316,7 +3367,7 @@ internal class RoughReview(
                 if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
                 val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
                 g2.font = UiKit.font(12f)
-                g2.color = if (selected) Palette.FG else Palette.FG_3
+                g2.color = if (selected) Palette.FG else muted
                 g2.drawString(current.number.toString(), 14, baseline)
                 g2.font = UiKit.font(13f)
                 g2.color = Palette.FG
@@ -3330,14 +3381,14 @@ internal class RoughReview(
                 current.server?.let { server -> paintServer(g2, host.players.color(server), height / 2) }
                 // No winner name: the warning sign and the serve side come right after the serve racket
                 var markX = WHO_X
-                if (current.midGame) {
-                    paintWarningSign(g2, markX, height / 2)
-                    markX += SIGN_SIZE + 8
+                if (warning) {
+                    WarningSign.paint(g2, markX.toDouble(), height / 2.0, Palette.YELLOW, Palette.ON_LIGHT)
+                    markX += WarningSign.WIDTH + SIGN_GAP
                 }
                 // A197 item 23: the serve side that the score expects, small and muted, after the serve racket
                 current.side?.let { side ->
                     g2.font = UiKit.font(11f)
-                    g2.color = Palette.FG_3
+                    g2.color = muted
                     g2.drawString(side.listLabel, markX, baseline)
                 }
                 // The user (2026-12-17): a point over another point shows that point in red, in place of the gap: a layers
@@ -3353,12 +3404,12 @@ internal class RoughReview(
                     current.gapMs?.let { gap ->
                         val text = ReviewGaps.text(gap)
                         g2.font = UiKit.font(11.5f)
-                        g2.color = Palette.FG_3
+                        g2.color = muted
                         g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
                     }
                 }
                 // The star of a favorite always shows; the outline star shows only in the row under the pointer
-                val star = if (point.favorite) favoriteIcon else starIcon.takeIf { point.id == hoveredId }
+                val star = if (point.favorite) favoriteIcon else (if (warning) warningStarIcon else starIcon).takeIf { point.id == hoveredId }
                 star?.paintIcon(this, g2, width - STAR_RIGHT + (STAR_WIDTH - star.iconWidth) / 2, (height - star.iconHeight) / 2)
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
                 val mark = point.auto
@@ -3379,6 +3430,17 @@ internal class RoughReview(
     }
 
     internal companion object {
+        /**
+         * The point that R plays after [currentId] (the user, 2026-12-27): the next point of [points] (time order), also a
+         * reviewed one. The possible points and the removed clips are rows, not points, so R does not stop there. After
+         * the last point: the first point that is not reviewed, or null (all done).
+         */
+        internal fun nextAfterAccept(points: List<PointV1>, currentId: String): PointV1? {
+            val index = points.indexOfFirst { it.id == currentId }
+            if (index >= 0) points.getOrNull(index + 1)?.let { return it }
+            return points.firstOrNull { it.auto?.checked == false }
+        }
+
         /**
          * The side panel is not narrower than this. The buttons, the head and the warning card fit from 332 px in all
          * 11 languages (ReviewOptionBSnapshotMain -Dreview.minSide=true, 2026-12-18); the HTML texts have widths for
@@ -3424,7 +3486,7 @@ internal class RoughReview(
             val side = ServeSide.entries.maxOf { UiKit.textWidth(it.listLabel, UiKit.font(11f)) }
             val gap = UiKit.textWidth(ReviewGaps.text(999_000), UiKit.font(11.5f))
             val overlap = UiKit.textWidth("38, 39", UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)) + OVERLAP_ICON + 3
-            val row = WHO_X + SIGN_SIZE + 8 + side + SIDE_TO_GAP + maxOf(gap, overlap) + GAP_RIGHT
+            val row = WHO_X + WarningSign.WIDTH + SIGN_GAP + side + SIDE_TO_GAP + maxOf(gap, overlap) + GAP_RIGHT
             val names = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
             val columns = SERVER_RING_X - (SERVER_DISC - 8) / 2 + UiKit.textWidth(tr("detect.review.col.serve"), names) +
                 SIDE_TO_GAP + UiKit.textWidth(tr("detect.review.col.gap"), names) + GAP_RIGHT
@@ -3443,7 +3505,9 @@ internal class RoughReview(
         const val SERVER_RING_X = 158
         const val SERVER_DISC = 14
         const val SERVER_RACKET = 11
-        const val SIGN_SIZE = 13
+
+        /** The space between the warning sign ([WarningSign]) and the serve side. */
+        const val SIGN_GAP = 6
         const val WARNING_ARC = 10
 
         /**

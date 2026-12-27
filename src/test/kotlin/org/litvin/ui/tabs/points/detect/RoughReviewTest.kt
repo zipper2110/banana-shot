@@ -62,6 +62,9 @@ class RoughReviewTest {
     private class Host(var list: List<PointV1>) : ReviewPoints {
         override val players = ScorePlayers("Anna", "Bea")
         val winners = mutableMapOf<String, Outcome>()
+        /** Advanced mode of the fake markup ([WinnerScoring]): X and L give these clips the serve fault or the let. */
+        var advanced = false
+        val serveEndings = mutableMapOf<String, ScoreRequest>()
         var warningList = emptyList<String>()
         var layers = emptySet<String>()
         val declined = mutableListOf<String>()
@@ -143,15 +146,19 @@ class RoughReviewTest {
     /** The basic markup of the fake host: the winner of each clip only, as the default markup of the lab review. */
     private class WinnerScoring(private val host: Host) : ReviewScoring {
         override val players get() = host.players
-        override val isAdvanced = false
+        override val isAdvanced get() = host.advanced
         override fun stateOf(pointId: String?): PointControlsState {
             val points = host.points()
             val index = points.indexOfFirst { it.id == pointId }
-            if (index < 0) return PointControlsState(total = points.size)
-            return PointControlsState(index = index, total = points.size, outcome = host.winners[pointId] ?: Outcome.NONE, canScore = true)
+            if (index < 0) return PointControlsState(total = points.size, advanced = host.advanced)
+            return PointControlsState(index = index, total = points.size, outcome = host.winners[pointId] ?: Outcome.NONE, canScore = true, advanced = host.advanced)
         }
         override fun apply(request: ScoreRequest, pointId: String) {
-            if (request is ScoreRequest.Winner) host.winners[pointId] = request.outcome
+            when (request) {
+                is ScoreRequest.Winner -> host.winners[pointId] = request.outcome
+                ScoreRequest.Fault, ScoreRequest.Let -> host.serveEndings[pointId] = request
+                else -> {}
+            }
         }
         override fun answerServer(pointId: String, player: Int) {}
         override fun overrideScore(pointId: String, parent: javax.swing.JComponent) {}
@@ -512,16 +519,145 @@ class RoughReviewTest {
         )
     }
 
+    /**
+     * The user (2026-12-27): "when I change the end time of a point, it's marked as reviewed. That should not happen." Only
+     * an accept (R, Enter, the accept button) reviews a point: a new start, a new end, a drag on the bar and a winner do not.
+     * The review host of the Points tab marks a winner as reviewed only when no review shows ([PointsScoring.onPointJudged]).
+     */
     @Test
-    fun `I and O move the bounds, and the point is then reviewed`() = review(rough("a", 10_000), rough("b", 30_000)) {
-        player.timeMs = 12_000
-        key("I")
-        assertEquals(12_000, host.points().first().startMs)
-        player.timeMs = 19_000
-        key("O")
-        assertEquals(19_000, host.points().first().endMs)
-        assertEquals(listOf("b"), host.open())
+    fun `I, O, a drag on the bar and a winner keep an open point open, and R then reviews it`() {
+        val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000))
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = {
+                this.scoring = scoring
+                // as the Points tab: a winner from the user ends the review of a clip, but not while the review shows
+                scoring.onPointJudged = { id -> markChecked(listOf(id)) }
+            }) {
+                player.timeMs = 12_000
+                key("I")
+                assertEquals(12_000, host.points().first().startMs)
+                player.timeMs = 19_000
+                key("O")
+                assertEquals(19_000, host.points().first().endMs)
+                assertEquals(listOf("a", "b", "c"), host.open())
+                window.setSize(1300, 780)
+                window.addNotify()
+                window.validate()
+                val bar = window.find("review-bounds-bar") as ReviewBoundsBar
+                bar.dragForTest(bar.xForTest(19_000), bar.xForTest(21_000))
+                assertTrue(host.points().first().endMs > 20_000, host.points().first().endMs.toString())
+                click("points-player-1-point")                                     // a: Anna
+                assertEquals(Outcome.P1, scoring.winnerOf("a"))
+                assertEquals(listOf("a", "b", "c"), host.open())
+                key("R")                                                           // only the accept reviews a
+                assertEquals(listOf("b", "c"), host.open())
+                assertEquals("b", window.selectedPointId)
+                // an edit of a reviewed point keeps it reviewed
+                window.selectPoint("a")
+                player.timeMs = 11_000
+                key("I")
+                assertEquals(11_000, host.points().first().startMs)
+                assertEquals(listOf("b", "c"), host.open())
+            }
+        }
     }
+
+    /**
+     * The user (2026-12-27): "overall let's make R always go to the next one". R, Enter and the accept button accept the
+     * selected point when it is not reviewed, and then play the next point of the list, also a reviewed one. On a reviewed
+     * point the button says "Next" and keeps its width.
+     */
+    @Test
+    fun `R accepts an open point and plays the next point, also a reviewed one, and the button says Next there`() {
+        fun reviewed(p: PointV1) = p.copy(auto = p.auto!!.copy(checked = true))
+        review(rough("a", 10_000), reviewed(rough("b", 30_000)), rough("c", 50_000)) {
+            val button = window.find("review-accept") as JButton
+            assertEquals("a", window.selectedPointId)
+            assertEquals("Accept, next", button.text)
+            val width = button.preferredSize.width
+            key("R")                                                               // accept a, and play b (reviewed)
+            assertEquals(listOf("c"), host.open())
+            assertEquals("b", window.selectedPointId)
+            assertTrue(player.playing)
+            assertEquals("Next", button.text)
+            assertFalse(button.toolTipText.contains("Accept"), button.toolTipText)
+            assertEquals(width, button.preferredSize.width)                       // the button keeps its size
+            player.pause()
+            key("ENTER")                                                           // b stays reviewed; play c
+            assertEquals(listOf("c"), host.open())
+            assertEquals("c", window.selectedPointId)
+            assertTrue(player.playing)
+            assertEquals("Accept, next", button.text)
+            click("review-accept")                                                 // the last point: none is open
+            assertEquals(emptyList(), host.open())
+            assertEquals("c", window.selectedPointId)
+            assertEquals("All points are reviewed.", text("review-message"))
+        }
+    }
+
+    @Test
+    fun `R on the last point goes to the first point that is not reviewed`() {
+        fun reviewed(p: PointV1) = p.copy(auto = p.auto!!.copy(checked = true))
+        review(reviewed(rough("a", 10_000)), rough("b", 30_000), reviewed(rough("c", 50_000)), rough("d", 70_000)) {
+            window.selectPoint("d")
+            key("R")                                                               // accept d, the last; b is open
+            assertEquals(listOf("b"), host.open())
+            assertEquals("b", window.selectedPointId)
+            assertEquals(RoughReview.nextAfterAccept(host.points(), "d")?.id, "b")
+            assertNull(RoughReview.nextAfterAccept(host.points().map(::reviewed), "d"))
+        }
+    }
+
+    @Test
+    fun `R goes over a possible point between two points to the next point`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val dir = Files.createTempDirectory("candidate-next").toFile()
+        try {
+            // a possible point at 110 s, between point a (40 s) and point b (140 s)
+            val points = listOf(rough("a", 40_000), rough("b", 140_000))
+            val rows = listOf(40.0, 140.0).map { org.litvin.autodetect.DetectedRally(start = it, end = it + 10) }
+            val finds = listOf(org.litvin.autodetect.DeepFind(toss = 110.0, end = 115.0))
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rows,
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, List<Double?>(170) { 0.0 }))),
+                    deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 1, finds = finds),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-27T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            review(points, dir, labelMode = false) {
+                assertEquals(1, window.removedIds.size)
+                window.selectPoint("a")
+                key("R")
+                assertEquals("b", window.selectedPointId)
+                assertEquals(listOf("b"), host.open())
+                assertEquals(1, window.removedIds.size)                                     // the possible point stays
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an open point that a delete and an undo put back stays open, and R reviews it`() =
+        review(rough("a", 10_000), rough("b", 30_000)) {
+            key("DELETE")
+            assertEquals(listOf("b"), host.open())
+            key(AppShortcuts.UNDO.keyStroke)
+            assertEquals(listOf("a", "b"), host.open())
+            assertEquals("a", window.selectedPointId)
+            key("R")
+            assertEquals(listOf("b"), host.open())
+            assertEquals("b", window.selectedPointId)
+        }
 
     @Test
     fun `with the gap items off, no long-gap row shows, also not the gap record of an old import`() {
@@ -1362,6 +1498,163 @@ class RoughReviewTest {
             }
             review(points, dir, labelMode = true) {
                 assertEquals(emptyList(), window.removedIds)                              // none in label mode
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** The run of [points] (a 10-20 s, b 30-40 s, c 50-60 s…) with a curve that rises for 5 s at 42 s: the possible point "cand:curve:42000". */
+    private fun writeCandidateRun(dir: File, points: List<PointV1>) {
+        val seen = (0 until 4).map { i -> org.litvin.autodetect.DetectedRally(start = 10.0 + i * 20, end = 20.0 + i * 20) }
+        val prob = MutableList<Double?>(120) { 0.0 }
+        (42..46).forEach { prob[it] = 0.2 }
+        val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+        org.litvin.autodetect.DetectJson.mapper.writeValue(
+            File(folder, "result-1.json"),
+            org.litvin.autodetect.DetectResult(
+                settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen,
+                curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, prob))),
+            ),
+        )
+        org.litvin.autodetect.DetectJson.mapper.writeValue(
+            File(folder, "import-1.json"),
+            org.litvin.autodetect.ImportRecord(
+                "2026-12-14T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(padBeforeMs = 3_000, padAfterMs = 1_000),
+                seen.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+            ),
+        )
+    }
+
+    private val outcomeButtons = listOf("points-player-1-point", "points-no-point", "points-player-2-point")
+
+    @Test
+    fun `a winner pick on a possible point makes it a point with that winner, and the point before keeps its winner (2026-12-27)`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val dir = Files.createTempDirectory("candidate-pick").toFile()
+        try {
+            val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            writeCandidateRun(dir, points)
+            review(points, dir, labelMode = false, setup = { winners["b"] = Outcome.P2 }) {
+                fun selectRow() {
+                    list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                }
+                fun added() = host.points().single { it.id !in points.map(PointV1::id) }
+                fun outcome(name: String) = window.find(name) as org.litvin.ui.tabs.points.ui.OutcomeButton
+                assertEquals(listOf("cand:curve:42000"), window.removedIds)
+                selectRow()
+                // The user saw the winner of b here: no outcome shows as picked, and the serve and Override score wait
+                outcomeButtons.forEach { assertTrue(outcome(it).isEnabled, it); assertFalse(outcome(it).isOn, it) }
+                assertFalse(window.find("points-serve")!!.isEnabled)
+                assertFalse(window.find("points-override-score")!!.isEnabled)
+                key(AppShortcuts.SWITCH_SERVE.keyStroke)                                  // S changes no point
+                assertEquals(emptyList(), host.serverSwitches)
+                // Q while the clip plays at 44 s: a point with Anna as the winner; the video does not start again
+                player.timeMs = 44_000
+                player.playing = true
+                key("Q")
+                assertEquals(40_000 to 48_000, added().startMs to added().endMs)
+                assertEquals(Outcome.P1, host.winners[added().id])
+                assertEquals(Outcome.P2, host.winners["b"])
+                assertEquals(added().id, window.selectedPointId)
+                assertEquals(true, added().auto?.checked)
+                assertTrue(outcome("points-player-1-point").isOn)
+                assertEquals(44_000L, player.timeMs)
+                assertTrue(player.playing)
+                assertEquals(trUndo("detect.review.candidate.back"), text("review-message"))
+                assertEquals(emptyList(), window.removedIds)
+                // One Ctrl+Z: the point and its winner go, and the row is open again; b keeps its winner
+                key(AppShortcuts.UNDO.keyStroke)
+                assertEquals(points.map(PointV1::id), host.points().map(PointV1::id))
+                assertEquals(listOf("cand:curve:42000"), window.removedIds)
+                assertEquals(emptyList(), org.litvin.autodetect.DetectDeclined.read(dir))
+                assertEquals(Outcome.P2, host.winners["b"])
+                // The button of Bea does the same
+                selectRow()
+                click("points-player-2-point")
+                assertEquals(Outcome.P2, host.winners[added().id])
+                assertEquals(added().id, window.selectedPointId)
+                key(AppShortcuts.UNDO.keyStroke)
+                // W ("No winner") makes it a point with no winner
+                selectRow()
+                key("W")
+                assertEquals(Outcome.NONE, host.winners[added().id])
+                assertEquals(added().id, window.selectedPointId)
+                assertEquals(Outcome.P2, host.winners["b"])
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `X on a removed point brings it back with the serve fault, a pick with no room saves nothing, and a long gap changes no point (2026-12-27)`() {
+        val dir = Files.createTempDirectory("removed-pick").toFile()
+        try {
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"),
+                    rallies = listOf(
+                        org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0),
+                        org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0),
+                    ),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-13T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    listOf(org.litvin.autodetect.ImportRow(0, pointId = "a"), org.litvin.autodetect.ImportRow(1, pointId = "b")),
+                ),
+            )
+            fun removed(id: String, startMs: Int, endMs: Int) = org.litvin.autodetect.DeclinedPoint(
+                pointId = id, pointStartMs = startMs, pointEndMs = endMs, kind = "RALLY", rallyStart = startMs / 1000.0, rallyEnd = endMs / 1000.0,
+                reason = "fault", removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+            )
+            // r1 is free; r2 is over b, so it has no room; g1 is a long gap with no clip
+            org.litvin.autodetect.DetectDeclined.addAll(dir, listOf(
+                removed("r1", 22_000, 27_000), removed("r2", 35_000, 38_000),
+                org.litvin.autodetect.DeclinedPoint(
+                    pointId = "g1", pointStartMs = 45_000, pointEndMs = 105_000,
+                    reason = org.litvin.autodetect.DeclinedPoint.REASON_GAP, removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+                ),
+            ))
+            val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 110_000))
+            review(points, dir, labelMode = false, setup = { advanced = true; winners["a"] = Outcome.P1; winners["b"] = Outcome.P2 }) {
+                fun selectRow(id: String) {
+                    list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().let { s -> s.startsWith("RemovedItem") && "pointId=$id," in s } }
+                }
+                val before = host.winners.toMap()
+                assertEquals(listOf("r1", "r2", "g1"), window.removedIds)
+                // Advanced mode: X on r1 brings it back with the serve fault
+                selectRow("r1")
+                key(AppShortcuts.SERVE_FAULT.keyStroke)
+                assertEquals(listOf("a", "r1", "b", "c"), host.points().map { it.id })
+                assertEquals<Map<String, ScoreRequest>>(mapOf("r1" to ScoreRequest.Fault), host.serveEndings)
+                assertEquals("r1", window.selectedPointId)
+                assertEquals(trUndo("detect.review.removed.back"), text("review-message"))
+                assertEquals(before, host.winners - "r1")
+                key(AppShortcuts.UNDO.keyStroke)
+                assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+                assertEquals(listOf("r1", "r2", "g1"), window.removedIds)
+                // r2 has no room: the message of today, and nothing changes
+                selectRow("r2")
+                key("Q")
+                assertEquals(tr("detect.review.noRoom"), text("review-message"))
+                assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+                assertEquals(before, host.winners - "r1")
+                assertEquals(listOf("r1", "r2", "g1"), window.removedIds)
+                // The long gap: the markup is not active, and no key changes a point
+                selectRow("g1")
+                assertFalse((window.find("points-player-1-point") as org.litvin.ui.tabs.points.ui.OutcomeButton).isEnabled)
+                assertFalse(window.find("points-serve-fault")!!.isEnabled)
+                listOf("Q", "W", "E", AppShortcuts.SERVE_FAULT.keyStroke, AppShortcuts.LET.keyStroke, AppShortcuts.SWITCH_SERVE.keyStroke).forEach(::key)
+                assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+                assertEquals(before, host.winners - "r1")
+                assertEquals<Map<String, ScoreRequest>>(mapOf("r1" to ScoreRequest.Fault), host.serveEndings)
+                assertEquals(emptyList(), host.serverSwitches)
             }
         } finally {
             dir.deleteRecursively()

@@ -14,12 +14,14 @@ Changed by the user on 2026-12-27: the tests run after the push, and not
 before it. Reason: the time from a request to a usable `master` is more
 important than a `master` with no fault. Only a release must have no fault.
 
-Before the push to `master` (a few minutes):
+Before the push to `master` (about one minute):
 
-- Merge the present `origin/master` into the change.
-- Compile the app and the tests (`mvn -B test-compile`). A `master` that does
-  not compile stops the user.
-- If the change is visible: make one snapshot of the changed page.
+- Read the diff one time. Merge the present `origin/master` into the change.
+- Push. Do not wait in the queue of the PC for a compile, a test or a picture
+  (2026-12-27: a finished change waited 26 minutes in that queue, only for
+  compiles).
+- If the queue is free, you can compile first
+  (`mvn -B -Dkotlin.compiler.incremental=true test-compile`).
 - Run the related test classes first only for these changes:
   - code that writes, converts or deletes the projects or the settings of
     the user;
@@ -31,6 +33,11 @@ The worker pushes its change itself and waits for no approval (the user,
 
 After the push:
 
+- Look at the workflow "Build" (`build.yml`) of your commit. It compiles each
+  push, and a newer push does not stop it. If it fails, correct it at once, or
+  revert your commit. The manager tells the user to pull only a commit with a
+  green "Build".
+- If the change is visible: make one picture, and look at it.
 - Send a test request to the test worker: the commit, what changed, and your
   name. Then take the next task. Do not wait for the result.
 - Do not run the regression yourself. You can run the tests that you made or

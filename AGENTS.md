@@ -16,8 +16,9 @@ test descriptions, and messages to other agents.
 ## Checks
 
 - Use the check levels in `docs/check-levels.md`.
-- For a task, do only the task check (Level 1): compile, then push. The
-  regression runs on GitHub after the push.
+- For a task, do only the task check (Level 1): push when the change is
+  ready. GitHub compiles it and runs the regression after the push. Do not
+  wait in the queue of the PC for a compile or a test before the push.
 - Send a test request to the test worker. Correct a failure that it reports
   at once.
 - Before the push, run the related tests only when the change can damage the
@@ -29,7 +30,7 @@ test descriptions, and messages to other agents.
 
 - Work on `master`. Commit and push to `master`.
 - The worker that made a change brings it to `master` itself, at once, when it
-  compiles. Do not wait for an approval of the user or of the manager (the
+  is ready. Do not wait for an approval of the user or of the manager (the
   user, 2026-12-27). The user looks at the result on `master` and asks for
   changes there.
 - Deploys, releases and tags still need the word of the user. Work that the

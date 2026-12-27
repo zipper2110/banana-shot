@@ -18,6 +18,7 @@ La detección ahora lee el sacador y el lado del saque en muchos más puntos. En
 
 ## Pequeñas mejoras y correcciones
 
+- Los vídeos con puntos que encontró la detección ahora llevan una pequeña marca de agua de BananaShot. Así más gente conoce la app. Puedes quitarla cuando quieras, gratis, en **Ajustes del marcador**.
 - **Más opciones** en la pestaña Detectar: el tiempo antes y después de cada peloteo, **Buscar puntos perdidos** y **Usar la GPU**. Si eres nuevo en la app, cada punto empieza 0,5 s antes del peloteo.
 - El tiempo del botón **Iniciar detección** cambia con lo que eliges.
 - Si una detección sale mal, la app puede preguntarte qué falló. No se envía nada hasta que haces clic en **Enviar**.

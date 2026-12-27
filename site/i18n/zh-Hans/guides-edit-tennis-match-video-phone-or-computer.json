@@ -1,7 +1,6 @@
 {
   "When the phone is the right choice, and when a computer makes the full match easier: a bigger video and clearer calls, hotkeys, long jobs at full speed, and a free phone.": "什么时候适合用手机，什么时候用电脑剪整场比赛更轻松：视频更大、界内界外看得更清楚、有快捷键、长任务全速运行，手机也不被占用。",
   "A drawing of four screens to the same scale. 24-inch monitor: the video diagonal is about 44 cm (17.2 in), and the ball is the reference size; 14-inch laptop: the video diagonal is about 26 cm (10.2 in), and the ball is about 3 times smaller; 6.9-inch phone: the video diagonal is about 8 cm (3.0 in), and the ball is about 30 times smaller; 6.2-inch phone: the video diagonal is about 7 cm (2.7 in), and the ball is about 40 times smaller.": "按同一比例绘制的四块屏幕。24 英寸显示器：视频对角线约 44 厘米（17.2 英寸），球为参考大小；14 英寸笔记本电脑：视频对角线约 26 厘米（10.2 英寸），球的大小约为其 1/3；6.9 英寸手机：视频对角线约 8 厘米（3.0 英寸），球的大小约为其 1/30；6.2 英寸手机：视频对角线约 7 厘米（2.7 英寸），球的大小约为其 1/40。",
-  "By Dmitrii Litvin, the author of BananaShot. Updated on 2026-12-20.": "作者：Dmitrii Litvin，BananaShot 的作者。更新于 2026-12-20。",
   "You record your matches or your practice, but the raw video is not the one you want to post, so you edit it. You can edit on the phone, with a phone app, for example one that finds your points for you with AI. Or you can move the video to a computer and use a computer app, such as BananaShot. This guide helps you choose.": "你拍下了比赛或训练，但原始录像不是你想发的样子，所以要剪辑。你可以在手机上剪，用手机应用，例如用 AI 帮你找回合的应用。也可以把视频传到电脑上，用 BananaShot 这样的电脑应用。这篇指南帮你选择。",
   "The quick answer": "简单回答",
   "<strong>No computer, or you're away from it?</strong> Use the phone. It's the phone or nothing, and that's fine.": "<strong>没有电脑，或者电脑不在身边？</strong>用手机。要么用手机，要么不剪，这也没问题。",
@@ -18,7 +17,6 @@
   "<strong>6.9-inch phone</strong><br>The ball: about 30 times smaller": "<strong>6.9 英寸手机</strong><br>球：约为参考大小的 1/30",
   "<strong>6.2-inch phone</strong><br>The ball: about 40 times smaller": "<strong>6.2 英寸手机</strong><br>球：约为参考大小的 1/40",
   "Long jobs at full speed, and a free phone": "长任务全速运行，手机不被占用",
-  "The computer finds your rallies at full speed: about 10 to 50 minutes for each hour of video, depending on the computer. The export runs on the computer too, so your phone stays free for all of it.": "电脑会全速帮你找回合：每小时视频大约需要 10 到 50 分钟，具体取决于电脑。导出也在电脑上进行，所以整个过程都不占用你的手机。",
   "Hotkeys, not taps": "用快捷键，不用点屏幕",
   "On a phone, the buttons are on the screen, not real keys. So you miss more often, and you must look at them all the time. On a computer, you don't look at the keyboard when you press a hotkey, so you edit without taking your eyes off the video.": "在手机上，按钮在屏幕上，不是真正的按键。所以你更容易点错，还得一直盯着它们。在电脑上，按快捷键时不用看键盘，所以剪辑时眼睛可以一直看着视频。",
   "<strong>Upload at home.</strong> On the phone, a big upload drains the battery, uses your mobile data, and can be slow on a mobile network.": "<strong>在家上传。</strong>用手机上传大文件会耗电、消耗流量，在移动网络上还可能很慢。",
@@ -33,7 +31,6 @@
   "The video is on the phone, and you want to keep it there.": "视频在手机上，你也想把它留在那里。",
   "Use the computer when…": "这些情况适合用电脑",
   "You edit the full match": "你要剪整场比赛",
-  "On a phone, a full match is not faster. In one test on one phone, the conversion of a 4K match took about an hour, and finding the rallies took about one more hour. Only then could the review start. BananaShot opens even a 50 GB 4K match in about a second, with no conversion. It can find the points in about 10 to 50 minutes for each hour of video, depending on the computer. Then you check them in a quick review with hotkeys.": "在手机上，剪整场比赛并不更快。在一部手机上的一次测试中，转换一场 4K 比赛花了约一小时，找回合又花了约一小时，之后才能开始审阅。而 BananaShot 一秒左右就能打开比赛，哪怕是 50 GB 的 4K 视频，也不需要转换。它可以帮你找出回合，每小时视频大约需要 10 到 50 分钟，具体取决于电脑。然后你用快捷键快速审阅。",
   "You want to see the ball": "你想看清球",
   "A laptop screen or a monitor gives you a lot of screen space, so you don't strain to see each detail.": "笔记本电脑或显示器的屏幕空间很大，所以看清每个细节都不费眼。",
   "You want fast edits": "你想剪得快",
@@ -52,5 +49,8 @@
   "You don't have to choose one. Right after the match, send your best point from the phone. At home, edit the full match on the computer, with the score and all the points.": "不必只选一个。比赛一结束，用手机把你最好的回合发出去。回到家，在电脑上剪整场比赛，带上比分和所有回合。",
   "Edit your next match on the computer": "在电脑上剪你的下一场比赛",
   "See all features": "查看全部功能",
-  "BananaShot is a free tennis and padel match video editor for Windows 10 and 11, and for Macs with Apple Silicon. It can find the points for you, and it adds the score, a scoreboard, and statistics. The automatic detection is only for tennis. For other sports, you mark the points by hand. No account and no upload. Even a 50 GB 4K 60fps match opens in about a second.": "BananaShot 是一款免费的网球和板式网球比赛视频剪辑软件，支持 Windows 10 和 11，以及搭载 Apple 芯片的 Mac。它可以帮你找出回合，并加上比分、记分牌和统计。自动检测仅适用于网球。其他运动需要手动标记回合。无需账号，不用上传。即使是 50 GB 的 4K 60fps 比赛视频，也只要一秒左右就能打开。"
+  "BananaShot is a free tennis and padel match video editor for Windows 10 and 11, and for Macs with Apple Silicon. It can find the points for you, and it adds the score, a scoreboard, and statistics. The automatic detection is only for tennis. For other sports, you mark the points by hand. No account and no upload. Even a 50 GB 4K 60fps match opens in about a second.": "BananaShot 是一款免费的网球和板式网球比赛视频剪辑软件，支持 Windows 10 和 11，以及搭载 Apple 芯片的 Mac。它可以帮你找出回合，并加上比分、记分牌和统计。自动检测仅适用于网球。其他运动需要手动标记回合。无需账号，不用上传。即使是 50 GB 的 4K 60fps 比赛视频，也只要一秒左右就能打开。",
+  "By Dmitrii Litvin, the author of BananaShot. Updated on 2026-12-23.": "",
+  "The computer finds your rallies at full speed: about 15 to 60 minutes for each hour of video, depending on the computer. The export runs on the computer too, so your phone stays free for all of it.": "",
+  "On a phone, a full match is not faster. In one test on one phone, the conversion of a 4K match took about an hour, and finding the rallies took about one more hour. Only then could the review start. BananaShot opens even a 50 GB 4K match in about a second, with no conversion. It can find the points in about 15 to 60 minutes for each hour of video, depending on the computer. Then you check them in a quick review with hotkeys.": ""
 }

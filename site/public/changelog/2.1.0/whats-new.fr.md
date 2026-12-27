@@ -18,6 +18,7 @@ La détection lit maintenant le serveur et le côté du service dans beaucoup pl
 
 ## Petites améliorations et corrections
 
+- Les vidéos avec des points trouvés par la détection ont maintenant un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans **Réglages du tableau de score**.
 - **Plus d’options** dans l’onglet Détecter : le temps avant et après chaque échange, **Chercher les points manqués** et **Utiliser le GPU**. Si l’app est nouvelle pour vous, chaque point commence 0,5 s avant l’échange.
 - Le temps affiché sur le bouton **Lancer la détection** suit vos choix.
 - Si une détection se passe mal, l’app peut vous demander ce qui n’a pas marché. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.

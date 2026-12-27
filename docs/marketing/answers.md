@@ -26,7 +26,9 @@ Replace each `[X]` with a real number from your own match.
 > Each version works for 6 months, then you update for free with one click.
 > The app warns you 30 days before, and your projects stay. It means
 > everyone has the latest fixes, and I don't have to support old versions.
-> Right now everything is free, no account, no ads, no watermark.
+> Right now everything is free, with no account and no ads. If the app
+> finds the points for you, the video gets a small watermark. It helps more
+> people find the app, and you can turn it off at any time, for free.
 
 - Do not promise that the app stays free forever. The pricing page says
   only "as free as possible".

@@ -18,6 +18,7 @@ The detection now reads the server and the serve side in many more points. In on
 
 ## Minor updates and fixes
 
+- Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the **Scoreboard settings**.
 - **More options** in the Detect tab: the time before and after each rally, **Look for missed points**, and **Use the GPU**. If you're new to the app, each point starts 0.5 s before the rally.
 - The time on the **Start detection** button changes with your choices.
 - If a detection goes badly, the app can ask you what went wrong. Nothing is sent until you click **Send**.

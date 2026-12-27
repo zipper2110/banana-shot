@@ -18,6 +18,7 @@ Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr P
 
 ## Kleine Verbesserungen und Korrekturen
 
+- Videos mit Punkten, die die Erkennung gefunden hat, haben jetzt ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den **Einstellungen der Spielstandsanzeige** ausschalten.
 - **Weitere Optionen** im Tab Erkennen: die Zeit vor und nach jedem Ballwechsel, **Nach verpassten Punkten suchen** und **GPU verwenden**. Wenn du neu in der App bist, beginnt jeder Punkt 0,5 s vor dem Ballwechsel.
 - Die Zeit auf der Schaltfläche **Erkennung starten** ändert sich mit deiner Auswahl.
 - Wenn eine Erkennung schlecht läuft, kann die App dich fragen, was schiefging. Nichts wird gesendet, bevor du auf **Senden** klickst.

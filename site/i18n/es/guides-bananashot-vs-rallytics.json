@@ -1,7 +1,6 @@
 {
   "BananaShot and Rallytics both find the points in a tennis match video and cut the dead time, on Windows and Mac. What each one does, what it costs, and which one to choose.": "BananaShot y Rallytics encuentran los puntos de un partido de tenis en vídeo y quitan los tiempos muertos, en Windows y Mac. Qué hacen, cuánto cuestan y cuál elegir.",
   "Is BananaShot really free?": "¿BananaShot es gratis de verdad?",
-  "Yes. All features are free, with no account, no ads, and no watermark.": "Sí. Todas las funciones son gratis, sin cuenta, sin anuncios y sin marca de agua.",
   "Can both apps show the score?": "¿Las dos apps pueden mostrar el marcador?",
   "Yes, both keep the score. BananaShot has 19 scoreboard styles. According to its Store page, the scoreboard of Rallytics can be in any corner, in 3 sizes.": "Sí, las dos llevan el marcador. BananaShot tiene 19 estilos de marcador. Según su página en la Microsoft Store, el marcador de Rallytics puede ir en cualquier esquina, en 3 tamaños.",
   "Which one finds more points?": "¿Cuál encuentra más puntos?",
@@ -71,5 +70,6 @@
   "<strong>You want each point as its own file, or a tagged library of points:</strong> Rallytics.": "<strong>Quieres cada punto en su propio archivo, o una biblioteca de puntos con etiquetas:</strong> Rallytics.",
   "Both open the same video file, so you can also use both. For more ways to cut a match, see <a>how to cut the dead time</a> and <a2>how to make a highlights video</a2>.": "Las dos abren el mismo archivo de vídeo, así que también puedes usar las dos. Para ver más maneras de cortar un partido, mira <a>cómo quitar los tiempos muertos</a> y <a2>cómo hacer un vídeo de mejores momentos</a2>.",
   "Questions": "Preguntas",
-  "Try BananaShot with your next match": "Prueba BananaShot con tu próximo partido"
+  "Try BananaShot with your next match": "Prueba BananaShot con tu próximo partido",
+  "Yes. All features are free, with no account and no ads. Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings.": "Sí. Todas las funciones son gratis, sin cuenta y sin anuncios. Los vídeos con puntos que encontró la detección automática llevan una pequeña marca de agua de BananaShot. Así más gente conoce la app. Puedes quitarla cuando quieras, gratis, en los ajustes del marcador."
 }

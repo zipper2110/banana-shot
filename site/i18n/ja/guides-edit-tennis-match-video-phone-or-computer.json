@@ -1,7 +1,6 @@
 {
   "When the phone is the right choice, and when a computer makes the full match easier: a bigger video and clearer calls, hotkeys, long jobs at full speed, and a free phone.": "スマホが向いているときと、パソコンのほうが試合全体の編集が楽なとき。大きな画面で判定が見やすい、ショートカットキー、長い処理もフルスピード、スマホが空く。",
   "A drawing of four screens to the same scale. 24-inch monitor: the video diagonal is about 44 cm (17.2 in), and the ball is the reference size; 14-inch laptop: the video diagonal is about 26 cm (10.2 in), and the ball is about 3 times smaller; 6.9-inch phone: the video diagonal is about 8 cm (3.0 in), and the ball is about 30 times smaller; 6.2-inch phone: the video diagonal is about 7 cm (2.7 in), and the ball is about 40 times smaller.": "4 つの画面を同じ縮尺で描いた図。24 インチモニター：動画の対角線は約 44 cm（17.2 インチ）で、ボールの大きさの基準。14 インチノートパソコン：動画の対角線は約 26 cm（10.2 インチ）で、ボールは約 3 分の 1。6.9 インチスマホ：動画の対角線は約 8 cm（3.0 インチ）で、ボールは約 30 分の 1。6.2 インチスマホ：動画の対角線は約 7 cm（2.7 インチ）で、ボールは約 40 分の 1。",
-  "By Dmitrii Litvin, the author of BananaShot. Updated on 2026-12-20.": "BananaShot の作者 Dmitrii Litvin。2026-12-20 更新。",
   "You record your matches or your practice, but the raw video is not the one you want to post, so you edit it. You can edit on the phone, with a phone app, for example one that finds your points for you with AI. Or you can move the video to a computer and use a computer app, such as BananaShot. This guide helps you choose.": "試合や練習を撮影しても、撮ったままの動画を投稿したいとは思わないので、編集することになります。編集はスマホのアプリでもできます。たとえば、AI がポイントを見つけるアプリがあります。または、動画をパソコンに移して、BananaShot のようなパソコン用アプリを使うこともできます。このガイドは、どちらを選ぶかの参考になります。",
   "The quick answer": "結論から",
   "<strong>No computer, or you're away from it?</strong> Use the phone. It's the phone or nothing, and that's fine.": "<strong>パソコンがない、または手元にない？</strong>スマホを使いましょう。ほかに方法がないなら、それで十分です。",
@@ -18,7 +17,6 @@
   "<strong>6.9-inch phone</strong><br>The ball: about 30 times smaller": "<strong>6.9 インチスマホ</strong><br>ボール：約 30 分の 1",
   "<strong>6.2-inch phone</strong><br>The ball: about 40 times smaller": "<strong>6.2 インチスマホ</strong><br>ボール：約 40 分の 1",
   "Long jobs at full speed, and a free phone": "長い処理もフルスピード、スマホも空く",
-  "The computer finds your rallies at full speed: about 10 to 50 minutes for each hour of video, depending on the computer. The export runs on the computer too, so your phone stays free for all of it.": "パソコンはラリーをフルスピードで見つけます。動画 1 時間あたり約 10〜50 分で、パソコンによって変わります。エクスポートもパソコン上で行うので、その間スマホは自由に使えます。",
   "Hotkeys, not taps": "タップではなくショートカットキー",
   "On a phone, the buttons are on the screen, not real keys. So you miss more often, and you must look at them all the time. On a computer, you don't look at the keyboard when you press a hotkey, so you edit without taking your eyes off the video.": "スマホのボタンは画面上にあり、本物のキーではありません。そのため押し間違いが増え、いつもボタンを見る必要があります。パソコンなら、ショートカットキーを押すときにキーボードを見ないので、動画から目を離さずに編集できます。",
   "<strong>Upload at home.</strong> On the phone, a big upload drains the battery, uses your mobile data, and can be slow on a mobile network.": "<strong>アップロードは家で。</strong>スマホで大きなファイルをアップロードすると、バッテリーが減り、モバイルデータを使います。モバイル回線では遅いこともあります。",
@@ -33,7 +31,6 @@
   "The video is on the phone, and you want to keep it there.": "動画がスマホにあり、そのまま置いておきたいときです。",
   "Use the computer when…": "パソコンを使うのは、こんなとき",
   "You edit the full match": "試合全体を編集する",
-  "On a phone, a full match is not faster. In one test on one phone, the conversion of a 4K match took about an hour, and finding the rallies took about one more hour. Only then could the review start. BananaShot opens even a 50 GB 4K match in about a second, with no conversion. It can find the points in about 10 to 50 minutes for each hour of video, depending on the computer. Then you check them in a quick review with hotkeys.": "試合全体の編集は、スマホのほうが速いわけではありません。1 台のスマホで行った 1 回のテストでは、4K の試合の変換に約 1 時間、ラリーの検出にさらに約 1 時間かかりました。レビューを始められるのは、その後です。BananaShot なら、50 GB の 4K の試合でも変換なしで、約 1 秒で開きます。ポイントの検出は、動画 1 時間あたり約 10〜50 分で、パソコンによって変わります。その後、ショートカットキーですばやくレビューできます。",
   "You want to see the ball": "ボールをよく見たい",
   "A laptop screen or a monitor gives you a lot of screen space, so you don't strain to see each detail.": "ノートパソコンやモニターは画面が広いので、目をこらさなくても細部が見えます。",
   "You want fast edits": "すばやく編集したい",
@@ -52,5 +49,8 @@
   "You don't have to choose one. Right after the match, send your best point from the phone. At home, edit the full match on the computer, with the score and all the points.": "どちらか 1 つに決める必要はありません。試合の直後は、スマホからベストポイントを送る。家では、スコアとすべてのポイントが入った試合全体をパソコンで編集する。そんな使い方もできます。",
   "Edit your next match on the computer": "次の試合はパソコンで編集してみませんか",
   "See all features": "すべての機能を見る",
-  "BananaShot is a free tennis and padel match video editor for Windows 10 and 11, and for Macs with Apple Silicon. It can find the points for you, and it adds the score, a scoreboard, and statistics. The automatic detection is only for tennis. For other sports, you mark the points by hand. No account and no upload. Even a 50 GB 4K 60fps match opens in about a second.": "BananaShot は、Windows 10・11 と、Apple シリコン搭載の Mac で使える、無料のテニス・パデル試合動画編集アプリです。ポイントを自動で見つけられ、スコア、スコアボード、統計を追加します。自動検出はテニス専用です。ほかのスポーツでは、手動でポイントをマークします。アカウントもアップロードも不要です。50 GB の 4K 60fps の試合でも、約 1 秒で開きます。"
+  "BananaShot is a free tennis and padel match video editor for Windows 10 and 11, and for Macs with Apple Silicon. It can find the points for you, and it adds the score, a scoreboard, and statistics. The automatic detection is only for tennis. For other sports, you mark the points by hand. No account and no upload. Even a 50 GB 4K 60fps match opens in about a second.": "BananaShot は、Windows 10・11 と、Apple シリコン搭載の Mac で使える、無料のテニス・パデル試合動画編集アプリです。ポイントを自動で見つけられ、スコア、スコアボード、統計を追加します。自動検出はテニス専用です。ほかのスポーツでは、手動でポイントをマークします。アカウントもアップロードも不要です。50 GB の 4K 60fps の試合でも、約 1 秒で開きます。",
+  "By Dmitrii Litvin, the author of BananaShot. Updated on 2026-12-23.": "",
+  "The computer finds your rallies at full speed: about 15 to 60 minutes for each hour of video, depending on the computer. The export runs on the computer too, so your phone stays free for all of it.": "",
+  "On a phone, a full match is not faster. In one test on one phone, the conversion of a 4K match took about an hour, and finding the rallies took about one more hour. Only then could the review start. BananaShot opens even a 50 GB 4K match in about a second, with no conversion. It can find the points in about 15 to 60 minutes for each hour of video, depending on the computer. Then you check them in a quick review with hotkeys.": ""
 }

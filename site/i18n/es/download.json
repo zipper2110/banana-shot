@@ -7,7 +7,6 @@
   "BananaShot for Windows": "BananaShot para Windows",
   "BananaShot is free. You do not need an account.": "BananaShot es gratis. No necesitas una cuenta.",
   "Download for Windows": "Descargar para Windows",
-  "For Windows 10 and 11, 64-bit. The setup file is about 480 MB. Version 2.0.0, released on 2026-12-20. <a>What's new</a>": "Para Windows 10 y 11, 64 bits. El instalador ocupa unos 480 MB. Versión 2.0.0, publicada el 2026-12-20. <a>Novedades</a>",
   "System needs <span>Windows 10 or 11, 64-bit</span>": "Requisitos <span>Windows 10 u 11, 64 bits</span>",
   "Windows 10 or Windows 11, 64-bit": "Windows 10 o Windows 11, 64 bits",
   "Disk space": "Espacio en disco",
@@ -29,5 +28,9 @@
   "Open the Windows <strong>Settings</strong>, then <strong2>Apps</strong2>, then <strong3>Installed apps</strong3>. Find BananaShot and select <strong4>Uninstall</strong4>.": "Abre la <strong>Configuración</strong> de Windows, luego <strong2>Aplicaciones</strong2> y luego <strong3>Aplicaciones instaladas</strong3>. Busca BananaShot y selecciona <strong4>Desinstalar</strong4>.",
   "The uninstall keeps your projects and settings. They are in the folder <code>%APPDATA%\\BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "Al desinstalar se conservan tus proyectos y ajustes. Están en la carpeta <code>%APPDATA%\\BananaShot</code>. Si quieres quitarlos también, elimina esa carpeta. Tus vídeos y los vídeos exportados se quedan donde los guardaste.",
   "License": "Licencia",
-  "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "La licencia de BananaShot es la <a>Elastic License 2.0</a>. La app también contiene FFmpeg, libmpv y un entorno de ejecución de Java. Cada uno tiene su propia licencia. La lista está en el archivo <code>THIRD-PARTY-NOTICES.txt</code> de la app y en Más → Acerca de."
+  "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "La licencia de BananaShot es la <a>Elastic License 2.0</a>. La app también contiene FFmpeg, libmpv y un entorno de ejecución de Java. Cada uno tiene su propia licencia. La lista está en el archivo <code>THIRD-PARTY-NOTICES.txt</code> de la app y en Más → Acerca de.",
+  "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "",
+  "What's new": "",
+  "Faster detection": "",
+  "Optional: a separate graphics card. Without it, the detection runs on the processor and takes longer.": ""
 }

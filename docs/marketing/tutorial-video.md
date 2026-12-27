@@ -229,3 +229,19 @@ English track as the main track. The first upload is private now.
 Decision on 2026-10-18: no Russian audio track, title, or description for
 now. Add them when tactic 7 of `strategy.md` (Russian-speaking chats)
 starts.
+
+## From 2.1.0: the watermark (B-101)
+
+The description above is the published text. With the release of 2.1.0,
+change the line "- Free. No account, no ads, no watermark." in the YouTube
+description to these two lines:
+
+```
+- Free. No account, no ads.
+- Videos with automatically found points get a small watermark. You can turn it off at any time, for free.
+```
+
+The spoken text in the video also says "no watermark". The video shows
+marking by hand, and a video with only hand-marked points has no watermark,
+so the spoken text stays true for what the video shows. Do not record the
+video again for this.

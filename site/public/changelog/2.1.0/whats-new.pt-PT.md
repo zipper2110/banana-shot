@@ -18,6 +18,7 @@ A deteção agora lê o servidor e o lado do serviço em muito mais pontos. Num 
 
 ## Pequenas melhorias e correções
 
+- Os vídeos com pontos encontrados pela deteção têm agora uma pequena marca de água do BananaShot. Ajuda mais pessoas a conhecer a aplicação. Pode desativá-la a qualquer momento, gratuitamente, em **Definições do marcador**.
 - **Mais opções** no separador Detetar: o tempo antes e depois de cada troca de bola, **Procurar pontos perdidos** e **Usar a GPU**. Se é novo na aplicação, cada ponto começa 0,5 s antes da troca de bola.
 - O tempo no botão **Iniciar deteção** muda com as suas escolhas.
 - Se uma deteção correr mal, a aplicação pode perguntar-lhe o que falhou. Nada é enviado até clicar em **Enviar**.

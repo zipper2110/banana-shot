@@ -38,6 +38,10 @@ object ReviewDockSnapshotMain {
         val theme = AppTheme.entries.first { it.id == (System.getProperty("card.theme") ?: "dark") }
         val scale = System.getProperty("card.scale")?.toDouble() ?: 1.25
         val widths = (System.getProperty("card.windows") ?: "1600,1000").split(',').map { it.trim().toInt() }
+        // The text settings of the app (SwingMainApp): antialiased text with fractional widths
+        System.setProperty("swing.aatext", "true")
+        System.setProperty("awt.useSystemAAFontSettings", "on")
+        System.setProperty("sun.java2d.fractionalmetrics", "on")
         I18n.install(Messages.of(AppLanguage.ofCode(code)!!))
         SwingUtilities.invokeAndWait { AppLook.start(theme) }
         val out = File(args[0]).apply { mkdirs() }

@@ -32,6 +32,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.FullTextLabel
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.HintBalloon
 import org.litvin.ui.commons.HintController
@@ -315,7 +316,7 @@ internal class RoughReview(
         onPick = { action -> pickOnRow(action) }
     }
 
-    private val sub = JLabel().apply {
+    private val sub = FullTextLabel().apply {
         name = "review-count"
         font = UiKit.font(12f)
         foreground = Palette.FG_3
@@ -544,7 +545,7 @@ internal class RoughReview(
     }
 
     /** The same text under the row of [dock], while the list is collapsed. */
-    private val dockNote = JLabel(tr("review.finish.note")).apply {
+    private val dockNote = FullTextLabel(tr("review.finish.note")).apply {
         name = "review-dock-finish-note"
         font = UiKit.font(12f)
         foreground = Palette.FG_2
@@ -577,7 +578,7 @@ internal class RoughReview(
      * shows in the place of "Finish review".
      */
     private var addedToAccept: String? = null
-    private val message = JLabel(" ").apply {
+    private val message = FullTextLabel(" ").apply {
         name = "review-message"
         font = UiKit.font(12f)
         foreground = Palette.YELLOW
@@ -587,7 +588,7 @@ internal class RoughReview(
     // ---- S2: option B "Focus card" (the user, 2026-12-16) ------------------------------------------
 
     /** "Step 6 of 6 · Review" above the list. The Detect tab sets the step numbers ([stepLabel]). */
-    private val stepLine = JLabel().apply {
+    private val stepLine = FullTextLabel().apply {
         name = "review-step"
         font = UiKit.font(11.5f, UiKit.Weight.BOLD)
         foreground = Palette.LIME
@@ -605,7 +606,7 @@ internal class RoughReview(
     private val doneBar = ThinBar().apply { name = "review-progress" }
 
     /** The rows to check in one quiet line: the removed points, the long gaps and the possible points. */
-    private fun checkChip(name: String, icon: org.kordamp.ikonli.Ikon) = JLabel().apply {
+    private fun checkChip(name: String, icon: org.kordamp.ikonli.Ikon) = FullTextLabel().apply {
         this.name = name
         font = UiKit.font(12f)
         foreground = Palette.FG_2
@@ -641,7 +642,7 @@ internal class RoughReview(
      * the playback bar shows "Show the list", the count of the points to review, and the buttons of the selected point
      * (the same buttons: they move here from the side). The keys work the same in both states.
      */
-    private val dockCount = JLabel().apply {
+    private val dockCount = FullTextLabel().apply {
         name = "review-dock-count"
         font = UiKit.font(12f)
         foreground = Palette.FG_3

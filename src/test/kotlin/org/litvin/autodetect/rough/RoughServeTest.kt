@@ -158,6 +158,31 @@ class RoughServeTest {
         assertEquals(emptySet(), RoughServe.faultRows(starts, ends, listOf(a, a.copy(side = null), b, b.copy(near = null)), false))
     }
 
+    /**
+     * The user (2026-12-27, for 2.1.0): only a row of at most 10 s goes. "Dima set 2" (doubles): the row 2135.0 to 2146.7 s
+     * (whole-second end 2147, 12 s; 11.7 s with the moved end) was a real point; the next row at 2162 s had a wrong read.
+     */
+    @Test
+    fun `fault rule removes only a row of 10 s or shorter, in singles and in doubles`() {
+        assertEquals(10.0, RoughServe.FAULT_MAX_LEN_S)
+        val a = RoughServe.Serve(true, "ad", 1.2)
+        for (doubles in listOf(false, true)) {
+            fun gone(len: Double) = RoughServe.faultRows(doubleArrayOf(100.0, 100.0 + len + 15.0), doubleArrayOf(100.0 + len, 140.0 + len),
+                listOf(a, a.copy(spotX = 1.0)), doubles)
+            assertEquals(emptySet(), gone(11.7), "11.7 s stays (doubles $doubles)")
+            assertEquals(emptySet(), gone(12.0), "12 s stays (doubles $doubles)")
+            assertEquals(setOf(0), gone(10.0), "10 s goes (doubles $doubles)")
+            assertEquals(setOf(0), gone(6.0), "6 s goes (doubles $doubles)")
+        }
+        // the length is to the whole-second end, as in the serve step: 2135.0 to 2146.7 s is 12 s and stays; 9.7 s moved
+        // (10 s whole) goes
+        val dima = listOf(RoughRows.Row(2135.0, 2146.7, 0.9), RoughRows.Row(2162.0, 2172.7, 0.9))
+        val ends = dima.map { RoughRows.wholeEnd(it) }.toDoubleArray()
+        assertEquals(emptySet(), RoughServe.faultRows(dima.map { it.start }.toDoubleArray(), ends, listOf(a, a), true))
+        val ten = listOf(RoughRows.Row(7543.0, 7552.7, 0.9), RoughRows.Row(7562.0, 7570.7, 0.9))
+        assertEquals(setOf(0), RoughServe.faultRows(ten.map { it.start }.toDoubleArray(), ten.map { RoughRows.wholeEnd(it) }.toDoubleArray(), listOf(a, a), false))
+    }
+
     @Test
     fun `court map of the 4 corners`() {
         val corners = listOf(doubleArrayOf(300.0, 1000.0), doubleArrayOf(1620.0, 1000.0), doubleArrayOf(1300.0, 300.0), doubleArrayOf(620.0, 300.0))

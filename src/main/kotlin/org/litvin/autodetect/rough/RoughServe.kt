@@ -34,6 +34,14 @@ object RoughServe {
     /** E468: the fault rule removes a row when the next row starts at most this time after its end (s). */
     const val FAULT_NEXT_S = 15.0
     /**
+     * The fault rule removes only a row of at most this length (s; the user, 2026-12-27, for 2.1.0). The length is from
+     * the row start to the whole-second end ([RoughRows.wholeEnd]), the same end as the [FAULT_NEXT_S] gap, so a row of
+     * exactly 10 s can go. A fault serve gives a short row: in the saved runs of 7 matches all removed rows were 6 to 10 s
+     * long. The user's doubles "Dima set 2" lost a real point of 12 s (11.7 s with the moved end): its next row was
+     * served from the other side, but the 3 pictures came before the toss and the read was wrong.
+     */
+    const val FAULT_MAX_LEN_S = 10.0
+    /**
      * Doubles (S5, the user's Set 2, 2026-12-18): the server's wrist must be at least this high (torso lengths above the
      * shoulders; singles keep [UP]). The 3 pictures of a row are 1 s apart and often miss the top of the toss: in Set 2
      * all 17 rows with no read had the server in the zone with a wrist of 0.43 or lower. Replay of the app rule on the
@@ -223,11 +231,19 @@ object RoughServe {
 
     /**
      * The same-side fault rule (E468, E470): row k goes when row k and row k + 1 are both sure, have the same end and
-     * side, and row k + 1 starts at most [next] s after the end of row k; in doubles ([sameSpot]) also the server x of
-     * the two rows within [SAME_SPOT_M]. The earlier row goes: it is the first serve that was a fault. Returns the
-     * indexes of the rows that go.
+     * side, row k + 1 starts at most [next] s after the end of row k, and row k is at most [maxLen] s long ([ends] -
+     * [starts]); in doubles ([sameSpot]) also the server x of the two rows within [SAME_SPOT_M]. The earlier row goes: it
+     * is the first serve that was a fault. [ends] are the whole-second ends ([RoughRows.wholeEnd]). Returns the indexes of
+     * the rows that go.
      */
-    fun faultRows(starts: DoubleArray, ends: DoubleArray, serves: List<Serve>, sameSpot: Boolean, next: Double = FAULT_NEXT_S): Set<Int> {
+    fun faultRows(
+        starts: DoubleArray,
+        ends: DoubleArray,
+        serves: List<Serve>,
+        sameSpot: Boolean,
+        next: Double = FAULT_NEXT_S,
+        maxLen: Double = FAULT_MAX_LEN_S,
+    ): Set<Int> {
         val gone = LinkedHashSet<Int>()
         for (k in 0 until serves.size - 1) {
             val a = serves[k]
@@ -238,6 +254,8 @@ object RoughServe {
                 val xb = b.spotX ?: continue
                 if (abs(xa - xb) > SAME_SPOT_M) continue
             }
+            // 1e-6: a whole-second end can be 1 ulp over the whole second (the moved end + 0.3)
+            if (ends[k] - starts[k] > maxLen + 1e-6) continue
             if (a.near == b.near && a.side == b.side && starts[k + 1] - ends[k] <= next) gone.add(k)
         }
         return gone

@@ -32,9 +32,6 @@ object WatermarkPlace {
             (trim == null || (point.endMs > trim.startMs && (trim.endMs == null || point.startMs < trim.endMs)))
     }
 
-    /** The scoreboard settings of a video with the watermark: the name of the app does not show two times. */
-    fun boardSettings(settings: ScoreboardSettingsV1): ScoreboardSettingsV1 = settings.copy(showAppCredit = false)
-
     /**
      * The first free corner in a video of [width] x [height]: the bottom right corner, if the scoreboard, a comment that
      * is there most of the time, or the badge of a replay does not use it. With no free corner, it is also the bottom
@@ -51,7 +48,7 @@ object WatermarkPlace {
     ): ScoreboardPosition {
         val frameWidth = width.toDouble()
         val frameHeight = height.toDouble()
-        val boardBoxes = samples(boards).map { AssOverlayWriter.scoreboardBox(it, boardSettings(settings), frameWidth, frameHeight) }
+        val boardBoxes = samples(boards).map { AssOverlayWriter.scoreboardBox(it, settings, frameWidth, frameHeight) }
         val commentBoxes = comments.mapNotNull { comment -> commentBox(comment, frameWidth, frameHeight)?.let { it to comment.endMs - comment.startMs } }
         return CORNERS.firstOrNull { corner ->
             val mark = WatermarkAss.box(corner, frameWidth, frameHeight)

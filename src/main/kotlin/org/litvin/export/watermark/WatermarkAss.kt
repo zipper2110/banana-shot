@@ -29,8 +29,9 @@ import kotlin.math.roundToInt
  * The sizes are from the design model. One em is 1.755 % of the width of a 16:9 video, that is [EM_SHARE] of its height.
  * A vertical or a square video uses the same share of its short side, so that the text stays readable.
  *
- * In a right corner, the ball rolls to the right edge over the text. In a left corner, the ball stays at the left edge
- * and turns, and the text goes in to the ball.
+ * The words roll out from the ball at the start of the video ([WatermarkClock]). In a right corner, the ball rolls from the
+ * right edge to the left and uncovers the text. In a left corner, the ball stays at the left edge and turns, and the text
+ * comes out of the ball.
  */
 object WatermarkAss {
     /** One em as a part of the short side of the frame. */

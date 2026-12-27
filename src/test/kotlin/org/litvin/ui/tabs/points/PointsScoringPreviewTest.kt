@@ -12,6 +12,7 @@ import java.nio.file.Files
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -21,7 +22,7 @@ class PointsScoringPreviewTest {
     private val area = Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
 
     @Test
-    fun `the watermark takes the place of the app name while a detected point exists (B-101)`() {
+    fun `the watermark shows while a detected point exists and does not change the scoreboard (B-101)`() {
         val dir = Files.createTempDirectory("b101-preview").toFile()
         try {
             ScoreIO.writeForProjectDir(
@@ -39,19 +40,18 @@ class PointsScoringPreviewTest {
                 scoring.load(dir.path)
                 scoring.setPoints(listOf(byHand, detected))
                 scoring.moveTo(0L)
-                assertEquals(1.0, scoring.watermark.opennessAt(0L))
+                assertTrue(scoring.watermark.isShown)
                 assertNotNull(scoring.watermark.box(area))
-                assertEquals(false, scoring.scoreboardAt(0L)!!.second.showAppCredit)
+                assertEquals(true, scoring.scoreboardAt(0L)!!.second.showAppCredit)
                 val withWatermark = scoring.scoreboardEvents(area)
 
-                // The last detected point goes away: the watermark goes, and the app name comes back at once.
+                // The last detected point goes away: the watermark goes at once.
                 val before = overlayChanges
                 scoring.setPoints(listOf(byHand))
                 assertTrue(overlayChanges > before, "The video must draw the overlay again")
-                assertNull(scoring.watermark.opennessAt(0L))
+                assertFalse(scoring.watermark.isShown)
                 assertNull(scoring.watermark.box(area))
-                assertEquals(true, scoring.scoreboardAt(0L)!!.second.showAppCredit)
-                assertTrue(scoring.scoreboardEvents(area) != withWatermark)
+                assertEquals(withWatermark, scoring.scoreboardEvents(area))
             }
         } finally {
             dir.deleteRecursively()

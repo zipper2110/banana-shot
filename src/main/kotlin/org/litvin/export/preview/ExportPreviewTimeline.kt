@@ -117,7 +117,7 @@ class ExportPreviewTimeline(val items: List<Item>) {
      */
     fun watermarkAt(job: RenderJob, index: Int, outMs: Long): Double? {
         if (job.watermarkCorner == null || items.getOrNull(index).let { it == null || it is Card }) return null
-        var first = 0
+        var first = items.indexOfFirst { it !is Card }
         var last = items.indexOfLast { it !is Card }
         if (job.separateVideos != null) {
             first = (index downTo 0).firstOrNull { items[it] is Video } ?: return null

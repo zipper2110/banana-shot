@@ -7,7 +7,6 @@ import org.litvin.ScoreboardDisplay
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.export.watermark.WatermarkAss
-import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.scoring.ScoreboardEnd
 import org.litvin.scoring.ScoreboardFont
 import org.litvin.scoring.ScoreboardPosition
@@ -847,12 +846,11 @@ class ScoreboardSettingsDialog private constructor(
                     paintCourt(g2, w, h)
                 }
 
-                val watermark = watermarkCorner(width, height)
-                val current = settings.normalized().let { if (watermark != null) WatermarkPlace.boardSettings(it) else it }
+                val current = settings.normalized()
                 val scene = I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(sample, current) }
                 val placement = ScoreboardAss.place(scene, current, 0.0, 0.0, w, h)
                 ScoreboardSceneImage.draw(g2, scene, placement.x, placement.y, placement.scale)
-                watermark?.let { WatermarkAss.draw(g2, it, w, h) }
+                watermarkCorner(width, height)?.let { WatermarkAss.draw(g2, it, w, h) }
             } finally {
                 g2.dispose()
             }

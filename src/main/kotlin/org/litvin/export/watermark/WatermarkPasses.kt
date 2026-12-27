@@ -17,12 +17,13 @@ data class WatermarkLine(val startMs: Long, val endMs: Long, val layer: Int, val
  * points, which does not count the replays and the cards. The watermark has the time of the output video. So each pass
  * gets its own ASS file. The state then goes on through the passes, also when `-c copy` joins them.
  *
- * A card has no watermark: it fills the picture and has its own line with the app name. Its time counts.
+ * A card has no watermark: it fills the picture and has its own line with the app name. The time starts at the first pass
+ * that is not a card, so the animation at the start is not under a card.
  */
 class WatermarkPasses private constructor(
     private val job: RenderJob,
     private val corner: ScoreboardPosition,
-    /** The place of the first pass on the timeline of the job. A separate video starts at 0. */
+    /** The place of the first pass with the watermark on the timeline of the job. A separate video starts at 0. */
     private val originMs: Long,
     /** The length of the video up to its last picture that is not a card, or null when it is not known. */
     private val videoMs: Long?,
@@ -85,7 +86,7 @@ class WatermarkPasses private constructor(
             val videos = passes.filterIsInstance<ExportPassPlanner.Video>()
             if (videos.isEmpty()) return null
             if (job.separateVideos != null && videos.none { WatermarkPlace.hasDetectedPoint(it.chunk.keeps) }) return null
-            val origin = passes.first().progressBaseMs
+            val origin = passes.first { it !is ExportPassPlanner.Card }.progressBaseMs
             val last = passes.last { it !is ExportPassPlanner.Card }
             val lastMs = when (last) {
                 is ExportPassPlanner.Video -> durationMs(last, sourceVideoMs)

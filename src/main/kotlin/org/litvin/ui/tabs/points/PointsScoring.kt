@@ -227,7 +227,7 @@ internal class PointsScoring(
     val watermark = WatermarkPreview(::watermarkContent)
 
     private fun watermarkContent(): WatermarkPreview.Content? {
-        if (!hasWatermark()) return null
+        if (!style().showWatermark || !WatermarkPlace.hasDetectedPoint(points)) return null
         return WatermarkPreview.Content(
             boards = spans,
             settings = style(),
@@ -236,11 +236,6 @@ internal class PointsScoring(
             comments = { ExportPlanner.buildCommentOverlayTimeline(comments(), emptyList(), idleTrim = false) },
         )
     }
-
-    private fun hasWatermark(): Boolean = style().showWatermark && WatermarkPlace.hasDetectedPoint(points)
-
-    /** [style] without the line with the app name while the watermark shows, as in the export. */
-    private fun boardStyle(): ScoreboardSettingsV1 = if (hasWatermark()) WatermarkPlace.boardSettings(style()) else style()
 
     private var projectDir: String? = null
 
@@ -297,7 +292,7 @@ internal class PointsScoring(
         if (!redraw && span == shownSpan && (span == null) == (scene == null)) return
         shownSpan = span
         scene = span?.let {
-            runCatching { I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(it), boardStyle()) } }.getOrNull()
+            runCatching { I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(it), style()) } }.getOrNull()
         }
         onOverlayChanged()
     }
@@ -314,7 +309,7 @@ internal class PointsScoring(
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
         val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
-        val style = boardStyle()
+        val style = style()
         if (span != reviewSpan || style != reviewStyle) {
             reviewSpan = span
             reviewStyle = style

@@ -22,6 +22,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardPosition
 import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.stats.StatsCardVideo
 import java.awt.geom.Rectangle2D
 import java.io.File
 import kotlin.test.Test
@@ -108,44 +109,43 @@ class WatermarkTest {
 
     @Test
     fun `a separate video has it only for a detected point and starts at zero`(@TempDir dir: File) {
-        val job = job(listOf(hand("a", 0, 5_000), found("b", 10_000, 90_000), found("c", 100_000, 110_000)), separate = true)
+        val job = job(listOf(hand("a", 0, 5_000), found("b", 10_000, 90_000), found("c", 100_000, 102_000)), separate = true)
         val outputs = job.separateVideos!!.outputs(job.edlSnapshot, emptyList(), null, emptyList())
         val marks = outputs.map { WatermarkPasses.of(job, it.passes, 95_000) }
 
         assertNull(marks[0])
-        // The second video starts at 5 s of the joined timeline. Its first change is 60 s after its own start.
+        // The second video starts at 5 s of the joined timeline. Its words roll out 0.5 s after its own start.
         val lines = watermarkLines(marks[1]!!.writeVideo(outputs[1].passes.single() as ExportPassPlanner.Video, dir.resolve("b.ass")))
-        assertEquals("0:01:05.00", lines.first { "\\t(" in it }.split(",")[1])
+        assertEquals("0:00:05.50", lines.first { "\\t(" in it }.split(",")[1])
         val short = watermarkLines(marks[2]!!.writeVideo(outputs[2].passes.single() as ExportPassPlanner.Video, dir.resolve("c.ass")))
         assertTrue(short.none { "\\t(" in it })
-        assertTrue(short.any { WatermarkAss.NAME in it }, "A new video starts open")
+        assertTrue(short.any { WatermarkAss.NAME in it }, "A very short video starts open")
     }
 
     // ----- The clock -----
 
     @Test
-    fun `it is open for a minute and then closed for a minute`() {
+    fun `the words roll out from the ball at the start, and then it stays open`() {
         val length = 300_000L
-        assertEquals(1.0, WatermarkClock.openness(0, length))
-        assertEquals(1.0, WatermarkClock.openness(60_000, length))
-        assertEquals(0.5, WatermarkClock.openness(60_400, length), 1e-9)
-        assertEquals(0.0, WatermarkClock.openness(60_800, length), 1e-9)
-        assertEquals(0.0, WatermarkClock.openness(119_999, length), 1e-9)
-        assertEquals(1.0, WatermarkClock.openness(120_800, length), 1e-9)
+        assertEquals(0.0, WatermarkClock.openness(0, length), 1e-9)
+        assertEquals(0.0, WatermarkClock.openness(500, length), 1e-9)
+        assertEquals(0.5, WatermarkClock.openness(900, length), 1e-9)
+        assertEquals(1.0, WatermarkClock.openness(1_300, length), 1e-9)
+        assertEquals(1.0, WatermarkClock.openness(60_400, length), 1e-9)
+        assertEquals(1.0, WatermarkClock.openness(300_000, length), 1e-9)
     }
 
     @Test
-    fun `an animation does not start when the video ends in it`() {
-        assertEquals(1.0, WatermarkClock.openness(60_400, 60_500))
-        assertEquals(1.0, WatermarkClock.openness(61_000, 61_500))
-        assertEquals(0.0, WatermarkClock.openness(61_000, 62_000), 1e-9)
-        assertEquals(1.0, WatermarkClock.openness(400_000, null), "A video with no known length stays open")
+    fun `a very short video starts open`() {
+        assertEquals(1.0, WatermarkClock.openness(0, 2_299))
+        assertEquals(0.0, WatermarkClock.openness(0, 2_300), 1e-9)
+        assertEquals(1.0, WatermarkClock.openness(0, null), "A video with no known length starts open")
     }
 
     @Test
     fun `two passes give the same pieces as one`() {
         val whole = WatermarkClock.pieces(0, 200_000, 200_000)
-        val parts = WatermarkClock.pieces(0, 60_310, 200_000) + WatermarkClock.pieces(60_310, 200_000, 200_000)
+        val parts = WatermarkClock.pieces(0, 710, 200_000) + WatermarkClock.pieces(710, 200_000, 200_000)
 
         assertEquals(0L, parts.first().startMs)
         assertEquals(200_000L, parts.last().endMs)
@@ -157,7 +157,7 @@ class WatermarkTest {
     }
 
     @Test
-    fun `the clock goes on through a replay`(@TempDir dir: File) {
+    fun `only the first part of an export has the animation`(@TempDir dir: File) {
         // The replay plays 20 s at half speed: 40 s after the point of 30 s. The next point starts at 70 s of the video.
         val replay = ReplayV1(startMs = 5_000, endMs = 25_000, speed = 0.5, effect = ReplayEffect.CUT)
         val job = job(listOf(found("a", 0, 30_000, listOf(replay)), found("b", 40_000, 100_000)))
@@ -165,21 +165,37 @@ class WatermarkTest {
         assertEquals(listOf(0L, 30_000L, 70_000L), passes.map { it.progressBaseMs })
         val watermark = WatermarkPasses.of(job, passes, 90_000)!!
 
+        val first = watermarkLines(watermark.writeVideo(passes[0] as ExportPassPlanner.Video, dir.resolve("first.ass")))
+        assertFalse(first.first().let { WatermarkAss.NAME in it }, "It starts with only the ball")
+        assertEquals("0:00:00.50", first.first { "\\t(" in it }.split(",")[1])
+        assertEquals("0:00:01.30", first.last { "\\t(" in it }.split(",")[2])
         val replayFile = dir.resolve("replay.ass").also { watermark.writeReplay(passes[1] as ExportPassPlanner.Replay, it) }
-        assertEquals("0:00:30.00", watermarkLines(replayFile).first { "\\t(" in it }.split(",")[1], "60 s of the video")
-        // The second point starts closed. It opens at 120 s of the video, that is 80 s of the timeline of the points.
         val second = watermarkLines(watermark.writeVideo(passes[2] as ExportPassPlanner.Video, dir.resolve("second.ass")))
-        assertFalse(WatermarkAss.NAME in second.first())
-        assertEquals("0:01:20.00", second.first { "\\t(" in it }.split(",")[1])
+        for (lines in listOf(watermarkLines(replayFile), second)) {
+            assertTrue(lines.none { "\\t(" in it })
+            assertTrue(lines.any { WatermarkAss.LINE in it }, "It stays open")
+        }
     }
 
     @Test
-    fun `the video with the watermark has no line with the app name in the scoreboard`(@TempDir dir: File) {
+    fun `the animation starts after a card at the start of the video`(@TempDir dir: File) {
+        val job = job(listOf(found("a", 0, 30_000)))
+        val video = ExportPassPlanner.plan(keeps = job.edlSnapshot).single() as ExportPassPlanner.Video
+        val card = ExportPassPlanner.Card(StatsCardVideo(emptyList(), 5_000), freezeAtMs = 0L, progressBaseMs = 0L)
+        val passes = listOf(card, video.copy(progressBaseMs = 5_000))
+
+        val lines = watermarkLines(WatermarkPasses.of(job, passes, 30_000)!!.writeVideo(passes[1] as ExportPassPlanner.Video, dir.resolve("a.ass")))
+
+        assertEquals("0:00:00.50", lines.first { "\\t(" in it }.split(",")[1])
+    }
+
+    @Test
+    fun `the watermark does not hide the line with the app name in the scoreboard`(@TempDir dir: File) {
         val job = job(listOf(found("a", 0, 30_000)))
         val passes = ExportPassPlanner.plan(keeps = job.edlSnapshot)
         val text = WatermarkPasses.of(job, passes, 30_000)!!.writeVideo(passes.single() as ExportPassPlanner.Video, dir.resolve("a.ass")).readText()
 
-        assertFalse(ScoreboardSettingsV1.APP_CREDIT in text)
+        assertTrue(ScoreboardSettingsV1.APP_CREDIT in text)
         assertTrue(",Board," in text)
         assertTrue(WatermarkAss.LINE in text)
     }
@@ -262,12 +278,13 @@ class WatermarkTest {
         val timeline = ExportPreviewTimeline.of(job, 600_000)
         val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
 
-        assertEquals(1.0, timeline.watermarkAt(job, 0, 10_000))
-        assertEquals(0.5, timeline.watermarkAt(job, 1, 60_400)!!, 1e-9)
-        assertEquals(0.0, timeline.watermarkAt(job, 2, 80_000)!!, 1e-9)
-        assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area, 1.0).any { WatermarkAss.NAME in it })
-        assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area, 1.0).none { ScoreboardSettingsV1.APP_CREDIT in it })
-        assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area).none { WatermarkAss.NAME in it })
+        assertEquals(0.0, timeline.watermarkAt(job, 0, 0)!!, 1e-9)
+        assertEquals(0.5, timeline.watermarkAt(job, 0, 900)!!, 1e-9)
+        assertEquals(1.0, timeline.watermarkAt(job, 0, 10_000)!!, 1e-9)
+        assertEquals(1.0, timeline.watermarkAt(job, 1, 60_400)!!, 1e-9)
+        assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area, 1.0).any { WatermarkAss.LINE in it })
+        assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area, 1.0).any { ScoreboardSettingsV1.APP_CREDIT in it })
+        assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area).none { WatermarkAss.LINE in it })
     }
 
     @Test
@@ -278,17 +295,16 @@ class WatermarkTest {
         val preview = WatermarkPreview { content }
         val area = Rectangle2D.Double(100.0, 50.0, 1280.0, 720.0)
 
-        assertEquals(1.0, preview.opennessAt(10_000))
-        assertEquals(0.0, preview.opennessAt(90_000)!!, 1e-9)
+        assertTrue(preview.isShown)
         assertEquals(ScoreboardPosition.BOTTOM_RIGHT, preview.corner(1280, 720))
-        assertEquals(6, preview.events(area, 1.0).size)
+        assertEquals(6, preview.events(area).size)
         val box = preview.box(area)!!
         assertEquals(1380 - 0.014 * 1280, box.maxX, 0.1)
 
         content = null
-        assertNull(preview.opennessAt(10_000))
+        assertFalse(preview.isShown)
         assertNull(preview.box(area))
-        assertTrue(preview.events(area, 1.0).isEmpty())
+        assertTrue(preview.events(area).isEmpty())
     }
 
     private fun watermarkLines(file: File): List<String> =

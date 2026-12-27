@@ -11,7 +11,6 @@ import org.litvin.export.comments.CommentMotion
 import org.litvin.export.scoreboard.BoardPlacement
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.watermark.WatermarkAss
-import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.i18n.I18n
 import org.litvin.points.CommentAnimation
 import org.litvin.stats.StatsCard
@@ -55,11 +54,10 @@ object ExportPreviewOverlay {
         }
 
     private fun videoEvents(job: RenderJob, overlayMs: Long, area: Rectangle2D.Double, watermark: Double?): List<String> {
-        val settings = if (watermark != null) WatermarkPlace.boardSettings(job.scoreboardSettings) else job.scoreboardSettings
         val board = if (job.includeScoreboard) {
             job.overlayTimeline.filter { overlayMs >= it.startMs && overlayMs < it.endMs }.flatMap { span ->
                 val fade = fadeTag(span, overlayMs)
-                AssOverlayWriter.scoreboardEvents(span, settings, area.x, area.y, area.width, area.height)
+                AssOverlayWriter.scoreboardEvents(span, job.scoreboardSettings, area.x, area.y, area.width, area.height)
                     .map { fade + it }
             }
         } else {

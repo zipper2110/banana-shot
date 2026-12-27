@@ -1530,7 +1530,7 @@ class SwingPointsPanel internal constructor(
         scoring.moveTo(shown)
         commentTimeMs = shown
         val replayChanged = updateReplayComments(ms)
-        showComments(commentPreview.moveTo(shown) || replayChanged || commentFramesChanged() || scoring.watermark.opennessAt(shown) != watermarkShown)
+        showComments(commentPreview.moveTo(shown) || replayChanged || commentFramesChanged())
     }
 
     /**
@@ -1563,13 +1563,8 @@ class SwingPointsPanel internal constructor(
         refreshOverlay()
     }
 
-    /** The openness of the watermark that the video shows now (B-101), or null when it shows none. */
-    private var watermarkShown: Double? = null
-
     /** The scoreboard, the watermark and the comments at the playhead over the video. */
     private fun refreshOverlay() {
-        val openness = scoring.watermark.opennessAt(commentTimeMs)
-        watermarkShown = openness
         val (shown, clocks) = overlayComments()
         commentFramesShown = CommentAnimations.previewFrames(shown, clocks)
         // The comments draw after the scoreboard, so they are on top of it. A replay hides the scoreboard (B-50).
@@ -1577,7 +1572,7 @@ class SwingPointsPanel internal constructor(
         val badgeText = activeBadgeText()
         badgeShown = badgeText
         player.setPreviewOverlay(VideoOverlay { area ->
-            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + scoring.watermark.events(area, openness) +
+            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + scoring.watermark.events(area) +
                 CommentAss.previewEvents(shown, area, clocks) +
                 (badgeText?.let { org.litvin.export.ReplayBadgeAss.events(it, area.width, area.height, area.x, area.y) } ?: emptyList())
         })

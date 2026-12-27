@@ -1,7 +1,6 @@
 package org.litvin
 
 import org.litvin.export.watermark.WatermarkLine
-import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.i18n.I18n
 import java.io.File
 
@@ -40,7 +39,7 @@ object RenderOverlayScript {
                 commentSpans = if (job.includeComments) job.commentOverlayTimeline.filter { shows(it.startMs, it.endMs) } else emptyList(),
                 outWidth = job.overlayWidth,
                 outHeight = job.outHeight,
-                settings = WatermarkPlace.boardSettings(job.scoreboardSettings),
+                settings = job.scoreboardSettings,
                 watermark = watermark,
             )
         }

@@ -68,6 +68,7 @@ class ScoreIOTest {
             title = "Batumi Raketo League",
             showTitle = false,
             showAppCredit = false,
+            showWatermark = false,
             showPlayerColors = false,
             showServe = false,
             position = ScoreboardPosition.BOTTOM_RIGHT,
@@ -88,6 +89,14 @@ class ScoreIOTest {
         f.writeText("""{ "version": 1, "outcomes": {} }""")
 
         assertEquals(ScoreboardSettingsV1(), ScoreIO.read(f.absolutePath).scoreboard)
+    }
+
+    @Test
+    fun read_scoreboardOfAnOlderBuild_hasTheWatermarkOn() {
+        val f = Files.createTempDirectory("score_watermark_").resolve("score.json").toFile()
+        f.writeText("""{ "version": 1, "scoreboard": { "style": "COMPACT", "showAppCredit": false } }""")
+
+        assertTrue(ScoreIO.read(f.absolutePath).scoreboard.showWatermark)
     }
 
     @Test

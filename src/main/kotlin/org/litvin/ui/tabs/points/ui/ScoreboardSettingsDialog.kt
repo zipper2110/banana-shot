@@ -189,6 +189,10 @@ class ScoreboardSettingsDialog private constructor(
         name = "scoreboard-show-app-credit"
         toolTipText = tr("scoreboard.appCredit.tooltip")
     }
+    private val showWatermark = SwitchBox(tr("scoreboard.watermark")).apply {
+        name = "scoreboard-show-watermark"
+        toolTipText = tr("scoreboard.watermark.tooltip")
+    }
     private val fontChoice = JComboBox(ScoreboardFont.entries.map { Option(it, it.title) }.toTypedArray()).apply {
         name = "scoreboard-font"
         DialogKit.styleCombo(this)
@@ -279,6 +283,7 @@ class ScoreboardSettingsDialog private constructor(
             }
             update { it.copy(showAppCredit = showAppCredit.isSelected) }
         }
+        showWatermark.addActionListener { update { it.copy(showWatermark = showWatermark.isSelected) } }
         showPlayerColors.addActionListener { update { it.copy(showPlayerColors = showPlayerColors.isSelected) } }
         showServe.addActionListener { update { it.copy(showServe = showServe.isSelected) } }
         showDecidingPoint.addActionListener { update { it.copy(showDecidingPoint = showDecidingPoint.isSelected) } }
@@ -425,6 +430,7 @@ class ScoreboardSettingsDialog private constructor(
             wide(showServe)
             wide(showDecidingPoint)
             wide(showAppCredit)
+            wide(showWatermark)
             row(tr("scoreboard.font"), fontChoice, line = true)
         }
         val place = DialogGroup(tr("scoreboard.placeAndSize"), Material2MZ.PICTURE_IN_PICTURE, labelWidth = 92).apply {
@@ -574,6 +580,7 @@ class ScoreboardSettingsDialog private constructor(
             showTitle.isSelected = settings.showTitle
             titleField.isEnabled = settings.showTitle
             showAppCredit.isSelected = settings.showAppCredit
+            showWatermark.isSelected = settings.showWatermark
             showPlayerColors.isSelected = settings.showPlayerColors
             showServe.isSelected = settings.showServe
             showDecidingPoint.isSelected = settings.showDecidingPoint

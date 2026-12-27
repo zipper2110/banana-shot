@@ -1984,100 +1984,21 @@ class RoughReviewTest {
                     (window.find("review-game-warning") as JLabel).text.let {
                         assertTrue(it.contains("The server is detected at the near end, but according to the score, Anna should serve from the far end."), it)
                     }
-                    // The answer (the user, 2026-12-27): the video shows a change of ends that the rule does not expect. From
-                    // here on the ends of game 3 in the video are right; Ctrl+Z undoes it
-                    assertTrue(shown("review-ends-answer"))
-                    assertEquals(tr("review.ends.answerChanged"), (window.find("review-ends-answer") as JButton).text)
-                    click("review-ends-answer")
+                    // Dismiss (the user, 2026-12-17): the ends of game 3 in the video are right from here on; Ctrl+Z undoes it
+                    click("review-ends-dismiss")
                     assertNull(window.endsWarningId)
                     assertFalse("i" in window.gameWarningIds)
-                    assertEquals(trUndo("review.ends.answered"), text("review-message"))
                     window.undoLast()
                     assertEquals("i", window.endsWarningId)
-                    click("review-ends-answer")
+                    click("review-ends-dismiss")
                     assertNull(window.endsWarningId)
                 }
             }
             val record = org.litvin.autodetect.EndsRecord.read(dir)
             assertEquals(
-                listOf("a", 1, listOf(org.litvin.autodetect.EndsSwitch("i", 2, changes = true)), emptyList<String>()),
+                listOf("a", 1, listOf(org.litvin.autodetect.EndsSwitch("i", 2, changes = true)), listOf("i")),
                 listOf(record.firstPoint, record.firstServer, record.switches, record.dismissed),
             )
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `the answer Players didn't change ends keeps the later games quiet, and Dismiss with no answer warns again at the next game (2026-12-27)`() {
-        val dir = Files.createTempDirectory("ends-answer-dismiss").toFile()
-        try {
-            // 5 games of 4 points; the run sees the first point of each game. Anna serves game 1 at the near end. The
-            // players did not change ends after game 1, then changed after game 3 by the rules: the server ends are near,
-            // far, near, near, far.
-            val points = ('a'..'t').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
-            writeRun(dir, points, listOf(0 to sure(true), 4 to sure(false), 8 to sure(true), 12 to sure(true), 16 to sure(false)))
-            withScoring(points) { scoring ->
-                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
-                    click("review-ends-p1")                                           // Anna serves at point 1
-                    repeat(points.size) { listOf("Q", "R").forEach(::key) }           // Anna wins each point
-                    fun select(id: String) { list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=$id") } }
-                    fun record() = org.litvin.autodetect.EndsRecord.read(dir)
-                    assertEquals("e", window.endsWarningId)                          // game 2: no change after game 1
-                    select("e")
-                    assertTrue(shown("review-ends-answer"))
-                    assertEquals(tr("review.ends.answerStayed"), (window.find("review-ends-answer") as JButton).text)
-                    assertEquals(trUndo("review.ends.dismissTip"), (window.find("review-ends-dismiss") as JButton).toolTipText)
-                    // The answer: the normal change after game 3 gives no warning
-                    click("review-ends-answer")
-                    assertNull(window.endsWarningId)
-                    assertEquals(listOf(org.litvin.autodetect.EndsSwitch("e", 1, changes = true)), record().switches)
-                    assertEquals(emptyList(), record().dismissed)
-                    window.undoLast()
-                    assertEquals("e", window.endsWarningId)
-                    assertEquals(emptyList(), record().switches)
-                    // Dismiss: no switch, so game 3 does not agree with the rules and warns
-                    select("e")
-                    click("review-ends-dismiss")
-                    assertEquals("i", window.endsWarningId)
-                    assertEquals(emptyList(), record().switches)
-                    assertEquals(listOf("e"), record().dismissed)
-                    window.undoLast()
-                    assertEquals("e", window.endsWarningId)
-                    assertEquals(emptyList(), record().dismissed)
-                    // The collapsed list: the answer is in the row under the video too
-                    select("e")
-                    window.setSideCollapsed(true)
-                    assertTrue(shown("review-dock-answer"))
-                    assertEquals(tr("review.ends.answerStayed"), (window.find("review-dock-answer") as JButton).text)
-                    click("review-dock-answer")
-                    assertNull(window.endsWarningId)
-                    assertFalse(shown("review-dock-answer"))
-                    assertEquals(listOf(org.litvin.autodetect.EndsSwitch("e", 1, changes = true)), record().switches)
-                }
-            }
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `an old ends record with a switch at a dismissed point keeps the warning closed and the later games quiet`() {
-        val dir = Files.createTempDirectory("ends-old-record").toFile()
-        try {
-            val points = ('a'..'t').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
-            // Dismiss before 2026-12-27 saved a switch and the dismissed point together
-            val old = org.litvin.autodetect.EndsRecord(
-                firstPoint = "a", firstServer = 1, switches = listOf(org.litvin.autodetect.EndsSwitch("e", 1, changes = true)), dismissed = listOf("e"),
-            )
-            writeRun(dir, points, listOf(0 to sure(true), 4 to sure(false), 8 to sure(true), 12 to sure(true), 16 to sure(false)), old)
-            withScoring(points) { scoring ->
-                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
-                    repeat(points.size) { listOf("Q", "R").forEach(::key) }
-                    assertNull(window.endsWarningId)
-                }
-            }
-            assertEquals(old, org.litvin.autodetect.EndsRecord.read(dir))
         } finally {
             dir.deleteRecursively()
         }

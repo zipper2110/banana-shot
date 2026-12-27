@@ -169,7 +169,7 @@ class ReviewGameMarksTest {
         // The m1001 type: the players change ends after game 1 and then never again. The server end alternates from game 3.
         val real = listOf(true, true, false, true, false, true, false, true)
         val (ids, seen, places) = scoreOf(real)
-        assertEquals(ReviewGameMarks.EndsWarning("g3", standard = true, expectedChange = true), ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1))
+        assertEquals(ReviewGameMarks.EndsWarning("g3", standard = true), ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1))
         val stayed = listOf(stayedAt("g3", 3))
         assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, stayed))
         // A game that is missing in the score after the switch still gives a warning (the first game after it)
@@ -234,58 +234,6 @@ class ReviewGameMarksTest {
         // On a tie in the game of the answer, the end at the answered point decides, as before
         val tie = mapOf("a" to far, "b" to near, "g1" to far)
         assertNull(ReviewGameMarks.endsCheck(ids - "c", tie, servers, places, "a", 1))
-    }
-
-    /**
-     * The server end in each game (g0, g1…) when the players change ends after the games (counted from 0) [changesAfter]:
-     * player 1 serves g0 at the near end, and the server alternates each game.
-     */
-    private fun serverNear(count: Int, vararg changesAfter: Int): List<Boolean> {
-        var p1Near = true
-        return (0 until count).map { game ->
-            val near = if (game % 2 == 0) p1Near else !p1Near
-            if (game in changesAfter) p1Near = !p1Near
-            near
-        }
-    }
-
-    @Test
-    fun `players that did not change ends after game 1 get the answer, and the normal change after game 3 gives no warning (2026-12-27)`() {
-        // The user's doubles set: no change after game 1, then the changes of the rules after games 3 and 5
-        val (ids, seen, places) = scoreOf(serverNear(7, 2, 4))
-        val warning = ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1)
-        assertEquals(ReviewGameMarks.EndsWarning("g1", standard = true, expectedChange = true), warning)
-        // The answer "Players didn't change ends": a switch with the same rule at game 2
-        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, listOf(ReviewGameMarks.Switch("g1", 1, changes = true))))
-    }
-
-    @Test
-    fun `a dismissed warning with no answer keeps the expected ends, so the next game that does not agree warns again (2026-12-27)`() {
-        val (ids, seen, places) = scoreOf(serverNear(7, 2, 4))
-        // Dismiss at game 2: game 3 still does not agree with the rules, and its warning still names the missed change
-        assertEquals(
-            ReviewGameMarks.EndsWarning("g2", standard = true, expectedChange = true),
-            ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, dismissed = setOf("g1")),
-        )
-        // All wrong games dismissed: no warning
-        val all = setOf("g1", "g2", "g3", "g4", "g5", "g6")
-        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, dismissed = all))
-        // An old record (2026-12-17 to 2026-12-26): Dismiss added a switch and the dismissed point; no warning, as before
-        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, listOf(ReviewGameMarks.Switch("g1", 1, changes = true)), setOf("g1")))
-    }
-
-    @Test
-    fun `a change of ends that the rule does not expect gives the warning with no expected change (Players changed ends)`() {
-        // The changes after game 1 (by the rules) and after game 2 (not by the rules)
-        val (ids, seen, places) = scoreOf(serverNear(5, 0, 1))
-        assertEquals(ReviewGameMarks.EndsWarning("g2", standard = true, expectedChange = false), ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1))
-        // With the kept ends after a switch, each change is one that the rule does not expect
-        val kept = listOf(true, true, false, true, false, false)
-        val (keptIds, keptSeen, keptPlaces) = scoreOf(kept)
-        assertEquals(
-            ReviewGameMarks.EndsWarning("g5", standard = false, expectedChange = false),
-            ReviewGameMarks.endsCheck(keptIds, keptSeen, servers(keptIds), keptPlaces, "g0", 1, listOf(stayedAt("g3", 3))),
-        )
     }
 
     @Test

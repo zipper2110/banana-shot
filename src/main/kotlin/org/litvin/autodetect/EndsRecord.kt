@@ -13,12 +13,10 @@ import java.io.File
  * - [switches] (A197 item 34): the answers "They stayed on their ends" (changes = false: from that game on the players
  *   keep their ends) and "They changed ends here" (changes = true: from that game on the standard end changes again).
  *   Each switch has its point and the game of the point (counted from 0) when the user answered. Since 2026-12-17 the
- *   user's "Dismiss" of a warning across games added a switch with the same rule: from that game on the review takes the
- *   ends that the video shows in that game as right. Since 2026-12-27 (the user) the answer "Players didn't change ends"
- *   or "Players changed ends" adds that switch, and "Dismiss" adds none.
+ *   user's "Dismiss" of a warning across games adds a switch with the same rule: from that game on the review takes the
+ *   ends that the video shows in that game as right.
  * - [dismissed] (the user, 2026-12-17): the points whose end warnings the user closed with "Dismiss" (the server end
- *   inside a game, and the check across games at that point). They stay closed after the review opens again. Since
- *   2026-12-27 the check across games goes past a dismissed point with the expected ends of the rule.
+ *   inside a game, and the check across games at that point). They stay closed after the review opens again.
  * - [dismissedChecks] (the user, 2026-12-18): the facts of the serve side warnings and the server changes inside a game
  *   that the user closed with "Dismiss". A warning stays closed while its facts are the same: the kind, the point, the
  *   serve side of the video and of the score (or the two servers), and the points before it in its game with their

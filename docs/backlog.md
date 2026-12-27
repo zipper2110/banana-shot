@@ -335,6 +335,11 @@ The work for the paid version is in `backlog-paid.md`.
     right panel shows the kept length.
   - While the user drags a handle, the right panel shows the new length,
     the points and the warning at once.
+- Colors and Transform, decided on 2026-12-28 (for 2.1.0):
+  - Their timelines show only the time between the start and the end, as the
+    Points tab does. The Trim sub-tab shows the whole video.
+  - The app keeps the change points outside the trim. A change point before
+    the start still sets the look at the start.
 - Done when: the Points tab timeline and the "Full video" export use the
   trim.
 

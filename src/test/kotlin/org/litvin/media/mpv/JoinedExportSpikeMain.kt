@@ -30,7 +30,7 @@ fun main(args: Array<String>) {
         .sortedBy { it.name }
     val probe = FfprobeSourceFileProbe()
     val parts = files.map { probe.probe(it.absolutePath) ?: error("Cannot probe $it") }
-    parts.forEach { println("${File(it.file.path).name}: start ${it.file.startMs} ms, length ${it.file.durationMs} ms, ${it.format}") }
+    parts.forEach { println("${File(it.file.path).name}: start ${it.file.startMs} ms, length ${it.file.durationMs} ms, ${it.picture}; ${it.sound}") }
     val edl = File(outDir, SourceVideo.EDL_FILE_NAME)
     SourceVideo.write(edl, parts.map { it.file })
     val firstEnd = parts.first().file.durationMs

@@ -187,6 +187,18 @@ object FFmpegCommandBuilder {
         return "lutyuv=y=$y:u=${shifted(values.cbShift)}:v=${shifted(values.crShift)}"
     }
 
+    /**
+     * The output height of the frames. A rotation tag of 90 or 270 degrees turns the frames, but the output size of the
+     * job is the stored size. Then the height comes from the turned frame ([BuildParams.sourceWidth] and
+     * [BuildParams.sourceHeight]), as "scale=w:-2" makes it for an export with no crop.
+     */
+    private fun frameHeight(p: BuildParams): Int {
+        val width = p.sourceWidth?.takeIf { it > 0 } ?: return p.outHeight
+        val height = p.sourceHeight?.takeIf { it > 0 } ?: return p.outHeight
+        val turned = width < height && p.outWidth > p.outHeight || width > height && p.outWidth < p.outHeight
+        return if (turned && p.outHeight > 0) Math.round(p.outWidth.toDouble() * height / width / 2).toInt() * 2 else p.outHeight
+    }
+
     // Rotate (clockwise, same frame size, corners in the fill color) and crop, before the scale filter.
     // A crop that goes past the frame edges gets a larger canvas with the fill color around the frame.
     // With a known source size, the crop uses the same even pixels as the preview shader.
@@ -707,7 +719,8 @@ object FFmpegCommandBuilder {
         // and an exact output size, before the concat.
         val timedAdjustments = p.adjustments
             ?.takeIf { freeze == null && (GeometryTimeline.hasKeys(it) || ColorTimeline.hasKeys(it)) }
-        val exactOutHeight = if (p.outHeight > 0 && p.outHeight % 2 == 0) p.outHeight else p.outWidth * 9 / 16 / 2 * 2
+        val frameHeight = frameHeight(p)
+        val exactOutHeight = if (frameHeight > 0 && frameHeight % 2 == 0) frameHeight else p.outWidth * 9 / 16 / 2 * 2
         fun timedFilters(adj: org.litvin.adjustments.AdjustmentsV1, startMs: Long, endMs: Long): List<String> =
             timedGeometry(adj, startMs, endMs, startMs, p.sourceWidth, p.sourceHeight, p.outWidth, exactOutHeight, p.sampleAspect)
 
@@ -759,8 +772,8 @@ object FFmpegCommandBuilder {
         // After a crop, "-2" keeps the aspect of the crop rectangle. The crop snaps to even source pixels,
         // so that height can be some pixels different from the output height. Thus scale to the exact
         // output size after a crop. The crop has the frame aspect, so the aspect changes very little.
-        val scale = if (geometry != null && p.outHeight > 0 && p.outHeight % 2 == 0) {
-            "scale=${p.outWidth}:${p.outHeight}"
+        val scale = if (geometry != null && frameHeight > 0 && frameHeight % 2 == 0) {
+            "scale=${p.outWidth}:$frameHeight"
         } else {
             "scale=${p.outWidth}:-2"
         }

@@ -5,6 +5,7 @@ import org.litvin.ExportPresetsIO
 import org.litvin.FFmpegCommandBuilder
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.export.ExportResolutionProbe
+import org.litvin.export.ExportSourceProbe
 import org.litvin.media.ReplayView
 import org.litvin.points.PointV1
 import org.litvin.points.ReplayZoom
@@ -14,6 +15,7 @@ import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import java.awt.image.DataBufferInt
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -69,7 +71,10 @@ private class TurnedPreviewCheck(private val out: File) {
                 val previews = previews(video, tag)
                 cases.forEachIndexed { i, case ->
                     val reference = export(upright, case, "reference-${width}x$height-${case.name}")
-                    val export = export(video, case, "export-$tag-${case.name}")
+                    val export = runCatching { export(video, case, "export-$tag-${case.name}") }.onFailure {
+                        println("tag $tag, ${case.name}: THE EXPORT FAILED: ${it.message?.lines()?.firstOrNull { line -> "Invalid" in line }}")
+                        ok = false
+                    }.getOrNull()
                     val thumbnail = if (case.zoom == null) thumbnail(video, case, "thumb-$tag-${case.name}") else null
                     val pictures = listOf("preview" to previews[i], "export" to export, "thumbnail" to thumbnail)
                     val line = pictures.mapNotNull { (what, picture) ->
@@ -135,12 +140,15 @@ private class TurnedPreviewCheck(private val out: File) {
             frame.setSize(660, 700)
             // Native windows with no picture on the screen: the frame never gets visible.
             frame.addNotify()
-            frame.validate()
+            layOut(frame)
             player.load(video)
         }
         check(ready.await(20, TimeUnit.SECONDS)) { "mpv did not load $video" }
         Thread.sleep(1000)
-        SwingUtilities.invokeAndWait { player.seek(1000) }
+        SwingUtilities.invokeAndWait {
+            layOut(frame)
+            player.seek(1000)
+        }
         Thread.sleep(500)
         val size = checkNotNull(player.videoSize())
         println("tag $tag: mpv rotate=${player.debugProperty("video-params/rotate")}, stored ${player.debugProperty("video-params/w")}x" +
@@ -152,9 +160,9 @@ private class TurnedPreviewCheck(private val out: File) {
                 player.setReplayView(case.zoom?.let { ReplayView(it.x, it.y, it.width) })
             }
             Thread.sleep(500)
-            val file = File(out, "window-$tag-${case.name}.png")
-            check(core.commandSync("screenshot-to-file", file.absolutePath, "window") >= 0)
-            val window = ImageIO.read(file)
+            // Not "screenshot-to-file": the libmpv of the app has no picture encoder.
+            val window = checkNotNull(core.commandResult("screenshot-raw", "window", "bgr0", read = ::toImage))
+            ImageIO.write(window, "png", File(out, "window-$tag-${case.name}.png"))
             // The part of the window with the video: mpv fits the turned picture into the window
             val scale = minOf(window.width.toDouble() / size.width, window.height.toDouble() / size.height)
             val w = (size.width * scale).roundToInt()
@@ -168,8 +176,33 @@ private class TurnedPreviewCheck(private val out: File) {
         }
     }
 
+    /** Gives each part its size: a window that is not visible does not do it for a card that is not visible. */
+    private fun layOut(container: java.awt.Container) {
+        container.doLayout()
+        for (child in container.components) {
+            if (child.width <= 1) child.setBounds(0, 0, container.width, container.height)
+            if (child is java.awt.Container) layOut(child)
+            if (child is java.awt.Canvas) println("canvas ${child.width}x${child.height}, displayable ${child.isDisplayable}")
+        }
+    }
+
+    /** The bytes B, G, R, 0 of each pixel, as in [MpvFrameReader]. */
+    private fun toImage(node: MpvNode): BufferedImage {
+        val values = node.map()
+        val width = values.getValue("w").long()!!.toInt()
+        val height = values.getValue("h").long()!!.toInt()
+        val stride = values.getValue("stride").long()!!
+        val data = values.getValue("data").bytes()!!
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        val pixels = (image.raster.dataBuffer as DataBufferInt).data
+        for (row in 0 until height) data.read(row * stride, pixels, row * width, width)
+        return image
+    }
+
     private fun export(video: File, case: Case, name: String): BufferedImage {
         val size = checkNotNull(ExportResolutionProbe.probe(video.path, ApplicationLayout.current().ffprobeExecutable))
+        // The Export tab sends the stored size as the output size, also with a tag. ffmpeg makes the height from the frame.
+        val output = checkNotNull(ExportSourceProbe.probe(video.path, ApplicationLayout.current().ffprobeExecutable).resolution)
         val presets = ExportPresetsIO.load()
         val file = File(out, "$name.mp4")
         val replay = case.zoom?.let {
@@ -179,7 +212,7 @@ private class TurnedPreviewCheck(private val out: File) {
             FFmpegCommandBuilder.BuildParams(
                 sourcePath = video.path, outputPath = file.path,
                 preset = presets[ExportPresetsIO.defaultBalancedIndex(presets)],
-                outWidth = size.width, outHeight = size.height,
+                outWidth = output.width, outHeight = output.height,
                 keeps = listOf(PointV1(id = "a", startMs = 500, endMs = 1500)),
                 adjustments = case.adjustments, sourceWidth = size.width, sourceHeight = size.height, replay = replay,
             ),

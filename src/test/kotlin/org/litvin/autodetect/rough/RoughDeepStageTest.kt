@@ -47,7 +47,7 @@ class RoughDeepStageTest {
             progress(0.5)
             return RoughDeepSearch.Output(finds, listOf(RoughDeepSearch.Dropped(70.0, true, null, RoughDeepSearch.Drop.FAULT)),
                 gaps = 2, gapSeconds = 75.04, groups = 3, pictures = 100, detectorCalls = 20, seconds = 9.0,
-                triggerSeconds = 2.5, denseSeconds = 6.04)
+                triggerSeconds = 2.5, denseSeconds = 6.04, skippedGaps = 1, skippedSeconds = 12.34)
         }
     }
 
@@ -94,12 +94,19 @@ class RoughDeepStageTest {
         assertTrue(runner.deepRuns())
         assertFalse(OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe").deepRuns())          // no model files: no engine
         assertEquals(OnnxRoughRunner.deepSecondsFor(16), runner.stageWeights.getValue(DetectStage.DEEP), 1e-12)
-        // 90 min for each hour of video on the dev PC (8 cores, no GPU) before the run: 2.5 s for each gap second, 60 % gaps
-        assertEquals(90.0 * 60, 3600 * OnnxRoughRunner.deepSecondsFor(16, "Windows 11", "amd64"), 1e-9)
+        // 58.5 min for each hour of video on the dev PC (8 cores, no GPU) before the run: 2.5 s for each gap second, 60 %
+        // gaps, 65 % of them searched
+        assertEquals(58.5 * 60, 3600 * OnnxRoughRunner.deepSecondsFor(16, "Windows 11", "amd64"), 1e-9)
         assertEquals(2.5, OnnxRoughRunner.deepGapSecondsFor(16, "Windows 11", "amd64"), 1e-12)
         // when the rows are known: the real gaps (0-10 s, 50.3-120 s; the R1 row 60-65 s is read)
         assertEquals(79.7, runner.deepGapSeconds(result(dir), null, RoughServeInput())!!, 1e-9)
         assertNull(withProperty("off") { runner.deepGapSeconds(result(dir), null, RoughServeInput()) })
+        // after the serve step: only the gaps that the search reads (30.3 to 55 s is complete)
+        val two = result(dir).let { r -> RoughPipeline.Result(listOf(RoughRows.Row(10.0, 30.0, 0.8), RoughRows.Row(55.0, 70.0, 0.7)), r.prob, r.seconds, r.probe,
+            emptyArray(), emptyArray(), emptyArray(), emptyArray(), r.stageSeconds, r.parts) }
+        val reads = RoughServeStage.Output(listOf(RoughServe.Serve(true, "deuce"), RoughServe.Serve(true, "ad")), emptySet(), 6)
+        assertEquals(10 + 24.7 + 49.7, runner.deepGapSeconds(two, null, RoughServeInput())!!, 1e-9)
+        assertEquals(10 + 49.7, runner.deepGapSeconds(two, null, RoughServeInput(), serve = reads)!!, 1e-9)
         val feed = org.litvin.autodetect.DetectFeed()
         feed.begin(DetectState.Running(dir, ballPass = false, videoSeconds = 120.0, weights = runner.stageWeights))
         feed.stageSeconds(DetectStage.DEEP, 74.7 * 2.5)
@@ -128,8 +135,8 @@ class RoughDeepStageTest {
         assertTrue(input.doubles)
         assertEquals(resume, fake.resumes.single())
         assertEquals(listOf("deepSearch" to 0.0, "deepSearch" to 0.5, "deepSearch" to 1.0), stages)
-        assertEquals("deep search: 2 gaps (75.0 s), trigger 2.5 s, dense 6.0 s, all 9.0 s, 3 groups, 100 pictures, 20 detector calls (0 after a lost player), " +
-            "3 finds (2 sure), 1 dropped (fault 1 second_serve 0 edge 0 near_row 0 place 0)", lines.single())
+        assertEquals("deep search: 2 gaps (75.0 s), skipped 1 complete (12.3 s), trigger 2.5 s, dense 6.0 s, all 9.0 s, 3 groups, 100 pictures, 20 detector calls (0 after a lost player), " +
+            "3 finds (2 sure), 1 dropped (fault 1 second_serve 0 edge 0 near_row 0)", lines.single())
         assertTrue(record.ran)
         assertEquals(listOf(52.0, 59.5, 66.0), record.finds.map { it.toss })
         // the end: at most 9 s after the toss, before the end of the range; the serve only of a sure find
@@ -141,7 +148,8 @@ class RoughDeepStageTest {
         val read = DetectResult.read(file)
         assertEquals(true, read.deepSearch?.ran)
         assertEquals(record.finds, read.deepSearch?.finds)
-        assertEquals(75.0, read.deepSearch!!.gapSeconds, 1e-9)
+        assertEquals(2 to 75.0, read.deepSearch!!.gaps to read.deepSearch!!.gapSeconds)
+        assertEquals(1 to 12.3, read.deepSearch!!.skippedGaps to read.deepSearch!!.skippedSeconds)
         assertNull(read.settings["deepSearch"])                                          // no setting
         assertEquals(4.0, read.stageSeconds.getValue("deepSearch"), 1e-9)
         // the rows stay: the finds are only possible points for the review

@@ -135,7 +135,10 @@ class OnnxRoughRunner(
         return true
     }
 
-    /** B-83: the seconds of the real gaps of this run ([deepGapSeconds]), or null when the rows are not known yet. */
+    /**
+     * B-83: the gap seconds that the deep search of this run reads, or null when the rows are not known yet: before the
+     * serve step the real gaps x [SEARCHED_SHARE], after it the searched gaps ([deepGapSeconds]).
+     */
     private var deepGap: Double? = null
 
     /**
@@ -344,9 +347,13 @@ class OnnxRoughRunner(
                 loaded = { code -> modelsOpen(code, rangeMs, timelineSeconds) },
             )
             val input = serveInputOf(settings)
-            // B-83: the rows are known, so the deep search time comes from the real gaps (the remaining time)
-            deepGap = deepGapSeconds(result, range, input, settings.deepSearch)
-            deepGap?.let { feed.stageSeconds(DetectStage.DEEP, it * deepGapSecondsFor(threads, costs = costs) * speed().deep) }
+            // B-83: the rows are known, so the deep search time comes from the real gaps (the remaining time). The serve
+            // step gives the reads that show the complete gaps, so before it the usual share of the gaps counts
+            fun gapTime(seconds: Double?) {
+                deepGap = seconds
+                seconds?.let { feed.stageSeconds(DetectStage.DEEP, it * deepGapSecondsFor(threads, costs = costs) * speed().deep) }
+            }
+            gapTime(deepGapSeconds(result, range, input, settings.deepSearch)?.let { it * SEARCHED_SHARE })
             var serveSeconds: Double? = null
             var serveFailed = false
             val serve = if (RoughServeStage.available(modelDir) && result.rows.isNotEmpty()) {
@@ -370,7 +377,8 @@ class OnnxRoughRunner(
                     it?.let { o -> log.text("serve second pass (E496): ${o.secondPass} rows, ${o.secondRead} with a sure serve") }
                 }
             } else null
-            // B-83: the deep search after the serve step
+            // B-83: the deep search after the serve step, with the time of the gaps that it searches
+            gapTime(deepGapSeconds(result, range, input, settings.deepSearch, serve))
             val deepStart = System.nanoTime()
             val deep = deepStep(settings, result, serve, range, File(File(work, RoughResume.FOLDER), "deep"), input, onProgress, log::text,
                 firstCall { modelsOpen(RoughDeepStage.DEEP, rangeMs, timelineSeconds) })
@@ -412,16 +420,19 @@ class OnnxRoughRunner(
      * deep search failed ([text] gets the stack trace and the counts).
      */
     /**
-     * B-83: the gap seconds that the deep search reads in the run [result] ([RoughDeepSearch.gaps]), before the serve
-     * step (so with all rows); null when the stage does not run. Only for the time estimate: a fault gives null.
+     * B-83: the gap seconds that the deep search reads in the run [result] ([RoughDeepSearch.gaps]) with the serve reads
+     * [serve]; null: before the serve step, or it did not run (then all gaps). Null when the stage does not run. Only for
+     * the time estimate: a fault gives null.
      */
-    internal fun deepGapSeconds(result: RoughPipeline.Result, range: Pair<Int, Int>?, input: RoughServeInput, deep: Boolean = true): Double? {
+    internal fun deepGapSeconds(
+        result: RoughPipeline.Result, range: Pair<Int, Int>?, input: RoughServeInput, deep: Boolean = true, serve: RoughServeStage.Output? = null,
+    ): Double? {
         if (!deep || !deepRuns()) return null
         return runCatching {
             val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
             val r1 = RoughDeepStage.r1Rows(result.rows, result.rows, RoughDeepStage.curveOf(curveJson(result)))
-            RoughDeepSearch.gaps(RoughDeepSearch.Input(files, result.rows, null, r1, input.doubles,
-                range?.let { it.first.toDouble()..it.second.toDouble() })).sumOf { it.t1 - it.t0 }
+            RoughDeepSearch.gaps(RoughDeepSearch.Input(files, result.rows, serve, r1, input.doubles,
+                range?.let { it.first.toDouble()..it.second.toDouble() })).searched.sumOf { it.t1 - it.t0 }
         }.getOrNull()
     }
 
@@ -594,6 +605,8 @@ class OnnxRoughRunner(
         "failed" to d.failed,
         "gaps" to d.gaps,
         "gapSeconds" to d.gapSeconds,
+        "skippedGaps" to d.skippedGaps,
+        "skippedSeconds" to d.skippedSeconds,
         "finds" to d.finds.map { f ->
             fun s(v: Double?) = v?.let { Math.round(it * 1000) / 1000.0 }
             linkedMapOf("toss" to s(f.toss), "end" to s(f.end), "serverNear" to f.serverNear, "serveSide" to f.serveSide,
@@ -737,12 +750,11 @@ class OnnxRoughRunner(
          */
         /**
          * Detection steps (S4, the author 2026-12-18): the rows with an ok court ("found") and the rows that the serve
-         * step checked ("rows"), the same counts as [serveWarnings], for the analytics. Null for singles (then the result
-         * has no "court" field, as before): since 2026-12-26 the serve step also finds the court of singles rows (the far
-         * player rule), but the field stays a doubles field.
+         * step checked ("rows"), the same counts as [serveWarnings], for the analytics. Null when the serve step has no
+         * court rows (singles): then the result has no "court" field.
          */
         internal fun courtJson(serve: RoughServeStage.Output?): Map<String, Int>? =
-            serve?.takeIf { it.doubles }?.courts?.takeIf { it.isNotEmpty() }?.let { courts -> mapOf("found" to courts.count { it != null }, "rows" to courts.size) }
+            serve?.courts?.takeIf { it.isNotEmpty() }?.let { courts -> mapOf("found" to courts.count { it != null }, "rows" to courts.size) }
 
         internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> {
             if (rows == 0) return emptyList()
@@ -812,6 +824,8 @@ class OnnxRoughRunner(
          * 75.6 s with the models on WebGPU; the iPhone piece 66.3 s): 0.18 with the CPU decode ([CPU_DECODE]).
          * 2026-12-27 (2.1.0, the serve step also finds the court of singles rows): 0.26. Yana 1260 to 1860 s (720 read
          * seconds), all on the CPU: 188 s; the models on WebGPU and the CPU decode: 95 s ([SERVE_MODEL_SHARE] 0.64).
+         * Later on 2026-12-27 the court of singles went out again. The value stays: doubles need the court, and the estimate
+         * does not know the format. For singles it is about 2 min too long for a match of 90 min.
          */
         const val SERVE_SECONDS = 0.26
 
@@ -832,11 +846,18 @@ class OnnxRoughRunner(
         const val GAP_SHARE = 0.6
 
         /**
-         * B-83: the deep search for one second of video before the run: [DEEP_GAP_SECONDS] × [GAP_SHARE], 90 min
-         * for each hour of video on the dev PC with no GPU (16 min with the GPU). When the rows are known, the runner
-         * uses the real gaps ([deepGapSeconds]).
+         * B-98: the share of the gap seconds that the deep search reads, before the serve step shows the complete gaps
+         * ([RoughDeepSearch.complete]). The rule on the results of 3 full matches (2026-12-27): 0.63 (m1220), 0.52 (m1116)
+         * and 0.41 (m1030). The value is just above the highest one: a long estimate is the safe side.
          */
-        const val DEEP_SECONDS = DEEP_GAP_SECONDS * GAP_SHARE
+        const val SEARCHED_SHARE = 0.65
+
+        /**
+         * B-83: the deep search for one second of video before the run: [DEEP_GAP_SECONDS] × [GAP_SHARE] ×
+         * [SEARCHED_SHARE], 58.5 min for each hour of video on the dev PC with no GPU (11 min with the GPU). When the rows
+         * are known, the runner uses the real gaps ([deepGapSeconds]).
+         */
+        const val DEEP_SECONDS = DEEP_GAP_SECONDS * GAP_SHARE * SEARCHED_SHARE
 
         /** B-83: the system property that turns the deep search off ("off"; tests and support only, no control in the app). */
         const val DEEP_PROPERTY = "bananashot.deepSearch"
@@ -847,7 +868,7 @@ class OnnxRoughRunner(
             os: String = System.getProperty("os.name").orEmpty(),
             arch: String = System.getProperty("os.arch").orEmpty(),
             costs: DecodeCosts = CPU_DECODE,
-        ): Double = costs.deepGap * GAP_SHARE * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
+        ): Double = costs.deepGap * GAP_SHARE * SEARCHED_SHARE * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
 
         /** B-83: the deep search for one second of gap on a computer with [logical] processors (the same rule). */
         internal fun deepGapSecondsFor(
@@ -915,6 +936,7 @@ class OnnxRoughRunner(
          * The estimate of the 3 matches of 2026-12-27: 1.00 (m1220), 1.15 (m1116) and 1.02 (m1030) of the real time. m1116
          * is high: the search ran faster than in the piece of the fit, and the match has fewer rows for each hour. Its
          * gaps are 59 % of the read seconds, so [GAP_SHARE] is not the cause. Lower values make the other two too short.
+         * These numbers are of before the skip of the complete gaps ([SEARCHED_SHARE]).
          */
         val GPU_DECODE = DecodeCosts(
             image = 93.0 / 900, perVideoSecond = 107.0 / 900, outside = 0.87, serve = 0.24,
@@ -1045,7 +1067,8 @@ class OnnxRoughRunner(
  * [OnnxRoughRunner.GPU_DECODE]): [image] the image stage for each cost second ([OnnxRoughRunner.costSeconds]),
  * [perVideoSecond] the media, sound, image and rally stages together, [outside] the cost of one second outside the read
  * seconds, [serve] the serve step for each read second, [deepGap] the deep search for each gap second (before the run:
- * × [OnnxRoughRunner.GAP_SHARE] for each read second), and the shares of the model part of each stage ([DeviceSpeed]).
+ * × [OnnxRoughRunner.GAP_SHARE] × [OnnxRoughRunner.SEARCHED_SHARE] for each read second),
+ * and the shares of the model part of each stage ([DeviceSpeed]).
  */
 class DecodeCosts(
     val image: Double,

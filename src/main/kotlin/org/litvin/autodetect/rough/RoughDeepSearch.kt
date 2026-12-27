@@ -18,7 +18,9 @@ import kotlin.math.ceil
  * The method is the lab method of the deep search speed night (ws/s5/a_cov, "ps6" = trk6 with prefetch; the lab
  * scripts labtrig.py, trk.py, labeval.py and bwd.py are the reference):
  * 1. Gaps: the stretches of the match range with no row (found rows and removed rows), [MIN_GAP_S] or longer (cut at
- *    the file ends). The R1 rows are read (B-83 R1, 2026-12-22): a toss there gives its serve to the R1 row.
+ *    the file ends). The R1 rows are read (B-83 R1, 2026-12-22): a toss there gives its serve to the R1 row. A short gap
+ *    where the serve order shows that no point is missing is not searched ([complete], [COMPLETE_GAP_S]; B-98, the user,
+ *    2026-12-27).
  * 2. Trigger pass: 4 pictures each second of each gap (the user, 2026-12-26: the keyframes and the frames nearest to
  *    the quarters between them, [QUICK_RATE], one decode; before: the keyframes only). The full detector
  *    ([RoughServe.nearFar]) at the gap start, then each [TRACK_S], or [RETRY_S] after a player is missing or lost (crop
@@ -27,10 +29,8 @@ import kotlin.math.ceil
  *    last crop pose. The pose on the 2 player boxes ([GROW] larger). A trigger: the near wrist, or the wrist of a far
  *    player of [FAR_MIN_PX] or more, is [TRIGGER] or more ([RoughServe.wristUp]). Triggers less than [MERGE_S] apart
  *    are one group.
- *    Singles (S5 T3, 2026-12-26): with a trusted court (the trusted row court of the serve step nearest in time,
- *    [courtsOf]; a camera can move slowly during a match), the far player of each detector picture is the person
- *    nearest to the doubles court ([RoughServe.nearFar]); with no trusted court, the rule of the middle. Doubles: the
- *    rule of the middle.
+ *    Singles use no court (the user, 2026-12-27: no court detection for singles in 2.1.0). Doubles use it for the side
+ *    only.
  * 3. A group that starts within [EDGE_AFTER_END_S] after the end of a found or removed row is not read (it belongs to
  *    the row).
  * 4. Dense read of each group: the pictures of the lab 10/s grid ([TEN_FROM_S]..[TEN_TO_S] around the group) nearest to
@@ -38,16 +38,10 @@ import kotlin.math.ceil
  *    detector on the grid picture nearest each whole second, the pose on the 2 player boxes, linear between these
  *    pictures (as [RoughServeDense.boxAt]). The toss by [RoughServeDense.toss]; the side: singles the diagonal rule
  *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles] with the trusted row court
- *    nearest in time). Singles: the far player of the detector pictures by the court rule of step 2. Singles, the
- *    two-arm rule (the user, 2026-12-27): an event of two arms ([RoughServeDense.twoArms]) comes before a toss of one
- *    arm ([firstServe]).
+ *    nearest in time, [courtsOf]: a camera can move slowly during a match). Singles, the two-arm rule (the user,
+ *    2026-12-27): an event of two arms ([RoughServeDense.twoArms]) comes before a toss of one arm ([firstServe]).
  * 5. Filters: no toss less than [EDGE_BEFORE_START_S] before the start of a found or removed row, and no toss inside
- *    such a row. Singles, the place rule (the user, 2026-12-26): no toss of a player who surely does not stand where a
- *    server can stand ([RoughServePlace]); the next toss of the group takes its place ([firstServe]). The court is that
- *    of the picture of the toss (the user, 2026-12-27; [CourtTrack.scan], from the court of the nearest clip). When this
- *    scan is not trusted, not clear, or far from the courts of the clips around the toss, these courts must agree
- *    ([RoughServePlace.withScan]). These tosses are
- *    no serves, so they take no part in the rules of step 6.
+ *    such a row.
  * 6. Fault rules (bwd.py, the backward variant 5-12 s, row start): forward, the next row read of the same end and
  *    side [FAULT_FROM_S]..[FAULT_TO_S] s later, or a later toss of the same end and side more than [SECOND_TO_S] and up
  *    to [FAULT_TO_S] s later before the next row; backward, the read of the row before (its start) or an earlier toss
@@ -106,10 +100,10 @@ class RoughDeepSearch(
     )
 
     /**
-     * Why a toss is not a find: the fault rule forward, the second-serve rule backward, an edge filter, the near-row
-     * rule (the first serve of the next row), or the place rule ([RoughServePlace]).
+     * Why a toss is not a find: the fault rule forward, the second-serve rule backward, an edge filter, or the near-row
+     * rule (the first serve of the next row).
      */
-    enum class Drop { FAULT, SECOND_SERVE, EDGE, NEAR_ROW, PLACE }
+    enum class Drop { FAULT, SECOND_SERVE, EDGE, NEAR_ROW }
 
     /**
      * A toss that is not a find, with the reason (for the log). A group that is not read ([Drop.EDGE] before the dense
@@ -119,6 +113,7 @@ class RoughDeepSearch(
 
     /**
      * The result: [finds] in time order; [dropped]; the counts of the run: [gaps] and [gapSeconds] (the read gaps),
+     * [skippedGaps] and [skippedSeconds] (the complete gaps, not searched),
      * [groups] (trigger groups), [pictures] (with a person), [detectorCalls]; [seconds] = wall time of the run, of it
      * [triggerSeconds] in the trigger pass and [denseSeconds] in the dense read (of this run, not of saved parts);
      * [lostCalls]: the detector calls at once after a lost player (fix 1), also counted in [detectorCalls].
@@ -140,6 +135,8 @@ class RoughDeepSearch(
         val dense4: Int = 0,
         val dense10: Int = 0,
         val lostCalls: Int = 0,
+        val skippedGaps: Int = 0,
+        val skippedSeconds: Double = 0.0,
     )
 
     /**
@@ -175,6 +172,9 @@ class RoughDeepSearch(
     /** A gap of the file [file] (index in [Input.files]) from [t0] to [t1] (seconds of the file). */
     data class Gap(val file: Int, val t0: Double, val t1: Double)
 
+    /** The gaps of a run: [searched], and [skipped] (complete: no point is missing there, [complete]). */
+    internal class Gaps(val searched: List<Gap>, val skipped: List<Gap>)
+
     /** The people of one picture, for the lab checks: [part] "trigger" or "dense", the file, the picture time in the file. */
     fun interface Pictures {
         fun picture(part: String, file: Int, t: Double, near: RoughPose.Person?, far: RoughPose.Person?)
@@ -194,9 +194,12 @@ class RoughDeepSearch(
         cancel: () -> Boolean = { false },
         resume: File? = null,
         key: String = "",
-    ): Output = runGaps(input, gaps(input), progress, cancel, resume, key)
+    ): Output = gaps(input).let { runGaps(input, it.searched, progress, cancel, resume, key, skipped = it.skipped) }
 
-    /** [run] on the given [gaps] (the lab checks give the gaps of the lab). [people] gets the people of each picture. */
+    /**
+     * [run] on the given [gaps] (the lab checks give the gaps of the lab). [people] gets the people of each picture.
+     * [skipped]: the gaps that are not searched, only for the counts of the output.
+     */
     internal fun runGaps(
         input: Input,
         gaps: List<Gap>,
@@ -206,6 +209,7 @@ class RoughDeepSearch(
         key: String = "",
         people: Pictures? = null,
         quick: Quick = Quick(),
+        skipped: List<Gap> = emptyList(),
     ): Output {
         val wall = System.nanoTime()
         val files = input.files
@@ -220,19 +224,15 @@ class RoughDeepSearch(
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "deep-search-pictures").apply { isDaemon = true } }
         try {
             return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads, cancel = cancel).use { pose ->
-                // the trusted row courts of each file: doubles for the side rule, singles for the far player (the person
-                // nearest to the court) and for the place rule. Always the court nearest in time: the camera can move
+                // doubles, for the side rule: the trusted row courts of each file. The court nearest in time to the middle
+                // of the gap: the camera can move
                 val courts = courtsOf(input)
-                // one court for a gap (the nearest to its middle): the close look mixes its pictures with those of the
-                // trigger pass, so both must choose the far player with the same court
-                val gapCourt = gaps.map { g -> RoughServePlace.nearest(courts[g.file], (g.t0 + g.t1) / 2 + files[g.file].startS) }
+                val gapCourt = gaps.map { g -> nearest(courts[g.file], (g.t0 + g.t1) / 2 + files[g.file].startS) }
                 fun courtOf(gr: Group): DoubleArray? {
                     val t = gr.start - files[gr.file].startS
                     return gaps.indices.firstOrNull { gaps[it].file == gr.file && t >= gaps[it].t0 - 1e-6 && t <= gaps[it].t1 + 1e-6 }?.let { gapCourt[it] }
                 }
-                fun farCourt(c: DoubleArray?): ((Double, Double) -> DoubleArray)? =
-                    if (input.doubles) null else c?.let { RoughServeStage.courtMap(it) }
-                // the place rule and the two-arm rule are for singles: not when the match, or the people of the serve step, show
+                // the two-arm rule is for singles: not when the match, or the people of the serve step, show
                 // doubles (no doubles match with marked serves checked them)
                 val singles = !input.doubles && input.serve?.seen != "doubles"
                 // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
@@ -281,7 +281,7 @@ class RoughDeepSearch(
                     val g = gaps[p.k]
                     val f = files[g.file]
                     val (w, h) = RoughMedia.frameSize(f.probe)
-                    if (p.first) { tracker = Tracker(pose, w, h, farCourt(gapCourt[p.k])); found = ArrayList(); gapPictures = 0; gapCalls = 0; gapQuick = ArrayList() }
+                    if (p.first) { tracker = Tracker(pose, w, h); found = ArrayList(); gapPictures = 0; gapCalls = 0; gapQuick = ArrayList() }
                     for ((j, img) in decoded.withIndex()) {
                         if (cancel()) throw InterruptedException("stopped")
                         val t = p.times[j]
@@ -344,10 +344,6 @@ class RoughDeepSearch(
                 val groupTosses = HashMap<Int, Map<String, List<Toss>>>()
                 var dense4 = 0
                 var dense10 = 0
-                // the court scans of the place rule: group and picture -> the trusted court (empty: not trusted)
-                val scanned = HashMap<Pair<Int, Int>, List<CourtTrack.Scan>>()
-                val scanChanged = HashSet<Pair<Int, Double>>()
-                var scanNanos = 0L
                 fun readDense(k: Int, plan: DensePlan): Future<List<ByteArray?>> {
                     val j = groups[k].file
                     val f = files[j]
@@ -368,7 +364,7 @@ class RoughDeepSearch(
                     val (w, h) = RoughMedia.frameSize(f.probe)
                     val img = HashMap<Int, ByteArray?>()
                     plan.read.forEachIndexed { q, idx -> img[idx] = decoded.getOrNull(q) }
-                    val r = denseRead(pose, plan, img, w, h, cancel, farCourt(courtOf(gr))) { idx ->
+                    val r = denseRead(pose, plan, img, w, h, cancel) { idx ->
                         media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, startOf(gr.file)).firstOrNull()
                     }
                     val p4 = if (ten) densePlan4(k) else plan
@@ -384,41 +380,15 @@ class RoughDeepSearch(
                         Quick.CLOSE_4Q -> closeQ(pics4, quickPics?.get(gr.file).orEmpty(), gr.start - f.startS, gr.end - f.startS)
                         else -> pics4
                     }
-                    // the court of the decoded picture nearest to [t] (seconds of the file), from the court of the nearest clip
-                    fun scanAt(t: Double): CourtTrack.Scan? {
-                        val idx = scanPicture(img.keys.filter { img[it] != null }.associateWith { plan.ten[it] }, t) ?: return null
-                        val from = RoughServePlace.nearest(courts[gr.file], t + f.startS) ?: return null
-                        return scanned.getOrPut(k to idx) {
-                            val t0 = System.nanoTime()
-                            try {
-                                CourtTrack(CourtDetect(w, h), 0) { null }.scan(img[idx]!!, from)
-                            } catch (e: Exception) {
-                                if (e is InterruptedException) throw e
-                                logger.warn(e) { "The court scan of a toss failed" }
-                                null
-                            }.also { scanNanos += System.nanoTime() - t0 }.let { listOfNotNull(it) }
-                        }.firstOrNull()
-                    }
-                    // the place rule: the player of the toss at [t] (seconds of the file) does not stand where a server can stand
-                    fun outside(ps: List<RoughServeDense.Pic>, near: Boolean, t: Double): Boolean {
-                        if (!singles) return false
-                        fun on(scan: CourtTrack.Scan?) = RoughServePlace.outside(ps, near, t, h, RoughServePlace.withScan(courts[gr.file], t + f.startS, near, w, scan))
-                        val clips = on(null)
-                        // no visible feet: no court can change the answer. A toss that the edge rule drops gets a scan too: the
-                        // answer decides if the group gives another toss
-                        if (RoughServePlace.feetBefore(ps, near, t, h).size < RoughServePlace.MIN_PICTURES) return clips
-                        val scan = scanAt(t) ?: return clips
-                        return on(scan).also { if (it != clips) scanChanged.add(k to t) }
-                    }
                     // the toss, the end and the side of the app: on the pictures of the close look [Quick.close]
                     fun first(ps: List<RoughServeDense.Pic>): Toss? {
-                        val out = firstServe(ps, ::rule, singles) { near, t -> outside(ps, near, t) } ?: return null
+                        val out = firstServe(ps, ::rule, singles) ?: return null
                         return out.copy(t = out.t + f.startS, groupStart = gr.start, groupEnd = gr.end)
                     }
-                    tosses[k] = first(picsOf(quick.close))?.let { RoughDeepStore.Toss(it.t, it.near, it.side, it.outside, it.armsOnly) }
+                    tosses[k] = first(picsOf(quick.close))?.let { RoughDeepStore.Toss(it.t, it.near, it.side, it.armsOnly) }
                     if (lab) {
                         fun all(ps: List<RoughServeDense.Pic>): List<Toss> =
-                            RoughServeDense.serves(ps, tossRule(::rule)).map { (tt, sv) -> Toss(tt.t + f.startS, tt.near, sv.side, gr.start, gr.end, outside(ps, tt.near, tt.t)) }
+                            RoughServeDense.serves(ps, tossRule(::rule)).map { (tt, sv) -> Toss(tt.t + f.startS, tt.near, sv.side, gr.start, gr.end) }
                         val names = if (quick.variants) listOf(Quick.CLOSE_4, Quick.CLOSE_10, Quick.CLOSE_4Q).flatMap { c -> listOf(c to false, c to true) }
                         else listOf(quick.close to quick.allTosses)
                         groupTosses[k] = names.associate { (c, a) -> Quick.name(c, a) to picsOf(c).let { if (a) all(it) else listOfNotNull(first(it)) } }
@@ -431,22 +401,18 @@ class RoughDeepSearch(
                     calls += r.calls
                 }
                 val denseS = (System.nanoTime() - denseStart) / 1e9
-                if (scanned.isNotEmpty()) logger.info { String.format(Locale.ROOT, "Deep search: %d court scans, %d trusted, %d clear, %d answers changed, %.1f s",
-                    scanned.size, scanned.values.count { it.isNotEmpty() }, scanned.values.count { v -> v.any { it.clear } }, scanChanged.size, scanNanos / 1e9) }
                 // 5. and 6. the filters and the fault rules
                 val reads = input.rows.indices.map { input.serve?.serves?.getOrNull(it) }
                 val rowReads = input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start }
                 fun tossesOf(name: String) = read.flatMap { (k, _) -> groupTosses[k]?.get(name).orEmpty() }
-                val readTosses = read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end, it.outside, it.armsOnly) } }
-                val doubtful = RoughServePlace.doubtful(readTosses.map { it.outside })
-                if (doubtful) logger.warn { "Deep search: ${readTosses.count { it.outside }} of ${readTosses.size} tosses are outside the serve place, so the place rule is not used" }
-                val (finds, gone) = if (!lab) decide(if (doubtful) readTosses.map { it.copy(outside = false) } else readTosses, rowReads, input.r1)
+                val readTosses = read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end, it.armsOnly) } }
+                val (finds, gone) = if (!lab) decide(readTosses, rowReads, input.r1)
                 else decide(tossesOf(Quick.name(quick.close, quick.allTosses)), rowReads, input.r1)
                 val variants = if (!quick.variants) emptyMap() else listOf(Quick.CLOSE_4, Quick.CLOSE_10, Quick.CLOSE_4Q)
                     .flatMap { c -> listOf(Quick.name(c, false), Quick.name(c, true)) }.associateWith { decide(tossesOf(it), rowReads, input.r1).first }
                 progress(1.0)
                 Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS,
-                    variants, dense4, dense10, lost)
+                    variants, dense4, dense10, lost, skipped.size, skipped.sumOf { it.t1 - it.t0 })
                     .also { logger.info { summary(it) } }
             }
         } finally {
@@ -466,8 +432,8 @@ class RoughDeepSearch(
 
     /** The two model steps of the [Tracker] (a lab or test reader can replace the models). */
     internal interface PoseReader {
-        /** The near and the far player of a picture ([RoughPose.players]; [toCourt]: the court rule of the far player). */
-        fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?): Pair<RoughPose.Person?, RoughPose.Person?>
+        /** The near and the far player of a picture ([RoughPose.players]). */
+        fun players(img: ByteArray, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?>
 
         /** The pose on [box] ([RoughPose.poseBox]). */
         fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person
@@ -475,7 +441,7 @@ class RoughDeepSearch(
 
     /** The models. */
     private class ModelReader(private val pose: RoughPose) : PoseReader {
-        override fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?) = pose.players(img, w, h, toCourt)
+        override fun players(img: ByteArray, w: Int, h: Int) = pose.players(img, w, h)
         override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?) = pose.poseBox(img, w, h, box, next)
     }
 
@@ -486,16 +452,9 @@ class RoughDeepSearch(
      * [LOST], the detector runs again on the same picture, and the poses of that picture come from the new boxes
      * (Yana's match, point 28: the near player walked out of the box 2 s before the toss, and the box stayed on an
      * empty place for 3 s). Still missing after it: the next detector after [RETRY_S], as before.
-     * [toCourt]: the court rule of the far player of each detector call, also of the call at once after a lost player
-     * ([RoughServe.nearFar]); null: the rule of the middle.
      */
-    internal class Tracker(
-        private val pose: PoseReader,
-        private val w: Int,
-        private val h: Int,
-        private val toCourt: ((Double, Double) -> DoubleArray)? = null,
-    ) {
-        constructor(pose: RoughPose, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null) : this(ModelReader(pose), w, h, toCourt)
+    internal class Tracker(private val pose: PoseReader, private val w: Int, private val h: Int) {
+        constructor(pose: RoughPose, w: Int, h: Int) : this(ModelReader(pose), w, h)
 
         private var lastDet = Double.NEGATIVE_INFINITY
         private val ref = arrayOfNulls<RoughPose.Person>(2)
@@ -511,7 +470,7 @@ class RoughDeepSearch(
             private set
 
         private fun detect(t: Double, img: ByteArray) {
-            val (n, f) = pose.players(img, w, h, toCourt)
+            val (n, f) = pose.players(img, w, h)
             calls++
             ref[0] = n
             ref[1] = f
@@ -571,16 +530,15 @@ class RoughDeepSearch(
     /**
      * The dense read: the detector ([RoughServe.nearFar]) on the anchors that the boxes need (from the read pictures out,
      * until the player is found), the pose on the 2 player boxes of each read picture. [img] has the decoded pictures
-     * (index in [DensePlan.ten]); [more] decodes a picture that is not in it. [toCourt]: the court rule of the far
-     * player ([RoughServe.nearFar]); null: the rule of the middle.
+     * (index in [DensePlan.ten]); [more] decodes a picture that is not in it.
      */
     private fun denseRead(pose: RoughPose, plan: DensePlan, img: HashMap<Int, ByteArray?>, w: Int, h: Int, cancel: () -> Boolean,
-                          toCourt: ((Double, Double) -> DoubleArray)?, more: (Int) -> ByteArray?): DenseRead {
+                          more: (Int) -> ByteArray?): DenseRead {
         var calls = 0
         val det = HashMap<Int, Pair<RoughPose.Person?, RoughPose.Person?>?>()
         fun players(a: Int): Pair<RoughPose.Person?, RoughPose.Person?>? = det.getOrPut(a) {
             val pic = if (img.containsKey(a)) img[a] else more(a).also { img[a] = it }
-            pic?.let { calls++; pose.players(it, w, h, toCourt) }
+            pic?.let { calls++; pose.players(it, w, h) }
         }
         fun player(a: Int, near: Boolean): RoughPose.Person? = players(a)?.let { if (near) it.first else it.second }
         // true when boxAt(i, near) needs no new detector run (the anchors that it reads are done)
@@ -634,9 +592,11 @@ class RoughDeepSearch(
         return DenseRead(pics, calls)
     }
 
-    /** A toss of a group (timeline s) and its group. [outside]: the player surely does not stand where a server can stand ([RoughServePlace]). [armsOnly]: a two-arm event
-     * with no toss of one arm near it ([firstServe]); in the fault rules it does not drop a toss of one arm ([decide]). */
-    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double, val outside: Boolean = false, val armsOnly: Boolean = false)
+    /**
+     * A toss of a group (timeline s) and its group. [armsOnly]: a two-arm event with no toss of one arm near it
+     * ([firstServe]); in the fault rules it does not drop a toss of one arm ([decide]).
+     */
+    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double, val armsOnly: Boolean = false)
 
     /** A row (timeline s; [end] = the whole-second end) and its serve read (null: none). */
     internal data class RowRead(val start: Double, val end: Double, val read: RoughServe.Serve?)
@@ -646,13 +606,26 @@ class RoughDeepSearch(
 
         /** One line of the times and the counts of a run (the app log; the runner writes the same values to run.log). */
         fun summary(o: Output): String = String.format(Locale.ROOT,
-            "Deep search: %d gaps (%.0f s), keyframe pass %.1f s, dense read %.1f s, all %.1f s, %d groups, %d pictures, " +
+            "Deep search: %d gaps (%.0f s), skipped %d complete (%.0f s), keyframe pass %.1f s, dense read %.1f s, all %.1f s, " +
+                "%d groups, %d pictures, " +
                 "%d detector calls (%d after a lost player), %d finds (%d sure), %d dropped",
-            o.gaps, o.gapSeconds, o.triggerSeconds, o.denseSeconds, o.seconds, o.groups, o.pictures, o.detectorCalls, o.lostCalls,
+            o.gaps, o.gapSeconds, o.skippedGaps, o.skippedSeconds, o.triggerSeconds, o.denseSeconds, o.seconds,
+            o.groups, o.pictures, o.detectorCalls, o.lostCalls,
             o.finds.size, o.finds.count { it.sure }, o.dropped.size)
 
         const val STAGE = "deepSearch"
         const val MIN_GAP_S = 4.0
+
+        /**
+         * A gap between 2 found rows is searched when it is this long (s) or longer, also when their serves show a complete
+         * order ([complete]). The serves go deuce, ad, deuce, so between 2 serves of the same end and the other side no
+         * single point is missing. At the end of a game the order can look complete when a point is missing (the next game
+         * starts with deuce), and 2 missing points in a row always look complete. But a missing point makes the gap longer.
+         * Checked on 3 singles matches (2026-12-27, rows taken out): 0 of 496 single rows and 0 of 493 pairs in a row were
+         * in a gap that this rule skips. With 40 s, 4 of 496 were.
+         */
+        const val COMPLETE_GAP_S = 30.0
+
         const val TRACK_S = 6.0
         const val RETRY_S = 3.0
         const val LOST = 0.3f
@@ -706,14 +679,11 @@ class RoughDeepSearch(
          */
         const val QUICK_RATE = 4
 
-        /** The place rule scans the court on the decoded picture nearest to the toss, at most this far (s) from it. */
-        const val SCAN_NEAR_S = 0.3
-
         /** A toss of one arm this near (s) to a two-arm event, at the same end, confirms it ([Toss.armsOnly]). */
         const val ARMS_TOSS_S = 1.5
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v6:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-3-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"
+        const val METHOD = "deep-v8:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_sidecourt-gap_armsfirst0.3-0.5-1-2.5-1.5_skipcomplete30"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -744,29 +714,21 @@ class RoughDeepSearch(
         internal const val SAME_PICTURE_S = 0.02
 
         /**
-         * The serve of a group with the pictures [ps], with the side of [rule]. The first of these with a player who is not
-         * [outside] the serve place:
-         * 1. With [arms] (singles): the two-arm events ([RoughServeDense.twoArms]; the user, 2026-12-27). Two arms are a better sign of a serve than
-         *    one raised arm, which can come before the serve in the same group.
-         * 2. The first toss of one arm ([RoughServeDense.toss]), then the other tosses of the group.
-         * When there is none, the first toss (or event) with [Toss.outside]. The times are those of [ps].
+         * The serve of a group with the pictures [ps], with the side of [rule]; null: none. The times are those of [ps].
+         * 1. With [arms] (singles): the first two-arm event ([RoughServeDense.twoArms]; the user, 2026-12-27). Two arms are
+         *    a better sign of a serve than one raised arm, which can come before the serve in the same group.
+         * 2. The first toss of one arm ([RoughServeDense.toss]).
          *
          * On the saved poses of the 170 marked serves, at the pictures of the app, this order sees 159 serves (tosses only:
          * 149); without the match that made the limits, 121 of 126 (119). In other matches an event can also come before the
          * real serve of its group (Igor 1:47:40), and it can be no serve (Stas 98:38): with no toss of one arm at the same
          * end within [ARMS_TOSS_S] it is [Toss.armsOnly], so it cannot drop a toss of one arm in the fault rules.
          */
-        internal fun firstServe(ps: List<RoughServeDense.Pic>, rule: (List<RoughServeDense.Pic>, RoughServeDense.Toss) -> RoughServe.Serve, arms: Boolean = true, outside: (Boolean, Double) -> Boolean): Toss? {
-            fun serve(t: RoughServeDense.Toss, side: String?, out: Boolean = false, armsOnly: Boolean = false) = Toss(t.t, t.near, side, t.t, t.t, out, armsOnly)
-            val events = if (arms) RoughServeDense.twoArms(ps) else emptyList()
-            fun alone(e: RoughServeDense.Toss) = RoughServeDense.tosses(ps).none { it.near == e.near && abs(it.t - e.t) <= ARMS_TOSS_S }
-            events.firstOrNull { !outside(it.near, it.t) }?.let { return serve(it, rule(ps, it).side, armsOnly = alone(it)) }
-            val toss = RoughServeDense.toss(ps)
-            if (toss != null) {
-                if (!outside(toss.near, toss.t)) return serve(toss, rule(ps, toss).side)
-                RoughServeDense.serves(ps, tossRule(rule)).firstOrNull { (t, _) -> !outside(t.near, t.t) }?.let { (t, s) -> return serve(t, s.side) }
-            }
-            return (toss ?: events.firstOrNull())?.let { serve(it, rule(ps, it).side, out = true, armsOnly = toss == null && alone(it)) }
+        internal fun firstServe(ps: List<RoughServeDense.Pic>, rule: (List<RoughServeDense.Pic>, RoughServeDense.Toss) -> RoughServe.Serve, arms: Boolean = true): Toss? {
+            fun serve(t: RoughServeDense.Toss, armsOnly: Boolean) = Toss(t.t, t.near, rule(ps, t).side, t.t, t.t, armsOnly)
+            val event = if (arms) RoughServeDense.twoArms(ps).firstOrNull() else null
+            if (event != null) return serve(event, RoughServeDense.tosses(ps).none { it.near == event.near && abs(it.t - event.t) <= ARMS_TOSS_S })
+            return RoughServeDense.toss(ps)?.let { serve(it, false) }
         }
 
         /** [rule] at the toss of its pictures ([RoughServeDense.toss]). */
@@ -838,11 +800,12 @@ class RoughDeepSearch(
         /**
          * 1. The gaps of [input]: the stretches of the match range with no row (found and removed rows to their whole-second
          * end), [MIN_GAP_S] or longer (labtrig.py), cut at the file ends. The R1 rows ([Input.r1]) are not cut out: they
-         * are possible points with no serve, and a toss there joins its R1 row ([decide]).
+         * are possible points with no serve, and a toss there joins its R1 row ([decide]). A [complete] gap goes to
+         * [Gaps.skipped].
          */
-        internal fun gaps(input: Input): List<Gap> {
+        internal fun gaps(input: Input): Gaps {
             val files = input.files
-            if (files.isEmpty()) return emptyList()
+            if (files.isEmpty()) return Gaps(emptyList(), emptyList())
             val a0 = input.range?.start ?: files.first().startS
             val b0 = input.range?.endInclusive ?: (files.last().startS + files.last().seconds)
             val spans = input.rows.map { it.start to RoughRows.wholeEnd(it) }.sortedBy { it.first }
@@ -853,14 +816,39 @@ class RoughDeepSearch(
                 cur = maxOf(cur, e)
             }
             if (b0 - cur >= MIN_GAP_S) out.add(cur to b0)
-            return out.filter { it.second > it.first }.flatMap { (g0, g1) ->
+            fun inFiles(gaps: List<Pair<Double, Double>>) = gaps.flatMap { (g0, g1) ->
                 files.withIndex().mapNotNull { (j, f) ->
                     val x0 = maxOf(g0, f.startS)
                     val x1 = minOf(g1, f.startS + f.seconds)
                     if (x1 > x0) Gap(j, x0 - f.startS, x1 - f.startS) else null
                 }
             }
+            // the found rows: a row that the fault rule removed is no neighbour of a gap, so the gaps before and after it
+            // have the same 2 neighbours. With no serve step there is no read, and all gaps are searched. The same when the
+            // people show the other format than the settings (doubles run as singles): then the reads are not reliable
+            val reads = input.serve?.takeIf { it.seen == null || (it.seen == "doubles") == input.doubles }
+            val found = input.rows.withIndex().filter { (i, _) -> reads != null && i !in reads.removed }
+                .map { (i, r) -> r to reads?.serves?.getOrNull(i) }.sortedBy { it.first.start }
+            val (skipped, searched) = out.filter { it.second > it.first }.partition { (g0, g1) ->
+                val before = found.lastOrNull { it.first.start <= g0 }
+                val after = found.firstOrNull { it.first.start >= g1 }
+                before != null && after != null && complete(before.first, before.second, after.first, after.second) &&
+                    fileOf(files, before.first) === fileOf(files, after.first)
+            }
+            return Gaps(inFiles(searched), inFiles(skipped))
         }
+
+        /**
+         * True when no point is missing between the found rows [a] and [b] (neighbours) with the serve reads [ra] and [rb]:
+         * both reads are sure (an end and a side; in doubles only with a trusted court), they have the same server end and
+         * the other side, and [b] starts less than [COMPLETE_GAP_S] after the end of [a].
+         */
+        internal fun complete(a: RoughRows.Row, ra: RoughServe.Serve?, b: RoughRows.Row, rb: RoughServe.Serve?): Boolean =
+            ra != null && rb != null && ra.sure && rb.sure && ra.near == rb.near && ra.side != rb.side && b.start - a.end < COMPLETE_GAP_S
+
+        /** The file of [row] (as in the serve step). */
+        private fun fileOf(files: List<RoughServeStage.FileRef>, row: RoughRows.Row): RoughServeStage.FileRef =
+            files.lastOrNull { it.startS <= row.start + 1e-6 } ?: files.first()
 
         /**
          * The dense plan of a group from [a] to [b] (seconds of the file) on the frame times [frames]: the lab 10/s grid
@@ -898,11 +886,10 @@ class RoughDeepSearch(
 
         /**
          * 5. and 6.: the finds of [tosses] (in time order of the groups) with the rows [rows] (time order) and the R1 rows
-         * [r1]: the edge filters and the place rule, then the fault rules (bwd.py), then the near-row rule. A toss with
+         * [r1]: the edge filters, then the fault rules (bwd.py), then the near-row rule. A toss with
          * no side stays (not sure) unless the near-row rule takes it; it takes no part in the fault rules of the other tosses. A toss that
-         * a fault rule drops still counts in the fault rules of the other tosses; a toss that the place rule drops is no
-         * serve and does not count there. A two-arm event with no toss of one arm ([Toss.armsOnly]) can be a false one: it
-         * does not drop a toss of one arm.
+         * a fault rule drops still counts in the fault rules of the other tosses. A two-arm event with no toss of one arm
+         * ([Toss.armsOnly]) can be a false one: it does not drop a toss of one arm.
          */
         internal fun decide(tosses: List<Toss>, rows: List<RowRead>, r1: List<ClosedFloatingPointRange<Double>>): Pair<List<Find>, List<Dropped>> {
             val dropped = ArrayList<Dropped>()
@@ -911,8 +898,7 @@ class RoughDeepSearch(
                 val next = rows.firstOrNull { it.start >= x.t }
                 val edge = inside || (next != null && next.start - x.t < EDGE_BEFORE_START_S)
                 if (edge) dropped.add(Dropped(x.t, x.near, x.side, Drop.EDGE))
-                else if (x.outside) dropped.add(Dropped(x.t, x.near, x.side, Drop.PLACE))
-                !edge && !x.outside
+                !edge
             }
             val sure = kept.filter { it.side != null }
             fun same(near: Boolean?, side: String?, x: Toss) = near == x.near && side != null && side == x.side
@@ -938,10 +924,6 @@ class RoughDeepSearch(
             return finds.sortedBy { it.toss } to dropped.sortedBy { it.toss }
         }
 
-        /** The picture for the court scan of a toss at [t]: the key of [times] (s) nearest to it, at most [SCAN_NEAR_S] away; else null. */
-        internal fun scanPicture(times: Map<Int, Double>, t: Double): Int? =
-            times.minByOrNull { abs(it.value - t) }?.takeIf { abs(it.value - t) <= SCAN_NEAR_S }?.key
-
         /**
          * 7. The near-row rule: [Drop.NEAR_ROW] when the toss [x] is [EDGE_BEFORE_START_S]..[NEAR_ROW_S] s before the next
          * row start of [rows], and it has no side, or the read of that row is sure and shows the other server end.
@@ -953,15 +935,22 @@ class RoughDeepSearch(
             return if (x.side == null || otherEnd) Drop.NEAR_ROW else null
         }
 
+        /** A trusted court of a row: the row start (timeline s) and the 4 service-line corners ([CourtDetect.COURT4] order, px). */
+        internal class CourtAt(val t: Double, val corners: DoubleArray)
+
+        /** The court of the row nearest in time to [t]; null: no trusted court. */
+        internal fun nearest(courts: List<CourtAt>, t: Double): DoubleArray? = courts.minByOrNull { abs(it.t - t) }?.corners
+
         /**
          * For each file, the trusted courts of its rows ([RoughServeStage.Output.courts]) with the row start, in time order.
-         * Each row has its own fit, so 2 rows never have equal courts: do not look for the most common one.
+         * Doubles only: the serve step gives no court for singles. Each row has its own fit, so 2 rows never have equal
+         * courts: do not look for the most common one.
          */
-        internal fun courtsOf(input: Input): List<List<RoughServePlace.CourtAt>> {
+        internal fun courtsOf(input: Input): List<List<CourtAt>> {
             val courts = input.serve?.courts ?: emptyList()
             return input.files.map { f ->
-                input.rows.withIndex().filter { (_, r) -> (input.files.lastOrNull { it.startS <= r.start + 1e-6 } ?: input.files.first()) === f }
-                    .mapNotNull { (i, r) -> courts.getOrNull(i)?.let { RoughServePlace.CourtAt(r.start, it) } }
+                input.rows.withIndex().filter { (_, r) -> fileOf(input.files, r) === f }
+                    .mapNotNull { (i, r) -> courts.getOrNull(i)?.let { CourtAt(r.start, it) } }
                     .sortedBy { it.t }
             }
         }

@@ -35,8 +35,8 @@ object DeepSpeedCheckMain {
         val input = RoughDeepSearch.Input(listOf(file), rows, RoughServeStage.Output(serves, emptySet(), 0, rows.map { court }, doubles = doubles),
             emptyList(), doubles, j["range"][0].asDouble()..j["range"][1].asDouble())
         val ranges = j["ranges"]?.map { it[0].asDouble()..it[1].asDouble() }
-        val gaps = (if (ranges == null) RoughDeepSearch.gaps(input)
-            else ranges.flatMap { r -> RoughDeepSearch.gaps(RoughDeepSearch.Input(input.files, input.rows, input.serve, input.r1, input.doubles, r)) }).take(most)
+        val gaps = (if (ranges == null) RoughDeepSearch.gaps(input).searched
+            else ranges.flatMap { r -> RoughDeepSearch.gaps(RoughDeepSearch.Input(input.files, input.rows, input.serve, input.r1, input.doubles, r)).searched }).take(most)
         fun person(p: RoughPose.Person?): List<Float> = if (p == null) emptyList() else listOf(p.x1, p.y1, p.x2, p.y2, p.score) + p.kp.toList()
         fun up(p: RoughPose.Person?): Any = p?.let { RoughServe.wristUp(it) }?.takeIf { !it.isNaN() } ?: ""
         fun rateOf(part: String): Int = part.removePrefix("trigger").removePrefix("dense").toIntOrNull() ?: if (part == "dense") 4 else 1

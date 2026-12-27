@@ -82,15 +82,20 @@ object RoughDeepStage {
 
     /** The record of a run of the engine: [output] with its finds [finds]. */
     fun record(output: RoughDeepSearch.Output, finds: List<DeepFind>) =
-        DeepSearchRecord(ran = true, engine = ENGINE, gaps = output.gaps, gapSeconds = Math.round(output.gapSeconds * 10) / 10.0, finds = finds)
+        DeepSearchRecord(ran = true, engine = ENGINE, gaps = output.gaps, gapSeconds = tenth(output.gapSeconds),
+            skippedGaps = output.skippedGaps, skippedSeconds = tenth(output.skippedSeconds), finds = finds)
+
+    private fun tenth(v: Double) = Math.round(v * 10) / 10.0
 
     /**
-     * The line of run.log with the times and the counts of [output]: the gaps, the keyframe pass (trigger), the dense
+     * The line of run.log with the times and the counts of [output]: the gaps, the complete gaps that it did not
+     * search, the keyframe pass (trigger), the dense
      * read, all, the groups, the pictures, the detector calls (of them after a lost player), the finds (sure), the dropped tosses for each reason.
      */
     fun logLine(output: RoughDeepSearch.Output): String {
-        fun s(v: Double) = "${Math.round(v * 10) / 10.0} s"
-        return "deep search: ${output.gaps} gaps (${s(output.gapSeconds)}), trigger ${s(output.triggerSeconds)}, " +
+        fun s(v: Double) = "${tenth(v)} s"
+        return "deep search: ${output.gaps} gaps (${s(output.gapSeconds)}), skipped ${output.skippedGaps} complete (${s(output.skippedSeconds)}), " +
+            "trigger ${s(output.triggerSeconds)}, " +
             "dense ${s(output.denseSeconds)}, all ${s(output.seconds)}, ${output.groups} groups, ${output.pictures} pictures, " +
             "${output.detectorCalls} detector calls (${output.lostCalls} after a lost player), ${output.finds.size} finds (${output.finds.count { it.sure }} sure), " +
             "${output.dropped.size} dropped (" +

@@ -1489,9 +1489,9 @@ replays and comments after a file with a different frame rate.
   points has no watermark.
 - A switch in the scoreboard settings turns it off, at any time and for free.
   It is on by default. The watermark does not need a visible scoreboard.
-- The look: the ball of the logo in a light, pale lime (`#E6F2B4`). The seams and
+- The look: the ball of the logo in light lime (`#D3F35A`). The seams and
   the play triangle are holes, so the video shows through them. Next to it are
-  "BananaShot" in white and "POINTS FOUND BY AI" in a paler lime (`#EAF5C0`). All of
+  "BananaShot" in white and "POINTS FOUND BY AI" in the lime of the ball. All of
   it has 82 % opacity and a soft shadow. The text is a brand text: English in
   all languages.
 - The animation: open for 1 minute, then only the ball for 1 minute, and so on.

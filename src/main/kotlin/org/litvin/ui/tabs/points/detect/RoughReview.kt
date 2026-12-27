@@ -940,6 +940,18 @@ internal class RoughReview(
                 val h = rowHeight(c)
                 c.setBounds(x, insets.top + (height - h) / 2, w, h)
             }
+            // A narrow window (2026-12-28: Dismiss went over "Next"): Previous, Delete and Add show only their icon and
+            // key, as in the low side ([SideActions.compact]). Their full text is in the tooltip.
+            (sideActionsBox as? SideActions)?.let { actions ->
+                val parts = leftParts.filter { it.isVisible } + buttons(parent)
+                // The width that the compact buttons get back with their full texts (SideActions keeps the text in the
+                // accessible name)
+                val saving = if (!actions.compact) 0 else listOf(previousButton, deleteButton, addButton).filter { it.isVisible }.sumOf { b ->
+                    b.getAccessibleContext().accessibleName?.takeIf { it.isNotEmpty() }?.let { b.getFontMetrics(b.font).stringWidth(it) + b.iconTextGap } ?: 0
+                }
+                val need = parts.sumOf { it.preferredSize.width } + saving + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
+                actions.compact = need > parent.width - insets.left - insets.right
+            }
             var left = insets.left
             leftParts.filter { it.isVisible }.forEach { part ->
                 place(part, left, part.preferredSize.width)
@@ -1050,7 +1062,8 @@ internal class RoughReview(
                     val now = org.litvin.ui.commons.heightAtWidth(actions, w)
                     val list = height - insets.top - insets.bottom - org.litvin.ui.commons.heightAtWidth(north, w) -
                         (south.preferredSize.height - now + full) - COLUMN_NAMES_HEIGHT
-                    actions.compact = !sideCollapsed && list < MIN_LIST_ROWS * ROW_HEIGHT
+                    // While the list is collapsed, the row under the video decides ([DockLayout])
+                    if (!sideCollapsed) actions.compact = list < MIN_LIST_ROWS * ROW_HEIGHT
                 }
                 super.doLayout()
             }

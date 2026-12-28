@@ -1541,3 +1541,22 @@ warning).
 - The total bar does not go back when a later step becomes longer.
 - Not measured: a computer with 4 real cores or fewer. On such a computer with
   a GPU, the estimate can be short.
+
+### B-103 How regularly people use the app
+
+- Decided by the user on 2026-12-28, for 2.1.0. The question: which part of
+  the users are regulars, and which part uses the app only sometimes?
+- The app counts the different days with active use in a month, on the device.
+  It sends one mark when the count reaches a milestone: the 2nd, the 4th and
+  the 8th day. The mark of the first day is `user_month`, which exists already.
+- Days, not sessions: five starts in one evening are one match, not a habit.
+- Milestones, not the exact number: with few users, the numbers 23 and 24
+  could connect two sessions. There is no user ID.
+- The cockpit shows four groups for each month: randoms (1 day), occasionals
+  (2 or 3 days), regulars (4 to 7 days) and ultras (8 days or more). A group is
+  the number of one milestone minus the number of the next one.
+- Only for the month. The count of the users of a week stays as it is.
+- Limits: one person with two computers counts as two users. The users with the
+  statistics off do not count. The groups of a month are final only at its end.
+- The privacy texts of the app and of the site name the marks. The server must
+  accept the marks before the release.

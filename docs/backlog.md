@@ -1663,3 +1663,22 @@ warning).
   modal exclusion of Help also changes Windows, and no Mac test is possible
   now.
 - Done when: each fault is corrected or closed with a reason.
+
+### B-107 Lines to level the picture on the Transform tab
+
+- The author, 2026-12-28: a leveling help for the Transform tab. It draws 4
+  horizontal lines across the picture at different heights, so that the user
+  can level the picture more easily.
+- Today the user turns the picture with the rotation handle or the two
+  rotation sliders, and there is no straight line to compare with.
+- The lines stay horizontal while the picture turns under them. The user
+  compares them with the baselines, the net and the fence.
+- `CropEditorOverlay` draws the crop rectangle and the handles in the player.
+  The lines can use the same overlay.
+- The lines show only in the editor. They are never in the export, the export
+  preview or the thumbnail.
+- Open: when the lines show (a switch, or only while the user changes the
+  rotation). Make some options for the author first.
+- Related: B-99 (the rotation).
+- Done when: the author can level a tilted video with the lines, and the
+  exported video has no lines.

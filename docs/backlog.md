@@ -1619,3 +1619,23 @@ warning).
   2026-12-28): Spanish "ordenador", "computadora" and "equipo", and "agregar"
   and "añadir"; Chinese 检查 and 审阅 for the review. In Chinese, a space is
   missing before the number in "找到了38 个".
+
+### B-106 Faults from the app check of 2.1.0 on a Mac
+
+- Found on 2026-12-28 in the app check of the signed test build on an M1.
+  The Mac was operated in the background, so a fault can look different for
+  a real user. Not corrected for 2.1.0.
+- The hint "New: Detect can find the points in your video for you." stays
+  over the Detect wizard and covers the start of the title of step 3.
+- The total bar of a detection jumped from 35 % to 53 % at the start of the
+  deep search (a clip of 10 min). It did not go back.
+- Export > Advanced shows "Detected GPUs: none".
+- The English UI shows a decimal comma ("0,5 s") when the region of macOS is
+  Russian.
+- Help over a modal dialog: open Help, then Points > Scoreboard settings.
+  Help (`HelpDialog`, modeless, owned by the main window) stays above the
+  modal dialog and covers most of it. Its close button does nothing until
+  the dialog closes, because the modal dialog blocks it. Not corrected: a
+  modal exclusion of Help also changes Windows, and no Mac test is possible
+  now.
+- Done when: each fault is corrected or closed with a reason.

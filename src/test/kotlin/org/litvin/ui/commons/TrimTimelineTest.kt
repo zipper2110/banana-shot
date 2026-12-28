@@ -11,7 +11,12 @@ import kotlin.test.assertTrue
 class TrimTimelineTest {
     private val seeks = mutableListOf<Long>()
     private val commits = mutableListOf<Pair<TrimEnd, Long>>()
-    private val timeline = TrimTimeline(onSeek = { seeks += it }, onCommit = { end, ms -> commits += end to ms }).apply {
+    private val previews = mutableListOf<Pair<TrimEnd, Long?>>()
+    private val timeline = TrimTimeline(
+        onSeek = { seeks += it },
+        onCommit = { end, ms -> commits += end to ms },
+        onPreview = { end, ms -> previews += end to ms },
+    ).apply {
         setSize(800, preferredSize.height)
         render(DURATION, TrimRange(10_000, 50_000), listOf(5_000L to 8_000L, 20_000L to 25_000L))
     }
@@ -51,6 +56,49 @@ class TrimTimelineTest {
         mouse(MouseEvent.MOUSE_RELEASED, 400)
         assertEquals(emptyList(), commits)
         assertTrue(seeks.single() in 29_000L..31_000L, "seek ${seeks.single()}")
+    }
+
+    @Test
+    fun `a click on a handle with no move changes nothing`() = onEdt {
+        TrimEnd.entries.forEach { end ->
+            val x = timeline.handleX(end)
+            mouse(MouseEvent.MOUSE_PRESSED, x)
+            mouse(MouseEvent.MOUSE_RELEASED, x)
+            assertEquals(x, timeline.handleX(end), "the $end handle stays")
+        }
+        assertEquals(emptyList(), commits)
+        assertEquals(emptyList(), previews)
+        assertEquals(emptyList(), seeks)
+    }
+
+    @Test
+    fun `a click on a handle after a drag of the other handle changes nothing`() = onEdt {
+        // The user, 2026-12-28 (Mac): a click on the start handle after a drag of the end handle set the start to the
+        // time of the old drag, and the trim was lost.
+        val endX = timeline.handleX(TrimEnd.END)
+        mouse(MouseEvent.MOUSE_PRESSED, endX)
+        mouse(MouseEvent.MOUSE_DRAGGED, endX - 40)
+        mouse(MouseEvent.MOUSE_RELEASED, endX - 40)
+        val (_, newEnd) = commits.single()
+        assertEquals(TrimEnd.END to null, previews.last(), "the release ends the preview")
+        timeline.render(DURATION, TrimRange(10_000, newEnd), listOf(5_000L to 8_000L, 20_000L to 25_000L))
+        commits.clear()
+        previews.clear()
+
+        val startX = timeline.handleX(TrimEnd.START)
+        mouse(MouseEvent.MOUSE_PRESSED, startX)
+        mouse(MouseEvent.MOUSE_RELEASED, startX)
+        assertEquals(emptyList(), commits)
+        assertEquals(emptyList(), previews)
+        assertEquals(startX, timeline.handleX(TrimEnd.START))
+
+        // A drag that starts after this click begins at the real start, not at the time of the old drag.
+        mouse(MouseEvent.MOUSE_PRESSED, startX)
+        mouse(MouseEvent.MOUSE_DRAGGED, startX + 40)
+        mouse(MouseEvent.MOUSE_RELEASED, startX + 40)
+        val (end, ms) = commits.single()
+        assertEquals(TrimEnd.START, end)
+        assertTrue(ms in 12_000L..14_000L, "start $ms")
     }
 
     private companion object {

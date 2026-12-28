@@ -462,7 +462,7 @@ no new schema version. No computer data goes out.
 
 - `detect_video_s / detect_run_s` gives the speed of the detection. Without the video length, the run time
   does not count either.
-- `detect_len_<b>` of a run with a match range (waits for the OK of the user): from 2.1.0, it counts only the seconds
+- `detect_len_<b>` of a run with a match range (approved by the author, 2026-12-28): from 2.1.0, it counts only the seconds
   that the run reads (the range and 60 s at each edge). 2.0.0 also added a share of the seconds outside the range, so
   2.0.0 and 2.1.0 are not comparable for these runs.
 - `detect_rallies / detect_completed` gives the rallies per run; `detect_rallies / detect_video_s` the rallies for

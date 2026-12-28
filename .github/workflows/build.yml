@@ -2,7 +2,7 @@ name: Build
 
 # The fast check of each push: does the app compile? The workers push before a compile on the PC
 # (docs/check-levels.md, Level 1). A newer push does not stop this run, so each commit gets an answer.
-# The tests run in ci.yml and in the UI flow workflows.
+# The full tests run once a day, or by hand, in ci.yml ("Full tests"), not after each push (the user, 2026-12-28).
 on:
   push:
     branches: [ master ]

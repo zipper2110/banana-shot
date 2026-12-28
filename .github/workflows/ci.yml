@@ -1,29 +1,135 @@
-name: CI
+name: Full tests
 
+# The full tests run one time each day, and not after each push (the user, 2026-12-28). Each push to master gets only
+# build.yml (does the app compile?). One run of this workflow tests one commit with all parts:
+# - windows-unit: all unit tests on Windows.
+# - windows-ui-flow: the UI flow tests and the hotkey suite on Windows, in the test language qps.
+# - macos: all unit tests and the UI flow tests on one Mac (B-13, B-64). mac-runner-retry.yml starts this job again
+#   when it got no runner.
+# The daily run starts only when the app, the tests, pom.xml, the natives or the workflows changed after the last
+# full run that ended with a result (success or failure). A run by hand (workflow_dispatch) tests any commit, branch
+# or tag, with a choice of the parts: for example, a check of one fix on Windows needs no Mac. A pull request gets the
+# unit tests on Windows and on macOS, as before. A push never stops a run of this workflow.
 on:
-  push:
-    branches: [ main, master ]
+  schedule:
+    # 22:43 UTC = 02:43 in the time zone of the author (UTC+4). Not at a full hour: GitHub delays those runs.
+    - cron: '43 22 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The commit, branch or tag to test'
+        type: string
+        default: master
+      windows_unit:
+        description: 'Unit tests on Windows'
+        type: boolean
+        default: true
+      windows_ui_flow:
+        description: 'UI flow tests and hotkeys on Windows'
+        type: boolean
+        default: true
+      macos:
+        description: 'Unit tests and UI flow tests on macOS (one Mac)'
+        type: boolean
+        default: true
   pull_request:
     branches: [ main, master ]
 
-# The concurrency is set for each job (docs/check-levels.md, "Test worker"). On Windows, a newer push stops the older
-# job. The macOS job of a newer push waits until the older macOS job ends, and it does not stop it: Macs are few, and
-# a stopped job that had a Mac gives no result. A waiting macOS job is replaced by the job of a newer push.
+# The title tells the parts: W (Windows unit tests), U (Windows UI flows), M (macOS). "Full tests WUM" is a full run.
+# The daily check and mac-runner-retry.yml read it.
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('Tests of pull request {0}', github.event.pull_request.number)
+  || format('Full tests {0}{1}{2} on {3}',
+  (github.event_name == 'schedule' || inputs.windows_unit) && 'W' || '-',
+  (github.event_name == 'schedule' || inputs.windows_ui_flow) && 'U' || '-',
+  (github.event_name == 'schedule' || inputs.macos) && 'M' || '-',
+  inputs.ref || github.ref_name) }}
+
+# Only a newer push to the same pull request stops an older run. The daily runs and the runs by hand are never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  plan:
+    # Which commit, and which parts. No checkout: it reads the runs and the compare of two commits with the API.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      windows_unit: ${{ steps.plan.outputs.windows_unit }}
+      windows_ui_flow: ${{ steps.plan.outputs.windows_ui_flow }}
+      macos: ${{ steps.plan.outputs.macos }}
+      macos_ui_flow: ${{ steps.plan.outputs.macos_ui_flow }}
+    steps:
+      - name: Find the commit and the parts
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ inputs.ref }}
+          WINDOWS_UNIT: ${{ inputs.windows_unit }}
+          WINDOWS_UI_FLOW: ${{ inputs.windows_ui_flow }}
+          MACOS: ${{ inputs.macos }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          note() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          case "$EVENT" in
+            pull_request)
+              # As before: the unit tests on Windows and on macOS. The checkout takes the merge commit of the pull request.
+              out sha ""; out windows_unit true; out windows_ui_flow false; out macos true; out macos_ui_flow false
+              note "Pull request: the unit tests on Windows and on macOS."
+              exit 0 ;;
+            workflow_dispatch)
+              sha=$(gh api "repos/$REPO/commits/$REF" --jq .sha)
+              out sha "$sha"; out windows_unit "$WINDOWS_UNIT"; out windows_ui_flow "$WINDOWS_UI_FLOW"
+              out macos "$MACOS"; out macos_ui_flow "$MACOS"
+              note "Run by hand on $REF ($sha): Windows unit tests $WINDOWS_UNIT, Windows UI flows $WINDOWS_UI_FLOW, macOS $MACOS."
+              exit 0 ;;
+          esac
+          # The daily run: the newest commit of master, if the tested files changed after the last full run with a result.
+          sha=$HEAD_SHA
+          last=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?status=completed&per_page=100" --jq \
+            '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch")
+              and (.display_title | startswith("Full tests WUM"))
+              and (.conclusion == "success" or .conclusion == "failure"))][0].head_sha // ""')
+          run=true
+          if [ -z "$last" ]; then
+            reason="no earlier full run with a result"
+          elif [ "$last" = "$sha" ]; then
+            run=false; reason="the last full run with a result tested this commit"
+          else
+            changed=$(gh api "repos/$REPO/compare/$last...$sha" --jq '[.files[].filename] | join("\n")' \
+              | grep -E '^(src/|pom\.xml$|distribution/|qa/|\.github/)' | head -n 5 || true)
+            if [ -n "$changed" ]; then
+              reason="changed after ${last:0:8}: $(echo "$changed" | tr '\n' ' ')"
+            else
+              run=false; reason="no tested file changed after ${last:0:8}"
+            fi
+          fi
+          out sha "$sha"; out windows_unit "$run"; out windows_ui_flow "$run"; out macos "$run"; out macos_ui_flow "$run"
+          note "Daily run on ${sha:0:8}: runs $run ($reason)."
+
+  windows-unit:
     # The Windows version. The Swing tests need a display. The release workflow
     # uses the same runner.
+    needs: plan
+    if: needs.plan.outputs.windows_unit == 'true'
     runs-on: windows-2022
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-windows
-      cancel-in-progress: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
 
       - name: Set up JDK 25
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
@@ -51,21 +157,90 @@ jobs:
         # A broken translation stops the run. A missing translation is a warning: the page shows the English text.
         run: node site/tools/build-site.mjs --check
 
+  windows-ui-flow:
+    # B-11 E3-T5: the UI flow tests and the hotkey suite with the test language qps. A screenshot of each tab and each
+    # dialog is kept. A test that passes in English and fails in qps shows code that depends on a display text. The
+    # tests move the mouse and type, so they need the desktop of a Windows runner.
+    needs: plan
+    if: needs.plan.outputs.windows_ui_flow == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'maven'
+
+      - name: Make the screen larger than the app window
+        # The app window of the tests is 1200 x 800. The default screen of
+        # the runner is smaller.
+        continue-on-error: true
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Get the pinned FFmpeg and libmpv
+        # The Export tests read the size of the test video with ffprobe. The
+        # runner has no FFmpeg. The app finds the tools by FFMPEG_PATH and
+        # FFPROBE_PATH, and libmpv in target/native.
+        shell: pwsh
+        run: |
+          ./distribution/windows/Get-NativeDependencies.ps1
+          $bin = Join-Path $PWD "target\native\windows-x64\ffmpeg\bin"
+          "FFMPEG_PATH=$bin\ffmpeg.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "FFPROBE_PATH=$bin\ffprobe.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Run the UI flow tests in qps
+        shell: pwsh
+        run: >-
+          mvn -B -Pui-flow verify
+          "-Dbananashot.language=qps"
+          "-Dbananashot.uiFlow.screenshots=true"
+          "-Dtest=NoSuchTest"
+          "-Dsurefire.failIfNoSpecifiedTests=false"
+          "-DfailIfNoTests=false"
+
+      - name: Keep the qps screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: qps-screenshots-${{ github.run_attempt }}
+          path: target/translator-screenshots/qps/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep the diagnostics of the failed tests
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ui-flow-failures-${{ github.run_attempt }}
+          path: |
+            target/ui-test-artifacts/
+            target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
   macos:
     # The macOS version (B-13, B-64): one Apple Silicon runner with the minimum macOS version of the app, for the unit
     # tests and the robot tests of the ui-flow profile. One job asks for one Mac, with one checkout, one set of native
     # files and one compile. The UI flows run also when the unit tests fail, and the job summary shows each part.
     # mac-runner-retry.yml starts this job again when it got no runner. Keep the job name: that workflow looks for it.
     name: macos
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
     runs-on: macos-15
     timeout-minutes: 90
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-macos
-      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
 
       - name: Set up JDK 25
@@ -118,7 +293,7 @@ jobs:
       # the permissions of the responsible process to the processes that it starts.
       - name: Show the screen and the permissions of the runner
         # The app window of the tests is 1200 x 800. The screen must be larger.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.macos_ui_flow == 'true' }}
         continue-on-error: true
         run: |
           sw_vers
@@ -143,7 +318,7 @@ jobs:
         # buttons of the taller dialogs were below the screen. The unit tests ran before this step on the default
         # screen, as before.
         id: screen
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.macos_ui_flow == 'true' }}
         run: swift .github/scripts/set-macos-resolution.swift 1920 1080
 
       - name: UI flow tests

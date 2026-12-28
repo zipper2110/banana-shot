@@ -206,7 +206,8 @@ The work for the paid version is in `backlog-paid.md`.
   are thread starts and ends up to 40.3 s, so they do not show the moment
   of the crash. The cause stays not known.
 - 2026-12-28: the job `macos-test` of `ci.yml` and the job `ui-flow-macos`
-  of "UI flow on macOS" are now one job `macos` in `ci.yml`. It asks for one
+  of "UI flow on macOS" are now one job `macos` in `ci.yml` ("Full tests",
+  one time each day or by hand, not after each push). It asks for one
   Mac for each push, not two. The unit tests run first, on the default
   screen. The UI flows run also when the unit tests fail, with the Metal
   pipeline and with no new compile. The job summary shows each part. The

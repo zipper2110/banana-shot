@@ -36,7 +36,9 @@ After the push:
 - Look at the workflow "Build" (`build.yml`) of your commit. It compiles each
   push, and a newer push does not stop it. If it fails, correct it at once, or
   revert your commit. The manager tells the user to pull only a commit with a
-  green "Build".
+  green "Build". A push starts only "Build": no unit tests and no UI flows
+  (the user, 2026-12-28). The tests run in the daily full run (see "Test
+  worker").
 - If the change is visible: make one picture, and look at it.
 - Send a test request to the test worker: the commit, what changed, and your
   name. Then take the next task. Do not wait for the result.
@@ -57,21 +59,29 @@ For all tests:
 
 The user decided this on 2026-12-27: when more than one change is in work, the
 regression runs one time after all the changes, and not after each part. One
-session, the test worker, owns the regression.
+session, the test worker, owns the regression. The user, 2026-12-28: the full
+run is one time each day, not after each push.
 
-- The regression is: `ci.yml` and `ui-flow-qps.yml` (UI flow tests and
-  hotkeys on Windows), on GitHub. `ci.yml` has the job `build-and-test` (all
-  unit tests on Windows) and the job `macos` (all unit tests and the UI flow
-  tests on macOS, on one Mac). A push to `master` starts them.
-- A newer push stops the older Windows jobs. The `macos` job of a newer push
-  waits until the older `macos` job ends, and does not stop it: a stopped
-  Mac job gives no result. A newer push replaces a `macos` job that waits.
-  Thus the run of the newest commit covers all changes.
-- The test worker collects the requests. When no push came for about
-  10 minutes, or when the manager says so, it reads the result of the newest
-  commit that has runs (a `[skip ci]` commit has none).
-- For each failure it finds the change that caused it, and it reports to the
-  worker of that change: the test, the error, and the commit.
+- The regression is the workflow "Full tests" (`ci.yml`) on GitHub. One run
+  tests one commit with three jobs: `windows-unit` (all unit tests on
+  Windows), `windows-ui-flow` (the UI flow tests and the hotkey suite on
+  Windows, in qps) and `macos` (all unit tests and the UI flow tests on one
+  Mac). The job summary of `macos` shows each part.
+- It runs each day at 22:43 UTC (02:43 at UTC+4) on the newest commit of
+  `master`, but only when `src/`, `pom.xml`, `distribution/`, `qa/` or
+  `.github/` changed after the last full run with a result. The job `plan`
+  writes the reason in the summary. A push never stops a run.
+- A run by hand, for one commit, branch or tag, with a choice of the parts:
+  `gh workflow run ci.yml --ref master -f ref=<commit or tag>` (all parts),
+  or for example `-f macos=false -f windows_ui_flow=false` (only the
+  Windows unit tests). The run title shows the parts: "Full tests WUM on
+  <ref>" is a full run.
+- The test worker collects the requests and reads the daily run. For each
+  failure it finds the change that caused it, and it reports to the worker
+  of that change: the test, the error, and the commit.
+- After a risky change (for example a shared model, the natives, the build,
+  or a large UI change), or when the manager asks, it starts a run by hand
+  with the parts that the change needs. It does not wait for the next day.
 - When the `macos` job got no runner, `mac-runner-retry.yml` starts it again
   by itself: at most 4 times, and only while no newer run exists. The test
   worker does not start a Mac job again by hand. The known crash of the Mac
@@ -86,7 +96,7 @@ When: one time each day in which `master` got changes, or after about 5
 merged UI changes. The manager starts it at a quiet time. It does not run
 while the user runs a detection.
 
-- The last CI run on `master` passed.
+- The last daily run of "Full tests" on `master` passed.
 - `mvn -B -Pui-flow verify`.
 - The fit check of the Detect tab pages and the Help pages in all 11
   languages at 1280x700 (the smallest size).
@@ -117,11 +127,12 @@ The full check also has these parts:
 
 - All of Level 2.
 - The hotkey suite (B-88): all hotkeys on all screens, in the real window.
-  Run it on GitHub: `gh workflow run ui-flow-qps.yml --ref master`. The
-  workflow runs all UI flow tests and then the suite (12 tests, about
-  2.5 min); the full run takes about 7 min. Read a failure with
-  `gh run view <id> --log-failed`. The workflow also runs after each push
-  to `master`. A local run (only on a free PC, the windows take the focus):
+  It is a part of the job `windows-ui-flow` of "Full tests": the job runs all
+  UI flow tests and then the suite (12 tests, about 2.5 min); the job takes
+  about 7 min. Only this part:
+  `gh workflow run ci.yml --ref master -f ref=<commit> -f windows_unit=false -f macos=false`.
+  Read a failure with `gh run view <id> --log-failed`. A local run (only on
+  a free PC, the windows take the focus):
   `mvn -B -Pui-flow verify -Duiflow.hotkeysOnly=true -Dtest=HotkeyInventoryTest -Dsurefire.failIfNoSpecifiedTests=false`.
 - The fit check at all 3 sizes: 1280x700 and 1366x728 at 100 %, and
   1536x824 at 125 %. Tools: `WizardScaleSnapshotMain`,

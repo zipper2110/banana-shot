@@ -1,18 +1,18 @@
 name: Mac runner retry
 
 # The free macOS runners are few. About 1 of 4 macOS jobs got no runner, and GitHub cancelled it after 15 min ("The
-# job was not acquired by Runner"). This workflow starts only the macOS job of ci.yml again, at most 4 times for each
-# run, and only while no newer run of ci.yml for master exists: an old run that starts again stops the newer one (the
-# concurrency group of the macOS job). It never starts again a job that had a runner, and so not a job that failed.
+# job was not acquired by Runner"). This workflow starts only the macOS job of ci.yml ("Full tests") again, at most 4
+# times for each run, and only while no newer run with the macOS part exists. It never starts again a job that had a
+# runner, and so not a job that failed.
 #
 # Safety: workflow_run runs this file from the default branch, with a token that can write. So this workflow checks
-# out no code, it runs no code and no text of the triggering run, and it reacts only to a push run of ci.yml on master
-# of this repository. A run of a pull request (also of a fork) is never such a run.
+# out no code, it runs no code and no text of the triggering run, and it reacts only to a daily run or a run by hand
+# of ci.yml in this repository. Only people with write access can start those. A run of a pull request (also of a
+# fork) is never such a run.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Full tests]
     types: [completed]
-    branches: [master]
 
 permissions:
   actions: write   # to start the job again, and to read the runs and their jobs
@@ -26,8 +26,7 @@ concurrency:
 jobs:
   retry:
     if: >-
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.conclusion != 'success'
     runs-on: ubuntu-latest
@@ -68,10 +67,12 @@ jobs:
               echo "The job $JOB_NAME of attempt $attempt was cancelled, but not because it got no runner. Nothing to do."
               exit 0
             fi
-            newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=master&event=push&per_page=1" \
-              --jq '.workflow_runs[0].run_number')
+            # The newest run with the macOS part (its title has M as the third part letter: "Full tests WUM ...").
+            newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?per_page=30" --jq \
+              '[.workflow_runs[] | select(.event != "pull_request" and (.display_title | test("^Full tests ..M")))
+                | .run_number] | max // 0')
             if [ "$newest" -gt "$RUN_NUMBER" ]; then
-              echo "The job $JOB_NAME got no runner, but run $newest is newer than run $RUN_NUMBER. Nothing to do."
+              echo "The job $JOB_NAME got no runner, but run $newest with the macOS part is newer than run $RUN_NUMBER. Nothing to do."
               exit 0
             fi
             if [ "$attempt" -ge "$MAX_ATTEMPT" ]; then

@@ -15,6 +15,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sourceTexts } from "./build-site.mjs";
 
 const ROOT = new URL("../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const PUBLIC = join(ROOT, "public");
@@ -28,6 +29,8 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "") || !(Number(winBytes) > 1e6) || !(Nu
 const win = String(Math.round(Number(winBytes) / 1e6));
 const mac = String(Math.round(Number(macBytes) / 1e6));
 const changed = [];
+/** Old texts that the release replaced. Step 4 deletes each one that no page uses any more. */
+const obsolete = new Set();
 
 /** Reads a text file, gives its text with "\n" to [edit], and writes it back with its own line ends. */
 function editFile(path, edit) {
@@ -65,6 +68,13 @@ for (const [page, sizes] of Object.entries(pages)) {
 }
 
 // 2. The translations: the key and the value of each text with a TODO.
+const PARENTS = { "es-419": "es", "pt-PT": "pt" };
+/** The translation of the link "What's new" of the download pages, for each language. */
+const WHATS_NEW = Object.fromEntries(readdirSync(I18N).map((language) => {
+  try {
+    return [language, JSON.parse(readFileSync(join(I18N, language, "download.json"), "utf8"))["What's new"]];
+  } catch { return [language, undefined]; }
+}).filter(([, text]) => text));
 const catalogSizes = { changelog: [win, mac], download: [win], "download-mac": [mac] };
 for (const language of readdirSync(I18N)) {
   for (const file of readdirSync(join(I18N, language)).filter((f) => f.endsWith(".json"))) {
@@ -76,7 +86,16 @@ for (const language of readdirSync(I18N)) {
       if (!sizes) throw new Error(`A TODO in ${language}/${file}, which has no sizes here`);
       const result = {};
       for (const [key, value] of Object.entries(catalog)) {
-        result[key.includes("TODO") ? fill(key, sizes) : key] = value.includes("TODO") ? fill(value, sizes) : value;
+        if (!key.includes("TODO")) { result[key] = value; continue; }
+        // The removed TODO comment was between the note and its link "What's new": now they are one text, as in 2.0.0.
+        const link = WHATS_NEW[language] ?? WHATS_NEW[PARENTS[language]];
+        if (/^For (Windows|Macs)/.test(key) && link !== undefined) {
+          const note = fill(value, sizes);
+          result[`${fill(key, sizes)} <a>What's new</a>`] = `${note}${/[。．]$/.test(note) ? "" : " "}<a>${link}</a>`;
+          obsolete.add("What's new");
+        } else {
+          result[fill(key, sizes)] = fill(value, sizes);
+        }
       }
       return JSON.stringify(result, null, 2) + "\n";
     });
@@ -103,8 +122,11 @@ for (const page of diff) {
         editFile(path, (text) => {
           const result = {};
           for (const [key, value] of Object.entries(JSON.parse(text))) {
-            const byline = key.includes("Updated on");
-            result[byline ? key.replaceAll(oldDate, date) : key] = byline ? value.replaceAll(oldDate, date) : value;
+            result[key] = value;
+            if (key.includes("Updated on") && key.includes(oldDate)) {
+              result[key.replaceAll(oldDate, date)] = value.replaceAll(oldDate, date);
+              obsolete.add(key);
+            }
           }
           return JSON.stringify(result, null, 2) + "\n";
         });
@@ -118,7 +140,39 @@ editFile(join(PUBLIC, "sitemap.xml"), (text) => text
   .replace(/<url><loc>([^<]+)<\/loc><lastmod>[^<]+<\/lastmod><\/url>/g,
     (line, url) => urls.has(url) ? `<url><loc>${url}</loc><lastmod>${date}</lastmod></url>` : line));
 
-// 4. No TODO may stay.
+// 4. A text that is now on more than one page (for example the same "Updated on" line) goes to the catalog that the
+// build expects, with its translation.
+if (!dryRun) {
+  const sources = sourceTexts();
+  for (const language of readdirSync(I18N)) {
+    const folder = join(I18N, language);
+    const names = readdirSync(folder).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
+    const catalogs = Object.fromEntries(names.map((n) => [n, JSON.parse(readFileSync(join(folder, `${n}.json`), "utf8"))]));
+    const touched = new Set();
+    for (const name of names) {
+      for (const key of Object.keys(catalogs[name])) {
+        if (obsolete.has(key) && !sources.has(key)) {
+          delete catalogs[name][key];
+          touched.add(name);
+          continue;
+        }
+        const home = sources.get(key);
+        if (!home || home === name) continue;
+        catalogs[home] ??= {};
+        if (!catalogs[home][key]) catalogs[home][key] = catalogs[name][key];
+        delete catalogs[name][key];
+        touched.add(name).add(home);
+      }
+    }
+    for (const name of touched) {
+      const path = join(folder, `${name}.json`);
+      try { readFileSync(path); } catch { writeFileSync(path, "{}\n"); }
+      editFile(path, () => JSON.stringify(catalogs[name], null, 2) + "\n");
+    }
+  }
+}
+
+// 5. No TODO may stay.
 let left = "";
 try {
   left = execFileSync("git", ["grep", "-n", "TODO", "--", "site/public", "site/i18n"], { cwd: join(ROOT, ".."), encoding: "utf8" }).trim();

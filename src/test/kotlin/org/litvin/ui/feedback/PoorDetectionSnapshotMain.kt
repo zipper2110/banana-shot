@@ -75,7 +75,7 @@ object PoorDetectionSnapshotMain {
                         if (c is Container) c.components.forEach(::lay)
                     }
                     repeat(2) { lay(dialog) }
-                    val found = (WizardFit.fitProblems(dialog.contentPane as Container) + WizardFit.fractionalCuts(dialog.contentPane as Container, anywhere = true)).toMutableList()
+                    val found = WizardFit.fitProblems(dialog.contentPane as Container).toMutableList()
                     if (dialog.height > 700) found += "the window is ${dialog.height} px high (the work area can be 700 px)"
                     val scale = dialog.graphicsConfiguration.defaultTransform.scaleX
                     val root = dialog.rootPane

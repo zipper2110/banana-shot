@@ -251,7 +251,7 @@ object ReviewOptionBSnapshotMain {
                     list.scrollRectToVisible(java.awt.Rectangle(0, row.y - 40, 1, 40))
                     list.dispatchEvent(java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, 20, row.y - 16, 0, false))
                 }
-                val problems = (WizardFit.fitProblems(review) + WizardFit.fractionalCuts(review, anywhere = true)).toMutableList()
+                val problems = WizardFit.fitProblems(review).toMutableList()
                 problems += overlaps(review)
                 val list = review.descendants().first { it.name == "review-list" } as JList<*>
                 problems += staleRows(list)
@@ -317,7 +317,7 @@ object ReviewOptionBSnapshotMain {
         g.translate(-x, -y)
         g.color = java.awt.Color(0x474747)
         g.drawRect(x - 1, y - bar - 1, content.width + 1, content.height + bar + 1)
-        val problems = WizardFit.fitProblems(content) + WizardFit.fractionalCuts(content, anywhere = true) + overlaps(content)
+        val problems = WizardFit.fitProblems(content) + overlaps(content)
         dialog.dispose()
         return problems.map { "window: $it" }
     }

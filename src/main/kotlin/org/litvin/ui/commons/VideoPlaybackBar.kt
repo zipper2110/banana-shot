@@ -21,8 +21,8 @@ import kotlin.math.max
  * Without [onNudge], the bar has no seek buttons. Without the seek row ([seekRowVisible] is false), the bar is
  * one row, and the times show as "0:42:10 / 1:32:40" on the left of the buttons. When the buttons do not fit on the
  * right of the times (a narrow bar, A153), the times go to a second row under the buttons.
- * With a window ([setWindow]), the seek bar shows only that part of the video, for example the trim. The times stay
- * the times of the source video, as on the Points tab.
+ * With a window ([setWindow]), the seek bar shows only that part of the video, for example the trim, and the end time is
+ * the end of that part. The times stay the times of the source video, as on the Points tab.
  */
 internal class VideoPlaybackBar(
     namePrefix: String,
@@ -156,6 +156,7 @@ internal class VideoPlaybackBar(
     fun setWindow(window: LongRange?) {
         if (this.window == window) return
         this.window = window
+        totalLabel.toolTipText = tr(if (window == null) "playback.videoLength" else "adjust.trim.end")
         updateMarkers()
         setTime(shownMs, totalMs)
     }
@@ -201,7 +202,8 @@ internal class VideoPlaybackBar(
             this.totalMs = max(0, totalMs)
             updateMarkers()
         }
-        val total = format(this.totalMs)
+        // The time at the right end of the seek bar (the user, 2026-12-28: with a trim it was the video length)
+        val total = format(barEndMs())
         if (totalLabel.text != total) totalLabel.text = total
         // While the user drags the seek bar, the drag controls the time label.
         if (seekSlider.valueIsAdjusting) return

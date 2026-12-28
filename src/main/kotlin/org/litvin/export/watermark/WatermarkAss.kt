@@ -59,7 +59,7 @@ object WatermarkAss {
     /** A standard deviation of 0.13 em. libass multiplies the value of `\blur` by 2 / sqrt(ln 256). */
     private const val SHADOW_BLUR = 0.13 / 0.8493
 
-    private const val OPACITY = 0.82
+    private const val OPACITY = 0.95
     private const val SHADOW_OPACITY = 0.533 * OPACITY
 
     /** The lime of the ball and of the small line. */

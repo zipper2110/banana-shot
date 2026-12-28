@@ -1511,7 +1511,7 @@ warning).
 - The look: the ball of the logo in light lime (`#D3F35A`). The seams and
   the play triangle are holes, so the video shows through them. Next to it are
   "BananaShot" in white and "POINTS FOUND BY AI" in the lime of the ball. All of
-  it has 82 % opacity and a soft shadow. The text is a brand text: English in
+  it has 95 % opacity and a soft shadow. The text is a brand text: English in
   all languages.
 - The animation is only at the start of each exported video (the author,
   2026-12-28): only the ball for 0.5 s, then the words roll out from the ball in

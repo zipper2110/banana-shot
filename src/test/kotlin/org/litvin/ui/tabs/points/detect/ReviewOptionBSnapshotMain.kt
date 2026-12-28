@@ -77,15 +77,25 @@ object ReviewOptionBSnapshotMain {
      * "collapsed" (the user, 2026-12-18): the list is collapsed, and its buttons are under the video. "warning-side" and
      * "warning-side-dismissed": the serve side warning of the selected point, before and after its Dismiss.
      */
+    /**
+     * "warning-row" (the user, 2026-12-27; design/review-warning-row): the point after the point with the warning is
+     * selected, and the pointer is over the row with the warning. -Dreview.theme=LIGHT: the page in this theme of the app.
+     */
+    /**
+     * "finish-..." (the user, 2026-12-27; design/review-finish): all points are reviewed and 3 possible points are open.
+     * "finish-clean" and "finish-warnings" have the window of the end of the review over the page. "finish-after" is the
+     * page after "Check possible points", "finish-point" with a point selected, "finish-collapsed" with the list hidden.
+     */
     private val STATES = listOf(
         "point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends",
-        "collapsed", "warning-side", "warning-side-dismissed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom",
+        "finish-clean", "finish-warnings", "finish-after", "finish-point", "finish-collapsed",
+        "collapsed", "warning-side", "warning-row", "warning-side-dismissed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom",
     ).filter { state -> System.getProperty("review.states")?.split(",")?.contains(state) ?: true }
 
     @JvmStatic
     fun main(args: Array<String>) {
         // The look of the app (FlatLaf), as SwingMainApp sets it: with no look, a list is a default Swing list
-        SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(org.litvin.ui.commons.AppTheme.DEFAULT) }
+        SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(System.getProperty("review.theme")?.let(org.litvin.ui.commons.AppTheme::valueOf) ?: org.litvin.ui.commons.AppTheme.DEFAULT) }
         val out = File(args[0]).apply { mkdirs() }
         val areas = args.drop(1).map { a -> a.split('x').let { it[0].toInt() to it[1].toInt() } }.ifEmpty { AREAS }
         val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
@@ -113,7 +123,7 @@ object ReviewOptionBSnapshotMain {
         return (1..38).map { n ->
             val length = if (n == 1) 13_000 else 4_000 + random.nextInt(10) * 1_000
             if (n > 1) t += if (n == 3) 38_000 else if (n == 2) 24_000 else 5_000 + random.nextInt(9) * 1_000
-            PointV1(id = "p$n", startMs = t, endMs = t + length, auto = AutoMarkV1(AutoKind.RALLY, null, false)).also { t += length }
+            PointV1(id = "p$n", startMs = t, endMs = t + length, favorite = n % 5 == 1, auto = AutoMarkV1(AutoKind.RALLY, null, false)).also { t += length }
         }
     }
 
@@ -124,6 +134,7 @@ object ReviewOptionBSnapshotMain {
         override fun winnerOf(pointId: String) = scoring.outcomeSet(pointId) ?: Outcome.NONE
         override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+        override val watermark get() = scoring.watermark
         override fun markup(onScoreChanged: () -> Unit): ReviewMarkup {
             val markup = ReviewMarkup(scoring.reviewScoring {})
             scoring.reviewShown(ReviewRenderer { markup.render(); onScoreChanged() })
@@ -162,7 +173,9 @@ object ReviewOptionBSnapshotMain {
             // The run: sure serves at the first point of the first 3 games, for the first-server question
             val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
             val seen = listOf(0, 4, 8).map { i -> i to DetectedRally(start = points[i].startMs / 1000.0, end = points[i].endMs / 1000.0, serverNear = i != 4, serveSide = "deuce", serveSure = true) }
-            DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen.map { it.second }))
+            DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(
+                settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen.map { it.second }, deepSearch = if (state.startsWith("finish")) possiblePoints(points) else null,
+            ))
             DetectJson.mapper.writeValue(
                 File(folder, "import-1.json"),
                 ImportRecord("2026-12-16T10:00:00", "result-1.json", DetectSettings(), seen.mapIndexed { k, (i, _) -> ImportRow(k, pointId = points[i].id) }),
@@ -172,7 +185,7 @@ object ReviewOptionBSnapshotMain {
             DetectDeclined.addAll(dir, listOf(DeclinedPoint(
                 pointId = "r1", pointStartMs = removedStart, pointEndMs = removedStart + 17_000, kind = "RALLY",
                 rallyStart = removedStart / 1000.0, rallyEnd = (removedStart + 17_000) / 1000.0,
-                reason = "fault", removedBy = DeclinedPoint.REMOVED_BY_RULE, kept = if (state == "all-reviewed") true else null,
+                reason = "fault", removedBy = DeclinedPoint.REMOVED_BY_RULE, kept = if (state == "all-reviewed" || state.startsWith("finish")) true else null,
             )))
             if (state != "ends-question") EndsRecord.write(dir, EndsRecord(skipped = true))
             SwingUtilities.invokeAndWait {
@@ -185,7 +198,7 @@ object ReviewOptionBSnapshotMain {
                 val host = Host(points, scoring)
                 val reviewed = when (state) {
                     "ends-question" -> 0
-                    "all-reviewed" -> 38
+                    "all-reviewed", "finish-clean", "finish-warnings", "finish-after", "finish-point", "finish-collapsed" -> 38
                     else -> 12
                 }
                 var fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
@@ -195,21 +208,27 @@ object ReviewOptionBSnapshotMain {
                 var review = build()
                 // The winners and the checks of the reviewed points: Q or E, then R, as the user does
                 fun key(k: String) = review.actionMap.get("review.$k").actionPerformed(null)
-                repeat(reviewed.coerceAtMost(37)) { i -> key(if (i % 3 == 1) "E" else "Q"); key("R") }
+                // "finish-...": the last 2 points have no winner, so the match ends with the set
+                repeat(reviewed.coerceAtMost(37)) { i -> key(if (state.startsWith("finish") && i == 36) "W" else if (i % 3 == 1) "E" else "Q"); key("R") }
                 // The serves of the run come from the score of these winners: a new review reads them
                 if (state.startsWith("warning") || state.startsWith("collapsed-warning")) {
-                    val at = if (state.startsWith("warning-side") || state.startsWith("collapsed-warning")) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
+                    val side = state.startsWith("warning-side") || state == "warning-row" || state.startsWith("collapsed-warning")
+                    val at = if (side) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
                     review.close()
                     fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                     review = build()
-                    review.selectPoint(at)
+                    review.selectPoint(if (state == "warning-row") "p${at.drop(1).toInt() + 1}" else at)
                 }
-                if (state == "all-reviewed") { key("Q"); host.markChecked(listOf("p38")); review.pointsChanged() }
+                if (state == "all-reviewed" || state.startsWith("finish")) { key(if (state == "all-reviewed") "Q" else "W"); host.markChecked(listOf("p38")); review.pointsChanged() }
                 when (state) {
                     "gap-row" -> (review.descendants().first { it.name == "review-list" } as JList<*>).let { list ->
                         list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                     }
                     "all-reviewed" -> review.selectPoint("p38")
+                    "finish-clean", "finish-warnings" -> review.selectPoint("p38")
+                    "finish-after" -> review.nextLongGap()
+                    "finish-point" -> review.selectPoint("p12")
+                    "finish-collapsed" -> { review.setSideCollapsed(true); review.nextLongGap() }
                     "ends-question" -> review.selectPoint("p1")
                     "overlap" -> review.selectPoint("p11")
                     "collapsed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom" -> review.setSideCollapsed(true)
@@ -227,6 +246,11 @@ object ReviewOptionBSnapshotMain {
                 }
                 lay(review)
                 frame.validate()
+                if (state == "warning-row") (review.descendants().first { it.name == "review-list" } as JList<*>).let { list ->
+                    val row = list.getCellBounds(list.selectedIndex, list.selectedIndex)
+                    list.scrollRectToVisible(java.awt.Rectangle(0, row.y - 40, 1, 40))
+                    list.dispatchEvent(java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, 20, row.y - 16, 0, false))
+                }
                 val problems = WizardFit.fitProblems(review).toMutableList()
                 problems += overlaps(review)
                 val list = review.descendants().first { it.name == "review-list" } as JList<*>
@@ -249,6 +273,11 @@ object ReviewOptionBSnapshotMain {
                 }
                 problems += paintChips(g, review, fake.component, review.chipsForTest, review.videoWarningForTest, board)
                 if (problems.size > found) println("  $state: ${problems.drop(found)}")
+                if (state == "finish-clean" || state == "finish-warnings") {
+                    problems += paintFinishWindow(g, review, ReviewFinishFacts(
+                        points.size, 3, if (state == "finish-warnings") 2 else 0, ReviewFinish.text(host.gameMarks().values.toList(), ended = true, host.players::name),
+                    ))
+                }
                 found = problems.size
                 g.dispose()
                 ImageIO.write(image, "png", File(out, "review-${areaWidth}x$areaHeight-$code-$state.png"))
@@ -260,6 +289,37 @@ object ReviewOptionBSnapshotMain {
             dir.deleteRecursively()
         }
         return found
+    }
+
+    /** 3 possible points of the serve search, in the long gaps after points 1 and 2. */
+    private fun possiblePoints(points: List<PointV1>) = org.litvin.autodetect.DeepSearchRecord(
+        ran = true, engine = "fake", gaps = 3,
+        finds = listOf(points[0].endMs + 9_000, points[1].endMs + 5_000, points[1].endMs + 20_000)
+            .map { org.litvin.autodetect.DeepFind(toss = it / 1000.0, end = it / 1000.0 + 5) },
+    )
+
+    /** The window of the end of the review over the dimmed page, with a simple title bar. Gives its fit problems. */
+    private fun paintFinishWindow(g: java.awt.Graphics2D, review: RoughReview, facts: ReviewFinishFacts): List<String> {
+        val dialog = ReviewFinishDialog.build(null, facts) {}
+        val content = dialog.contentPane as javax.swing.JComponent
+        val x = (review.width - content.width) / 2
+        val y = (review.height - content.height) / 2
+        val bar = 32
+        g.color = java.awt.Color(0, 0, 0, 110)
+        g.fillRect(0, 0, review.width, review.height)
+        g.color = java.awt.Color(0x2B2B2B)
+        g.fillRect(x, y - bar, content.width, bar)
+        g.color = java.awt.Color(0xE0E0E0)
+        g.font = org.litvin.ui.commons.UiKit.font(12f)
+        g.drawString(dialog.title, x + 12, y - bar + 21)
+        g.translate(x, y)
+        content.printAll(g)
+        g.translate(-x, -y)
+        g.color = java.awt.Color(0x474747)
+        g.drawRect(x - 1, y - bar - 1, content.width + 1, content.height + bar + 1)
+        val problems = WizardFit.fitProblems(content) + overlaps(content)
+        dialog.dispose()
+        return problems.map { "window: $it" }
     }
 
     /**
@@ -442,7 +502,7 @@ object ReviewOptionBSnapshotMain {
         val side = ServeSide.entries.maxOf { width(it.listLabel, 11f) }
         val gap = width(ReviewGaps.text(999_000), 11.5f)
         val overlap = width("38, 39", 11.5f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD) + 14 + 3
-        val sideEnd = RoughReview.WHO_X + RoughReview.SIGN_SIZE + 8 + side
+        val sideEnd = RoughReview.WHO_X + WarningSign.WIDTH + RoughReview.SIGN_GAP + side
         val right = w - RoughReview.GAP_RIGHT - maxOf(gap, overlap)
         if (sideEnd + SIDE_TO_GAP > right) out += "row: the serve side ends at ${sideEnd.toInt()}, the gap starts at ${right.toInt()} (list $w px)"
         val head = { key: String -> width(org.litvin.i18n.tr(key), 11f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD) }

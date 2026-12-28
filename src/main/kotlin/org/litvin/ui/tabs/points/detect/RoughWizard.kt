@@ -15,6 +15,7 @@ import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.MatchFormatChoice
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.LeftTime
 import org.litvin.autodetect.VideoIdentity
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
@@ -301,6 +302,9 @@ internal class RoughWizard(
 
     // Step 4: the progress.
     private val progress = FocusProgress()
+
+    /** The time left that the page and the status line show. */
+    private val leftTime = LeftTime()
     private val status = JLabel(" ").apply { name = "detect-status" }
 
     // The end steps.
@@ -311,6 +315,9 @@ internal class RoughWizard(
 
     /** The result file that "Try again" adds again after a failed import, or null. */
     private var importAgain: File? = null
+
+    /** The object of the last failed import: a new one for each failure ([PoorDetection.Failure.source]). */
+    private var importFailure = Any()
     private var failureStopped = false
     private var emptyPlan: ImportPlan? = null
 
@@ -385,6 +392,14 @@ internal class RoughWizard(
         val state = engine.state
         val dir = host.projectDir
         earlier = dir?.let { EarlierRun.read(it, workFolder()) }
+        // The author (2026-12-27): only tennis has the detection. An old project of another sport shows only step 0, with
+        // the way to its review. Step 0 is the only start of the wizard then, so no step of a new run can open.
+        if (!host.canDetect) {
+            earlier = EarlierRun.reviewOnly(earlier)
+            showsEarlier = true
+            show(Step.EARLIER)
+            return
+        }
         // A155: a finished run of now whose result is not added yet: the wizard adds it.
         val finishedNow = state is DetectState.Finished && state.projectDir == dir && !EarlierRun.imported(dir!!, state.resultFile)
         showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) && !finishedNow
@@ -615,8 +630,30 @@ internal class RoughWizard(
             else -> WizardTexts.SAVED_NOTE
         }
         val hero = FocusPages.failedHero(failure, failureStopped, hasServe(), note, importError)
-        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError)
+        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError, reportCard())
         return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-failed-card"))
+    }
+
+    /** The object of the failure of the page ([PoorDetection.Failure.source]), or null after a stop by the user. */
+    private fun failureSource(): Any? = when {
+        failureStopped -> null
+        importError != null -> importFailure
+        else -> (engine.state as? DetectState.Failed)?.takeIf { mine(it) && it.message != null }
+    }
+
+    /** B-87 (the author, 2026-12-27): the card that asks for a report of the error. Null after a stop by the user. */
+    private fun reportCard(): JComponent? {
+        val source = failureSource() ?: return null
+        return ReportCard(source) { failureReport(source as? DetectState.Failed)?.let(PoorDetectionAsk.report) }
+    }
+
+    /** The main button of the failed page: with the lime "Send a report" on the page, it has only a lime border. */
+    private fun failedMainKind() = if (failureSource() == null) UiButton.Kind.LIME else UiButton.Kind.LIME_OUTLINE
+
+    /** The failure of the page for a report: the failed import, or the failed run [failed]. */
+    private fun failureReport(failed: DetectState.Failed?): PoorDetection.Failure? {
+        val import = importError ?: return failed?.let(PoorDetection.Failure::of)
+        return PoorDetection.Failure.of(host.projectDir, import, import, workFolder()?.let { File(it, "run.log") }, runVideo()?.files.orEmpty(), importFailure)
     }
 
     /** A button of the action bar. */
@@ -645,8 +682,9 @@ internal class RoughWizard(
         }
         when (step) {
             Step.EARLIER -> {
-                // Option B: the next action is in the card; the bar has only the erase button
-                left += eraseButton(UiButton.Kind.DANGER_GHOST)
+                // Option B: the next action is in the card; the bar has only the erase button. With no new run possible, "Erase
+                // and start over" is not there, and the note tells why.
+                if (host.canDetect) left += eraseButton(UiButton.Kind.DANGER_GHOST) else note = WizardTexts.ONLY_TENNIS
                 if (exportsBusy && earlierContinues()) {
                     note = waitForExports(right)
                     noteColor = Palette.YELLOW
@@ -746,12 +784,12 @@ internal class RoughWizard(
                         noteColor = Palette.YELLOW
                         noteIcon = Material2OutlinedAL.HOURGLASS_EMPTY
                     }
-                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY,
+                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY, failedMainKind(),
                         tip = if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
                         if (again != null) retryImport(again) else startRun()
                     }.apply { isEnabled = !engine.isRunning && !waits }
                 } else {
-                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, tip = WizardTexts.START_OVER_TIP) {
+                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, failedMainKind(), tip = WizardTexts.START_OVER_TIP) {
                         startOver()
                     }.apply { isEnabled = !engine.isRunning }
                 }
@@ -1148,6 +1186,11 @@ internal class RoughWizard(
      * before the start. False when the run did not start (the wizard then shows why).
      */
     private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
+        // The author (2026-12-27): only tennis. The app offers no start for another sport; this is the last check.
+        if (!host.canDetect) {
+            say(WizardTexts.ONLY_TENNIS, Palette.RED)
+            return false
+        }
         // The user (2026-12-17): no run starts while an export runs or waits; each start point comes here
         if (exportsBusy) {
             say(WizardTexts.EXPORTS_BUSY, Palette.YELLOW)
@@ -1216,7 +1259,10 @@ internal class RoughWizard(
             PendingPlayers.clear(dir)
             val runSeconds = workFolder()?.let { EarlierRun.read(dir, it) }?.runSeconds
             engine.reset()
-            if (plan.points.isNotEmpty()) {
+            if (!host.canDetect) {
+                // The result page offers a new run, so a project that cannot run goes back to step 0
+                startStep()
+            } else if (plan.points.isNotEmpty()) {
                 // A197 item 13: the Result step first; the review window (the last item of the row) opens with Next.
                 resultCount = plan.points.size
                 resultFormat = read.format
@@ -1248,6 +1294,7 @@ internal class RoughWizard(
             return
         }
         importError = message
+        importFailure = Any()
         importAgain = file.takeIf { retry }
         failureStopped = false
         failure = workFolder()?.let { work -> host.projectDir?.let { EarlierRun.read(it, work) } }
@@ -1280,9 +1327,10 @@ internal class RoughWizard(
     private fun render() {
         val state = engine.state
         val running = state is DetectState.Running
+        val left = (state as? DetectState.Running)?.let { leftTime.of(it) }
         status.text = when {
             state is DetectState.Running && !mine(state) -> WizardTexts.otherProject(state.projectDir.name)
-            state is DetectState.Running -> DetectTexts.running(state)
+            state is DetectState.Running -> DetectTexts.running(state, left)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
             else -> host.projectDir?.let(DetectImport::latestResult)
@@ -1290,7 +1338,7 @@ internal class RoughWizard(
                 ?: WizardTexts.NO_RESULT
         }
         if (state is DetectState.Running && mine(state)) {
-            progress.showRun(state)
+            progress.showRun(state, left)
         } else if (step == Step.PROGRESS) {
             progress.showState(status.text)
         }

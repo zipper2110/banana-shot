@@ -402,6 +402,65 @@ class SwingAdjustVideoPanelTest {
         }
     }
 
+    @Test
+    fun `with a trim, the Colors and Transform sub-tabs move the playhead into the trim and seek only in it`() {
+        val player = FakePlayer(adjustSupported = true).apply { durationMs = 60_000L; positionMs = 2_000L }
+        val playhead = SharedPlayhead()
+        lateinit var panel: SwingAdjustVideoPanel
+        onEdt {
+            adjustments.set(AdjustmentsV1(trimStartMs = 10_000L, trimEndMs = 30_000L))
+            panel = panel(player, playhead)
+            panel.onActivated()
+            assertEquals(2_000L, player.positionMs)                              // the Trim sub-tab shows the full video
+            (panel.find("adjust-section-colors") as AbstractButton).doClick()
+        }
+        onEdt {
+            assertEquals(10_000L, player.positionMs)                             // before the trim: to the trim start
+            val slider = panel.find("adjust-seek") as JSlider
+            assertEquals(0, slider.value)
+            (panel.find("adjust-seek-back-5s") as AbstractButton).doClick()
+            assertEquals(10_000L, player.positionMs)                             // the seek stays at the trim start
+            slider.value = slider.maximum
+            assertEquals(30_000L, player.positionMs)                             // the end of the bar is the trim end
+            (panel.find("adjust-seek-forward-5s") as AbstractButton).doClick()
+            assertEquals(30_000L, player.positionMs)
+            panel.onDeactivated()
+            assertEquals(30_000L, playhead.position)
+            playhead.leave(45_000L)                                              // the Points tab left the playhead after the trim
+            player.positionMs = 20_000L
+            panel.onActivated()
+            assertEquals(30_000L, player.positionMs)                             // to the trim end
+            (panel.find("adjust-section-trim") as AbstractButton).doClick()
+            player.positionMs = 50_000L
+            (panel.find("adjust-seek-forward-1s") as AbstractButton).doClick()
+            assertEquals(51_000L, player.positionMs)                             // the Trim sub-tab seeks in the full video
+        }
+        onEdt {
+            (panel.find("adjust-section-transform") as AbstractButton).doClick()
+            (panel.find("adjust-seek-back-1s") as AbstractButton).doClick()
+            assertEquals(30_000L, player.positionMs)                             // a seek from outside goes into the trim
+            panel.close()
+        }
+    }
+
+    @Test
+    fun `without a trim the Colors sub-tab seeks in the full video`() {
+        val player = FakePlayer(adjustSupported = true).apply { durationMs = 60_000L; positionMs = 2_000L }
+        lateinit var panel: SwingAdjustVideoPanel
+        onEdt {
+            panel = panel(player)
+            panel.onActivated()
+            (panel.find("adjust-section-colors") as AbstractButton).doClick()
+        }
+        onEdt {
+            assertEquals(2_000L, player.positionMs)
+            assertEquals(emptyList<Long>(), player.seeks)
+            (panel.find("adjust-seek-back-5s") as AbstractButton).doClick()
+            assertEquals(0L, player.positionMs)
+            panel.close()
+        }
+    }
+
     /** The panel with its presenter attached, as when the panel shows in the window. */
     private fun panel(player: FakePlayer = FakePlayer(adjustSupported = true), playhead: SharedPlayhead = SharedPlayhead()): SwingAdjustVideoPanel {
         val presenter = DefaultAdjustVideoPresenter(adjustments)

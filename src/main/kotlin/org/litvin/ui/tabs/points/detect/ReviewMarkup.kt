@@ -38,6 +38,23 @@ internal class ReviewMarkup(private val scoring: ReviewScoring) : ReviewRenderer
             render()
         }
 
+    /**
+     * The user (2026-12-27): while the review selects a row to check, [pointId] is null, so no key or button changes
+     * another clip. When that row can become a point (a possible point, a removed point), [pickable] is true: no outcome
+     * shows as picked, and a winner, an ending, X or L goes to [onPick]. The review makes the row a point and runs the
+     * action on it. The serve button and Override score are not active until the row is a point. With no [pointId] and
+     * not [pickable] (for example a long gap), all of the markup is not active.
+     */
+    var pickable: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            render()
+        }
+
+    /** Makes the selected row a point and runs the action on the id of that point ([pickable]). */
+    var onPick: (action: (String) -> Unit) -> Unit = {}
+
     /** Called after a key or a button of the markup changed the clip with this id. */
     var onChanged: (String) -> Unit = {}
 
@@ -93,9 +110,19 @@ internal class ReviewMarkup(private val scoring: ReviewScoring) : ReviewRenderer
 
     override fun render() {
         val id = pointId
-        val state = scoring.stateOf(id)
+        val picking = id == null && pickable
+        // A row that can become a point: an outcome can be picked, but none shows as picked
+        val state = if (picking) scoring.stateOf(null).copy(index = 0, total = 1, canScore = true) else scoring.stateOf(id)
         controls.setPlayers(scoring.players)
         controls.render(state)
+        if (id == null) {
+            controls.serveButton.isEnabled = false
+            controls.overrideButton.isEnabled = false
+            if (!picking) {
+                controls.faultButton.isEnabled = false
+                controls.letButton.isEnabled = false
+            }
+        }
         noFocus(panel)
         panel.revalidate()
         panel.repaint()
@@ -107,7 +134,12 @@ internal class ReviewMarkup(private val scoring: ReviewScoring) : ReviewRenderer
     }
 
     private fun act(action: (String) -> Unit) {
-        val id = pointId ?: return
+        val id = pointId
+        if (id == null) {
+            if (pickable) onPick(action)
+            render()
+            return
+        }
         action(id)
         onChanged(id)
         render()

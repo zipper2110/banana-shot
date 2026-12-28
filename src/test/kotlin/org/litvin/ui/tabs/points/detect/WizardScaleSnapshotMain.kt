@@ -58,7 +58,7 @@ object WizardScaleSnapshotMain {
 
         /** True: the runner has the pose models, so the runs have the 5th step "Server and serve side". */
         var serve = false
-        // The serve step for one second of video: 0.105 s, OnnxRoughRunner.serveSecondsFor with 4 logical processors.
+        // The serve step for one second of video: 0.105 s, a value of an older estimate.
         override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
             get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105)
             else if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.42) else null
@@ -498,6 +498,17 @@ object WizardScaleSnapshotMain {
         }
         SwingUtilities.invokeAndWait {
             page("5-failed")
+            // B-87: an error with "Try again" and "Send a report", and then with the exports that the start waits for
+            failedRun(root, project, video, engine, wizard, "@stage media start\n@stage media done\n@stage audio start\n@stage audio done\n" +
+                "@stage image start\n@error bad-video match.mp4\n", "{ \"media\": 40.0, \"audio\": 25.0 }", "bad-video match.mp4")
+        }
+        SwingUtilities.invokeAndWait {
+            page("5-failed-again")
+            wizard.exportsBusy = true
+            page("5-failed-exports")
+            wizard.exportsBusy = false
+            PoorDetectionAsk.sent(engine.state)
+            page("5-failed-thanks")
             File(root, VideoIdentity.workName(project, video)).deleteRecursively()
             engine.serve = false
             // The import with no new point (the mockup: each of the 38 rallies has a clip already); the project has points

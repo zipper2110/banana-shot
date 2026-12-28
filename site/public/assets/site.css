@@ -128,6 +128,17 @@ p { margin: 0 0 1em; }
   .nav a { padding: 6px 5px; font-size: 0.8125rem; }
 }
 
+/* The bar above the header that offers the page in the language of the browser (language-hint.js). */
+.lang-hint { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; background: var(--lime); color: var(--on-lime); font-size: 0.92rem; line-height: 1.4; }
+/* After a reload, Chrome keeps the old content in its place. Without this rule, it scrolls a new bar out of view. */
+:root:has(.lang-hint) { overflow-anchor: none; }
+.lang-hint p { flex: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; margin: 0; padding: 5px 0; text-align: center; }
+.lang-hint a { color: inherit; font-weight: 650; }
+.lang-hint a:hover { text-decoration-thickness: 2px; }
+.lang-hint button { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: 22px/1 var(--font); cursor: pointer; }
+.lang-hint button:hover { background: rgba(0, 0, 0, 0.1); }
+.lang-hint :focus-visible { outline: 2px solid var(--on-lime); outline-offset: 1px; }
+
 /* The language menu. The build adds it to the header (site/tools/build-site.mjs). */
 .lang { position: relative; flex: none; margin-left: -12px; }
 .lang summary {
@@ -136,7 +147,7 @@ p { margin: 0 0 1em; }
 }
 .lang summary::-webkit-details-marker { display: none; }
 .lang summary:hover, .lang[open] summary { color: var(--fg-strong); background: rgba(255, 255, 255, 0.07); }
-.lang summary svg { width: 17px; height: 17px; flex: none; }
+.lang summary svg { width: 20px; height: 20px; flex: none; }
 .lang summary::after { content: ""; width: 6px; height: 6px; margin: -3px 1px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .lang ul {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; margin: 0; padding: 6px; list-style: none; min-width: 210px;
@@ -146,7 +157,14 @@ p { margin: 0 0 1em; }
 .lang li a:hover { color: var(--fg-strong); background: rgba(255, 255, 255, 0.08); }
 .lang li a[aria-current] { color: var(--lime); font-weight: 600; }
 /* The menu goes to the row of the logo when the links go under the logo. */
-@media (max-width: 640px) { .lang { order: 1; margin-left: auto; } .lang summary { padding: 1px 0 1px 10px; } .nav { order: 2; } }
+@media (max-width: 640px) {
+  /* A long language name stays in the row of the logo: a narrow phone shows its start and "...". */
+  .lang { order: 1; margin-left: auto; max-width: calc(100% - 152px); }
+  .lang summary { padding: 1px 0 1px 8px; gap: 6px; font-size: 0.875rem; }
+  .lang summary span { overflow: hidden; text-overflow: ellipsis; }
+  .lang summary::after { flex: none; }
+  .nav { order: 2; }
+}
 
 /* ---- Buttons ---- */
 .btn {
@@ -575,7 +593,6 @@ kbd {
 }
 .system-bar a { font-weight: 600; }
 .system-bar a[aria-current] { color: var(--fg-strong); text-decoration: none; }
-.download-other { margin-top: 12px; }
 
 /* Changelog. */
 .release { border-left: 2px solid var(--line-2); padding: 0 0 8px 24px; margin: 32px 0; position: relative; }

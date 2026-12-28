@@ -18,6 +18,7 @@ import javax.swing.JFrame
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** B-87: the poor-detection window (design option 2, version 2): the form rules, the message, and the count of 3. */
@@ -25,6 +26,8 @@ class PoorDetectionPromptTest {
     private class Memory : PoorDetectionMemory {
         override var missed = 0
         override var stopped = false
+        override var failures = 0
+        override var failuresSeen = 0
         override fun closedWithNoMessage() {
             missed++
         }
@@ -33,6 +36,16 @@ class PoorDetectionPromptTest {
         }
         override fun stop() {
             stopped = true
+        }
+        override fun detectionFailed() {
+            failures++
+        }
+        override fun detectionCompleted() {
+            failures = 0
+            failuresSeen = 0
+        }
+        override fun failureShown() {
+            failuresSeen = failures
         }
     }
 
@@ -54,15 +67,15 @@ class PoorDetectionPromptTest {
     private val hints = HintController(Hints()).apply { dialogShowing = { false } }
     private var running = false
     private val opened = ArrayList<Pair<PoorDetection.Facts, Boolean>>()
-    private var lastDone: ((PoorDetectionOutcome, String?, String?) -> Unit)? = null
-    private val sent = ArrayList<Pair<String, String>>()
+    private var lastDone: ((PoorDetectionOutcome, PoorDetectionReport?) -> Unit)? = null
+    private val sent = ArrayList<PoorDetectionReport>()
     private val prompt = PoorDetectionPrompt(
         memory, hints, owner = { anchor }, canShow = { !running }, delayMs = 0,
         open = { facts, stop, done ->
             opened += facts to stop
             lastDone = done
         },
-        send = { m, e -> sent += m to e },
+        send = { sent += it },
     )
 
     @BeforeEach
@@ -72,7 +85,9 @@ class PoorDetectionPromptTest {
             anchor = JButton("Detect")
             frame = JFrame().apply {
                 contentPane.add(anchor)
-                setSize(400, 300)
+                // Off the screen and with no focus: the window of a test does not come in front of the user
+                focusableWindowState = false
+                setBounds(-10_000, -10_000, 400, 300)
                 isVisible = true
             }
         }
@@ -93,7 +108,7 @@ class PoorDetectionPromptTest {
         fun ask(facts: PoorDetection.Facts, outcome: PoorDetectionOutcome) {
             onEdt { assertTrue(prompt.ask(facts)) }
             onEdt { }
-            onEdt { lastDone!!(outcome, if (outcome == PoorDetectionOutcome.SENT) "msg" else null, if (outcome == PoorDetectionOutcome.SENT) "a@b.cd" else null) }
+            onEdt { lastDone!!(outcome, if (outcome == PoorDetectionOutcome.SENT) PoorDetectionReport("msg", "a@b.cd") else null) }
         }
         // A and B count together; Not now, the close button and Esc all give CLOSED
         ask(before, PoorDetectionOutcome.CLOSED)
@@ -102,7 +117,7 @@ class PoorDetectionPromptTest {
         assertEquals(listOf(false, false, false), opened.map { it.second })
         ask(reviewed, PoorDetectionOutcome.SENT)
         assertEquals(true, opened.last().second, "The fourth window has Don't show again")
-        assertEquals(listOf("msg" to "a@b.cd"), sent)
+        assertEquals(listOf(PoorDetectionReport("msg", "a@b.cd")), sent)
         assertEquals(0, memory.missed, "A sent message sets the count to 0")
         ask(before, PoorDetectionOutcome.CLOSED)
         assertEquals(false, opened.last().second)
@@ -114,7 +129,7 @@ class PoorDetectionPromptTest {
         onEdt { assertTrue(prompt.ask(before)) }
         onEdt { }
         assertEquals(true, opened.single().second)
-        onEdt { lastDone!!(PoorDetectionOutcome.STOPPED, null, null) }
+        onEdt { lastDone!!(PoorDetectionOutcome.STOPPED, null) }
         assertTrue(memory.stopped)
         onEdt {
             assertFalse(prompt.ask(reviewed), "Not after the review")
@@ -148,6 +163,13 @@ class PoorDetectionPromptTest {
             assertEquals(2, PreferencesPoorDetectionMemory(node).missed)
             prefs.sent()
             assertEquals(0, PreferencesPoorDetectionMemory(node).missed)
+            prefs.detectionFailed()
+            prefs.detectionFailed()
+            prefs.failureShown()
+            prefs.detectionFailed()
+            assertEquals(3 to 2, PreferencesPoorDetectionMemory(node).let { it.failures to it.failuresSeen })
+            prefs.detectionCompleted()
+            assertEquals(0 to 0, PreferencesPoorDetectionMemory(node).let { it.failures to it.failuresSeen })
             prefs.stop()
             assertTrue(PreferencesPoorDetectionMemory(node).stopped)
         } finally {
@@ -157,8 +179,8 @@ class PoorDetectionPromptTest {
 
     @Test
     fun `the form - a message is necessary, unless the share switch is on with an email, and then the email is necessary`() = onEdt {
-        val got = ArrayList<Pair<String, String>>()
-        val panel = PoorDetectionPanel(before, savedEmail = "", showStop = false, onSend = { m, e -> got += m to e }, onClose = {})
+        val got = ArrayList<PoorDetectionReport>()
+        val panel = PoorDetectionPanel(before, savedEmail = "", showStop = false, onSend = { got += it }, onClose = {})
         assertFalse(panel.share.isSelected, "The share switch starts off")
         assertTrue(panel.emailOptional)
         // Empty: the message is necessary
@@ -178,8 +200,7 @@ class PoorDetectionPromptTest {
         panel.email.text = " anna@example.com "
         assertTrue(panel.emailErrorText.isBlank())
         panel.send.doClick()
-        assertEquals("anna@example.com", got.single().second)
-        assertEquals(poorDetectionMessage(before, "", share = true), got.single().first)
+        assertEquals(PoorDetectionReport(poorDetectionMessage(before, "", share = true), "anna@example.com"), got.single())
         // The share switch off again: the message is necessary again; a wrong optional email still stops Send
         panel.setShare(false)
         assertTrue(panel.emailOptional)
@@ -194,12 +215,124 @@ class PoorDetectionPromptTest {
     @Test
     fun `Don't show again shows only when the prompt asks for it, and the two close buttons give their outcome`() = onEdt {
         val outcomes = ArrayList<PoorDetectionOutcome>()
-        assertFalse(PoorDetectionPanel(before, "", showStop = false, onSend = { _, _ -> }, onClose = { outcomes += it }).stopShown)
-        val panel = PoorDetectionPanel(reviewed, "", showStop = true, onSend = { _, _ -> }, onClose = { outcomes += it })
+        assertFalse(PoorDetectionPanel(before, "", showStop = false, onSend = {}, onClose = { outcomes += it }).stopShown)
+        val panel = PoorDetectionPanel(reviewed, "", showStop = true, onSend = {}, onClose = { outcomes += it })
         assertTrue(panel.stopShown)
         panel.notNow()
         panel.stop()
         assertEquals(listOf(PoorDetectionOutcome.CLOSED, PoorDetectionOutcome.STOPPED), outcomes)
+    }
+
+    private val failure = PoorDetection.Failure(shown = "BananaShot cannot read a.mp4.", error = "bad-video <video>.mp4", log = "run.log:\n@error")
+
+    /** The end of a run as the detection runner tells it. */
+    private fun run(watch: DetectFailureWatch, end: org.litvin.autodetect.DetectState) {
+        watch.onState(org.litvin.autodetect.DetectState.Running(java.io.File("p")))
+        watch.onState(end)
+        onEdt { }
+    }
+
+    private fun failed(message: String?) = org.litvin.autodetect.DetectState.Failed(java.io.File("p"), message, null)
+
+    @Test
+    fun `the window shows after 2 failures in a row and then after 2 more, and a stop does not count and does not reset`() {
+        val watch = DetectFailureWatch(prompt, labelMode = { false })
+        run(watch, failed("exit code 1"))
+        assertEquals(0, opened.size)
+        run(watch, failed(null))                                             // the user stopped the run
+        assertEquals(1, memory.failures)
+        run(watch, failed("exit code 2"))
+        assertEquals(listOf(2 to "exit code 2"), opened.map { it.first.failure!!.count to it.first.failure!!.shown })
+        assertEquals(Moment.FAILED, opened.single().first.moment)
+        watch.onState(failed("exit code 2"))                                  // the same end again: no new run
+        onEdt { lastDone!!(PoorDetectionOutcome.CLOSED, null) }
+        run(watch, failed("exit code 3"))
+        assertEquals(1, opened.size, "Only 1 more failure")
+        run(watch, failed("exit code 4"))
+        assertEquals(4, opened.last().first.failure!!.count)
+        // A completed run ends the row
+        run(watch, failed("exit code 5"))
+        run(watch, org.litvin.autodetect.DetectState.Finished(java.io.File("p"), java.io.File("r.json")))
+        assertEquals(0, memory.failures)
+        run(watch, failed("exit code 6"))
+        assertEquals(2, opened.size)
+        // "Don't show again" and label mode: no window
+        memory.stopped = true
+        run(watch, failed("exit code 7"))
+        assertEquals(2, opened.size)
+        memory.stopped = false
+        val labels = DetectFailureWatch(prompt, labelMode = { true })
+        run(labels, failed("exit code 8"))
+        assertEquals(2, opened.size)
+    }
+
+    @Test
+    fun `failures while the window waits give one window with the last count and the last error`() {
+        onEdt {
+            hints.show(HintId.HELP_BUTTON, anchor, "a hint")
+            (1..5).forEach { prompt.detectionFailed(failure.copy(shown = "error $it")) }
+        }
+        onEdt { }
+        assertEquals(0, opened.size, "A hint is on the screen")
+        onEdt { hints.dismiss(HintId.HELP_BUTTON) }
+        onEdt { }
+        assertEquals(listOf(5 to "error 5"), opened.map { it.first.failure!!.count to it.first.failure!!.shown })
+        assertEquals(5, memory.failuresSeen)
+    }
+
+    @Test
+    fun `Send a report opens the window at once, and its close does not count`() {
+        memory.stopped = true
+        memory.missed = 3
+        onEdt { prompt.detectionFailed(failure) }
+        assertEquals(0, opened.size)
+        onEdt { prompt.report(failure) }
+        assertEquals(1 to false, opened.single().let { it.first.failure!!.count to it.second }, "no Don't show again")
+        onEdt { lastDone!!(PoorDetectionOutcome.CLOSED, null) }
+        assertEquals(3, memory.missed)
+        assertEquals(1, memory.failuresSeen, "the window showed: 2 more failures for the next one")
+        onEdt { prompt.report(failure) }
+        onEdt { lastDone!!(PoorDetectionOutcome.SENT, PoorDetectionReport("m", "", failed = true)) }
+        assertEquals("m", sent.single().message)
+        assertEquals(0, memory.missed)
+    }
+
+    @Test
+    fun `after a failed detection the form can go with no text and no email, and the switch leaves the error and the log out`() = onEdt {
+        val got = ArrayList<PoorDetectionReport>()
+        val seen = ArrayList<PoorDetectionReport>()
+        val panel = PoorDetectionPanel(failure.copy(count = 2).facts, savedEmail = "", showStop = false, onSend = { got += it }, onClose = {}, onShowData = { seen += it })
+        assertTrue(panel.attach.isSelected, "The switch starts on")
+        assertTrue(panel.textOptional && panel.emailOptional)
+        panel.showData()
+        panel.send.doClick()
+        val message = "Failed detection: 2 in a row\n\nThe error and the end of the log: yes"
+        assertEquals(PoorDetectionReport(message, "", failure.error, failure.log, failed = true), got.single())
+        assertEquals(got, seen, "Show the data has the same report as Send")
+        val source = Any()
+        assertSame(source, PoorDetectionPanel(failure.copy(source = source).facts, savedEmail = "", showStop = false, onSend = {}, onClose = {}).report().source)
+        // The switch off: no error and no log, so the author needs some words
+        panel.setAttach(false)
+        assertFalse(panel.textOptional)
+        panel.send.doClick()
+        assertEquals(1, got.size)
+        assertEquals(tr("detect.poor.error.textOrLog"), panel.textErrorText)
+        panel.text.text = "A phone video"
+        panel.send.doClick()
+        assertEquals(PoorDetectionReport("Failed detection: 2 in a row\n\nA phone video\n\nThe error and the end of the log: no, the user left them out", "", failed = true), got.last())
+        assertFalse(got.last().request().attachLog)
+        // A wrong email stops Send, and a text over the limit too
+        panel.email.text = "wrong"
+        assertFalse(panel.check())
+        panel.email.text = ""
+        panel.text.text = "x".repeat(10_000)
+        assertFalse(panel.check())
+    }
+
+    @Test
+    fun `the box shows the error of the failed page, and a very long error is cut`() {
+        assertEquals(listOf("BananaShot cannot read a.mp4."), PoorDetectionTexts.seen(failure.facts))
+        assertEquals(PoorDetectionTexts.MAX_ERROR + 1, PoorDetectionTexts.error("x".repeat(2_000)).length)
     }
 
     @Test

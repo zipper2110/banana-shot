@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkPreview
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
@@ -43,6 +44,9 @@ internal interface ReviewPoints {
     /** The serve button or S: the other player serves the clip, as S in the Points tab. The next points follow. */
     fun switchServer(pointId: String) {}
 
+    /** The star of a row or A: the clip becomes a favorite or stops being one, as in the Points tab. */
+    fun toggleFavorite(pointId: String) {}
+
     /**
      * A197 window check: [player] (1 or 2) serves the clip, as the user answers the first-server question. The result
      * does not depend on the server that the score gives now (none before the first server mark). The next points follow.
@@ -72,6 +76,9 @@ internal interface ReviewPoints {
      * the Points tab, so the score follows the winners. Null when no board shows at that time.
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /** The watermark of the Points tab (B-101). Null for a host with no project video. */
+    val watermark: WatermarkPreview? get() = null
 
     /**
      * Moves the start and the end of the clip. Returns false when the project does not accept the new times. The clip

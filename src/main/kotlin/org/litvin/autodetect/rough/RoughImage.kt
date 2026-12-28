@@ -166,8 +166,9 @@ class RoughImage(
 
         /**
          * The cores for [logical] processors: all of them on Apple silicon ([appleSilicon]), else half of them (the E491
-         * rule: 2 logical processors on each core, SMT). The one rule of [ortThreads], [OnnxRoughRunner.poseThreads] and
-         * the serve estimate ([OnnxRoughRunner.serveSecondsFor]).
+         * rule: 2 logical processors on each core, SMT). The one rule of [ortThreads] and
+         * [OnnxRoughRunner.poseThreads]. The time estimate uses the real cores ([ProcessorCores]), and this rule when they
+         * are not known.
          */
         fun cores(
             logical: Int = Runtime.getRuntime().availableProcessors(),

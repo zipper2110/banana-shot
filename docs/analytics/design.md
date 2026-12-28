@@ -29,7 +29,7 @@ cannot decide the direction of the app.
 
 | Level | When | Counters |
 |---|---|---|
-| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started`, `detect_completed`, `detect_failed` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
+| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the marks of the user count `user_week` and `user_month` (since 2.1.0), the crash keys (`crash_*`, B-67), the detection run counts `detect_started`, `detect_completed`, `detect_failed` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
 | `extended` | Only when the user selects it. It needs the essential level. | All counter keys, and the attributes (see "Attributes") |
 | (off) | Only when the user turns off the essential level. | Nothing is sent. |
 
@@ -110,6 +110,13 @@ cannot decide the direction of the app.
   time, for the same feature. The reason and the balance are in
   `legitimate-interest.md`, "Update for the detection accuracy".
 
+- Changed on 2026-12-26 (the decision of the author): the essential level
+  also sends the marks `user_week` and `user_month` (see "User count"). The
+  schema version stays 5 and the notice version stays 4, as for the crash
+  keys (B-67): the marks tell the same type of data as `session_n_<bucket>`,
+  how often this install uses the app. A new notice version also moves each
+  user with the extended level back to essential until a new choice.
+
 ## What stays from the first attempt
 
 | Part | Status |
@@ -138,8 +145,20 @@ and the v1 fixtures in place.
 - `duration_s` is process time while analytics is enabled. Use a monotonic
   clock. The app clamps it to 7 days.
 - `active_s` is the part of `duration_s` while the main window is the active
-  window. An app that is minimized or in the background does not add active
-  time. `active_s` answers "How long are sessions?". `duration_s` only shows
+  window and somebody uses the app. An app that is minimized or in the
+  background does not add active time.
+- Somebody uses the app until 2 minutes after the last activity
+  (`AttendedClock.IDLE_LIMIT`). An activity is a key, a click, a wheel turn,
+  a mouse move, a return to the app, or the playback of a video. A playback
+  counts for its full time, because a user can watch a match with no input.
+  An export or a detection run is not an activity. The app keeps no data
+  about the inputs, and it sends only the sum of the time.
+- The rule of the 2 minutes starts with version 2.1.0 (the author,
+  2026-12-26). Before, all the time with the active window counted, also when
+  the user was away. Do not compare the active time of older versions with
+  the active time of 2.1.0 and later. This is true for `active_s`,
+  `tab_s_<tab>`, `detect_wiz_s_<step>`, and `detect_rev_min_<b>`.
+- `active_s` answers "How long are sessions?". `duration_s` only shows
   how long the app stays open.
 
 ## When the app sends
@@ -147,7 +166,7 @@ and the v1 fixtures in place.
 | Moment | What the app sends |
 |---|---|
 | Session start | The first summary (all counters 0). Thus the server counts a session even if the app crashes early. |
-| Every 5 minutes | The summary, only if a counter or `active_s` changed. A change of `duration_s` alone does not cause a send. Thus an idle app does not send. |
+| Every 5 minutes | The summary, only if a counter or `active_s` changed. A change of `duration_s` alone does not cause a send. Thus an idle app does not send, also when its window stays the active window. |
 | Normal exit | The last summary with `final = true`. See "Exit sequence". |
 | User changes the level | The next timer tick sends a summary with the new level. A change to essential deletes the extended counters first. |
 
@@ -251,6 +270,7 @@ loses all of its sessions.
 | `unclean_exit` | 1 if the previous app session on this install did not close normally. |
 | `uncaught_error` | Uncaught exceptions in this session. The app sends only the count, not the exception. |
 | `session_n_<bucket>` | Always 1. `<bucket>` is the number of this analytics session on this install: `1`, `2_5`, `6_20`, `21p`. |
+| `user_week`, `user_month` | 1 in the session that counts this install as a user of the UTC week or month. See "User count". |
 | `crash_<kind>` | 1 with `unclean_exit`. `<kind>`: `native`, `memory`, `freeze`, `unknown` (B-67). |
 | `crash_lib_<library>` | 1 if the JVM crash file names the crashed library. `<library>`: `corevideo`, `graphics`, `mpv`, `ffmpeg`, `jvm`, `system`, `other`. |
 | `crash_at_<activity>` | 1 for each activity at the crash. `<activity>`: `export`, `playback`, `sleep_wake`, `idle`. |
@@ -269,6 +289,84 @@ loses all of its sessions.
   increases the count at each session start. Without an install ID, session
   rows cannot tell one user with 10 sessions from 10 users with 1 session.
   The bucket gives this information at a small privacy cost.
+
+### User count
+
+Decided on 2026-12-26 by the author. The question: how many users does the
+app have in a week and in a month? The session numbers cannot answer it.
+
+- The app counts, not the server. The app keeps the last counted week and
+  month in Preferences (`analytics.countedWeek`, the Monday, and
+  `analytics.countedMonth`). They stay on the device.
+- A session can count the UTC week and month of its start, if the app did
+  not count them before. When the active time of the session reaches 1 minute
+  (`EnabledAnalytics.USER_ACTIVE_LIMIT`), the app adds the marks and sends a
+  summary at once. A shorter session does not count: the cockpit also calls
+  it a short session.
+- The app saves the week and the month only after the server accepts a
+  summary with the marks. Thus a session with no network does not lose the
+  user: the next session sends the marks.
+- The number of users of a week is the sum of `user_week` in the days of the
+  week (Monday to Sunday). The number of users of a month is the sum of
+  `user_month` in the days of the month. No ID is necessary, and the marks do
+  not link two sessions.
+- Limits of the number:
+  - It counts installs with statistics on, for each user account of a
+    computer. One person with two computers is two users.
+  - It counts only versions from 2.1.0 on. Thus the first weeks are too low.
+  - There is no number for a period such as "the last 30 days".
+  - A session that stays open into a new week or month counts only the
+    period of its start.
+  - If the answer of the server gets lost, the install can count twice. This
+    is rare.
+
+### Days with use in a month
+
+Decided on 2026-12-28 by the user (B-103). The question: how regularly do
+people use the app? The cockpit shows four groups for each month: Randoms
+(1 day), Occasionals (2-3 days), Regulars (4-7 days) and Ultras (8+ days).
+
+- The keys: `user_month_d2`, `user_month_d4` and `user_month_d8`. With
+  `user_month` (the 1st day), they are the milestones 1, 2, 4 and 8. Each is
+  1 or absent. They are essential keys. The exact number of days never
+  leaves the device.
+- A day counts when a session reaches 1 minute of active time, as for
+  `user_week` and `user_month`. More sessions on the same day count one day.
+- The day is the local date of the session start. The reason: two sessions
+  in one evening that go past midnight UTC are one day of use for the user.
+  The month is the UTC month of the session start, as for `user_month` and the
+  `first_received_at` of the server. Thus a local date that falls in the next
+  UTC month at a month boundary counts in the month of the session start.
+- On the device (Preferences): `analytics.daysMonth` (the UTC month of the
+  count), `analytics.daysCount` (the number of days, maximum 31),
+  `analytics.lastDay` (the last counted local date) and
+  `analytics.daysMarked` (the highest milestone that the server accepted).
+  They stay on the device.
+- The app saves the new day count at once. Thus a lost connection cannot
+  count a day two times. The app saves the accepted milestone only after a
+  2xx answer. Thus a lost connection cannot lose a milestone: the next
+  session sends all milestones from the accepted one up to the count, for
+  example `user_month_d4` and `user_month_d8` together.
+- A new UTC month starts a new count. An answer of the server for the old
+  month does not change the new count, and an unsent mark of the old month
+  does not go into the new month.
+- With statistics off, the app counts and saves nothing. The choice "off"
+  removes the four values.
+- The server groups a session by `first_received_at`. Thus the marks belong
+  to the month of the session start.
+- The groups: Randoms = `user_month` − d2, Occasionals = d2 − d4, Regulars =
+  d4 − d8, Ultras = d8. No group goes below 0. `queries/regularity.sql` and the
+  cockpit card "How regularly people use the app" give them.
+- Limits of the groups:
+  - The limits of the user count stay (installs, versions from 2.1.0 on).
+  - The month that goes on is not complete: a user can still move to a
+    higher group. The cockpit marks it.
+  - The first month of version 2.1.0 starts in the middle of the month.
+  - A lost answer of the server can count a mark two times. This is rare.
+- The schema version stays 5, and the notice version stays 4. The marks are
+  the same type of data as `user_month` (a step, not a number of uses), and a
+  new essential key of the same type did not change the version before. The
+  Privacy page of the app names them.
 
 ### Tabs
 
@@ -358,13 +456,24 @@ no new schema version. No computer data goes out.
 | `detect_rallies` | Sum of the rallies that the completed runs found. |
 | `detect_found_none` | Completed runs that found no rally. |
 | `detect_fail_<reason>` | Failures by reason: `no_message` (the watchdog), `script` (an `@error` line of the script), `other`. |
+| `detect_err_<kind>` | B-87, since 2.1.0. Failures by the kind of the error: `cpp_runtime`, `ort_load`, `tool_start`, `tool_blocked`, `bad_video`, `no_pictures`, `no_sound`, `no_models`, `work_folder`, `memory`, `disk`, `range` (the match range is outside the video or too short), `other`. |
+| `detect_err_at_<step>` | B-87, since 2.1.0. Failures by the last step that started: `start` (before the first step), `media`, `audio`, `image`, `rallies`, `serve`, `deep`. |
 | `detect_len_<b>` | Started runs by the detected length: `lt15m`, `15_45m`, `45_90m`, `90_150m`, `150mp`. An upper limit belongs to the range below it. |
 
 - `detect_video_s / detect_run_s` gives the speed of the detection. Without the video length, the run time
   does not count either.
+- `detect_len_<b>` of a run with a match range (waits for the OK of the user): from 2.1.0, it counts only the seconds
+  that the run reads (the range and 60 s at each edge). 2.0.0 also added a share of the seconds outside the range, so
+  2.0.0 and 2.1.0 are not comparable for these runs.
 - `detect_rallies / detect_completed` gives the rallies per run; `detect_rallies / detect_video_s` the rallies for
   each hour.
-- The app never sends the error text: only the reason from the fixed list.
+- The app never sends the error text, a file name or a path: only the reason, the kind and the step from the fixed
+  lists.
+- The kind and the step (the author, 2026-12-27): on 2026-12-27, one user had 14 failed runs, and `detect_fail_script`
+  did not tell the cause. Each failed run adds 1 to one `detect_err_<kind>` key and 1 to one `detect_err_at_<step>`
+  key. The kinds are the codes of `DetectErrors` (`DetectAnalytics.errorKind`). The schema version and the notice
+  version do not change, because the failure reason and the steps are already on the extended level. A Worker without
+  the keys refuses the full summary (400), so deploy the Worker before the app release.
 - Level: `detect_started`, `detect_completed` and `detect_failed` are essential since schema 5
   (notice version 4); the other detection keys are extended. The author: "we should have at least something for the
   essential analytics level to see how much people use it". `DETECT_ESSENTIAL_KEYS` (app, `AnalyticsSchema`) and
@@ -428,7 +537,7 @@ each run or each review; the other keys are sums.
 | `detect_wiz_in_<step>` | A wizard step showed, also again after a return to the Detect tab or after the review. `<step>`: `earlier`, `notice`, `range`, `setup` (the Players step), `progress`, `result`, `failed`, `no_points` (`RoughWizard.Step`). |
 | `detect_wiz_out_<step>` | The user left the wizard on this step: another tab, or the app closed (the author: an app close counts as left). |
 | `detect_wiz_back_<step>` | The user clicked Back on this step. |
-| `detect_wiz_s_<step>` | The active seconds on the step: the window is in front and the Detect tab shows (the same rule as `tab_s_<tab>`). |
+| `detect_wiz_s_<step>` | The active seconds on the step: the window is in front, somebody uses the app, and the Detect tab shows (the same rule as `tab_s_<tab>`). |
 | `detect_wiz_mem_<level>` | New runs started on the Players step, by the computer check: `ok`, `bad` (below the minimum, "Proceed anyway"), `unknown` (the check did not end). |
 | `detect_stage_s_<pass>` | Completed runs: the sum of the run time of each pass, in seconds (`stageSeconds` of result.json): `media`, `audio`, `image`, `rallies`, `serve`. |
 | `detect_resumed` | Completed runs that continued after a stop (cached passes, or a part done before). |
@@ -450,7 +559,7 @@ each run or each review; the other keys are sums.
 - `<q>`: `0`, `0_10`, `10_25`, `25_50`, `50_75`, `75_100`, `100`. The range rule of "Detection review accuracy"
   applies: `lo_hi` is [lo, hi), and `0` and `100` are only the exact values.
 - The review time (the manager, 2026-12-18: across all app sessions): each open of the review adds its active
-  seconds (the window is the active window, `ReviewActiveTime`) to `activeSeconds` of `review-stats.json`. A file
+  seconds (the same rule as `active_s`, `ReviewActiveTime`) to `activeSeconds` of `review-stats.json`. A file
   from before has no value and loads as 0. The finished review sends the sum as one range. A share with no base (no row, no detected point) adds no key.
 - `detect_court_<q>` needs the `court` counts of result.json. A result without them adds no court key.
 - The code: the wizard, the review, and `DetectAnalytics` record the events (`AnalyticsEvent.DetectWizardStep` and the
@@ -461,7 +570,7 @@ each run or each review; the other keys are sums.
 - The cockpit ("Detection steps") shows the wizard funnel, the pass time for one hour of video, the run warnings for
   each 100 completed runs, the Result page actions, and the review actions for each open of the review. The range bars use
   the 5-session groups of "Detection accuracy".
-- All counter keys at the largest value are now about 9 KiB, so the Worker body limit is 16 KiB (was 8 KiB).
+- All counter keys at the largest value are less than 10 KiB (310 keys since 2.1.0), so the Worker body limit is 16 KiB (was 8 KiB).
 
 ## Attributes
 
@@ -536,7 +645,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 | Action | Place |
 |---|---|
 | Tab opened | `goTo` in `SwingApplicationFactory` (the `app` package). `goTo` gets a `byUser` flag. Only user clicks on the sidebar buttons set it. The startup `doClick` does not set it. |
-| Tab time, `active_s` | `SwingApplicationFactory`: `goTo` and a `WindowFocusListener` on the main window |
+| Tab time, `active_s` | `SwingApplicationFactory`: `goTo` and a listener of the active window. `AttendedClockFeed` tells `AttendedClock` the inputs and the playback. |
 | Uncaught errors | The default handler in `SwingMainApp.kt` |
 | Running exports at exit | `windowClosing` in `SwingApplicationFactory`, with data from `RenderQueueManager` |
 | Help opened | `showHelp` in `SwingApplicationFactory` |
@@ -674,7 +783,7 @@ CREATE TABLE analytics_session (
   The Kotlin tests and the Worker tests both read them.
 - Kotlin: counter key list, JSON body (`app_version` is `BuildInfo.VERSION`,
   see `VersionSourceTest`; all `app_version` values are valid), timer and "send only if changed" (an
-  idle app does not send), active time stops when the window is not active,
+  idle app does not send), active time stops when the window is not active or nobody uses the app,
   the exit sequence and the 500 ms limit, no send after disable, consent
   stays enabled after `close()` (done), `unclean_exit` and the session
   bucket, stop after 410, daemon threads, and one test for each place in

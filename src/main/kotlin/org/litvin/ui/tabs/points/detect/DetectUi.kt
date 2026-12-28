@@ -117,6 +117,13 @@ internal interface DetectHost {
     val sport: org.litvin.scoring.Sport
         get() = org.litvin.scoring.Sport.TENNIS
 
+    /**
+     * True when a detection can run on the project (the author, 2026-12-27: only tennis). False: the Detect tab shows only
+     * the review of the detection that the project has ([org.litvin.autodetect.DetectionUse.REVIEW_ONLY]).
+     */
+    val canDetect: Boolean
+        get() = sport.hasDetection
+
     /** A150: the scoring rules of the project: the final score of the "Players and score" step follows them. */
     val matchRules: org.litvin.scoring.MatchRulesV1
         get() = org.litvin.scoring.MatchRulesV1()
@@ -201,10 +208,10 @@ internal object DetectTexts {
      */
     val DETECT get() = tr("detect.bar.detect")
 
-    /** The state of a run in one line, for the bar under the points list. */
-    fun running(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): String {
-        val progress = DetectProgress.of(state, nowMs)
-        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(progress.leftSeconds))
+    /** The state of a run in one line, for the bar under the points list. [leftSeconds]: the time left to show ([LeftTime]). */
+    fun running(state: DetectState.Running, leftSeconds: Long?): String {
+        val progress = DetectProgress.of(state)
+        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(leftSeconds))
     }
 
     fun step(state: DetectState.Running, progress: DetectProgress): String =

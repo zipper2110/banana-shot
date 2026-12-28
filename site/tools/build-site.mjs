@@ -132,7 +132,8 @@ function translateJsonLd(value, language, translate) {
   }));
 }
 
-const GLOBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>';
+// A line globe with a gradient near the lime of the logo (site decision 117).
+const GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lang-g" gradientUnits="userSpaceOnUse" x1="4" y1="3" x2="20" y2="21"><stop offset="0" stop-color="#f0f77e"/><stop offset=".45" stop-color="#c8ec46"/><stop offset="1" stop-color="#5fc24e"/></linearGradient></defs><g fill="none" stroke="url(#lang-g)" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12.01h19M12 2.5c2.700 2.700 4 5.900 4 9.500s-1.300 6.800-4 9.500c-2.700-2.700-4-5.900-4-9.500s1.300-6.800 4-9.500z"/></g></svg>';
 
 /** The language menu of the header. It is a <details> element, so it works without a script. */
 function languageMenu(page, language) {
@@ -187,7 +188,16 @@ function addLanguageLinks(page, language, html) {
     html = html.replace(/<link rel="canonical"[^>]*>/, (link) => `${link}\n${links.join("\n")}`);
   }
   html = html.replace(/(<header class="site-header">[\s\S]*?<\/nav>)/, (header) => `${header}\n    ${languageMenu(page, language)}`);
+  if (page.path !== "404.html" && !ENGLISH_ONLY.has(page.path)) {
+    html = html.replace('<header class="site-header">', (header) => `<script src="/assets/language-hint.js" data-path="${page.path}"></script>\n${header}`);
+  }
   return html.replace(/(<script src="\/assets\/count\.js")/, '<script src="/assets/language-menu.js" defer></script>\n$1');
+}
+
+/** The script of the language hint, with the languages of the site. */
+export function languageHintScript() {
+  const languages = LANGUAGES.map(({ tag, path, hint }) => ({ tag, path, hint }));
+  return read(join(PUBLIC, "assets/language-hint.js")).replace(/var LANGUAGES = \[\];.*/, () => `var LANGUAGES = ${JSON.stringify(languages)};`);
 }
 
 // ---- The commands ----
@@ -229,6 +239,7 @@ function build() {
   const pages = readPages();
   const dist = new Map(filesIn(PUBLIC).map((name) => [name, readFileSync(join(PUBLIC, name))]));
   for (const page of pages) dist.set(page.file, addLanguageLinks(page, SOURCE, page.html));
+  dist.set("assets/language-hint.js", languageHintScript());
   const scripts = scriptTexts();
   for (const language of TRANSLATIONS) {
     const translations = translationsOf(language);

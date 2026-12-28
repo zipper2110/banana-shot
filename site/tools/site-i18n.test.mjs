@@ -3,7 +3,8 @@
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkCatalogs, readPages, translatePage } from "./build-site.mjs";
+import { runInNewContext } from "node:vm";
+import { checkCatalogs, languageHintScript, readPages, translatePage } from "./build-site.mjs";
 import { LANGUAGES, SOURCE, TRANSLATIONS } from "./languages.mjs";
 import { mapPageTexts, translationProblem } from "./page-text.mjs";
 
@@ -89,4 +90,78 @@ test("an English page keeps its HTML", () => {
 
 test("the catalogs have no broken translation", () => {
   assert.deepEqual(checkCatalogs().errors, []);
+});
+
+/** Runs the script of the language hint in a small copy of a browser, and gives the bar (or null) and the storage. */
+function runHint(browserTags, pageTag, storage = {}, path = "features/") {
+  let bar = null;
+  const element = () => ({
+    children: [], attributes: {}, listeners: {},
+    append(...items) { this.children.push(...items); },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, listener) { this.listeners[name] = listener; },
+    remove() { bar = null; },
+  });
+  const listeners = {};
+  runInNewContext(languageHintScript(), {
+    navigator: { languages: browserTags },
+    location: { hash: "#replay" },
+    localStorage: { getItem: (key) => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; } },
+    document: {
+      documentElement: { lang: pageTag },
+      currentScript: { getAttribute: () => path, after(item) { bar = item; } },
+      createElement: element,
+      addEventListener(name, listener) { listeners[name] = listener; },
+    },
+  });
+  return { bar: () => bar, link: () => bar?.children[0].children[1], close: () => bar.children[1], storage, listeners };
+}
+
+test("the hint offers the first browser language that the site has", () => {
+  const offers = (tags, pageTag) => runHint(tags, pageTag).bar()?.lang ?? null;
+  assert.equal(offers(["de-AT", "de", "en"], "en"), "de");
+  assert.equal(offers(["it-IT", "it", "fr"], "en"), "fr");
+  assert.equal(offers(["en-US", "de"], "en"), null);
+  assert.equal(offers(["it", "nl"], "en"), null);
+  assert.equal(offers(["en-GB"], "de"), "en");
+  assert.equal(offers([], "en"), null);
+});
+
+test("the hint uses the language rules of the app for the variants", () => {
+  const offers = (tag) => runHint([tag], "en").bar().lang;
+  const expected = {
+    "es": "es", "es-ES": "es", "es-GQ": "es", "es-MX": "es-419", "es-419": "es-419", "pt": "pt", "pt-BR": "pt", "pt-PT": "pt-PT", "pt-AO": "pt-PT",
+    "zh": "zh-Hans", "zh-CN": "zh-Hans", "zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-Hant-SG": "zh-Hant", "zh-Hans-HK": "zh-Hans",
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((tag) => [tag, offers(tag)])), expected);
+});
+
+test("the hint does not show when the visitor can read the page", () => {
+  assert.equal(runHint(["es-MX", "en"], "es").bar(), null);
+  assert.equal(runHint(["pt-PT"], "pt").bar(), null);
+  assert.equal(runHint(["zh-TW"], "zh-Hans").bar().lang, "zh-Hant");
+});
+
+test("the hint opens the same page and the same place", () => {
+  const hint = runHint(["de"], "en");
+  assert.equal(hint.link().href, "/de/features/");
+  hint.link().listeners.click();
+  assert.equal(hint.link().hash, "#replay");
+  assert.equal(runHint(["en"], "de", {}, "").link().href, "/");
+});
+
+test("the hint stores nothing before the visitor decides, and it does not come back after that", () => {
+  const closed = runHint(["de"], "en");
+  assert.deepEqual(closed.storage, {});
+  closed.close().listeners.click();
+  assert.equal(closed.bar(), null);
+  assert.equal(runHint(["de"], "en", closed.storage).bar(), null);
+
+  const selected = runHint(["de"], "de");
+  selected.listeners.click({ target: { closest: (selector) => selector === ".lang ul a" } });
+  assert.equal(runHint(["de"], "en", selected.storage).bar(), null);
+});
+
+test("each language has the texts of the hint", () => {
+  for (const { tag, hint } of LANGUAGES) for (const key of ["text", "open", "close"]) assert.ok(hint?.[key], `${tag}: ${key}`);
 });

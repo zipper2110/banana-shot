@@ -40,7 +40,6 @@ internal object WizardTexts {
     val BACK_TO_REVIEW get() = tr("detect.wiz.review.backTo")
     val EARLIER_STATE get() = tr("detect.wiz.earlier.state")
     val EARLIER_ERROR get() = tr("detect.wiz.earlier.error")
-    val EARLIER_DONE get() = tr("detect.wiz.earlier.done")
     val EARLIER_DETECTED get() = tr("detect.wiz.earlier.detected")
     val EARLIER_ADDED get() = tr("detect.wiz.earlier.added")
     val EARLIER_TIME get() = tr("detect.wiz.earlier.time")
@@ -59,6 +58,9 @@ internal object WizardTexts {
 
     /** A197 item 27: singles work best; doubles can miss more points, mostly short ones (E467). */
     val NOTICE_DOUBLES get() = tr("detect.wiz.notice.doubles")
+
+    /** The detection is only for tennis (the author, 2026-12-27): the foot of step 0 and the refused start. */
+    val ONLY_TENNIS get() = tr("detect.wiz.onlyTennis")
 
     /** The preview note of step 1 (the user, 2026-12-15: it replaces the popup at the first use) and its feedback link. */
     val NOTICE_PREVIEW get() = tr("detect.wiz.notice.preview")
@@ -103,7 +105,6 @@ internal object WizardTexts {
     val FAILED_TITLE get() = tr("detect.wiz.failed.title")
     val STOPPED_TITLE get() = tr("detect.wiz.stopped.title")
     val WHAT_HAPPENED get() = tr("detect.wiz.failed.whatHappened")
-    val FAILED_STEP get() = tr("detect.wiz.failed.step")
     val STOPPED_STEP get() = tr("detect.wiz.stopped.step")
     val LOG_FILE get() = tr("detect.wiz.failed.logFile")
     val SAVED_NOTE get() = tr("detect.wiz.failed.savedNote")

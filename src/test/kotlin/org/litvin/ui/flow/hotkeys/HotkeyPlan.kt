@@ -328,6 +328,13 @@ internal object MoreEffects {
         Expectation("the saved outcomes change from $before", { outcomes() != before }, { "${outcomes()}" })
     }
 
+    /** The saved favorites of the project change. */
+    fun favoritesChange(undo: (HotkeySwing) -> Unit = {}) = Effect { swing ->
+        fun favorites() = org.litvin.points.EdlIO.readForProjectDir(swing.projectDirectory.toString()).points.filter { it.favorite }.map { it.id }
+        val before = favorites()
+        Expectation("the saved favorites change from $before", { favorites() != before }, { "${favorites()}" }, { undo(swing) })
+    }
+
     /** The saved start or end of a point changes. [prepare] runs first. */
     fun boundsChange(prepare: (HotkeySwing) -> Unit = {}) = Effect { swing ->
         prepare(swing)

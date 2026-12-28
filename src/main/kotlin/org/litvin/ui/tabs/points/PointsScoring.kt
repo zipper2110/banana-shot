@@ -6,9 +6,13 @@ import org.litvin.OverlaySpan
 import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
+import org.litvin.export.ExportPlanner
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkPlace
+import org.litvin.export.watermark.WatermarkPreview
+import org.litvin.points.CommentV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ClipKind
 import org.litvin.scoring.ClipOutcome
@@ -131,6 +135,10 @@ internal class PointsScoring(
     private val onFirstScoreSettings: (Sport) -> Unit = {},
     /** Override score: the dialog gives the new score, or null on Cancel. Tests give their own answer. */
     private val overrideEditor: (Component, OverrideScoreInput) -> ScoreOverrideV1? = { parent, input -> OverrideScoreDialog.show(parent, input) },
+    /** The comments of the project. The watermark keeps away from a comment that stays in its corner (B-101). */
+    private val comments: () -> List<CommentV1> = { emptyList() },
+    /** The length of the source video, or null when it is not known. */
+    private val videoMs: () -> Long? = { null },
 ) {
     /**
      * The serve button and the outcome buttons, in the point bar under the video.
@@ -212,6 +220,23 @@ internal class PointsScoring(
     private var previewStyle: ScoreboardSettingsV1? = null
     private fun style(): ScoreboardSettingsV1 = previewStyle ?: score.scoreboard
 
+    /**
+     * The watermark on the video of this tab and of the review (B-101). A video has it when the detection made one of its
+     * points and the switch in the scoreboard settings is on.
+     */
+    val watermark = WatermarkPreview(::watermarkContent)
+
+    private fun watermarkContent(): WatermarkPreview.Content? {
+        if (!style().showWatermark || !WatermarkPlace.hasDetectedPoint(points)) return null
+        return WatermarkPreview.Content(
+            boards = spans,
+            settings = style(),
+            videoMs = videoMs(),
+            hasReplayBadge = points.any { point -> point.replays.any { it.showBadge } },
+            comments = { ExportPlanner.buildCommentOverlayTimeline(comments(), emptyList(), idleTrim = false) },
+        )
+    }
+
     private var projectDir: String? = null
 
     // The language of the texts in the video. The scoreboard on the video shows it (B-11 E5-T4).
@@ -274,6 +299,7 @@ internal class PointsScoring(
 
     // The scoreboard of the review window (A82): the span and the scene that it showed last.
     private var reviewSpan: OverlaySpan? = null
+    private var reviewStyle: ScoreboardSettingsV1? = null
     private var reviewScene: ScoreboardScene? = null
 
     /**
@@ -283,13 +309,15 @@ internal class PointsScoring(
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
         val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
-        if (span != reviewSpan) {
+        val style = style()
+        if (span != reviewSpan || style != reviewStyle) {
             reviewSpan = span
+            reviewStyle = style
             reviewScene = runCatching {
-                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style()) }
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style) }
             }.getOrNull()
         }
-        return reviewScene?.let { it to style() }
+        return reviewScene?.let { it to style }
     }
 
     /** The ASS events of the scoreboard in [area], or nothing when no point is selected. */
@@ -579,7 +607,7 @@ internal class PointsScoring(
         if (!score.isAdvanced || !ClipOutcomes.allows(point, outcome)) return
         if (ClipOutcomes.current(score, pointId) == ClipOutcomes.normalized(outcome)) return
         change { ClipOutcomes.apply(it, pointId, outcome) }
-        onPointJudged?.invoke(pointId)
+        judged(pointId)
     }
 
     /**
@@ -914,7 +942,7 @@ internal class PointsScoring(
             )
             ScoreboardSettingsDialog.show(
                 controls, score.scoreboard, sample, loadFrame, takeCreditRequest, videoLanguage = videoLanguage, timing = timing,
-                sport = score.sport,
+                sport = score.sport, watermarkCorner = watermark::corner,
             ) { preview ->
                 previewStyle = preview
                 // The start and the end settings change the spans, so the preview builds them again.
@@ -953,7 +981,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, point.id, outcome) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /** An ending key of advanced mode: the new winner and the new ending of the selected point (B-68). */
@@ -962,7 +990,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != choice.outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withEnding(it, point.id, choice) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /** The choice of an ending key that [server] can use: Z has one choice for each server (B-76). */
@@ -977,15 +1005,23 @@ internal class PointsScoring(
         val point = pointOf(pointId) ?: return
         if (PointEndings.isZeroLength(point) && !PointEndings.allowsZeroLength(ending)) return
         change { PointEndings.withServeEnding(it, point.id, ending) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /**
      * Reads score.json, applies [update], and writes the file, so that the other fields stay as they are. The winners
      * of the aces and the double faults then come from the details (B-68).
      */
-    /** Called after the user gave the clip with this id a winner or an ending (the review of a detection). */
+    /**
+     * Called after the user gave the clip with this id a winner or an ending on the Points tab: it ends the review of an
+     * automatic clip. Not while the review window shows ([reviewShown]): there only an accept reviews a point (the user,
+     * 2026-12-27).
+     */
     var onPointJudged: ((String) -> Unit)? = null
+
+    private fun judged(pointId: String) {
+        if (review == null) onPointJudged?.invoke(pointId)
+    }
 
     /** The names and the colors of the players now. */
     val scorePlayers: ScorePlayers get() = players()
@@ -1082,7 +1118,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs || projectDir == null) return
         if (score.outcomeOf(pointId) != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, pointId, outcome) }
-        onPointJudged?.invoke(pointId)
+        judged(pointId)
     }
 
     /**

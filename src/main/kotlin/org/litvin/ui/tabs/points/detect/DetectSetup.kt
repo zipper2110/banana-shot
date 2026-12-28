@@ -100,6 +100,8 @@ internal object DetectSetups {
         val prefs = DetectPrefs(appDataRoot)
         // B-85: the setting "Use the GPU"; the selector reads it at each model open, so a change works at the next run
         org.litvin.autodetect.rough.OrtSelector.allowGpu = { prefs.loadSettings().detectGpu }
-        RoughSetup(OnnxRoughRunner(models, workRoot, layout.ffmpegExecutable, layout.ffprobeExecutable), workRoot, prefs)
+        val runner = OnnxRoughRunner(models, workRoot, layout.ffmpegExecutable, layout.ffprobeExecutable,
+            realCores = org.litvin.autodetect.rough.ProcessorCores::count)
+        RoughSetup(runner, workRoot, prefs)
     }.onFailure { logger.warn(it) { "No in-app detection" } }.getOrNull()
 }

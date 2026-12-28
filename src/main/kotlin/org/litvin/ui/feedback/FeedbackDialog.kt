@@ -58,12 +58,16 @@ class FeedbackLauncher(private val owner: Window?, private val presenter: Feedba
     /**
      * Opens the form with [request] and [email], and sends it at once (the rating request). The form shows the send,
      * and after a failure the same choices as a normal report: try again, copy the report, or write an email.
+     * [onSent] runs when the server has the report ([FeedbackRequest.onSent]).
      */
-    fun sendNow(request: FeedbackRequest, email: String) {
-        open(request)
+    fun sendNow(request: FeedbackRequest, email: String, onSent: (() -> Unit)? = null) {
+        open(if (onSent == null) request else request.copy(onSent = onSent))
         presenter.onIntent(FeedbackIntent.EditEmail(email))
         presenter.onIntent(FeedbackIntent.Send)
     }
+
+    /** The exact data that [sendNow] sends with [request] and [email] ([FeedbackPresenter.dataText]). */
+    fun dataText(request: FeedbackRequest, email: String): String = presenter.dataText(request, email)
 
     fun close() {
         dialog?.dispose()
@@ -177,6 +181,7 @@ internal class FeedbackPanel(
     }
     private val errorPanel: JComponent
     private val replyNote = paragraph("", "feedback-reply-note", secondary = true)
+    private val logNote = paragraph(LOG_NOTE, "feedback-log-note", secondary = true)
     private val system = paragraph("", "feedback-system")
     private val status = paragraph("", "feedback-status")
 
@@ -232,7 +237,7 @@ internal class FeedbackPanel(
             replyNote,
             emailError,
             logRow,
-            paragraph(LOG_NOTE, "feedback-log-note", secondary = true),
+            logNote,
             errorPanel,
             system,
             status,
@@ -266,6 +271,8 @@ internal class FeedbackPanel(
             messageError.text = state.messageError ?: " "
             emailError.text = state.emailError ?: " "
             replyNote.runs = listOf(TextRun(replyNote(state.contactEmail), UiKit.font(12f), Palette.FG_3))
+            // B-87: the log of a failed detection has its own note
+            logNote.runs = listOf(TextRun(if (state.logText != null) tr("detect.poor.logNote") else LOG_NOTE, UiKit.font(12f), Palette.FG_3))
             system.runs = listOf(TextRun(tr("feedback.appAdds", "system" to "BananaShot ${state.systemSummary}"), UiKit.font(12f), Palette.FG_3))
             status.runs = listOf(TextRun(state.status.ifEmpty { " " }, UiKit.font(12.5f), if (state.statusIsError) Palette.RED_TEXT else Palette.FG_2))
             status.name = "feedback-status"
@@ -327,7 +334,7 @@ internal class FeedbackPanel(
 }
 
 /** The exact data that the app sends, in a read-only text area. */
-private class DataWindow(owner: Window?, text: String) : JDialog(owner, tr("feedback.data.title"), Dialog.ModalityType.APPLICATION_MODAL) {
+internal class DataWindow(owner: Window?, text: String) : JDialog(owner, tr("feedback.data.title"), Dialog.ModalityType.APPLICATION_MODAL) {
     init {
         name = "feedback-data-window"
         defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE

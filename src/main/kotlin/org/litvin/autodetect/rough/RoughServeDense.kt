@@ -34,6 +34,16 @@ object RoughServeDense {
     const val BOTH_S = 0.5
     /** The player box of a picture between the anchors is this much larger (the lab pose_dense.py). */
     const val GROW = 0.30
+    /** Two arms ([twoArms]): each arm reaches this height (torso lengths above the shoulders) ... */
+    const val ARM = 0.3
+    /** ... within this time of the other arm (s; the user, 2026-12-25: players have different serve styles) ... */
+    const val ARMS_S = 1.0
+    /** ... the higher arm reaches this height ... */
+    const val HIGH_ARM = 0.5
+    /** ... and the event is not longer than this (s). */
+    const val ARMS_MAX_S = 2.5
+    /** Two pairs of raised arms less than this apart (s) are one event. */
+    const val ARMS_JOIN_S = 0.35
     /** Doubles: the server x of an earlier picture counts within this distance (m) of its x at the toss. */
     const val SAME_SERVER_M = 1.2
 
@@ -43,8 +53,10 @@ object RoughServeDense {
     /** The toss: the server end, the time of the highest wrist of the episode (seconds from the row start). */
     data class Toss(val near: Boolean, val t: Double)
 
-    /** One point of the series: the near and the far wrist ([RoughServe.wristUp], NaN: not counted). */
-    private class Up(val t: Double, val near: Double, val far: Double)
+    /** One point of the series: the near and the far wrist ([RoughServe.wristUp], NaN: not counted) and the arms of both ([RoughServe.arms]). */
+    private class Up(val t: Double, val near: Double, val far: Double, val nearArms: Pair<Double, Double>, val farArms: Pair<Double, Double>)
+
+    private val NO_ARMS = Double.NaN to Double.NaN
 
     /** The wrists of [pics]; the far wrist only near the median far player and from [RoughServe.FAR_MIN_PX] (as singles). */
     private fun series(pics: List<Pic>): List<Up> {
@@ -52,9 +64,8 @@ object RoughServeDense {
         val fx = if (far.isEmpty()) 0.0 else RoughServe.median(far.map { it.cx.toDouble() })
         return pics.map { p ->
             val nu = p.near?.let { RoughServe.wristUp(it) } ?: Double.NaN
-            val fu = p.far?.takeIf { abs(it.cx - fx) <= RoughServe.FAR_TRACK_PX && it.height >= RoughServe.FAR_MIN_PX }
-                ?.let { RoughServe.wristUp(it) } ?: Double.NaN
-            Up(p.t, nu, fu)
+            val f = p.far?.takeIf { abs(it.cx - fx) <= RoughServe.FAR_TRACK_PX && it.height >= RoughServe.FAR_MIN_PX }
+            Up(p.t, nu, f?.let { RoughServe.wristUp(it) } ?: Double.NaN, p.near?.let { RoughServe.arms(it) } ?: NO_ARMS, f?.let { RoughServe.arms(it) } ?: NO_ARMS)
         }
     }
 
@@ -64,8 +75,76 @@ object RoughServeDense {
      * there is no episode, or when the other end has an episode that starts within [BOTH_S].
      */
     fun toss(pics: List<Pic>): Toss? {
+        val eps = episodes(pics)
+        val first = eps.minByOrNull { it.start } ?: return null
+        if (eps.any { it.near != first.near && abs(it.start - first.start) < BOTH_S }) return null
+        return Toss(first.near, first.peak)
+    }
+
+    /**
+     * All tosses of [pics] (the lab of the quick look, S5 2026-12-26): each episode of [toss] in time order, except an
+     * episode with an episode of the other end that starts within [BOTH_S]. The first one is [toss] (when [toss] has one).
+     */
+    fun tosses(pics: List<Pic>): List<Toss> = kept(pics).map { Toss(it.near, it.peak) }
+
+    /**
+     * All serves of [pics] (the lab): each toss of [tosses] with the serve of [rule] ([singles] or [doubles]) on the
+     * pictures after the end of the episode of the toss before (the first toss: all pictures). The server end is that of
+     * the toss; the side only when [rule] gives the same end.
+     */
+    fun serves(pics: List<Pic>, rule: (List<Pic>) -> RoughServe.Serve): List<Pair<Toss, RoughServe.Serve>> {
+        val sorted = pics.sortedBy { it.t }
+        val eps = kept(sorted)
+        return eps.mapIndexed { i, e ->
+            val sub = if (i == 0) sorted else sorted.filter { it.t > eps[i - 1].end + 1e-6 }
+            val s = rule(sub)
+            Toss(e.near, e.peak) to RoughServe.Serve(e.near, if (s.near == e.near) s.side else null, if (s.near == e.near) s.spotX else null)
+        }
+    }
+
+    private class Ep(val start: Double, val near: Boolean, val peak: Double, val end: Double)
+
+    /** The episodes of [tosses]: in time order, none with an episode of the other end that starts within [BOTH_S]. */
+    private fun kept(pics: List<Pic>): List<Ep> = clear(episodes(pics).sortedBy { it.start })
+
+    /** [eps] with no episode of the other end that starts within [BOTH_S]. */
+    private fun clear(eps: List<Ep>): List<Ep> = eps.filter { e -> eps.none { it.near != e.near && abs(it.start - e.start) < BOTH_S } }
+
+    /**
+     * The two-arm events of [pics] in time order (the user, 2026-12-27). In a serve one arm throws the ball and the other
+     * one hits it, so both arms go up, together or one shortly after the other. An event: each arm reaches [ARM], at most
+     * [ARMS_S] apart; the higher arm reaches [HIGH_ARM]; not longer than [ARMS_MAX_S]. It also finds a serve whose arm stays
+     * under [ON] in the pictures (a far server is small). As [toss], empty when the other end has an event within [BOTH_S] of the first one. The time is that
+     * of the highest wrist. The limits were made on one match (Vika) before the check on 3 others.
+     */
+    fun twoArms(pics: List<Pic>): List<Toss> {
         val s = series(pics.sortedBy { it.t })
-        class Ep(val start: Double, val near: Boolean, val peak: Double)
+        val eps = ArrayList<Ep>()
+        for (near in listOf(true, false)) {
+            fun arms(u: Up) = if (near) u.nearArms else u.farArms
+            fun high(u: Up) = if (near) u.near else u.far
+            val left = s.filter { arms(it).first >= ARM }
+            val right = s.filter { arms(it).second >= ARM }
+            val spans = ArrayList<DoubleArray>()
+            for ((a, b) in left.flatMap { l -> right.filter { abs(it.t - l.t) <= ARMS_S + 1e-6 }.map { minOf(l.t, it.t) to maxOf(l.t, it.t) } }
+                .sortedWith(compareBy({ it.first }, { it.second }))) {
+                val last = spans.lastOrNull()
+                if (last != null && a <= last[1] + ARMS_JOIN_S) last[1] = maxOf(last[1], b) else spans.add(doubleArrayOf(a, b))
+            }
+            for ((a, b) in spans) {
+                if (b - a > ARMS_MAX_S) continue
+                val top = s.filter { it.t in a..b && !high(it).isNaN() }.maxByOrNull { high(it) } ?: continue
+                if (high(top) >= HIGH_ARM) eps.add(Ep(a, near, top.t, b))
+            }
+        }
+        val sorted = eps.sortedBy { it.start }
+        val clear = clear(sorted)
+        return if (sorted.firstOrNull() !== clear.firstOrNull()) emptyList() else clear.map { Toss(it.near, it.peak) }
+    }
+
+    /** The episodes of each end (see [toss]). */
+    private fun episodes(pics: List<Pic>): List<Ep> {
+        val s = series(pics.sortedBy { it.t })
         val eps = ArrayList<Ep>()
         for (near in listOf(true, false)) {
             fun v(u: Up) = if (near) u.near else u.far
@@ -75,19 +154,17 @@ object RoughServeDense {
                 if (on < 0 && !x.isNaN() && x >= ON) on = i
                 else if (on >= 0 && !(!x.isNaN() && x >= OFF)) {
                     val seg = s.subList(on, i)
-                    if (seg.size >= MIN_PICTURES) eps.add(Ep(seg[0].t, near, seg.maxBy { v(it) }.t))
+                    if (seg.size >= MIN_PICTURES) eps.add(Ep(seg[0].t, near, seg.maxBy { v(it) }.t, seg.last().t))
                     on = -1
                 }
             }
         }
-        val first = eps.minByOrNull { it.start } ?: return null
-        if (eps.any { it.near != first.near && abs(it.start - first.start) < BOTH_S }) return null
-        return Toss(first.near, first.peak)
+        return eps
     }
 
     /** Singles: the toss, then the side by the diagonal rule over the pictures up to the toss. */
-    fun singles(pics: List<Pic>): RoughServe.Serve {
-        val toss = toss(pics) ?: return RoughServe.Serve(null, null)
+    fun singles(pics: List<Pic>, at: Toss? = toss(pics)): RoughServe.Serve {
+        val toss = at ?: return RoughServe.Serve(null, null)
         val dx = pics.filter { it.t <= toss.t + 1e-6 && it.near != null && it.far != null }.map { (it.near!!.cx - it.far!!.cx).toDouble() }
         if (dx.isEmpty()) return RoughServe.Serve(toss.near, null)
         val d = RoughServe.median(dx)
@@ -99,8 +176,8 @@ object RoughServeDense {
      * toss end) at the picture nearest the toss and in the pictures before it (within [SAME_SERVER_M]); the median at
      * least [RoughServe.SIDE_X] from the center line; deuce when the server is near and right, or far and left.
      */
-    fun doubles(pics: List<Pic>, toCourt: (Double, Double) -> DoubleArray): RoughServe.Serve {
-        val toss = toss(pics) ?: return RoughServe.Serve(null, null)
+    fun doubles(pics: List<Pic>, toCourt: (Double, Double) -> DoubleArray, server: Toss? = toss(pics)): RoughServe.Serve {
+        val toss = server ?: return RoughServe.Serve(null, null)
         val at = pics.filter { it.t <= toss.t + 1e-6 }.mapNotNull { p ->
             (if (toss.near) p.near else p.far)?.let { b -> p.t to toCourt(b.cx.toDouble(), b.y2.toDouble())[0] }
         }

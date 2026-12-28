@@ -8,6 +8,7 @@ import org.litvin.ui.commons.ThemeSwitch
 import org.litvin.ui.commons.SwingUserDialogService
 import org.litvin.ui.commons.UserDialogService
 import org.litvin.ui.commons.applyDarkScrollbar
+import org.litvin.media.SourceFormats
 import org.litvin.ui.tabs.projects.components.DeleteProjectDialog
 import org.litvin.ui.tabs.projects.components.NewProjectDialog
 import org.litvin.ui.tabs.projects.components.NewProjectEditor
@@ -353,7 +354,11 @@ class SwingProjectsPanel(
      */
     private fun showFormatWarning(effect: ProjectsViewEffect.ShowFormatWarning) {
         val requestSupport = onRequestFormatSupport
-        val message = tr("projects.formats.text", "project" to effect.projectName)
+        val message = tr(
+            "projects.formats.text",
+            "project" to effect.projectName,
+            "differences" to effect.differences.joinToString("\n", transform = ::formatDifferenceText),
+        )
         if (requestSupport == null) {
             dialogs.showWarning(this, message, tr("projects.formats.title"))
             return
@@ -366,6 +371,23 @@ class SwingProjectsPanel(
             cancelLabel = tr("common.close"),
         )
         if (send) requestSupport(tr("projects.formats.report", "formats" to effect.report))
+    }
+
+    /** One line of the format warning (B-100), for example "Picture size: 1920×1080 (A.MP4), 3840×2160 (the other files)". */
+    private fun formatDifferenceText(difference: SourceFormats.Difference): String {
+        val property = when (difference.property) {
+            SourceFormats.Property.SIZE -> tr("projects.formats.size")
+            SourceFormats.Property.PIXEL_SHAPE -> tr("projects.formats.pixelShape")
+            SourceFormats.Property.ROTATION -> tr("projects.formats.rotation")
+            SourceFormats.Property.PIXEL_FORMAT -> tr("projects.formats.pixelFormat")
+            SourceFormats.Property.CODEC -> tr("projects.formats.codec")
+        }
+        val values = difference.values.joinToString(", ") { value ->
+            val names = value.fileNames.take(MAX_WARNING_NAMES).joinToString(", ") +
+                if (value.fileNames.size > MAX_WARNING_NAMES) ", …" else ""
+            tr("projects.formats.value", "value" to value.text, "files" to if (value.most) tr("projects.formats.others") else names)
+        }
+        return tr("projects.formats.difference", "property" to property, "values" to values)
     }
 
     private fun chooseSourceVideos(
@@ -414,6 +436,8 @@ class SwingProjectsPanel(
     }
 
     private companion object {
+        /** The most file names for one value in the format warning. */
+        const val MAX_WARNING_NAMES = 3
         const val CARD_TABLE = "table"
         const val CARD_EMPTY = "empty"
     }

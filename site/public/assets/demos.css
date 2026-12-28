@@ -50,11 +50,12 @@
 .ui-addc { justify-self: end; height: 28px; padding: 0 10px; display: flex; align-items: center; border-radius: 5px; background: var(--raised); border: 1px solid var(--line-2); font-size: 11px; color: var(--fg-2); }
 
 /* The point bar of the Points tab (core.js, pointBar). --w is the color of the winner. */
-.pt-bar { position: absolute; left: 48px; top: 310px; width: 632px; height: 48px; display: grid; grid-template-columns: 128px 50px 1fr 0.8fr 1fr auto; gap: 5px; align-items: center; padding: 0 10px; background: var(--overlay, #1c1c1c); border-top: 1px solid var(--line); }
+.pt-bar { position: absolute; left: 48px; top: 310px; width: 632px; height: 48px; display: grid; grid-template-columns: 128px 50px 1fr 0.83fr 1fr auto; gap: 5px; align-items: center; padding: 0 10px; background: var(--overlay, #1c1c1c); border-top: 1px solid var(--line); }
 .pt-bar kbd { margin-left: auto; padding: 1px 4px; border-radius: 3px; border: 1px solid #4a4a4a; background: #2a2a2a; font: 600 9px/1.2 var(--font); color: var(--fg-2); }
-.pt-start, .pt-btn { position: relative; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 7px 0 10px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-2); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; transition: transform 0.1s, background 0.15s, border-color 0.15s, color 0.15s; }
+.pt-start, .pt-btn { position: relative; height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 10px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-2); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; transition: transform 0.1s, background 0.15s, border-color 0.15s, color 0.15s; }
 .pt-start { border-color: rgba(200, 236, 70, 0.65); box-shadow: inset 0 0 0 1px rgba(200, 236, 70, 0.2); }
 .pt-start em { font-style: normal; color: var(--lime); }
+.pt-start em:not(:empty) + kbd { display: none; } /* The time of the open point needs the space. */
 .pt-start.pending { background: linear-gradient(var(--lime-tint), var(--lime-tint)), var(--raised); box-shadow: none; }
 .pt-btn::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--w); }
 .pt-serve, .pt-over { color: var(--fg-2); }

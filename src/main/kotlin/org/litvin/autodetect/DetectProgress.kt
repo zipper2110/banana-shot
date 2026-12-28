@@ -18,6 +18,12 @@ package org.litvin.autodetect
  * - The sub-stages of the script (court2, netband, netmask: [SUB_STAGES]) continue the bar of their stage from where it
  *   was; before A148 they let the bar go back to the time part.
  *
+ * 2026-12-28: a runner with its own stage times ([DetectState.Running.weights], the in-app runner) has no speed factor. The
+ * measured speed of a stage gives the time left of that stage only; the later stages keep their plan. In 6 full runs on 2
+ * PCs the time left was then within 4 min half way through the picture stage; with the speed for all stages, it was up to
+ * 36 min wrong. The lab runner keeps the factor: its weights are the times of
+ * another PC.
+ *
  * A152: with the plan of the run ([DetectState.Running.plan], `detect.py --plan`), each step expects the time of the
  * plan: 0 for a step that is valid in the cache, the time of its last run on this computer for a step that runs again.
  * The weights stay for a run with no plan and for a step with no time in the plan.
@@ -206,8 +212,12 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             } else {
                 null
             }
+            // The time since the last line is in [elapsed], so the part that the bar moved on since then must be in the done
+            // part too. Without it, the time left (with all later stages) grew until each line, and then it jumped back.
+            val doneAhead = doneNow?.takeIf { sub == null && it >= MIN_MEASURED_PART }
+                ?.let { it + ahead(state, it, nowMs, expected?.let { x -> ownTime * x }) }
             val measured = when {
-                sub == null -> doneNow?.takeIf { it >= MIN_MEASURED_PART }?.let { elapsed / (ownTime * it) }
+                sub == null -> doneAhead?.let { elapsed / (ownTime * it) }
                 else -> subPart?.takeIf { it >= MIN_MEASURED_PART && subElapsed > 0 }?.let { subElapsed / (subOwn!! * it) }
             }
             val speed = when {
@@ -227,13 +237,18 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             }?.coerceIn(0.0, 1.0)
             val left = speed?.let { s ->
                 val stepLeft = if (measured != null && sub == null) {
-                    elapsed / doneNow!! * (1 - stepPart!!)
+                    elapsed / doneAhead!! * (1 - stepPart!!)
                 } else {
                     ownTime * s * (1 - (stepPart ?: 0.0))
                 }
-                (stepLeft + later * s).toLong().coerceAtLeast(0)
+                // the runner's own times are seconds of this computer; the other weights need the measured speed
+                val laterSpeed = if (known && state.weights != null) 1.0 else s
+                (stepLeft + later * laterSpeed).toLong().coerceAtLeast(0)
             }
-            val totalPart = ((done + own * (stepPart ?: 0.0)) / total).coerceIn(0.0, 1.0)
+            val donePart = ((done + own * (stepPart ?: 0.0)) / total).coerceIn(0.0, 1.0)
+            val totalPart = state.totalFrom?.let { from ->
+                from.shown + (1 - from.shown) * ((donePart - from.part) / (1 - from.part).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0)
+            } ?: donePart
             return DetectProgress(index + 1, stages.size, stepPart, totalPart, left)
         }
 

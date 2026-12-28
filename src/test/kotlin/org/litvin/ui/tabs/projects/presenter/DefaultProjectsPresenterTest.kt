@@ -224,6 +224,11 @@ class DefaultProjectsPresenterTest {
         drainEdt()
 
         assertEquals(ProjectsViewEffect.ProjectOpened("created.trproj", startDetection = true), view.effects.last())
+
+        // The detection is only for tennis (the author, 2026-12-27)
+        presenter.onIntent(ProjectsIntent.CreateProject("Final", video.absolutePath, Sport.PADEL, startDetection = true))
+        drainEdt()
+        assertEquals(ProjectsViewEffect.ProjectOpened("created.trproj", startDetection = false), view.effects.last())
     }
 
     @Test

@@ -107,6 +107,30 @@ class PointsScoringReviewWinnerTest {
     }
 
     /** The score file after [mark] on a new project with [points]. */
+    /**
+     * The user (2026-12-27): in the review only an accept reviews a point. A winner of the Points tab ends the review of a
+     * clip ([PointsScoring.onPointJudged]); a winner of the review window does not, while the window shows.
+     */
+    @Test
+    fun `a winner reviews a clip on the Points tab, and not while the review window shows`() {
+        val judged = mutableListOf<String>()
+        scored { scoring ->
+            scoring.onPointJudged = { judged += it }
+            scoring.setWinner("p0", Outcome.P1)
+            assertEquals(listOf("p0"), judged)
+            val renderer = org.litvin.ui.tabs.points.detect.ReviewRenderer {}
+            scoring.reviewShown(renderer)
+            scoring.setWinner("p1", Outcome.P2)
+            val markup = ReviewMarkup(scoring.reviewScoring {})
+            markup.pointId = "p2"
+            markup.controls.button("points-player-1-point").doClick()
+            assertEquals(listOf("p0"), judged)
+            scoring.reviewClosed(renderer)
+            scoring.setWinner("p3", Outcome.P1)
+            assertEquals(listOf("p0", "p3"), judged)
+        }
+    }
+
     private fun scored(mark: (PointsScoring) -> Unit): ScoreV1 {
         val dir = Files.createTempDirectory("a197-winner").toFile()
         try {

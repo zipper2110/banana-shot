@@ -45,7 +45,7 @@ internal object ReviewGameMarks {
      * server of each point (a point with no detected server is skipped). Each point is compared with the point before
      * it that has a detected server, when the two are in the same game. In a tie-break the server changes after the
      * first point and then after each 2 points: only a change at another place counts. A game has one mark at most, at
-     * its first change: one wrong detected server (a change and a change back) gives one red row, not two.
+     * its first change: one wrong detected server (a change and a change back) gives one warning row, not two.
      */
     fun midGame(ids: List<String>, servers: Map<String, Int?>, places: Map<String, Place>): Set<String> {
         val out = LinkedHashSet<String>()

@@ -37,14 +37,14 @@ class ExportPreviewFocusTest {
                 outputPath = "D:/exports/final.mp4",
             )
             val window = ExportPreviewWindow(null, FakeMediaPlayer(MediaScreen.EXPORT_PREVIEW), job, File("D:/src.mp4"), 10_000L,
-                mapOf("p1" to 1, "p2" to 2), "Preview")
+                job.edlSnapshot, "Preview")
             try {
                 assertEquals(window.videoHost, window.focusTraversalPolicy.getInitialComponent(window))
                 assertTrue(window.videoHost.isFocusable)
                 val buttons = buttons(window.contentPane)
                 assertTrue(buttons.any { it.name == "export-preview-previous" }, "the window has the button Previous")
                 buttons.forEach { assertFalse(it.isRequestFocusEnabled, "a click on ${it.name} takes the focus") }
-                listOf("export-preview-previous", "export-preview-next", "export-preview-close").forEach { name ->
+                listOf("export-preview-previous", "export-preview-next", "export-preview-go-to-point", "export-preview-close").forEach { name ->
                     assertTrue(buttons.first { it.name == name }.isFocusable, "Tab does not go to $name")
                 }
             } finally {

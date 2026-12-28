@@ -5,6 +5,9 @@ import org.litvin.export.ExportPassPlanner
 import org.litvin.export.ExportReplay
 import org.litvin.export.ExportTrim
 import org.litvin.export.PassFade
+import org.litvin.export.watermark.WatermarkClock
+import org.litvin.export.watermark.WatermarkPlace
+import org.litvin.points.PointV1
 import org.litvin.stats.StatsCardVideo
 
 /**
@@ -83,6 +86,16 @@ class ExportPreviewTimeline(val items: List<Item>) {
         return if (index < 0) items.lastIndex else index
     }
 
+    /**
+     * The ID of the point that the item at [index] shows at [outMs]: a kept point, or the point of a replay. In a full
+     * video, it is the point of [points] at that moment. Null for a card, and between the points of a full video.
+     */
+    fun pointIdAt(index: Int, outMs: Long, points: List<PointV1>): String? = when (val item = items.getOrNull(index)) {
+        is Video -> item.pointId ?: item.sourceMsAt(outMs).let { ms -> points.lastOrNull { ms >= it.startMs && ms < it.endMs }?.id }
+        is Replay -> item.replay.pointId
+        is Card, null -> null
+    }
+
     /** The start of the item after the item at [outMs], or null at the last item. */
     fun nextStartMs(outMs: Long): Long? = items.getOrNull(indexAt(outMs) + 1)?.outStartMs
 
@@ -95,6 +108,26 @@ class ExportPreviewTimeline(val items: List<Item>) {
         val item = items.getOrNull(index) ?: return null
         if (outMs - item.outStartMs > RESTART_MS) return item.outStartMs
         return items.getOrNull(index - 1)?.outStartMs
+    }
+
+    /**
+     * The openness of the watermark (B-101) in the item at [index] at [outMs], or null when the export of [job] shows no
+     * watermark there. The time is the time of the output video. In an export of separate videos, each point with its
+     * replays is a video of its own. The rules are those of the export (`WatermarkPasses`).
+     */
+    fun watermarkAt(job: RenderJob, index: Int, outMs: Long): Double? {
+        if (job.watermarkCorner == null || items.getOrNull(index).let { it == null || it is Card }) return null
+        var first = items.indexOfFirst { it !is Card }
+        var last = items.indexOfLast { it !is Card }
+        if (job.separateVideos != null) {
+            first = (index downTo 0).firstOrNull { items[it] is Video } ?: return null
+            val pointId = (items[first] as Video).pointId
+            if (!WatermarkPlace.hasDetectedPoint(job.edlSnapshot.filter { it.id == pointId })) return null
+            last = first
+            while (items.getOrNull(last + 1) is Replay) last++
+        }
+        val startMs = items[first].outStartMs
+        return WatermarkClock.openness(outMs - startMs, items[last].outEndMs - startMs)
     }
 
     companion object {

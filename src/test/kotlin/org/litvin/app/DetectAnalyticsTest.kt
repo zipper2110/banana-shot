@@ -1,10 +1,14 @@
 package org.litvin.app
 
 import org.litvin.analytics.AnalyticsEvent
+import org.litvin.analytics.AnalyticsEvent.DetectErrorKind
+import org.litvin.analytics.AnalyticsEvent.DetectErrorStep
 import org.litvin.analytics.AnalyticsEvent.DetectFailReason
 import org.litvin.analytics.AnalyticsEvent.DetectLength
 import org.litvin.analytics.AnalyticsEvent.DetectOutcome
 import org.litvin.analytics.RecordingAnalytics
+import org.litvin.autodetect.DetectErrors
+import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -69,8 +73,57 @@ class DetectAnalyticsTest {
         listener.onState(running())
         listener.onState(DetectState.Failed(project, "exit code 3", log))
         assertEquals(
-            listOf(DetectOutcome.Cancelled, DetectOutcome.Failed(DetectFailReason.SCRIPT), DetectOutcome.Failed(DetectFailReason.NO_MESSAGE), DetectOutcome.Failed(DetectFailReason.OTHER)),
+            listOf(DetectOutcome.Cancelled, failed(DetectFailReason.SCRIPT), failed(DetectFailReason.NO_MESSAGE), failed(DetectFailReason.OTHER)),
             analytics.events.filterIsInstance<AnalyticsEvent.DetectFinished>().map { it.outcome },
+        )
+    }
+
+    private fun failed(reason: DetectFailReason) = DetectOutcome.Failed(reason, DetectErrorKind.OTHER, DetectErrorStep.START)
+
+    @Test
+    fun `an error has a kind from the closed list, and no text goes out (B-87)`() {
+        val file = File("/Users/anna/Anna vs Bea.mp4")
+        val kinds = mapOf(
+            DetectErrors.cppRuntime("14.29", File("msvcp140.dll")) to DetectErrorKind.CPP_RUNTIME,
+            DetectErrors.ortLoad("a.dll") to DetectErrorKind.ORT_LOAD,
+            DetectErrors.toolStart("ffmpeg", java.io.IOException("Exec failed, error: 2")) to DetectErrorKind.TOOL_START,
+            DetectErrors.toolStart("ffprobe", java.io.IOException("CreateProcess error=4551, blocked")) to DetectErrorKind.TOOL_BLOCKED,
+            DetectErrors.badVideo(file) to DetectErrorKind.BAD_VIDEO,
+            DetectErrors.noPictures(file) to DetectErrorKind.NO_PICTURES,
+            DetectErrors.noSound(file) to DetectErrorKind.NO_SOUND,
+            DetectErrors.noSound(null) to DetectErrorKind.NO_SOUND,
+            DetectErrors.noModels(file) to DetectErrorKind.NO_MODELS,
+            DetectErrors.workFolder(file) to DetectErrorKind.WORK_FOLDER,
+            DetectErrors.MEMORY to DetectErrorKind.MEMORY,
+            DetectErrors.of(java.io.IOException("full"), file, "image") { 0 } to DetectErrorKind.DISK,
+            "The match range 12.4 s to 20.5 s is shorter than 10 s (the video has 806 s)." to DetectErrorKind.RANGE,
+            "memory of ${file.path}" to DetectErrorKind.OTHER,
+            "" to DetectErrorKind.OTHER,
+        )
+        assertEquals(kinds, kinds.mapValues { DetectAnalytics.errorKind(it.key) })
+        assertEquals(DetectErrorKind.entries.toSet(), kinds.values.toSet(), "each kind has a test")
+    }
+
+    @Test
+    fun `the range error of the runner has the kind range`() {
+        val text = runCatching { org.litvin.autodetect.rough.OnnxRoughRunner.matchRange(12_433L..20_542L, 806) }.exceptionOrNull()!!.message!!
+        assertEquals(DetectErrorKind.RANGE, DetectAnalytics.errorKind(text))
+    }
+
+    @Test
+    fun `an error counts at the last step that started, and a new run starts again (B-87)`() {
+        fun fail(vararg stages: DetectStage) {
+            listener.onState(running())
+            stages.forEach { listener.onState(running().copy(stage = it)) }
+            listener.onState(DetectState.Failed(project, "memory", null))
+        }
+        fail(DetectStage.MEDIA, DetectStage.IMAGE)
+        fail()
+        fail(DetectStage.DEEP)
+        fail(DetectStage.WINNERS)                                             // only the lab runner has it: no key
+        assertEquals(
+            listOf(DetectErrorStep.IMAGE, DetectErrorStep.START, DetectErrorStep.DEEP, null),
+            analytics.events.filterIsInstance<AnalyticsEvent.DetectFinished>().map { (it.outcome as DetectOutcome.Failed).step },
         )
     }
 

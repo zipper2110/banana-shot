@@ -33,6 +33,12 @@ enum class Sport {
     /** True when the project can use advanced mode (B-68). Only tennis has advanced mode. */
     val hasAdvancedMode: Boolean get() = this == TENNIS
 
+    /**
+     * True when the automatic detection can run on a project of this sport. Only tennis has it (the author, 2026-12-27,
+     * B-87): the detection is made for tennis, and only tennis is tested.
+     */
+    val hasDetection: Boolean get() = this == TENNIS
+
     val title: String
         get() = when (this) {
             TENNIS -> tr("sport.tennis")

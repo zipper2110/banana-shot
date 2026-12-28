@@ -37,7 +37,19 @@ data class AdjustVideoViewState(
     val section: AdjustSection = AdjustSection.TRIM,
     /** The points of the project. The Trim sub-tab shows them and warns about the points outside the trim (B-62). */
     val points: List<PointV1> = emptyList(),
+    /** The length of the source video, or 0 while the player does not know it. */
+    val durationMs: Long = 0L,
 ) {
+    /**
+     * The trim on the source video, or null without a trim or while the length is not known. The seek bar of the
+     * Colors and Transform sub-tabs shows only this part (the user, 2026-12-28).
+     */
+    val trim: TrimRange?
+        get() = if (durationMs > 0L && TrimRange.isSet(adjustments)) TrimRange.of(adjustments, durationMs) else null
+
+    /** The part of the video that the seek bar of the Colors and Transform sub-tabs shows; null: the full video. */
+    private val window: LongRange? get() = trim?.let { it.startMs..it.endMs }
+
     /** The points that the trim cuts off fully or in part. */
     val pointsOutsideTrim: List<PointV1>
         get() = TrimRange.outside(adjustments, points, { it.startMs.toLong() }, { it.endMs.toLong() })
@@ -47,10 +59,10 @@ data class AdjustVideoViewState(
         get() = GeometryTimeline.editingAt(ColorTimeline.editingAt(adjustments, playheadMs), playheadMs)
 
     val colorChangePoints: ChangePointsState
-        get() = ChangePointsState(adjustments.colorKeys.map { it.atMs }, playheadMs)
+        get() = ChangePointsState(adjustments.colorKeys.map { it.atMs }, playheadMs, window)
 
     val transformChangePoints: ChangePointsState
-        get() = ChangePointsState(adjustments.geometryKeys.map { it.atMs }, playheadMs)
+        get() = ChangePointsState(adjustments.geometryKeys.map { it.atMs }, playheadMs, window)
 
     /**
      * The change points of the open sub-tab. The Colors and Transform sub-tabs have separate change points.
@@ -96,6 +108,9 @@ sealed class AdjustVideoIntent {
     /** The fill color outside the rotated video, as "#RRGGBB", or null for black. It applies to the whole video. */
     data class ChangeBackground(val color: String?) : AdjustVideoIntent()
     data class PlayheadMoved(val ms: Long) : AdjustVideoIntent()
+
+    /** The player knows the length of the source video. With it, the trim limits "Previous" and "Next". */
+    data class VideoDurationKnown(val durationMs: Long) : AdjustVideoIntent()
 
     /** Sets [end] of the trim (B-62) to the playhead. [durationMs] is the length of the source. */
     data class SetTrim(val end: TrimEnd, val durationMs: Long) : AdjustVideoIntent()

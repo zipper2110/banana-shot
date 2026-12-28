@@ -201,6 +201,35 @@ internal object Palette {
     val YELLOW_LINE by token { withAlpha(YELLOW, 89) }
     val YELLOW_TEXT by onBackground(dark = 0xF3E2A4, light = 0x6B5600)
 
+    /**
+     * The card of a row to check in the review list (the user, 2026-12-27, design/review-possible-point/final.html): its
+     * fill and its border on [PANEL], the muted text of its second line, the border of its quiet button, and the
+     * borders of the key names in its buttons.
+     */
+    val YELLOW_CARD by token { withAlpha(YELLOW, 12) }
+    val YELLOW_CARD_LINE by token { withAlpha(YELLOW, 50) }
+    val YELLOW_MUTED by onBackground(dark = 0xA9A07A, light = 0x857334)
+    val CARD_QUIET_LINE by surface(0x4A4A4A)
+    val CARD_KEY_LINE by token { withAlpha(FG, 72) }
+    val ON_LIME_KEY_LINE by token { withAlpha(ON_LIME, 128) }
+
+    /**
+     * The marks on the current point row of the review list, a row in [LIME_FILL] (the user, 2026-12-27, look D of
+     * design/review-current-row): the dot of a point to review, the check mark, the star and the warning triangle (gold,
+     * with its "!" in [ON_LIME_GOLD_INK]), and the overlap text. Dark marks on a light accent, light marks on a dark one.
+     */
+    val ON_LIME_BLUE by token { Color(if (needsLightInk(LIME_FILL)) 0xBFDDFF else 0x1C5FB0) }
+    val ON_LIME_GREEN by token { Color(if (needsLightInk(LIME_FILL)) 0xB9F6CA else 0x1E6B1E) }
+    val ON_LIME_GOLD by token { Color(if (needsLightInk(LIME_FILL)) 0xFFE082 else 0x7A5A00) }
+    val ON_LIME_GOLD_INK by token { if (needsLightInk(LIME_FILL)) ON_LIGHT else PURE_WHITE }
+    val ON_LIME_RED by token { Color(if (needsLightInk(LIME_FILL)) 0xFFCDD2 else 0x9A2A12) }
+
+    /** The row of a point with a warning in the list of the detection review (the selected row is lime: [ON_LIME_GOLD]). */
+    val WARNING_ROW by surface(0x3A3418)
+
+    /** Quiet text on [WARNING_ROW], in place of [FG_3]. */
+    val WARNING_ROW_TEXT by token { if (isLight(background)) Color(0x635A34) else shiftText(Color(0xA9A07A)) }
+
     /** Errors, failures and destructive actions. */
     val RED by onBackground(dark = 0xFF7351, light = 0xD9472A)
     val RED_TINT by token { withAlpha(RED, 26) }

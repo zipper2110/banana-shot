@@ -4,6 +4,7 @@ import org.litvin.ExportPreset
 import org.litvin.OverlaySpan
 import org.litvin.RenderJob
 import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
 import org.litvin.CommentOverlaySpan
@@ -100,6 +101,8 @@ data class ExportRenderPlanRequest(
     val includeServeClips: Boolean = false,
     /** The point filter of a paid export (B-69). Only a project in advanced mode uses it. */
     val pointFilter: PointFilter = PointFilter.NONE,
+    /** Writes each point to its own file in the folder [outputPath] (B-91). Only an export of points uses it. */
+    val separateVideos: Boolean = false,
 )
 
 object ExportPlanner {
@@ -224,6 +227,10 @@ object ExportPlanner {
         }
     }
 
+    /** The extension of an output file of [preset], without a period. */
+    fun outputExtension(preset: ExportPreset): String =
+        preset.container?.format?.lowercase()?.removePrefix(".") ?: "mp4"
+
     fun ensureExtension(file: File, defaultExtNoDot: String = "mp4"): File {
         val safeName = file.name.trim().trimEnd('.')
         if (safeName.isEmpty()) return File(file.parentFile, "export.$defaultExtNoDot")
@@ -300,6 +307,7 @@ object ExportPlanner {
             clips = ExportClips.of(request.edl, request.score, request.includeServeClips, request.pointFilter),
         )
         val effectiveIdleTrim = effectiveIdleTrim(request.idleTrim, keptPoints)
+        val separate = request.separateVideos && effectiveIdleTrim
         // Only a full video export uses the trim of the video (B-62). Its overlays move back by the trim start.
         val trim = if (effectiveIdleTrim) null else ExportTrim.of(request.adjustments, request.sourceDurationMs)
         val overlayTimeline = if (request.includeScoreboard) {
@@ -320,6 +328,7 @@ object ExportPlanner {
                 keptPoints = keptPoints,
                 idleTrim = effectiveIdleTrim,
             ).let { spans -> trim?.comments(spans) ?: spans }
+                .let { spans -> if (separate) SeparateVideos.commentsInsidePoints(spans, keptPoints) else spans }
         } else {
             emptyList()
         }
@@ -355,6 +364,21 @@ object ExportPlanner {
             outputDurationMs?.let { ExportVideoOptions.estimatedBytes(bitrateK, it) }
         }
 
+        val exportedPoints = if (effectiveIdleTrim) keptPoints else allValidPoints
+        val watermarkCorner = if (request.score.scoreboard.showWatermark && WatermarkPlace.hasDetectedPoint(exportedPoints, trim)) {
+            WatermarkPlace.corner(
+                boards = overlayTimeline,
+                settings = request.score.scoreboard,
+                comments = commentOverlayTimeline,
+                hasReplayBadge = replays.any { !it.badgeText.isNullOrBlank() },
+                videoMs = videoDurationMs,
+                width = request.resolution.displayWidth,
+                height = request.resolution.height,
+            )
+        } else {
+            null
+        }
+
         val job = RenderJob(
             projectId = request.manifest?.id,
             projectName = request.manifest?.name,
@@ -382,6 +406,17 @@ object ExportPlanner {
             adjustments = request.adjustments,
             videoLanguage = request.videoLanguage.code,
             replays = replays,
+            separateVideos = if (separate) {
+                SeparateVideos.of(
+                    projectName = request.manifest?.name ?: File(request.sourcePath).nameWithoutExtension,
+                    extension = outputExtension(request.preset),
+                    allValidPoints = allValidPoints,
+                    keptPoints = keptPoints,
+                )
+            } else {
+                null
+            },
+            watermarkCorner = watermarkCorner,
         )
 
         return ExportRenderPlan(

@@ -102,6 +102,26 @@ class FFmpegCommandBuilderGeometryTest {
     }
 
     @Test
+    fun `a source that a rotation tag turns upright keeps its shape`() {
+        // The job has the stored size. A 4K phone video with a tag of 90 degrees gives frames of 2160x3840 to the filters.
+        val args = FFmpegCommandBuilder.build(
+            FFmpegCommandBuilder.BuildParams(
+                sourcePath = "input.mp4",
+                outputPath = "out.mp4",
+                preset = preset,
+                outWidth = 3840,
+                outHeight = 2160,
+                idleTrim = false,
+                adjustments = AdjustmentsV1(zoom = 2.0f),
+                sourceWidth = 2160,
+                sourceHeight = 3840,
+            )
+        ).args
+
+        assertTrue(vf(args).contains("crop=1080:1920:540:960,scale=3840:6826"), vf(args))
+    }
+
+    @Test
     fun `without geometry the scale keeps the source aspect`() {
         assertTrue(vf(build(AdjustmentsV1())).startsWith("scale=1920:-2"), vf(build(AdjustmentsV1())))
     }

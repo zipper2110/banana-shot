@@ -232,6 +232,8 @@ class SwingPointsPanel internal constructor(
 
         override val sport get() = scoring.sport
 
+        override val canDetect: Boolean get() = this@SwingPointsPanel.canDetect
+
         override fun savePlayersScore(value: org.litvin.ui.tabs.points.detect.PlayersScore) =
             scoring.savePlayersScore(value.p1Name, value.p2Name, value.p1Color, value.p2Color, value.finalScore)
 
@@ -331,6 +333,8 @@ class SwingPointsPanel internal constructor(
             scoring.switchServerOf(pointId)
         }
 
+        override fun toggleFavorite(pointId: String) = changeFavorite(pointId)
+
         override fun setServer(pointId: String, player: Int) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.setServerOf(pointId, player)
@@ -348,6 +352,8 @@ class SwingPointsPanel internal constructor(
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
 
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+
+        override val watermark get() = scoring.watermark
 
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             val label = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.label
@@ -485,6 +491,8 @@ class SwingPointsPanel internal constructor(
         // In advanced mode, Point start shows the serve number (B-68).
         onServeNumber = { markPanel.serve = it },
         onFirstScoreSettings = { sport -> experimentalSportNotice.showOnce(this, sport) },
+        comments = { commentDispatcher.state().comments },
+        videoMs = { player.totalDurationMs().takeIf { it > 0 } },
     )
     private val frameLoader = VideoFrameLoader()
 
@@ -1002,7 +1010,7 @@ class SwingPointsPanel internal constructor(
     }
 
     /** The time nearest to [ms] in the trim. Without a trim, it is [ms]. */
-    private fun insideTrim(ms: Long): Long = trimRange()?.let { ms.coerceIn(it.startMs, it.endMs) } ?: ms
+    private fun insideTrim(ms: Long): Long = trimRange()?.nearest(ms) ?: ms
 
     /**
      * Seeks into the trim when the playhead is outside it. The timeline shows only the trim, so the playhead must be
@@ -1028,12 +1036,21 @@ class SwingPointsPanel internal constructor(
     /** True when this PC has the automatic detection (the lab). */
     val hasDetection: Boolean get() = detect != null
 
+    /** What the open project can do with the detection. The sport of a project never changes, so the open reads it once. */
+    private var detectionUse = org.litvin.autodetect.DetectionUse.NONE
+
+    /** True when a detection can run on the open project: this PC has the detection, and the project is tennis. */
+    val canDetect: Boolean get() = hasDetection && detectionUse == org.litvin.autodetect.DetectionUse.RUN
+
+    /** True when the open project has the Detect tab: for a run, or for the review of an old project of another sport. */
+    val showsDetectTab: Boolean get() = detectTab != null && detectionUse != org.litvin.autodetect.DetectionUse.NONE
+
     /**
      * A150: the New project window started the detection of the new project, which this tab shows now. The Scoring
      * settings do not open by themselves (the wizard asks the names), and the Detect tab (S6) or the lab wizard opens.
      */
     fun startDetection() {
-        if (detect == null || projectDir == null) return
+        if (detect == null || projectDir == null || !canDetect) return
         // A197 items 21-22: the lab and the release wizards both ask the names now, so the scoring settings do not open
         scoring.skipScoreSettingsPrompt()
         // The Detect tab of the release shows the wizard; the lab opens its own wizard window
@@ -1048,9 +1065,20 @@ class SwingPointsPanel internal constructor(
         // A pending Start belongs to the video of the previous project (B-38 T10).
         dispatcher.clearPending()
         // S6: the Detect tab closes the review and the wizard of the old project before the project folder changes
-        if (manifestPath != null && manifestPath != path) detectTab?.projectChanged()
+        val changed = manifestPath != null && manifestPath != path
+        if (changed) detectTab?.projectChanged()
         manifestPath = path
         projectDir = File(path).parentFile.absolutePath
+        detectionUse = org.litvin.autodetect.DetectionUse.of(File(projectDir!!))
+        try {
+            loadProject(path)
+        } finally {
+            if (changed) detectTab?.projectOpened()
+        }
+    }
+
+    /** Reads the adjustments, the video, the points and the score of the project [path]. */
+    private fun loadProject(path: String) {
         // Load adjustments for this project into the central store
         adjustments.load(projectDir!!)
 
@@ -1424,6 +1452,11 @@ class SwingPointsPanel internal constructor(
 
     private fun toggleFavorite(id: String) {
         hints.dismiss(HintId.POINT_ROW)
+        changeFavorite(id)
+    }
+
+    /** The favorite of the point changes: the star or A, in this tab or in the detection review. */
+    private fun changeFavorite(id: String) {
         if (dispatcher.toggleFavorite(id)) {
             if (dispatcher.getCompletedPoints().any { it.id == id && it.favorite }) analytics.record(AnalyticsEvent.PointFavorited)
             scoring.setPoints(dispatcher.getCompletedPoints())
@@ -1530,7 +1563,7 @@ class SwingPointsPanel internal constructor(
         refreshOverlay()
     }
 
-    /** The scoreboard and the comments at the playhead over the video. */
+    /** The scoreboard, the watermark and the comments at the playhead over the video. */
     private fun refreshOverlay() {
         val (shown, clocks) = overlayComments()
         commentFramesShown = CommentAnimations.previewFrames(shown, clocks)
@@ -1539,7 +1572,8 @@ class SwingPointsPanel internal constructor(
         val badgeText = activeBadgeText()
         badgeShown = badgeText
         player.setPreviewOverlay(VideoOverlay { area ->
-            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + CommentAss.previewEvents(shown, area, clocks) +
+            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + scoring.watermark.events(area) +
+                CommentAss.previewEvents(shown, area, clocks) +
                 (badgeText?.let { org.litvin.export.ReplayBadgeAss.events(it, area.width, area.height, area.x, area.y) } ?: emptyList())
         })
         commentDrag.refresh()
@@ -1652,7 +1686,7 @@ class SwingPointsPanel internal constructor(
      * opens its own window.
      */
     private fun goToReview() {
-        if (detectTab != null) onShowDetect()
+        if (showsDetectTab) onShowDetect()
         openDetectReview()
     }
 
@@ -1660,7 +1694,7 @@ class SwingPointsPanel internal constructor(
      * True when the detection review of the project is not complete (the rule of the dialog) and the Detect tab can
      * show it: the project then opens on the Detect tab (the author, 2026-12-18).
      */
-    val opensOnDetect: Boolean get() = detectTab != null && notReviewed(dispatcher.getCompletedPoints()) > 0
+    val opensOnDetect: Boolean get() = showsDetectTab && notReviewed(dispatcher.getCompletedPoints()) > 0
 
     /** For tests: the line at the top of the points list. */
     internal val reviewIncompleteLineForTest get() = reviewIncompleteLine

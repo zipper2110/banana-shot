@@ -77,7 +77,7 @@ sealed interface DetectState {
      * [reports] the count of its progress lines. [subStage] is a sub-stage of the script that runs in [stage] (court2,
      * netband, netmask: [DetectProgress.SUB_STAGES]); it started at [subStartedAtMs], when [floor] of [stage] was done.
      * [speedFactor] is the time of the stages that ended in this run divided by their reference time (null: no stage
-     * ended yet).
+     * ended yet, or a runner with its own [weights]).
      *
      * A152: [plan] is the plan of the run (`detect.py --plan`, [DetectPlan]): the expected time of each stage in this run
      * from the cache. Null: no plan (the weights of [DetectProgress]).
@@ -110,14 +110,22 @@ sealed interface DetectState {
          * null: its weight in [weights]. The bars keep [weights]; only the time left uses this weight.
          */
         val deviceWeight: Double? = null,
+        /** The total bar after a change of [weights] that makes the done part smaller, or null ([DetectFeed]). */
+        val totalFrom: TotalFrom? = null,
         /** A197 item 29: the file (1 to [fileCount]) that the run reads now, for a video of several files; else null. */
         val fileNumber: Int? = null,
         val fileCount: Int? = null,
     ) : DetectState
 
+    /** The total bar showed [shown] when the new weights gave [part]: the rest of the bar is for the rest of the run. */
+    data class TotalFrom(val part: Double, val shown: Double)
+
     /** The run ended. [resultFile] is the copy of the result in the project folder. */
     data class Finished(val projectDir: File, val resultFile: File) : DetectState
 
-    /** The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. */
-    data class Failed(val projectDir: File, val message: String?, val logFile: File?) : DetectState
+    /**
+     * The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. [videos]: the
+     * video files of the run (B-87: a report of the failure takes their names and folders out of the log).
+     */
+    data class Failed(val projectDir: File, val message: String?, val logFile: File?, val videos: List<File> = emptyList()) : DetectState
 }

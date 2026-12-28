@@ -108,7 +108,9 @@ class DetectFeedTest {
         for (s in 10..40) assertEquals(1.0, first[31 + s].left.toDouble() / second[s].left, 0.15, "$s s of work")
         // the fault before the change: the clock of the stage contains the load
         val before = imageStage(31.0, { 650.0 }, opened = {})
-        assertTrue(before.maxOf { it.left } > 3 * before[30].left)
+        // (only the time of this stage: the later stages keep their plan of 0.671 s for each second of video)
+        val later = 0.671 * 600
+        assertTrue(before.drop(31).maxOf { it.left } - later > 3 * (before[30].left - later))
     }
 
     @Test
@@ -188,7 +190,7 @@ class DetectFeedTest {
     }
 
     @Test
-    fun `B-84 the measured weights change the later stages, and the speed factor uses the one of the present stage`() {
+    fun `B-84 the measured weights change the later stages, and the total bar never goes back`() {
         var now = 0L
         val feed = DetectFeed().apply { nowMs = { now } }
         val cpu = mapOf(DetectStage.IMAGE to 0.2, DetectStage.SERVE to 0.25, DetectStage.DEEP to 0.4)
@@ -204,10 +206,23 @@ class DetectFeedTest {
         assertEquals(0, states.size, "the same weights change nothing")
         feed.deviceWeights(gpu)
         assertEquals(cpu + mapOf(DetectStage.SERVE to 0.15, DetectStage.DEEP to 0.2), (feed.state as DetectState.Running).weights)
-        // 100 s for 1000 s of video: the speed of the GPU weight, so the factor is 1 (with the CPU weight: 0.5)
-        now = 100_000
+        assertEquals(0.1, (feed.state as DetectState.Running).deviceWeight)
+        // the picture stage took 3 times its time: the later stages keep their plan (0.15 + 0.2 s for each second of video)
+        now = 300_000
         feed.stageStart("serve")
-        assertEquals(1.0, (feed.state as DetectState.Running).speedFactor!!, 1e-9)
+        assertEquals(null, (feed.state as DetectState.Running).speedFactor)
+        assertEquals(350L, DetectProgress.of(feed.state as DetectState.Running, now).leftSeconds)
+        // the real gaps make the search 3 times longer: the total bar stays, then it goes on to its end
+        feed.progress("serve", 0.5)
+        val shown = DetectProgress.of(feed.state as DetectState.Running, now).totalPart
+        feed.stageSeconds(DetectStage.DEEP, 600.0)
+        assertEquals(shown, DetectProgress.of(feed.state as DetectState.Running, now).totalPart, 1e-9)
+        feed.progress("serve", 0.9)
+        val later = DetectProgress.of(feed.state as DetectState.Running, now).totalPart
+        assertTrue(later > shown, "$later after $shown")
+        feed.stageStart("deepSearch")
+        feed.progress("deepSearch", 1.0)
+        assertEquals(1.0, DetectProgress.of(feed.state as DetectState.Running, now).totalPart, 1e-9)
     }
 
     @Test

@@ -36,6 +36,26 @@ class MpvShaderParamsTest {
     }
 
     @Test
+    fun `the rotation tag of the video goes to the shader as quarter turns, with the size of the turned picture`() {
+        fun info(rotate: Int) = MpvVideoInfo.of(3840, 2160, rotate, "bt.709", "limited")
+
+        assertEquals(video, info(0))
+        assertEquals(MpvVideoInfo(3840, 2160, "bt.709", "limited", quarterTurns = 2), info(180))
+        assertEquals(info(180), info(-180))
+        assertEquals(MpvVideoInfo(2160, 3840, "bt.709", "limited", quarterTurns = 1), info(90))
+        assertEquals(MpvVideoInfo(2160, 3840, "bt.709", "limited", quarterTurns = 3), info(270))
+
+        val zoom = AdjustmentsV1(zoom = 2.0f, panX = 0.5f)
+        val straight = parse(MpvShaderParams.build(zoom, info(0)))
+        val turned = parse(MpvShaderParams.build(zoom, info(180)))
+        assertEquals("0", straight["tr_turn"])
+        assertEquals("2", turned["tr_turn"])
+        assertEquals(straight - "tr_turn", turned - "tr_turn")
+        // The tag alone needs no shader pass: mpv turns the picture.
+        assertEquals("0", parse(MpvShaderParams.build(AdjustmentsV1(), info(180)))["tr_active"])
+    }
+
+    @Test
     fun `identity adjustments disable the shader pass`() {
         val values = parse(MpvShaderParams.build(AdjustmentsV1(), video))
 

@@ -284,10 +284,11 @@ The pre-release and post-release work is in [docs/backlog.md](docs/backlog.md).
 ### Usage analytics
 - A release build sends anonymous usage statistics at two levels. The
   essential statistics are on by default: app version, OS family, session
-  length, error counts, and a range for the number of sessions. The extended
-  statistics add counts of the tabs and features in use and the export
-  results. The app asks at the first start. In More → Privacy, you can turn
-  the extended statistics on or off, or turn off all statistics. See the
+  length, error counts, a range for the number of sessions, and marks for the
+  first use in a week and in a month. The extended statistics add counts of
+  the tabs and features in use and the export results. The app asks at the
+  first start. In More → Privacy, you can turn the extended statistics on or
+  off, or turn off all statistics. See the
   [privacy notice](https://banana-shot-editor.app/privacy/) (source:
   [site/public/privacy/index.html](site/public/privacy/index.html)) and
   [docs/analytics/design.md](docs/analytics/design.md).

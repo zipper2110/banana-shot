@@ -127,17 +127,22 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
         line(156.0, 88.0, 190.0, 88.0, Palette.PURE_WHITE, 1.6f)
     }
 
-    /** A screen with the whole court in it, its corners marked, and the 1x lens. */
+    /**
+     * A screen with the whole court in it, its corners marked, and the 1x lens. There is space behind each baseline,
+     * and the two players stand in it (the user, 2026-12-27).
+     */
     private fun court(g: Graphics2D) = with(g) {
         box(28.0, 20.0, 184.0, 110.0, 10.0, Palette.RAISED, Palette.LINE_5)
         box(38.0, 28.0, 164.0, 94.0, 3.0, Palette.COURT_SURROUND)
-        val shape = path(58.0, 116.0, 86.0, 40.0, 154.0, 40.0, 182.0, 116.0)
+        val shape = path(65.0, 102.0, 90.0, 51.0, 150.0, 51.0, 175.0, 102.0)
         color = Palette.COURT_HARD
         fill(shape)
         color = Palette.PURE_WHITE
         stroke = BasicStroke(1.6f)
         draw(shape)
-        line(74.0, 74.0, 166.0, 74.0, Palette.PURE_WHITE, 2.2f)
+        line(79.0, 69.0, 161.0, 69.0, Palette.PURE_WHITE, 2.2f)
+        player(106.0, 48.0, 14.0, Palette.PLAYER_2)
+        player(138.0, 115.0, 27.0, Palette.PLAYER_1)
         color = Palette.LIME
         stroke = BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
         draw(path(50.0, 46.0, 50.0, 36.0, 60.0, 36.0, close = false))
@@ -147,6 +152,24 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
         box(186.0, 122.0, 26.0, 16.0, 8.0, Palette.LIME_FILL)
         val f = UiKit.font(10f, UiKit.Weight.BOLD)
         UiKit.drawText(this, "1x", f, Palette.ON_LIME, (199 - UiKit.textWidth("1x", f) / 2).toFloat(), 122f, 16f)
+    }
+
+    /** A player with a racket: the feet are at ([x], [feet]), and the figure is [size] high. */
+    private fun Graphics2D.player(x: Double, feet: Double, size: Double, shirt: Color) {
+        val saved = transform
+        translate(x, feet)
+        scale(size / 100, size / 100)
+        line(-3.0, -44.0, -13.0, -4.0, Palette.NEUTRAL_LIGHT, 11f, round = true)
+        line(3.0, -44.0, 13.0, -4.0, Palette.NEUTRAL_LIGHT, 11f, round = true)
+        line(10.0, -68.0, 28.0, -52.0, Palette.NEUTRAL_LIGHT, 8f, round = true)
+        line(28.0, -52.0, 36.0, -62.0, Palette.NEUTRAL_LIGHT, 5f, round = true)
+        color = Palette.NEUTRAL_LIGHT
+        stroke = BasicStroke(5f)
+        draw(Ellipse2D.Double(32.0, -86.0, 20.0, 26.0))
+        box(-14.0, -76.0, 28.0, 38.0, 9.0, shirt)
+        color = Palette.NEUTRAL_LIGHT
+        fill(Ellipse2D.Double(-10.0, -100.0, 20.0, 20.0))
+        transform = saved
     }
 
     /** A ball, a speaker and 3 sound waves. */

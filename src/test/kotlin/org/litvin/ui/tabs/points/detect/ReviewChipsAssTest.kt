@@ -62,6 +62,28 @@ class ReviewChipsAssTest {
         assertEquals(listOf("Point 1 of 146", "Deuce side"), boxes(topRight).map { it.chip.text })
         assertTrue(boxes(topRight)[0].x < boxes(topRight)[1].x)
     }
+
+    @Test
+    fun `the chips and the warning label keep away from the watermark, but the scoreboard comes first (B-101)`() {
+        val area = Rectangle2D.Double(0.0, 0.0, 1000.0, 562.5)
+        val chips = listOf(VideoChip("Point 1 of 146", VideoChip.Kind.POINT))
+        fun box(it: ReviewChipsAss.Placed) = Rectangle2D.Double(it.x, it.y, it.width, it.height)
+        val board = Rectangle2D.Double(20.0, 20.0, 300.0, 80.0)
+        // A watermark at the top right: the chips go to the bottom right
+        val topRight = Rectangle2D.Double(800.0, 20.0, 186.0, 34.0)
+        val moved = ReviewChipsAss.place(chips, area, board = board, watermark = topRight).single()
+        assertTrue(moved.y > area.centerY && moved.x > area.centerX, "$moved")
+        // A watermark at the bottom left: the warning label goes to the bottom right
+        val bottomLeft = Rectangle2D.Double(14.0, 510.0, 186.0, 34.0)
+        val label = ReviewChipsAss.placeWarning("Warning at this point", area, board = board, watermark = bottomLeft)!!
+        assertTrue(label.y > area.centerY && label.x > area.centerX, "$label")
+        // No corner is free of both: the chips stay away from the scoreboard only
+        val tall = Rectangle2D.Double(700.0, 0.0, 300.0, 562.5)
+        val left = Rectangle2D.Double(0.0, 0.0, 300.0, 562.5)
+        val row = ReviewChipsAss.place(chips, area, board = tall, watermark = left).single()
+        assertTrue(!box(row).intersects(tall), "$row")
+    }
+
     @Test
     fun `the warning label is at the bottom, or at the top when the scoreboard is at the bottom, and never on the board or the chips`() {
         // The author (2026-12-18): the label of a collapsed list is over the video, away from the scoreboard and the chips

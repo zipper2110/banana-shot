@@ -92,6 +92,10 @@
                     <systemPropertyVariables>
                         <!-- BuildInfoTest compares BuildInfo.VERSION with this value. -->
                         <bananashot.test.projectVersion>${project.version}</bananashot.test.projectVersion>
+                        <!-- No unit test uses the GPU of the computer (OrtSelector.app()). All test classes share one JVM:
+                             a test that opens the real Detect tab found the GPU of a Mac, and the time estimates of the
+                             later tests changed. -->
+                        <bananashot.ortDevice>cpu</bananashot.ortDevice>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

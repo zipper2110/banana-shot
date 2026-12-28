@@ -56,11 +56,40 @@
     <summary><h2>User base</h2></summary>
     <div class="grid two">
       <section class="card">
-        <div class="card-head"><h3>Sessions per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p></div>
+        <div class="card-head"><h3>Users per week</h3><p class="hint" id="users-weekly-note">The last 12 weeks, Monday to Sunday.</p></div>
+        <div class="chart" id="users-weekly"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>Users per month</h3><p class="hint" id="users-monthly-note">The last 12 calendar months.</p></div>
+        <div class="chart" id="users-monthly"></div>
+      </section>
+    </div>
+    <section class="card">
+      <div class="card-head">
+        <h3>How regularly people use the app</h3>
+        <p class="hint" id="users-regularity-help">Days with use in a calendar month (UTC). A day counts with 1 minute of active time.</p>
+      </div>
+      <div class="chart" id="users-regularity"></div>
+      <p class="hint" id="users-regularity-note"></p>
+    </section>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head">
+          <h3>Sessions per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p>
+          <div class="switches">
+            <label class="switch" title="Sessions with less than 1 minute of active time"><input type="checkbox" id="short-sessions"> Include under 1 min</label>
+            <label class="switch" title="Sessions with more than 4 hours of active time"><input type="checkbox" id="long-sessions"> Include over 4 h</label>
+          </div>
+        </div>
         <div class="chart" id="usage-weekly"></div>
       </section>
       <section class="card">
-        <div class="card-head"><h3>Active hours per week</h3><p class="hint">The active time of all sessions. The last 12 weeks. The trend uses complete weeks only.</p></div>
+        <div class="card-head">
+          <h3>Active hours per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p>
+          <div class="switches">
+            <label class="switch" title="Sessions with more than 4 hours of active time"><input type="checkbox" id="long-hours"> Include over 4 h</label>
+          </div>
+        </div>
         <div class="chart" id="usage-hours-weekly"></div>
       </section>
     </div>
@@ -101,7 +130,11 @@
       </section>
     </div>
     <section class="card">
-      <div class="card-head"><h3>Releases</h3><p class="hint">All-time totals from GitHub. The setup count includes "Update and restart".</p></div>
+      <div class="card-head"><h3>Busiest hours</h3><p class="hint">Hours with 4 or more installer downloads. Many downloads in one hour are probably a program, not people. The time can be up to 1 hour late.</p></div>
+      <div id="busy-hours"></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h3>Releases</h3><p class="hint">All-time totals from GitHub. Until 2.0.0, the setup count includes "Update and restart".</p></div>
       <div id="releases"></div>
     </section>
   </details>

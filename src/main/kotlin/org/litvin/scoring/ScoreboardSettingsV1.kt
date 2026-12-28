@@ -167,6 +167,11 @@ data class ScoreboardSettingsV1(
     val showTitle: Boolean = true,
     /** Shows the [APP_CREDIT] line at the bottom of the scoreboard. */
     val showAppCredit: Boolean = true,
+    /**
+     * Shows the watermark in an exported video with points of the automatic detection (B-101), also with no scoreboard.
+     * A project file of an older build has no value: the watermark is on.
+     */
+    val showWatermark: Boolean = true,
     /** Shows the color marker of each player next to the name. */
     val showPlayerColors: Boolean = true,
     /** Shows a ball next to the player who serves. The board shows it only when the server is known. */

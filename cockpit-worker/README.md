@@ -8,7 +8,7 @@ downloads, app usage, features, exports, errors, and feedback. The decisions and
 
 | Section | Source | Note |
 |---|---|---|
-| Downloads | GitHub releases API → own D1 `bananashot-cockpit` | An hourly cron saves the totals. The history starts with the first snapshot. |
+| Downloads | GitHub releases API → own D1 `bananashot-cockpit` | An hourly cron saves the totals. The history starts with the first snapshot. The table `download_hour` keeps the new installer downloads of each hour (B-90). |
 | App usage, features, exports, crashes | D1 of the analytics Worker (`ANALYTICS_DB`) | Read only. Totals only. |
 | User base | D1 of the analytics Worker → own D1 `bananashot-cockpit`, table `app_daily` | An hourly cron copies the session totals of each complete day. They stay after the 90-day deletion. The days after the last copy come from the analytics D1. |
 | Feedback, errors in reports | D1 of the feedback Worker (`FEEDBACK_DB`) | Read only. No email addresses on the page. |
@@ -17,17 +17,28 @@ downloads, app usage, features, exports, errors, and feedback. The decisions and
 
 ### User base
 
-Decided on 2026-10-27 by the author: the section uses the current analytics data. The app sends nothing new.
+Decided on 2026-10-27 by the author: the section uses the current analytics data. Changed on 2026-12-26: the app also
+sends the marks of the user count.
 
 - The analytics data has no install ID (`docs/analytics/design.md`). Each install sends exactly one session with
   `session_n_1`. Thus the sum of the first sessions is the number of installs that started the app.
-- The section shows two all-time numbers: the installs and the sessions. Changed on 2026-10-27 by the author: no
+- Users per week and per month (decided on 2026-12-26 by the author): since version 2.1.0, the first session of an
+  install in a UTC week or month with 1 minute of active time has the mark `user_week` or `user_month`. The section shows
+  the sum of the marks for the last 12 weeks and months. The cron copies the marks to `app_daily` too. The first week and
+  month are too low, because an install counts only after its update. The limits are in `docs/analytics/design.md`,
+  "User count".
+- The section also shows two all-time numbers: the installs and the sessions. Changed on 2026-10-27 by the author: no
   chart and no session numbers.
 - The other session numbers (2 to 5, 6 to 20, 21 or later) count sessions, not installs. The cockpit cannot count
-  the occasional and the regular users. For these counts, the app must send more data, for example a flag on the
-  first session of each week and month. This needs an app release and a new legitimate-interest assessment.
+  the occasional and the regular users.
 - The cron writes each complete day of the last 60 days again. It writes an older day only when the day has no row.
   Thus the 90-day deletion of the analytics Worker never makes a saved day smaller.
+
+### Short and long sessions
+
+Decided on 2026-12-26 by the author: "Sessions per week" does not count the sessions with less than 1 minute or more
+than 4 hours of active time. "Active hours per week" does not count the sessions with more than 4 hours. Checkboxes on
+each chart include them again, and the browser keeps the choice. All other numbers of the cockpit count all sessions.
 
 ### Data start
 

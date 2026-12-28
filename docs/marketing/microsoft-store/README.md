@@ -11,7 +11,8 @@ package. The app keeps its own update ("Update and restart").
 | `listings/<language>.md` | The listing texts in the 11 languages |
 | `images/box-art-1080x1080.png` | The Store logo, 1:1 (required) |
 | `images/poster-720x1080.png` | The poster art, 2:3 (recommended) |
-| `make-listings.mjs` | Makes `listings/` from the site texts. Run it again when the texts of the site change |
+| `make-listings.mjs` | Makes `listings/` from the site texts, and fills in the CSV file for Partner Center. Run it again when the texts of the site change |
+| `store-texts.json` | The texts that only the Store has, in the 11 languages |
 
 ## 1. Before you start
 
@@ -138,7 +139,7 @@ organization (IARC).
 | Architecture | x64 |
 | App type | EXE |
 | Installer parameters | `--silent` |
-| Languages | en-us, es-es, es-mx, ru-ru, pt-br, pt-pt, fr-fr, de-de, ja-jp, zh-cn, zh-tw |
+| Languages | en-us, es-es, es-419, ru-ru, pt-br, pt-pt, fr-fr, de-de, ja-jp, zh-cn, zh-tw |
 | Installer return codes | "Installation successful": 0. Leave the others empty |
 
 - Use the version of the newest release in the URL. The file behind the URL
@@ -165,10 +166,22 @@ Make one listing for each language. Start with English.
 | Developed by | `Dmitrii Litvin` |
 | Applicable license terms | The complete text of the file `LICENSE` |
 
-A faster way for the other 10 languages: add the languages, fill in the
-English listing, and click "Export listing". Give the CSV file to Claude to
-fill in the other languages. Then click "Import listing". The import needs a
-folder with the CSV file and the pictures.
+Fill in the other 10 languages with a CSV file:
+
+1. Add the languages, fill in the English listing, and save it.
+2. Click "Export listing".
+3. Make the import folder. The number is the number of screenshots:
+
+   ```bash
+   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> 4
+   ```
+
+   The script stops when an English text in Partner Center is different from
+   the text here. Then change the text in `make-listings.mjs` and its
+   translations in `store-texts.json`.
+4. Put the screenshots into `images/` of the folder: `screenshot-1.png`,
+   `screenshot-2.png`, and so on.
+5. Click "Import listing", and select the folder.
 
 ## 5. Submit
 

@@ -2,14 +2,20 @@
 //
 //   node docs/marketing/microsoft-store/make-listings.mjs
 //
-// The texts are English texts of the site (site/i18n) with their translations. Thus, the Store and the site use the
-// same words. Only the search terms are written here. The script stops when a site text changed, when a translation
-// is missing, or when a text is longer than the limit of the Store.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// With the CSV file of "Export listing" in Partner Center, it also fills in the translations for "Import listing":
+//
+//   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> [number of screenshots]
+//
+// Most texts are English texts of the site (site/i18n) with their translations. Thus, the Store and the site use the
+// same words. The texts that only the Store has are in store-texts.json. The search terms are written here. The
+// script stops when a site text changed, when a translation is missing, or when a text is longer than the limit of
+// the Store. For the CSV file, it also stops when an English text in Partner Center is different from the text here.
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { LANGUAGES, TRANSLATIONS } from "../../../site/tools/languages.mjs";
 
 const here = new URL("./", import.meta.url);
 const site = new URL("../../../site/i18n/", import.meta.url);
+const STORE_TEXTS = JSON.parse(readFileSync(new URL("store-texts.json", here), "utf8"));
 
 const SHORT = ["home", "BananaShot turns a raw tennis recording into a video that's easy to watch and share. Mark the points, keep score, and export it with a scoreboard."];
 
@@ -44,45 +50,53 @@ const DESCRIPTION = [
 const FEATURES = [
   ["home", "Cut the dead time between the points"],
   ["home", "Automatic detection (preview), free and on your computer: the app finds the rallies, and you check and fix them in a quick review flow"],
-  ["home", "Tennis, padel, beach tennis, and table tennis (experimental) scoring with a scoreboard on the video"],
+  ["store", "Scoreboard for Tennis, padel, beach tennis, and table tennis (experimental)"],
   ["home", "Match statistics and a momentum chart"],
-  ["home", "Leave a note on any moment, and it shows on the video."],
-  ["home", "Show a part of a point again, with a zoom and slow motion."],
   ["home", "Color correction, rotation, and crop"],
+  ["store", "Leave notes on the video"],
+  ["store", "Replay a part of a point again, with a zoom and slow motion."],
   ["home", "Make a thumbnail from a frame of your match, with large texts."],
   ["home", "Export of the full match, only the points, or the favorite points"],
-  ["home", "Opens MP4, MOV, MKV, AVI, M4V, and WMV, including 4K 60fps"],
-  ["home", "A match split into several files plays and exports as one video."],
+  ["store", "Supports various video formats, including 4K 60fps"],
+  ["store", "Supports videos split into multiple parts like DJI and some other cameras do"],
   ["home", "Works with video from any phone or camera. By hand, any angle and any light work."],
   ["home", "Works offline, with no upload and no account"],
 ];
 
 const MINIMUM = [
-  ["download", "Windows 10 or Windows 11, 64-bit"],
-  ["download", "Under 1 GB for the app, and more for your videos"],
+  ["store", "Windows 10 or Windows 11"],
+  ["store", "Storage: Under 1 GB for the app, and more for your videos"],
+  ["store", "RAM: 4GB"],
+  ["store", "GPU: Any"],
 ];
 
+// The author left the first two fields empty in Partner Center (2026-12-28).
 const RECOMMENDED = [
-  ["download", "Optional: a graphics card with a video encoder from NVIDIA, AMD, or Intel. Without it, the app uses the software encoder. It is slower, but it works on all PCs."],
+  null,
+  null,
+  ["store", "RAM: 8GB or more"],
+  ["store", "GPU: Capable graphics card for better performance"],
 ];
 
 // The Store permits 7 terms, 40 characters in a term, and 21 different words in total. Do not use the names of other
-// products. storeCode: the language to select in Partner Center.
+// products. code: the language to select in Partner Center. column: its column in the CSV file of "Export listing".
 const STORE = {
-  "en": { code: "en-us", terms: ["tennis video editor", "tennis scoreboard", "padel", "tennis highlights", "match statistics", "beach tennis", "table tennis"] },
-  "es": { code: "es-es", terms: ["editor de vídeo tenis", "marcador de tenis", "pádel", "mejores puntos", "estadísticas partido", "tenis playa", "tenis de mesa"] },
-  "es-419": { code: "es-mx", terms: ["editor de video tenis", "marcador de tenis", "pádel", "mejores puntos", "estadísticas partido", "tenis playa", "tenis de mesa"] },
-  "ru": { code: "ru-ru", terms: ["теннис видео редактор", "табло счёт", "падел", "лучшие розыгрыши", "статистика матча", "пляжный теннис", "настольный теннис"] },
-  "pt": { code: "pt-br", terms: ["editor de vídeo tênis", "placar de tênis", "padel", "melhores pontos", "estatísticas partida", "beach tennis", "tênis de mesa"] },
-  "pt-PT": { code: "pt-pt", terms: ["editor de vídeo ténis", "marcador de ténis", "padel", "melhores pontos", "estatísticas jogo", "ténis de praia", "ténis de mesa"] },
-  "fr": { code: "fr-fr", terms: ["montage vidéo tennis", "tableau de score", "padel", "meilleurs points", "statistiques match", "beach tennis", "tennis de table"] },
-  "de": { code: "de-de", terms: ["Tennis Videoeditor", "Spielstandsanzeige", "Padel", "Tennis Highlights", "Matchstatistik", "Beachtennis", "Tischtennis"] },
-  "ja": { code: "ja-jp", terms: ["テニス 動画編集", "スコアボード", "パデル", "ハイライト", "試合 スタッツ", "ビーチテニス", "卓球"] },
-  "zh-Hans": { code: "zh-cn", terms: ["网球 视频剪辑", "记分牌", "板式网球", "精彩集锦", "比赛统计", "沙滩网球", "乒乓球"] },
-  "zh-Hant": { code: "zh-tw", terms: ["網球 影片剪輯", "記分板", "板式網球", "精彩片段", "比賽統計", "沙灘網球", "乒乓球"] },
+  "en": { code: "en-us", column: "English", terms: ["tennis video editor", "tennis scoreboard", "padel", "tennis highlights", "match statistics", "rally detection", "tennis ai"] },
+  "es": { code: "es-es", column: "Spanish (Spain)", terms: ["editor de vídeo tenis", "marcador de tenis", "pádel", "mejores puntos", "estadísticas partido", "detección de peloteos", "tenis ia"] },
+  "es-419": { code: "es-419", column: "Spanish (Latin America and the Caribbean)", terms: ["editor de video tenis", "marcador de tenis", "pádel", "mejores puntos", "estadísticas partido", "detección de peloteos", "tenis ia"] },
+  "ru": { code: "ru-ru", column: "Russian", terms: ["теннис видео редактор", "табло счёт", "падел", "лучшие розыгрыши", "статистика матча", "поиск розыгрышей", "теннис ии"] },
+  "pt": { code: "pt-br", column: "Portuguese (Brazil)", terms: ["editor de vídeo tênis", "placar de tênis", "padel", "melhores pontos", "estatísticas partida", "detecção de pontos", "tênis ia"] },
+  "pt-PT": { code: "pt-pt", column: "Portuguese (Portugal)", terms: ["editor de vídeo ténis", "marcador de ténis", "padel", "melhores pontos", "estatísticas jogo", "deteção de pontos", "ténis ia"] },
+  "fr": { code: "fr-fr", column: "French (France)", terms: ["montage vidéo tennis", "tableau de score", "padel", "meilleurs points", "statistiques match", "détection des échanges", "tennis ia"] },
+  "de": { code: "de-de", column: "German (Germany)", terms: ["Tennis Videoeditor", "Spielstandsanzeige", "Padel", "Tennis Highlights", "Matchstatistik", "Ballwechsel Erkennung", "Tennis KI"] },
+  "ja": { code: "ja-jp", column: "Japanese", terms: ["テニス 動画編集", "スコアボード", "パデル", "ハイライト", "試合 スタッツ", "ラリー 検出", "テニス AI"] },
+  "zh-Hans": { code: "zh-cn", column: "Chinese (Simplified) (China)", terms: ["网球 视频剪辑", "记分牌", "板式网球", "精彩集锦", "比赛统计", "回合检测", "网球 AI"] },
+  "zh-Hant": { code: "zh-tw", column: "Chinese (Traditional) (Taiwan)", terms: ["網球 影片剪輯", "記分板", "板式網球", "精彩片段", "比賽統計", "回合偵測", "網球 AI"] },
 };
 
 function catalog(tag, page) {
+  // The texts that only the Store has. Each text has all languages.
+  if (page === "store") return Object.fromEntries(Object.entries(STORE_TEXTS).map(([english, all]) => [english, all[tag]]));
   const language = TRANSLATIONS.find(item => item.tag === tag);
   // Some English keys have a no-break space ("50 GB"). The texts above have a usual space.
   const own = Object.fromEntries(Object.entries(JSON.parse(readFileSync(new URL(`${tag}/${page}.json`, site), "utf8")))
@@ -90,7 +104,9 @@ function catalog(tag, page) {
   return language.parent ? { ...catalog(language.parent, page), ...own } : own;
 }
 
-function text(tag, [page, english]) {
+function text(tag, source) {
+  if (!source) return "";
+  const [page, english] = source;
   let result = english;
   // A site text that changed must also stop the English listing, so look it up in a full catalog.
   const translated = catalog(tag === "en" ? "de" : tag, page)[english];
@@ -107,9 +123,10 @@ function check(tag, name, value, limit) {
   return value;
 }
 
-const list = items => items.map(item => `- ${item}`).join("\n");
+const list = items => items.filter(Boolean).map(item => `- ${item}`).join("\n");
 const block = value => `\`\`\`text\n${value}\n\`\`\``;
 
+const fields = {}; // the texts for the CSV file: tag -> field -> text
 mkdirSync(new URL("listings/", here), { recursive: true });
 for (const { tag, name } of LANGUAGES) {
   const { code, terms } = STORE[tag];
@@ -120,6 +137,13 @@ for (const { tag, name } of LANGUAGES) {
   terms.forEach(term => check(tag, "search term", term, 40));
   const words = new Set(terms.join(" ").toLowerCase().split(/\s+/));
   if (terms.length > 7 || words.size > 21) throw new Error(`${tag}: too many search terms or words (${words.size})`);
+  const numbered = (field, items) => Object.fromEntries(items.map((item, index) => [`${field}${index + 1}`, item]));
+  fields[tag] = {
+    ProductName: "BananaShot", Description: description, ShortDescription: short,
+    ...numbered("ProductFeatures", line("feature", FEATURES)), ...numbered("SearchTerms", terms),
+    ...numbered("RequirementsMinimum", line("requirement", MINIMUM)),
+    ...numbered("RequirementsRecommended", line("requirement", RECOMMENDED)),
+  };
   writeFileSync(new URL(`listings/${tag}.md`, here), `# ${name} (\`${code}\`)
 
 Made by \`make-listings.mjs\`. Do not change this file by hand.
@@ -149,4 +173,42 @@ ${list(line("requirement", MINIMUM))}
 ${list(line("requirement", RECOMMENDED))}
 `);
   console.log(`${tag}: short ${[...short].length}, description ${[...description].length}, ${words.size} search words`);
+}
+
+/** The rows of a CSV text. A quoted cell can have commas, line breaks, and doubled quotes. */
+function parseCsv(csv) {
+  const rows = [[]];
+  for (const [, quoted, plain, end] of csv.matchAll(/(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/g)) {
+    rows.at(-1).push(quoted === undefined ? plain : quoted.replaceAll('""', '"'));
+    if (end !== ",") rows.push([]);
+  }
+  return rows.filter(row => row.length > 1);
+}
+
+const [exported, folder, count = "4"] = process.argv.slice(2);
+if (exported && folder) {
+  const rows = parseCsv(readFileSync(exported, "utf8").replace(/^\uFEFF/, ""));
+  const [heading] = rows;
+  const row = name => rows.find(item => item[0] === name) ?? (() => { throw new Error(`The CSV file has no field ${name}`); })();
+  const english = heading.indexOf(STORE.en.column);
+  const same = value => value.replaceAll("\r\n", "\n").trim();
+  for (const [tag, { column }] of Object.entries(STORE)) {
+    const index = heading.indexOf(column);
+    if (index < 0) throw new Error(`The CSV file has no column ${column}`);
+    for (const [name, value] of Object.entries(fields[tag])) {
+      if (tag !== "en") row(name)[index] = value;
+      else if (same(row(name)[index]) !== value) throw new Error(`${name} is different in Partner Center: ${row(name)[index]}`);
+    }
+    // These texts are the same in all languages: the license is valid only in English.
+    for (const name of ["Applicable license terms", "Copyright", "DevelopedBy"]) row(name)[index] = row(name)[english];
+    row("StoreLogos1")[index] = "images/box-art-1080x1080.png";
+    row("StoreLogos2")[index] = "images/poster-720x1080.png";
+    for (let shot = 1; shot <= Number(count); shot++) row(`Screenshots${shot}`)[index] = `images/screenshot-${shot}.png`;
+  }
+  const cell = value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  mkdirSync(`${folder}/images`, { recursive: true });
+  // The byte order mark tells Excel and Partner Center that the file is UTF-8.
+  writeFileSync(`${folder}/listing.csv`, `\uFEFF${rows.map(item => item.map(cell).join(",")).join("\r\n")}\r\n`);
+  for (const name of ["box-art-1080x1080.png", "poster-720x1080.png"]) copyFileSync(new URL(`images/${name}`, here), `${folder}/images/${name}`);
+  console.log(`${folder}: listing.csv and the logos. Add images/screenshot-1.png to images/screenshot-${count}.png.`);
 }

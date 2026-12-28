@@ -52,15 +52,15 @@ BananaShot is free. That's all features, with no account, no ads, and no waterma
 
 - Cut the dead time between the points
 - Automatic detection (preview), free and on your computer: the app finds the rallies, and you check and fix them in a quick review flow
-- Tennis, padel, beach tennis, and table tennis (experimental) scoring with a scoreboard on the video
+- Scoreboard for Tennis, padel, beach tennis, and table tennis (experimental)
 - Match statistics and a momentum chart
-- Leave a note on any moment, and it shows on the video.
-- Show a part of a point again, with a zoom and slow motion.
 - Color correction, rotation, and crop
+- Leave notes on the video
+- Replay a part of a point again, with a zoom and slow motion.
 - Make a thumbnail from a frame of your match, with large texts.
 - Export of the full match, only the points, or the favorite points
-- Opens MP4, MOV, MKV, AVI, M4V, and WMV, including 4K 60fps
-- A match split into several files plays and exports as one video.
+- Supports various video formats, including 4K 60fps
+- Supports videos split into multiple parts like DJI and some other cameras do
 - Works with video from any phone or camera. By hand, any angle and any light work.
 - Works offline, with no upload and no account
 
@@ -71,14 +71,17 @@ BananaShot is free. That's all features, with no account, no ads, and no waterma
 - padel
 - tennis highlights
 - match statistics
-- beach tennis
-- table tennis
+- rally detection
+- tennis ai
 
 ## Minimum requirements (one field for each line)
 
-- Windows 10 or Windows 11, 64-bit
-- Under 1 GB for the app, and more for your videos
+- Windows 10 or Windows 11
+- Storage: Under 1 GB for the app, and more for your videos
+- RAM: 4GB
+- GPU: Any
 
 ## Recommended requirements
 
-- Optional: a graphics card with a video encoder from NVIDIA, AMD, or Intel. Without it, the app uses the software encoder. It is slower, but it works on all PCs.
+- RAM: 8GB or more
+- GPU: Capable graphics card for better performance

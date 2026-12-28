@@ -52,15 +52,15 @@ O BananaShot é grátis. São todas as funcionalidades, sem conta, sem anúncios
 
 - Corta o tempo morto entre os pontos
 - Deteção automática (pré-visualização), grátis e no seu computador: a app encontra as trocas de bola, e só tem de as verificar e corrigir numa revisão rápida
-- Marcador de ténis, padel, ténis de praia e ténis de mesa (experimental) no vídeo
+- Marcador para ténis, padel, ténis de praia e ténis de mesa (experimental)
 - Estatísticas da partida e um gráfico de dinâmica
-- Deixe um comentário em qualquer momento, e ele aparece no vídeo.
-- Volte a mostrar uma parte do ponto, com zoom e câmara lenta.
 - Correção de cor, rotação e recorte da imagem
+- Deixe comentários no vídeo
+- Volte a mostrar uma parte do ponto, com zoom e câmara lenta.
 - Faça uma miniatura com um fotograma da sua partida e textos grandes.
 - Exportação da partida completa, só dos pontos ou dos pontos favoritos
-- Abre MP4, MOV, MKV, AVI, M4V e WMV, incluindo 4K 60fps
-- Uma partida dividida em vários ficheiros é reproduzida e exportada como um único vídeo.
+- Suporta vários formatos de vídeo, incluindo 4K 60fps
+- Suporta vídeos divididos em várias partes, como os da DJI e de algumas outras câmaras
 - Funciona com vídeo de qualquer telemóvel ou câmara. À mão, serve qualquer ângulo e qualquer luz.
 - Funciona offline, sem upload e sem conta
 
@@ -71,14 +71,17 @@ O BananaShot é grátis. São todas as funcionalidades, sem conta, sem anúncios
 - padel
 - melhores pontos
 - estatísticas jogo
-- ténis de praia
-- ténis de mesa
+- deteção de pontos
+- ténis ia
 
 ## Minimum requirements (one field for each line)
 
-- Windows 10 ou Windows 11, 64 bits
-- Menos de 1 GB para a app, e mais para os seus vídeos
+- Windows 10 ou Windows 11
+- Armazenamento: menos de 1 GB para a app, e mais para os seus vídeos
+- Memória RAM: 4 GB
+- Placa gráfica: qualquer uma
 
 ## Recommended requirements
 
-- Opcional: uma placa gráfica com codificador de vídeo da NVIDIA, AMD ou Intel. Sem ela, a app usa o codificador de software. É mais lento, mas funciona em todos os PCs.
+- Memória RAM: 8 GB ou mais
+- Placa gráfica: uma potente, para um melhor desempenho

@@ -52,15 +52,15 @@ BananaShot est gratuit. Avec toutes les fonctions, sans compte, sans pub et sans
 
 - Coupe les temps morts entre les points
 - Détection automatique (aperçu), gratuite et sur votre ordinateur : l’app trouve les échanges, et vous les vérifiez et les corrigez dans une revue rapide
-- Score du tennis, du padel, du beach tennis et du tennis de table (expérimental), avec un tableau de score sur la vidéo
+- Tableau de score pour le tennis, le padel, le beach tennis et le tennis de table (expérimental)
 - Statistiques du match et graphique de dynamique
-- Laissez une note à n’importe quel moment, et elle s’affiche sur la vidéo.
-- Remontrez une partie d’un point, avec un zoom et au ralenti.
 - Correction des couleurs, rotation et recadrage
+- Laissez des notes sur la vidéo
+- Remontrez une partie d’un point, avec un zoom et au ralenti.
 - Créez une miniature à partir d’une image de votre match, avec de grands textes.
 - Export du match complet, des points seulement ou des points favoris
-- Ouvre les fichiers MP4, MOV, MKV, AVI, M4V et WMV, même en 4K 60fps
-- Un match coupé en plusieurs fichiers se lit et s’exporte comme une seule vidéo.
+- Prend en charge différents formats vidéo, même en 4K 60fps
+- Prend en charge les vidéos coupées en plusieurs parties, comme le font DJI et d’autres caméras
 - Fonctionne avec les vidéos de tous les téléphones et caméras. À la main, tous les angles et tous les éclairages conviennent.
 - Fonctionne hors ligne, sans envoi de vidéo et sans compte
 
@@ -71,14 +71,17 @@ BananaShot est gratuit. Avec toutes les fonctions, sans compte, sans pub et sans
 - padel
 - meilleurs points
 - statistiques match
-- beach tennis
-- tennis de table
+- détection des échanges
+- tennis ia
 
 ## Minimum requirements (one field for each line)
 
-- Windows 10 ou Windows 11, 64 bits
-- Moins de 1 Go pour l’app, et plus pour vos vidéos
+- Windows 10 ou Windows 11
+- Stockage : moins de 1 Go pour l’app, et plus pour vos vidéos
+- RAM : 4 Go
+- Carte graphique : n’importe laquelle
 
 ## Recommended requirements
 
-- Facultatif : une carte graphique avec un encodeur vidéo de NVIDIA, AMD ou Intel. Sans elle, l’app utilise l’encodeur logiciel. Il est plus lent, mais il fonctionne sur tous les PC.
+- RAM : 8 Go ou plus
+- Carte graphique : un modèle performant, pour de meilleures performances

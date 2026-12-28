@@ -52,15 +52,15 @@ BananaShot ist kostenlos. Und zwar mit allen Funktionen, ohne Konto, ohne Werbun
 
 - Leerlauf zwischen den Punkten herausschneiden
 - Automatische Erkennung (Vorschau), kostenlos und auf deinem Computer: Die App findet die Ballwechsel, und du prüfst und korrigierst sie in einer schnellen Durchsicht
-- Zählt den Spielstand in Tennis, Padel, Beachtennis und Tischtennis (experimentell), mit einer Spielstandsanzeige im Video
+- Spielstandsanzeige für Tennis, Padel, Beachtennis und Tischtennis (experimentell)
 - Matchstatistik und ein Momentum-Diagramm
-- Schreib an jeder Stelle eine Notiz, und sie erscheint im Video.
-- Zeige einen Teil eines Punkts noch einmal, mit Zoom und in Zeitlupe.
 - Farbkorrektur, Drehung und Zuschnitt
+- Schreib Notizen ins Video
+- Zeige einen Teil eines Punkts noch einmal, mit Zoom und in Zeitlupe.
 - Mach ein Thumbnail aus einem Bild deines Matches, mit großem Text.
 - Export des ganzen Matches, nur der Punkte oder der Favoriten
-- Öffnet MP4, MOV, MKV, AVI, M4V und WMV, auch 4K mit 60 fps
-- Ein Match in mehreren Dateien spielt die App als ein Video ab und exportiert es auch so.
+- Unterstützt verschiedene Videoformate, auch 4K mit 60 fps
+- Unterstützt Videos in mehreren Teilen, wie sie DJI und manche andere Kameras aufnehmen
 - Funktioniert mit Videos von jedem Handy und jeder Kamera. Wenn du von Hand markierst, geht jeder Winkel und jedes Licht.
 - Funktioniert offline, ohne Upload und ohne Konto
 
@@ -71,14 +71,17 @@ BananaShot ist kostenlos. Und zwar mit allen Funktionen, ohne Konto, ohne Werbun
 - Padel
 - Tennis Highlights
 - Matchstatistik
-- Beachtennis
-- Tischtennis
+- Ballwechsel Erkennung
+- Tennis KI
 
 ## Minimum requirements (one field for each line)
 
-- Windows 10 oder Windows 11, 64 Bit
-- Weniger als 1 GB für die App und mehr für deine Videos
+- Windows 10 oder Windows 11
+- Speicherplatz: weniger als 1 GB für die App und mehr für deine Videos
+- RAM: 4 GB
+- Grafikkarte: beliebig
 
 ## Recommended requirements
 
-- Optional: eine Grafikkarte mit Video-Encoder von NVIDIA, AMD oder Intel. Ohne sie nutzt die App den Software-Encoder. Er ist langsamer, funktioniert aber auf jedem PC.
+- RAM: 8 GB oder mehr
+- Grafikkarte: ein leistungsfähiges Modell für mehr Tempo

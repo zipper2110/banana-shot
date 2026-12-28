@@ -52,15 +52,15 @@ O BananaShot é grátis. São todos os recursos, sem conta, sem anúncios e sem 
 
 - Corta o tempo morto entre os pontos
 - Detecção automática (prévia), grátis e no seu computador: o app encontra os ralis, e você confere e corrige numa revisão rápida
-- Placar de tênis, padel, beach tennis e tênis de mesa (experimental) no vídeo
+- Placar para tênis, padel, beach tennis e tênis de mesa (experimental)
 - Estatísticas da partida e um gráfico de dinâmica
-- Deixe um comentário em qualquer momento, e ele aparece no vídeo.
-- Mostre um trecho do ponto de novo, com zoom e câmera lenta.
 - Correção de cor, rotação e corte da imagem
+- Deixe comentários no vídeo
+- Mostre um trecho do ponto de novo, com zoom e câmera lenta.
 - Faça uma miniatura com um quadro da sua partida e textos grandes.
 - Exportação da partida completa, só dos pontos ou dos pontos favoritos
-- Abre MP4, MOV, MKV, AVI, M4V e WMV, inclusive 4K 60fps
-- Uma partida dividida em vários arquivos toca e é exportada como um único vídeo.
+- Aceita vários formatos de vídeo, inclusive 4K 60fps
+- Aceita vídeos divididos em várias partes, como os da DJI e de algumas outras câmeras
 - Funciona com vídeo de qualquer celular ou câmera. À mão, serve qualquer ângulo e qualquer luz.
 - Funciona offline, sem upload e sem conta
 
@@ -71,14 +71,17 @@ O BananaShot é grátis. São todos os recursos, sem conta, sem anúncios e sem 
 - padel
 - melhores pontos
 - estatísticas partida
-- beach tennis
-- tênis de mesa
+- detecção de pontos
+- tênis ia
 
 ## Minimum requirements (one field for each line)
 
-- Windows 10 ou Windows 11, 64 bits
-- Menos de 1 GB para o app, e mais para os seus vídeos
+- Windows 10 ou Windows 11
+- Armazenamento: menos de 1 GB para o app, e mais para os seus vídeos
+- Memória RAM: 4 GB
+- Placa de vídeo: qualquer uma
 
 ## Recommended requirements
 
-- Opcional: uma placa de vídeo com codificador de vídeo da NVIDIA, AMD ou Intel. Sem ela, o app usa o codificador de software. Ele é mais lento, mas funciona em todos os PCs.
+- Memória RAM: 8 GB ou mais
+- Placa de vídeo: uma potente, para um desempenho melhor

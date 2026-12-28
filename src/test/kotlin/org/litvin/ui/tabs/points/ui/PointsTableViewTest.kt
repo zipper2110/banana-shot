@@ -149,6 +149,16 @@ class PointsTableViewTest {
     }
 
     @Test
+    fun aReplayWithManyDetailsHasTwoLines() {
+        SwingUtilities.invokeAndWait {
+            val few = ReplayRowDto(0, speed = 0.5, zoomFactor = null, muted = false, addedMs = 4_000)
+            val many = ReplayRowDto(0, speed = 0.25, zoomFactor = 2.5, muted = true, freezeMs = 1_500, commentCount = 3, addedMs = 24_500)
+            assertEquals(ReplayRow.REPLAY_HEIGHT, ReplayRow("p", few, 2_000, onOpen = {}, onDelete = {}).rowHeight)
+            assertEquals(ReplayRow.TWO_LINES_HEIGHT, ReplayRow("p", many, 2_000, onOpen = {}, onDelete = {}).rowHeight)
+        }
+    }
+
+    @Test
     fun eachReplayIsALowRowUnderItsPointAndKeepsTheVisualIndexes() {
         val calls = mutableListOf<String>()
         val actions = object : PointsActions by NoOpActions {
@@ -177,8 +187,11 @@ class PointsTableViewTest {
             // The replay rows come right after their point, also before a comment inside the point.
             assertEquals(listOf("#1", "Replay 1", "Replay 2", "Comment #4", "#2"), view.visibleTitles())
             val rows = view.descendants().filterIsInstance<TableRow>()
-            assertEquals(listOf(45, 30, 30, 45, 45), rows.map { it.height })
-            assertEquals(listOf(0, 45, 75, 105, 150), rows.map { it.y })
+            // The second replay can have two lines: it depends on the width of its details in the font of the PC.
+            val second = rows[2].rowHeight
+            assertTrue(second == ReplayRow.REPLAY_HEIGHT || second == ReplayRow.TWO_LINES_HEIGHT)
+            assertEquals(listOf(45, 30, second, 45, 45), rows.map { it.height })
+            assertEquals(listOf(0, 45, 75, 75 + second, 120 + second), rows.map { it.y })
             assertEquals(listOf(0, TableRow.NO_INDEX, TableRow.NO_INDEX, 1, 2), rows.map { it.visualIndex })
             val replayRows = rows.filterIsInstance<ReplayRow>()
             assertEquals("0.5× · 2×", replayRows[0].details)

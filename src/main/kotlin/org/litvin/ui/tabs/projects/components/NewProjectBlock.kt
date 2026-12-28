@@ -91,7 +91,9 @@ private object Chips {
 
 /**
  * The numbered steps with a line that joins the numbers. The first step is the step of this tab, so it is lime.
- * The last step is optional: it has a dashed circle and its tabs on a second line.
+ * The last step is optional: it has a dashed circle and its tabs on a separate line.
+ * A text that does not fit before its tab name goes to a second line, and its row is taller. The fonts of macOS are
+ * wider than the fonts of Windows, so the same text can have one line on Windows and two lines on macOS.
  */
 private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     private val steps = listOf(
@@ -110,7 +112,17 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     private val numberFont = ProjectsUi.font(11f, ProjectsUi.Weight.BOLD)
     private val scheduleIcon = ProjectsUi.icon(Material2OutlinedMZ.SCHEDULE, 13, Palette.FG_3)
 
-    private val optionalTop get() = steps.size * ROW + 4
+    /** The text lines of each step. The width leaves room for the scroll bar, so the lines do not change when it shows. */
+    private val stepLines = steps.map { textLines(it.text, chipsWidth(it) + TEXT_GAP) }
+    private val optionalNote = tr("projects.workflow.optional")
+
+    /** The lines of the optional step. The last one is the note "(optional)" when it does not fit after the text. */
+    private val optionalLines = textLines(optional.text, 0)
+    private val noteFits = optionalLines.size == 1 &&
+        ProjectsUi.textWidth("${optional.text} $optionalNote", stepFont) <= textRoom(0)
+    private val optionalRow = rowHeight(optionalLines.size + if (noteFits) 0 else 1)
+
+    private val optionalTop = stepLines.sumOf { rowHeight(it.size) } + 4
 
     init {
         alignmentX = Component.LEFT_ALIGNMENT
@@ -118,7 +130,7 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
         ToolTipManager.sharedInstance().registerComponent(this)
     }
 
-    override fun getPreferredSize() = Dimension(contentWidth, optionalTop + ROW + 5 + Chips.HEIGHT)
+    override fun getPreferredSize() = Dimension(contentWidth, optionalTop + optionalRow + 5 + Chips.HEIGHT)
     override fun getMinimumSize() = preferredSize
     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
 
@@ -128,14 +140,16 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     override fun paintComponent(g: Graphics) {
         val g2 = ProjectsUi.smooth(g)
         try {
-            val textX = CIRCLE + 10f
+            val textX = TEXT_X.toFloat()
             // The line that joins the step numbers. The circles paint over it.
             g2.color = Palette.TRACK
-            g2.fillRect(CIRCLE / 2 - 1, ROW / 2, 1, optionalTop)
+            g2.fillRect(CIRCLE / 2 - 1, ROW / 2, 1, optionalTop + optionalRow / 2 - ROW / 2)
+            var top = 0
             steps.forEachIndexed { index, step ->
-                val top = index * ROW
+                val lines = stepLines[index]
+                val rowHeight = rowHeight(lines.size)
                 val here = index == 0
-                val circleY = top + (ROW - CIRCLE) / 2
+                val circleY = top + (rowHeight - CIRCLE) / 2
                 g2.color = if (here) Palette.LIME_FILL else Palette.LINE
                 g2.fillOval(0, circleY, CIRCLE, CIRCLE)
                 val number = (index + 1).toString()
@@ -145,27 +159,48 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
                     numberX, circleY.toFloat(), CIRCLE.toFloat(),
                 )
                 val chipsWidth = chipsWidth(step)
-                val chipY = top + (ROW - Chips.HEIGHT) / 2
+                val chipY = top + (rowHeight - Chips.HEIGHT) / 2
                 paintChips(g2, step, width - chipsWidth, chipY, here)
-                val text = ProjectsUi.ellipsize(step.text, stepFont, width - textX - chipsWidth - 10)
-                ProjectsUi.drawText(g2, text, stepFont, Palette.FG, textX, top.toFloat(), ROW.toFloat())
+                paintLines(g2, lines, Palette.FG, top, rowHeight)
+                top += rowHeight
             }
-            // The optional step: a dashed circle with a clock, the text, and its tabs on a second line.
-            val top = optionalTop
-            val circleY = top + (ROW - CIRCLE) / 2
+            // The optional step: a dashed circle with a clock, the text, and its tabs on a separate line.
+            top = optionalTop
+            val circleY = top + (optionalRow - CIRCLE) / 2
             g2.color = Palette.INSET
             g2.fillOval(0, circleY, CIRCLE, CIRCLE)
             g2.color = Palette.HOVER_LINE
             g2.stroke = BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 10f, floatArrayOf(2.5f, 2f), 0f)
             g2.drawOval(0, circleY, CIRCLE - 1, CIRCLE - 1)
             scheduleIcon.paintIcon(this, g2, (CIRCLE - scheduleIcon.iconWidth) / 2, circleY + (CIRCLE - scheduleIcon.iconHeight) / 2)
-            ProjectsUi.drawText(g2, optional.text, stepFont, Palette.FG_2, textX, top.toFloat(), ROW.toFloat())
-            val note = " " + tr("projects.workflow.optional")
-            val noteX = textX + ProjectsUi.textWidth(optional.text, stepFont)
-            ProjectsUi.drawText(g2, note, stepFont, Palette.FG_3, noteX, top.toFloat(), ROW.toFloat())
-            paintChips(g2, optional, textX.toInt(), top + ROW + 5, false)
+            if (noteFits) {
+                paintLines(g2, optionalLines, Palette.FG_2, top, optionalRow)
+                val noteX = textX + ProjectsUi.textWidth(optional.text, stepFont)
+                ProjectsUi.drawText(g2, " $optionalNote", stepFont, Palette.FG_3, noteX, top.toFloat(), optionalRow.toFloat())
+            } else {
+                paintLines(g2, optionalLines, Palette.FG_2, top, optionalRow - LINE)
+                val noteTop = top + (optionalRow + (optionalLines.size - 1) * LINE) / 2f
+                ProjectsUi.drawText(g2, optionalNote, stepFont, Palette.FG_3, textX, noteTop, LINE.toFloat())
+            }
+            paintChips(g2, optional, TEXT_X, top + optionalRow + 5, false)
         } finally {
             g2.dispose()
+        }
+    }
+
+    /** The width for a text that has [taken] pixels of other parts at its right. */
+    private fun textRoom(taken: Int): Float = (contentWidth - SCROLL_BAR - TEXT_X - taken).toFloat()
+
+    private fun textLines(text: String, taken: Int): List<String> = ProjectsUi.wrapWords(text, stepFont, textRoom(taken))
+
+    /** A row with two lines is only a little taller, so that the Import button stays visible in a low window. */
+    private fun rowHeight(lines: Int): Int = maxOf(ROW, lines * LINE + LINES_PAD)
+
+    /** Paints [lines] at the text column, centered in the row from [top] with [height]. */
+    private fun paintLines(g2: Graphics2D, lines: List<String>, color: Color, top: Int, height: Int) {
+        val first = top + (height - lines.size * LINE) / 2f
+        lines.forEachIndexed { index, line ->
+            ProjectsUi.drawText(g2, line, stepFont, color, TEXT_X.toFloat(), first + index * LINE, LINE.toFloat())
         }
     }
 
@@ -181,8 +216,16 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     }
 
     private companion object {
+        /** The height of a row with one line of text, the height of a line, and the space around two or more lines. */
         const val ROW = 30
+        const val LINE = 15
+        const val LINES_PAD = 6
         const val CIRCLE = 22
         const val CHIP_GAP = 4
+        const val TEXT_X = CIRCLE + 10
+        const val TEXT_GAP = 10
+
+        /** The width of the scroll bar of the start panel. It shows when the window is low. */
+        const val SCROLL_BAR = 10
     }
 }

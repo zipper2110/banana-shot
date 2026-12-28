@@ -1422,6 +1422,81 @@ class RoughReviewTest {
         }
     }
 
+    /**
+     * The user (2026-12-28): "when I click 'not a point' on a point suggestion on detection review, the block disappears
+     * and the point that turns out to be under the mouse after that is also clicked and selected." The events come as the
+     * system sends them: the press runs the button and the list changes, then a drag of 1 px, the release, the click, and
+     * the second click of a double click. None of them selects the row that is now under the pointer.
+     */
+    @Test
+    fun `a click on a card button does one thing, also with a small drag and a double click`() {
+        val dir = Files.createTempDirectory("card-click").toFile()
+        try {
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-14T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(), emptyList(),
+                    gapRule = org.litvin.autodetect.GapItems.RULE,
+                ),
+            )
+            org.litvin.autodetect.DetectDeclined.addAll(
+                dir,
+                listOf(
+                    org.litvin.autodetect.DeclinedPoint(
+                        pointId = "g1", pointStartMs = 40_000, pointEndMs = 100_000,
+                        reason = org.litvin.autodetect.DeclinedPoint.REASON_GAP, removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+                    ),
+                ),
+            )
+            val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 110_000))
+            review(points, dir, labelMode = false) {
+                list.setSize(RoughReview.SIDE_MIN_WIDTH, 8 * RoughReview.ROW_HEIGHT)
+                val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                val close = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.CLOSE))
+                val x = close.x + close.width / 2
+                val y = close.y + close.height / 2
+                fun mouse(id: Int, dx: Int = 0, clicks: Int = 1) {
+                    val down = if (id == java.awt.event.MouseEvent.MOUSE_PRESSED || id == java.awt.event.MouseEvent.MOUSE_DRAGGED) {
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK
+                    } else {
+                        0
+                    }
+                    list.dispatchEvent(java.awt.event.MouseEvent(list, id, 0L, down, x + dx, y, clicks, false, java.awt.event.MouseEvent.BUTTON1))
+                }
+                val pressed = java.awt.event.MouseEvent.MOUSE_PRESSED
+                val dragged = java.awt.event.MouseEvent.MOUSE_DRAGGED
+                val released = java.awt.event.MouseEvent.MOUSE_RELEASED
+                val clicked = java.awt.event.MouseEvent.MOUSE_CLICKED
+
+                mouse(pressed)                                                            // "Nothing missing": the card goes
+                assertEquals(emptyList(), window.removedIds)
+                val rowNow = list.model.getElementAt(list.locationToIndex(java.awt.Point(x, y))).toString()
+                assertTrue(rowNow.startsWith("PointItem") && rowNow.contains("id=c,"), "the point c is under the pointer now: $rowNow")
+                val selected = window.selectedPointId
+                val time = player.timeMs
+                mouse(dragged, dx = 1)
+                mouse(released, dx = 1)
+                mouse(clicked, dx = 1)
+                mouse(pressed, clicks = 2)                                                // the second click of a double click
+                mouse(dragged, dx = 1, clicks = 2)
+                mouse(released, clicks = 2)
+                mouse(clicked, clicks = 2)
+                assertEquals(selected, window.selectedPointId)
+                assertEquals(time, player.timeMs)                                         // the video does not jump
+                assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+
+                val text = RoughReview.START_X - x                                       // on the text of the row, not on its star
+                mouse(pressed, dx = text)                                                 // a new click selects as before
+                mouse(released, dx = text)
+                mouse(clicked, dx = text)
+                assertEquals("c", window.selectedPointId)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun `the serve check warns where the sure server end or serve side of the run does not agree with the score`() {
         val dir = Files.createTempDirectory("serve-check").toFile()

@@ -324,26 +324,64 @@ internal class RoughReview(
     }
     private val model = DefaultListModel<Item>()
     private val list: JList<Item> = object : JList<Item>(model) {
+        /**
+         * One mouse gesture does one thing (the user, 2026-12-28: "Not a point" also selected the point that came under
+         * the mouse). A press on a button of a card or on a star runs its action, and the list can change at once. The
+         * rest of that gesture (the drags, the release, the click) then goes to no row: a drag of 1 px would else
+         * select the row that is now under the pointer. [actionPress]: the last first press ran an action, so the next
+         * presses of the same multi-click (a double click, from the click count of the system) also do nothing.
+         */
+        private var swallow = false
+        private var actionPress = false
+
         // A press on a button of a gap row or on the star of a point row runs its action, and does not select the row.
         override fun processMouseEvent(event: MouseEvent) {
-            if (event.id == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(event)) {
-                starAt(event.x, event.y)?.let { id ->
-                    event.consume()
-                    toggleFavorite(id)
-                    return
-                }
-                gapActionAt(event.x, event.y)?.let { (item, action) ->
-                    event.consume()
-                    when (item) {
-                        is GapItem -> runGapAction(item.gap, action)
-                        is LabelRowItem -> runLabelAction(item.row, action)
-                        is RemovedItem -> runRemovedAction(item.row, action)
-                        else -> Unit
+            when (event.id) {
+                MouseEvent.MOUSE_PRESSED -> {
+                    swallow = event.clickCount > 1 && actionPress
+                    if (swallow) {
+                        event.consume()
+                        return
                     }
+                    actionPress = false
+                    if (SwingUtilities.isLeftMouseButton(event) && runPressAction(event)) {
+                        event.consume()
+                        actionPress = true
+                        swallow = true
+                        return
+                    }
+                }
+                MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED -> if (swallow) {
+                    event.consume()
                     return
                 }
             }
             super.processMouseEvent(event)
+        }
+
+        override fun processMouseMotionEvent(event: MouseEvent) {
+            // The hover (a move) works always. A drag of a swallowed gesture selects no row.
+            if (event.id == MouseEvent.MOUSE_DRAGGED && swallow) {
+                event.consume()
+                return
+            }
+            super.processMouseMotionEvent(event)
+        }
+
+        /** Runs the action of the star or of the card button at the press, and tells if there was one. */
+        private fun runPressAction(event: MouseEvent): Boolean {
+            starAt(event.x, event.y)?.let { id ->
+                toggleFavorite(id)
+                return true
+            }
+            val (item, action) = gapActionAt(event.x, event.y) ?: return false
+            when (item) {
+                is GapItem -> runGapAction(item.gap, action)
+                is LabelRowItem -> runLabelAction(item.row, action)
+                is RemovedItem -> runRemovedAction(item.row, action)
+                else -> Unit
+            }
+            return true
         }
 
         override fun getToolTipText(event: MouseEvent): String? = gapActionAt(event.x, event.y)?.let { (item, action) ->

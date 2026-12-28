@@ -134,18 +134,21 @@ organization (IARC).
 
 | Field | Value |
 |---|---|
-| Package URL | `https://github.com/zipper2110/banana-shot/releases/download/v2.0.0/BananaShot-win-Setup.exe` |
+| Package URL | `https://banana-shot-editor.app/store/2.0.0/BananaShot-win-Setup.exe` |
 | Architecture | x64 |
 | App type | EXE |
 | Installer parameters | `--silent` |
 | Languages | en-us, es-es, es-mx, ru-ru, pt-br, pt-pt, fr-fr, de-de, ja-jp, zh-cn, zh-tw |
 | Installer return codes | "Installation successful": 0. Leave the others empty |
 
-- Use the newest release in the URL. Never use `releases/latest`: the file
-  behind the URL must not change.
-- GitHub sends the download to a different address (a redirect). Microsoft
-  does not say if it accepts this. If Partner Center refuses the URL, put
-  the same file on Cloudflare R2 under our own domain.
+- Use the version of the newest release in the URL. The file behind the URL
+  must not change.
+- Partner Center refuses the GitHub address: "The package URL redirects to
+  another URL" (2026-12-28). Thus the site Worker reads the file of the
+  GitHub release and gives it with no redirect (`site/store-download.js`).
+  A new release needs no upload and no new deploy.
+- If the downloads become many, move the file to Cloudflare R2: the usual
+  Cloudflare plans can limit many downloads of large files through a site.
 
 ### Store listings
 

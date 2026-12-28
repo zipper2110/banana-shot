@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /store/
 
 Sitemap: https://banana-shot-editor.app/sitemap.xml

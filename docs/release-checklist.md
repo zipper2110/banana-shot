@@ -309,9 +309,10 @@ Do this section when the release has macOS files: the repository variable
 - [ ] Microsoft Store (only when the app is in the Store,
       `docs/marketing/microsoft-store/README.md`): in Partner Center, start
       an update submission. Set the package URL to
-      `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-win-Setup.exe`,
-      write "What's new" in each language, and submit. Never replace the
-      setup file of a release: the Store does not permit it. Do not skip this
+      `https://banana-shot-editor.app/store/<version>/BananaShot-win-Setup.exe`
+      (not the GitHub address: the Store refuses a redirect), write "What's
+      new" in each language, and submit. Never replace the setup file of a
+      release: the Store does not permit it. Do not skip this
       step for many releases, because an old Store version stops after 6
       months.
 - [ ] Set `<revision>` in `pom.xml` to the next version with `-SNAPSHOT`.

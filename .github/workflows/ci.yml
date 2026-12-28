@@ -43,7 +43,7 @@ jobs:
         run: node --test .github/scripts/release-age-reminder.test.js
 
       - name: Test the site scripts
-        run: node --test site/tools/download.test.js site/tools/site-i18n.test.mjs
+        run: node --test site/tools/download.test.js site/tools/site-i18n.test.mjs site/tools/store-download.test.mjs
 
       - name: Check the site translations
         # A broken translation stops the run. A missing translation is a warning: the page shows the English text.

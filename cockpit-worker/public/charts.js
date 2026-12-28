@@ -251,7 +251,9 @@
       const hit = el('rect', { x: plot.x + slot * index, y: plot.y, width: slot, height: plot.h + PAD.bottom, fill: 'transparent' }, svg);
       hit.addEventListener('mousemove', event => {
         band.classList.add('on');
-        const rows = series.map(s => ({ label: s.label, value: format(item[s.key]), cls: `b${s.color}` }));
+        // With options.share, each part also shows its share of the column total.
+        const share = value => options.share && total(item) > 0 ? ` (${Math.round(100 * (value || 0) / total(item))}%)` : '';
+        const rows = series.map(s => ({ label: s.label, value: format(item[s.key]) + share(item[s.key]), cls: `b${s.color}` }));
         if (series.length > 1 && hasValue(item)) rows.push({ label: 'Total', value: format(total(item)) });
         const missing = index < firstValue || firstValue < 0 ? options.nullLabel : options.gapLabel || options.nullLabel;
         showTooltip(event, (options.formatTitle || options.formatX || shortDate)(item[xKey]), hasValue(item) ? rows : [{ label: missing || 'No data', value: '' }]);

@@ -33,6 +33,9 @@ identifiers, paths, media data, or user-entered values.
   - Schema 5 also has the marks of the user count, `user_week` and `user_month` (the author, 2026-12-26). They are
     essential keys. The schema version did not change, as for the crash keys (B-67). The definition is in
     docs/analytics/design.md, "User count".
+  - B-103 (the user, 2026-12-28) adds the essential marks `user_month_d2`, `user_month_d4` and `user_month_d8`: the
+    session that counts the 2nd, the 4th or the 8th day with use in a UTC month. The schema version does not change.
+    The definition is in docs/analytics/design.md, "Days with use in a month".
 - The language values (B-11 E2): `language` (the app language) and `os_language` (the Windows
   display language) use one fixed list. It has the primary language subtags (ISO 639-1, lower case)
   of the Windows display languages, and `other`. Never a region or a full locale. A new app
@@ -47,5 +50,5 @@ identifiers, paths, media data, or user-entered values.
 - `invalid-summaries.json`: summaries that the Worker refuses with `400`. Each item has a `name`
   and a `payload` (a JSON value) or a `raw` body (text that is not valid JSON).
 - `smoke-summary.json`: the synthetic essential summary for the deployment check. It has the two
-  language attributes, a detection run count, and the user mark `user_week`, so the check covers them. Its
+  language attributes, a detection run count, and the user marks `user_week` and `user_month_d2`, so the check covers them. Its
   `app_version` is `synthetic-smoke`. The queries exclude this value.

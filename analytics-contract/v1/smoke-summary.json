@@ -11,7 +11,8 @@
   "active_s": 0,
   "counters": {
     "detect_started": 1,
-    "user_week": 1
+    "user_week": 1,
+    "user_month_d2": 1
   },
   "attributes": {
     "language": "en",

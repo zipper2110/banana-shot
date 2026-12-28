@@ -52,6 +52,12 @@ key collects a new type of data. The app then asks the user again.
   (`user_week`, `user_month`; the author, 2026-12-26). The notice version did
   not change, because they are the same type of data as the session number
   (`docs/analytics/design.md`, "User count").
+  Since 2.1.0, the essential level also has the marks of the days with use
+  in a month (`user_month_d2`, `user_month_d4`, `user_month_d8`; the user,
+  2026-12-28, B-103). The notice version did not change, for the same reason
+  (`docs/analytics/design.md`, "Days with use in a month"). `privacy.essential`
+  says "on how many different days of a month you use the app (only as
+  steps: 2, 4 or 8 days)".
   Since 2.1.0, the extended level also has the kind of the error and the step
   of a failed detection run (`detect_err_*`; the author, 2026-12-27). The
   notice version did not change, because the cause of a failed run was

@@ -122,6 +122,8 @@ class AnalyticsController(
             EnabledAnalytics(
                 transport(enabled), appVersion, enabled.osFamily, osLanguage, start, level, activeClock = activeClock,
                 onUserCounted = preferences::recordUserCounted,
+                onActiveDay = preferences::countActiveDay,
+                onDayMarksAccepted = preferences::recordDayMarks,
             )
         })
     }

@@ -384,7 +384,7 @@
    * use in a week or a month give the users (since version 2.1.0). The other session numbers give sessions, not users.
    */
   function renderUsers(data) {
-    if (!data.users.ok) return failAll(['users-stats', 'users-weekly', 'users-monthly'], data.users.error);
+    if (!data.users.ok) return failAll(['users-stats', 'users-weekly', 'users-monthly', 'users-regularity'], data.users.error);
     const users = data.users.data;
     const total = users.total;
     $('users-note').textContent = users.since
@@ -408,6 +408,44 @@
     const start = users.usersSince ? ` Counted since ${shortDate(users.usersSince)}.` : '';
     $('users-weekly-note').textContent = `${latest(users.weekly, 'Last week shown')}${rule} Monday to Sunday (UTC).${start}`;
     $('users-monthly-note').textContent = `${latest(users.monthly, 'Last month shown')}${rule} Calendar months (UTC).${start}`;
+    renderRegularity(users);
+  }
+
+  /** B-103: the four groups of the days with use. The names and the day ranges are the decision of the user. */
+  const REGULARITY_SERIES = [
+    { key: 'randoms', label: 'Randoms', color: 5, days: '1 day' },
+    { key: 'occasionals', label: 'Occasionals', color: 4, days: '2-3 days' },
+    { key: 'regulars', label: 'Regulars', color: 1, days: '4-7 days' },
+    { key: 'ultras', label: 'Ultras', color: 3, days: '8+ days' },
+  ];
+
+  /**
+   * One stacked column for each month. A month that goes on is not complete: its users can still move to a higher group.
+   * The note gives the count and the share of each group for the last month with numbers.
+   */
+  function renderRegularity(users) {
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const open = item => !item.complete || item.date.slice(0, 7) === thisMonth;
+    const series = REGULARITY_SERIES.map(({ key, label, color }) => ({ key, label, color }));
+    const title = date => {
+      const item = users.regularity.find(month => month.date === date);
+      return `${monthTitle(date)}${item && open(item) ? ' (not complete)' : ''}`;
+    };
+    const nullLabel = users.usersSince ? 'Not counted yet' : 'No count yet: it starts with version 2.1.0';
+    window.Charts.columns($('users-regularity'), {
+      data: users.regularity, series, nullLabel, share: true, formatTitle: title, formatX: monthName, label: 'Users per month by days with use',
+    });
+    $('users-regularity-help').textContent = `Days with use in a calendar month (UTC): ${REGULARITY_SERIES.map(s => `${s.label} ${s.days}`).join(', ')}. `
+      + 'A day counts with 1 minute of active time.';
+    const last = [...users.regularity].reverse().find(item => item.randoms !== null);
+    if (!last) {
+      $('users-regularity-note').textContent = users.usersSince ? '' : 'The numbers start with version 2.1.0.';
+      return;
+    }
+    const sum = REGULARITY_SERIES.reduce((all, s) => all + last[s.key], 0);
+    const parts = REGULARITY_SERIES.map(s => `${s.label} ${format(last[s.key])} (${percent(last[s.key], sum)})`).join(', ');
+    const state = open(last) ? ' (not complete: the groups can still grow)' : '';
+    $('users-regularity-note').textContent = `${monthTitle(last.date)}${state}: ${parts}. Counted since ${shortDate(users.usersSince)}.`;
   }
 
   function renderDownloads(data) {

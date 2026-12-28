@@ -26,6 +26,9 @@ import java.util.concurrent.TimeoutException
  * - The user count: when the active time reaches [USER_ACTIVE_LIMIT], the session adds the marks of the week and the
  *   month that did not count this install yet, and sends a summary at once. [onUserCounted] runs only after the server
  *   accepts a summary with the marks. Thus a later session sends them when all sends of this session fail.
+ * - The days with use (B-103): at the same moment, [onActiveDay] counts the day of the session start once and saves the
+ *   count at once. It gives the milestones that the server did not accept yet, and the session adds their marks
+ *   (`user_month_d2`, `_d4`, `_d8`). [onDayMarksAccepted] runs only after the server accepts a summary with them.
  * - A 410 response stops all sends of this session. There is no retry: the next summary replaces a lost one.
  * - All work runs on one daemon thread. [record] never waits for the network.
  * - The log contains only the count of sends and the status classes, not the body or the session ID.
@@ -43,6 +46,8 @@ internal class EnabledAnalytics(
     sendInterval: Duration = SEND_INTERVAL,
     private val finalSendLimit: Duration = FINAL_SEND_LIMIT,
     private val onUserCounted: (AnalyticsPreferences.UserPeriods) -> Unit = {},
+    private val onActiveDay: (AnalyticsPreferences.ActiveDay) -> List<Int> = { emptyList() },
+    private val onDayMarksAccepted: (AnalyticsPreferences.ActiveDay, Int) -> Unit = { _, _ -> },
 ) : ManagedAnalytics {
     private val sessionId = UUID.randomUUID().toString()
     private val counters = SessionCounters()
@@ -57,8 +62,13 @@ internal class EnabledAnalytics(
     private var settings: AnalyticsEvent.Settings? = null
     private val sports = sortedSetOf<AnalyticsEvent.Sport>()
     private val userPeriods = start.userPeriods
-    /** The counters have the marks of [userPeriods], or there is nothing to count. */
-    private var userMarked = userPeriods.isEmpty
+    private val activeDay = start.activeDay
+    /** The session reached [USER_ACTIVE_LIMIT] and has its marks, or there is nothing to count. */
+    private var userMarked = userPeriods.isEmpty && activeDay == null
+    /** The milestones of the days with use that this session sends. */
+    private var dayMarks: List<Int> = emptyList()
+    /** Only the analytics thread uses it. */
+    private var dayMarksStored = false
     private var userCheck: Future<*>? = null
     /** Only the analytics thread uses it. */
     private var userCountStored = false
@@ -276,17 +286,26 @@ internal class EnabledAnalytics(
         synchronized(lock) {
             if (closed || stopped || userMarked || finalSend != null) return
             addActiveTime()
-            if (activeNanos >= USER_ACTIVE_LIMIT.toNanos()) sendSummary(final = false)
+            // A send only when there is a new mark: a day that is counted already and has no milestone sends nothing new
+            if (addUserMarks()) sendSummary(final = false)
         }
     }
 
-    /** Adds the marks of the user count once, when the active time is enough. Call only while holding [lock]. */
-    private fun addUserMarks() {
-        if (userMarked || activeNanos < USER_ACTIVE_LIMIT.toNanos()) return
+    /**
+     * Adds the marks of the user count and of the days with use once, when the active time is enough. Returns true when it
+     * added a mark. Call only while holding [lock].
+     */
+    private fun addUserMarks(): Boolean {
+        if (userMarked || activeNanos < USER_ACTIVE_LIMIT.toNanos()) return false
         userMarked = true
         userCheck?.cancel(false)
         if (userPeriods.week != null) count(AnalyticsSchema.USER_WEEK)
         if (userPeriods.month != null) count(AnalyticsSchema.USER_MONTH)
+        activeDay?.let { day ->
+            dayMarks = runCatching { onActiveDay(day) }.getOrDefault(emptyList())
+            dayMarks.forEach { count(AnalyticsSchema.dayMark(it)) }
+        }
+        return !userPeriods.isEmpty || dayMarks.isNotEmpty()
     }
 
     private fun sendSummary(final: Boolean): Future<*>? {
@@ -301,7 +320,8 @@ internal class EnabledAnalytics(
         lastSent = state
         val body = summary.toJson()
         val countsUser = userMarked && !userPeriods.isEmpty
-        return runCatching { executor.submit { deliver(body, countsUser) } }.getOrNull()
+        val days = dayMarks
+        return runCatching { executor.submit { deliver(body, countsUser, days) } }.getOrNull()
     }
 
     /** Call only while holding [lock]. */
@@ -354,8 +374,8 @@ internal class EnabledAnalytics(
         activeSince = now
     }
 
-    /** [countsUser]: the summary has the marks of the user count. */
-    private fun deliver(body: String, countsUser: Boolean) {
+    /** [countsUser]: the summary has the marks of the user count. [days]: the milestones of the days with use in it. */
+    private fun deliver(body: String, countsUser: Boolean, days: List<Int>) {
         if (stopped) return
         val statusClass = try {
             val status = transport.post(body)
@@ -366,6 +386,11 @@ internal class EnabledAnalytics(
             if (countsUser && !userCountStored && status / 100 == 2) {
                 userCountStored = true
                 runCatching { onUserCounted(userPeriods) }
+            }
+            val day = activeDay
+            if (day != null && days.isNotEmpty() && !dayMarksStored && status / 100 == 2) {
+                dayMarksStored = true
+                runCatching { onDayMarksAccepted(day, days.max()) }
             }
             "${status / 100}xx"
         } catch (_: InterruptedException) {

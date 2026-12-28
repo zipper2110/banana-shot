@@ -1698,3 +1698,22 @@ warning).
 - The comments of a replay use the same default.
 - Done when: the user picks a color in one project, and the next new comment
   has this color in each other project, also after a restart of the app.
+
+### B-109 The counts above the points list work as filters
+
+- The author, 2026-12-28: on the Points tab, make the number of markers and
+  the number of favorites clickable, so that they work as filters.
+- Today `EventsHeader` shows three counts above the list: markers (flag),
+  favorites (star) and comments. They are only text with an icon.
+- A click on a count shows only these rows in the list. A second click shows
+  all rows again. The active count must look pressed, so that the user knows
+  why rows are missing.
+- The filter changes only what the list shows. It does not change the points,
+  the score, the timeline or the export.
+- Open, for the options for the author: does the count of the comments work
+  the same way; can two filters be on at the same time; what occurs when the
+  user adds a point, or when the current point is not in the filter.
+- Related: B-69 (filter and export by point detail, paid). This item is only
+  a quick view of the list.
+- Done when: a click on the markers or on the favorites shows only these rows,
+  and a second click brings the full list back.

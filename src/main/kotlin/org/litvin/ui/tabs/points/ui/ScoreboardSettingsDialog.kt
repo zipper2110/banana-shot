@@ -100,6 +100,9 @@ class ScoreboardSettingsDialog private constructor(
         private const val DIALOG_WIDTH = 1120
         private const val DIALOG_HEIGHT = 800
         private const val SIDE_WIDTH = 340
+
+        /** "Start" and "End" are short in all languages: the lists get the room for "20 s after the last point". */
+        private const val TIMING_LABEL_WIDTH = 48
         private const val STYLE_COLUMNS = 4
         private const val THUMB_HEIGHT = 64
         private const val THUMBNAIL_SCALE = 0.42
@@ -453,7 +456,7 @@ class ScoreboardSettingsDialog private constructor(
             })
             text(accentNote, top = 0)
         }
-        val shown = DialogGroup(tr("scoreboard.timing"), Material2MZ.SCHEDULE, "scoreboard-timing-group", labelWidth = 92).apply {
+        val shown = DialogGroup(tr("scoreboard.timing"), Material2MZ.SCHEDULE, "scoreboard-timing-group", labelWidth = TIMING_LABEL_WIDTH).apply {
             row(tr("scoreboard.start"), startChoice)
             startTimeRow = indented(timeRow(startField, startNow), left = 14)
             row(tr("scoreboard.end"), endChoice, line = true)

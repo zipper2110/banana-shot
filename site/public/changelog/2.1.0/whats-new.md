@@ -16,6 +16,10 @@ On a Windows PC with a separate graphics card, or on a Mac with Apple Silicon, t
 
 The detection now reads the server and the serve side in many more points. In one test match, it found the server in 149 of 150 points (98 in 2.0.0). When the serve doesn't fit the score, the review tells you where the mistake can be.
 
+## Each point as its own video
+
+Want to finish the video in another editor? On the Export tab, select **Only points** or **Only favorites**, click the arrow next to **Start export**, and select **Export points as separate videos**. Each point becomes its own file, with the scoreboard and the comments if they are on.
+
 ## Minor updates and fixes
 
 - Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the **Scoreboard settings**.
@@ -25,3 +29,9 @@ The detection now reads the server and the serve side in many more points. In on
 - If a detection goes badly, the app can ask you what went wrong. Nothing is sent until you click **Send**.
 - Windows: if a file of the detection is missing, the app tells you which one and what to do.
 - In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.
+- Export preview: you can make the window larger, it shows the number of the point that plays, and **Go to point** opens that point in the Points tab.
+- Review: the star and the A key mark a point as a favorite, as in the Points tab. When all points are reviewed, you can finish the review, and the possible points stay saved.
+- Review: a winner click on a possible point now makes it a point with that winner. Before, the click went to the point before it.
+- The time left of a detection is closer to the real time, and the progress bar doesn't go back.
+- Projects of other sports have no Detect tab, because the detection is only for tennis.
+- A crop on a video with a rotation tag, for example a phone video recorded upright, is now right in the preview and the export.

@@ -16,6 +16,10 @@ Num PC com Windows e placa de vídeo dedicada, ou num Mac com Apple Silicon, a d
 
 A detecção agora lê o sacador e o lado do saque em muito mais pontos. Numa partida de teste, ela encontrou o sacador em 149 de 150 pontos (98 na 2.0.0). Quando o saque não bate com o placar, a revisão mostra onde o erro pode estar.
 
+## Cada ponto em um vídeo separado
+
+Quer terminar o vídeo em outro editor? Na aba Exportar, selecione **Só pontos** ou **Só favoritos**, clique na seta ao lado de **Iniciar exportação** e selecione **Exportar pontos como vídeos separados**. Cada ponto vira um arquivo separado, com o placar e os comentários se estiverem ligados.
+
 ## Pequenas melhorias e correções
 
 - Vídeos com pontos encontrados pela detecção agora têm uma pequena marca d’água do BananaShot. Ela ajuda mais pessoas a conhecer o app. Você pode desativá-la a qualquer momento, de graça, em **Configurações do placar**.
@@ -25,3 +29,9 @@ A detecção agora lê o sacador e o lado do saque em muito mais pontos. Numa pa
 - Se uma detecção não for bem, o app pode perguntar o que deu errado. Nada é enviado até você clicar em **Enviar**.
 - Windows: se faltar um arquivo da detecção, o app diz qual é e o que fazer.
 - Em Cores e Enquadramento, a barra de busca agora mostra só a parte recortada do vídeo, como na aba Pontos.
+- Pré-visualização da exportação: você pode aumentar a janela, ela mostra o número do ponto que está tocando, e **Ir para o ponto** abre esse ponto na aba Pontos.
+- Revisão: a estrela e a tecla A marcam um ponto como favorito, como na aba Pontos. Quando todos os pontos estão revisados, você pode concluir a revisão, e os pontos possíveis ficam salvos.
+- Revisão: um clique em um vencedor num ponto possível agora o transforma em um ponto com esse vencedor. Antes, o clique ia para o ponto anterior.
+- O tempo restante de uma detecção fica mais perto do tempo real, e a barra de progresso não volta mais.
+- Projetos de outros esportes não têm a aba Detectar, porque a detecção é só para tênis.
+- Um corte num vídeo com uma tag de rotação, por exemplo um vídeo de celular gravado na vertical, agora fica certo na pré-visualização e na exportação.

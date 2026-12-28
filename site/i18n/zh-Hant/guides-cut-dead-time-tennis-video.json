@@ -42,5 +42,6 @@
   "Play the video faster between the points, and slow it down for the end of a point.": "回合之間用較快的速度播放影片，快到回合結尾時再放慢。",
   "Mark the best points as favorites while you go. Then you can export a highlights video too, with no extra work. See <a>how to make a highlights video</a>.": "邊看邊把最好的回合加入收藏。這樣你也能匯出精華影片，不用多花工夫。請參閱<a>如何製作精華影片</a>。",
   "If the light changes or the phone moves during the match, you can correct the colors and the framing for that part of the video.": "如果比賽中光線變了或手機移動了，你可以為影片的那一段校正顏色和取景。",
-  "Try it with your next match": "用你的下一場比賽試試看"
+  "Try it with your next match": "用你的下一場比賽試試看",
+  "Want to finish the video in your own editor? BananaShot can export each point as its own file, so the cuts are already done. On the Export tab, click the arrow next to <strong>Start export</strong>, and select <strong2>Export points as separate videos</strong2>.": "想在自己的剪輯軟體裡完成影片？BananaShot 可以把每個回合匯出成單獨的檔案，剪接已經完成了。在匯出分頁中，點選<strong>開始匯出</strong>旁邊的箭頭，然後選擇<strong2>將回合匯出為個別影片</strong2>。"
 }

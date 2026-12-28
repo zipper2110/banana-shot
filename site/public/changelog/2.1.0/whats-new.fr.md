@@ -16,6 +16,10 @@ Sur un PC Windows avec une carte graphique dédiée, ou sur un Mac avec Apple Si
 
 La détection lit maintenant le serveur et le côté du service dans beaucoup plus de points. Dans un match de test, elle a trouvé le serveur dans 149 points sur 150 (98 dans la 2.0.0). Quand le service ne correspond pas au score, la revue vous indique où l’erreur peut se trouver.
 
+## Chaque point dans sa propre vidéo
+
+Vous voulez finir la vidéo dans un autre logiciel de montage ? Dans l’onglet Export, choisissez **Points seulement** ou **Favoris seulement**, cliquez sur la flèche à côté de **Lancer l’export**, puis choisissez **Exporter les points en vidéos séparées**. Chaque point devient un fichier à part, avec le tableau de score et les commentaires s’ils sont activés.
+
 ## Petites améliorations et corrections
 
 - Les vidéos avec des points trouvés par la détection ont maintenant un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans **Réglages du tableau de score**.
@@ -25,3 +29,9 @@ La détection lit maintenant le serveur et le côté du service dans beaucoup pl
 - Si une détection se passe mal, l’app peut vous demander ce qui n’a pas marché. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.
 - Windows : s’il manque un fichier de la détection, l’app vous dit lequel et quoi faire.
 - Dans Couleurs et Cadrage, la barre de lecture affiche maintenant seulement la partie gardée de la vidéo, comme dans l’onglet Points.
+- Aperçu de l’export : vous pouvez agrandir la fenêtre, elle affiche le numéro du point en cours de lecture, et **Aller au point** ouvre ce point dans l’onglet Points.
+- Revue : l’étoile et la touche A mettent un point en favori, comme dans l’onglet Points. Quand tous les points sont revus, vous pouvez terminer la revue, et les points possibles restent enregistrés.
+- Revue : un clic sur un gagnant pour un point possible en fait maintenant un point avec ce gagnant. Avant, le clic allait au point précédent.
+- Le temps restant d’une détection est plus proche du temps réel, et la barre de progression ne recule plus.
+- Les projets des autres sports n’ont pas d’onglet Détecter, car la détection est seulement pour le tennis.
+- Un recadrage sur une vidéo avec une balise de rotation, par exemple une vidéo de téléphone filmée à la verticale, est maintenant juste dans l’aperçu et dans l’export.

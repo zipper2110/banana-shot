@@ -42,5 +42,6 @@
   "Play the video faster between the points, and slow it down for the end of a point.": "Между розыгрышами ускоряйте видео, а к концу розыгрыша замедляйте.",
   "Mark the best points as favorites while you go. Then you can export a highlights video too, with no extra work. See <a>how to make a highlights video</a>.": "По ходу дела добавляйте лучшие розыгрыши в избранное. Тогда без лишней работы можно будет экспортировать и видео с хайлайтами. Подробнее: <a>как сделать хайлайты</a>.",
   "If the light changes or the phone moves during the match, you can correct the colors and the framing for that part of the video.": "Если во время матча изменился свет или сдвинулся телефон, можно поправить цвета и кадр только для этой части видео.",
-  "Try it with your next match": "Попробуйте на своём следующем матче"
+  "Try it with your next match": "Попробуйте на своём следующем матче",
+  "Want to finish the video in your own editor? BananaShot can export each point as its own file, so the cuts are already done. On the Export tab, click the arrow next to <strong>Start export</strong>, and select <strong2>Export points as separate videos</strong2>.": "Хотите доделать видео в своём редакторе? BananaShot может экспортировать каждый розыгрыш отдельным файлом, так что все склейки уже готовы. На вкладке «Экспорт» нажмите на стрелку рядом с <strong>Начать экспорт</strong> и выберите <strong2>Экспортировать розыгрыши отдельными видео</strong2>."
 }

@@ -20,10 +20,9 @@ the essential level. Reviewed and approved by the author, 2026-12-18, with
 the class removed. See the section "Update for the detection accuracy".
 
 Update for the user count: draft by Claude, 2026-12-26, after the decision of
-the author to count the users of each week and month. Not reviewed by the
-author yet. See the section "Update for the user count".
-The days with use in a month (B-103) are a draft by Claude, 2026-12-28, in
-the same section. Not reviewed by the author yet.
+the author to count the users of each week and month, and 2026-12-28 for the
+days with use in a month (B-103). Reviewed and approved by the author,
+2026-12-28. See the section "Update for the user count".
 
 This assessment covers only the essential level of the usage statistics
 (`docs/analytics/design.md`, "Levels"). The extended level uses consent
@@ -280,7 +279,8 @@ rights of the users, with the safeguards above. Approved by the author,
 
 ## Update for the user count
 
-Status: draft by Claude, 2026-12-26. Not reviewed by the author yet.
+Status: draft by Claude, 2026-12-26. Reviewed and approved by the author,
+2026-12-28.
 
 The processing: the first session of an install in a week, and in a month,
 with 1 minute of active time sends the mark `user_week` or `user_month`. The
@@ -305,7 +305,7 @@ app keeps the last counted week and month on the device
 ### Days with use in a month (B-103)
 
 Status: draft by Claude, 2026-12-28, after the decision of the user to count
-the days with use. Not reviewed by the author yet.
+the days with use. Reviewed and approved by the author, 2026-12-28.
 
 The processing: the session that counts the 2nd, the 4th or the 8th
 different day with use of an install in a UTC month sends the mark

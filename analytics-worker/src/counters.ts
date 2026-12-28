@@ -95,6 +95,8 @@ export const ESSENTIAL_COUNTER_KEYS: ReadonlySet<string> = new Set([
   'unclean_exit', 'uncaught_error', 'session_n_1', 'session_n_2_5', 'session_n_6_20', 'session_n_21p',
   // The user count (the author, 2026-12-26): the first session of an install in a week or a month.
   'user_week', 'user_month',
+  // B-103 (the user, 2026-12-28): the session that counts the 2nd, the 4th or the 8th day with use in a month.
+  'user_month_d2', 'user_month_d4', 'user_month_d8',
   ...CRASH_KINDS.map(kind => `crash_${kind}`),
   ...CRASH_LIBRARIES.map(library => `crash_lib_${library}`),
   ...CRASH_ACTIVITIES.map(activity => `crash_at_${activity}`),

@@ -20,8 +20,9 @@ the essential level. Reviewed and approved by the author, 2026-12-18, with
 the class removed. See the section "Update for the detection accuracy".
 
 Update for the user count: draft by Claude, 2026-12-26, after the decision of
-the author to count the users of each week and month. Not reviewed by the
-author yet. See the section "Update for the user count".
+the author to count the users of each week and month, and 2026-12-28 for the
+days with use in a month (B-103). Reviewed and approved by the author,
+2026-12-28. See the section "Update for the user count".
 
 This assessment covers only the essential level of the usage statistics
 (`docs/analytics/design.md`, "Levels"). The extended level uses consent
@@ -278,7 +279,8 @@ rights of the users, with the safeguards above. Approved by the author,
 
 ## Update for the user count
 
-Status: draft by Claude, 2026-12-26. Not reviewed by the author yet.
+Status: draft by Claude, 2026-12-26. Reviewed and approved by the author,
+2026-12-28.
 
 The processing: the first session of an install in a week, and in a month,
 with 1 minute of active time sends the mark `user_week` or `user_month`. The
@@ -299,6 +301,39 @@ app keeps the last counted week and month on the device
   app name the marks. The off switch stops them.
 - The two saved values on the device add to the open risk below, as the
   session count does.
+
+### Days with use in a month (B-103)
+
+Status: draft by Claude, 2026-12-28, after the decision of the user to count
+the days with use. Reviewed and approved by the author, 2026-12-28.
+
+The processing: the session that counts the 2nd, the 4th or the 8th
+different day with use of an install in a UTC month sends the mark
+`user_month_d2`, `user_month_d4` or `user_month_d8`. A day counts with 1
+minute of active time (`docs/analytics/design.md`, "Days with use in a
+month").
+
+- Purpose: know how regularly people use the app: on one day of a month, on
+  some days, or on many days. The number of users does not tell this. The
+  author decides with it if the app helps people again and again, or if most
+  people try it once and stop.
+- Necessity: the app counts days, not sessions, because one long day of work
+  and ten short starts on the same day are the same use. The app sends only
+  the milestones 2, 4 and 8, not the exact number of days, and each mark is
+  1 or absent. Four groups are sufficient for the question. Other ways need
+  more data: an install ID links all sessions of a user, and a date of each
+  session gives a pattern of use.
+- Balance: the marks do not identify a person, and they do not link two
+  sessions. The server learns only that a session counted the 2nd, the 4th
+  or the 8th day of its install in a month. It does not learn the dates or
+  the exact count. This is the same type of data as `user_month`, so the
+  notice version does not change. The Privacy page of the app names the
+  marks in simple words. The off switch stops them and removes the values on
+  the device.
+- The values on the device: the UTC month of the count, the number of days
+  (maximum 31), the last counted local date, and the highest accepted
+  milestone. They stay on the device. With the other saved values, they add
+  to the open risk below.
 
 ## Open risk
 

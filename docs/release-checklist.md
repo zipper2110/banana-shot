@@ -306,6 +306,15 @@ Do this section when the release has macOS files: the repository variable
       `/download/mac/` (`assets/download.js`). The button downloads
       `BananaShot-win-Setup.exe` or `BananaShot-osx-Setup.pkg` of the new
       release.
+- [ ] Microsoft Store (only when the app is in the Store,
+      `docs/marketing/microsoft-store/README.md`): in Partner Center, start
+      an update submission. Set the package URL to
+      `https://banana-shot-editor.app/store/<version>/BananaShot-win-Setup.exe`
+      (not the GitHub address: the Store refuses a redirect), write "What's
+      new" in each language, and submit. Never replace the setup file of a
+      release: the Store does not permit it. Do not skip this
+      step for many releases, because an old Store version stops after 6
+      months.
 - [ ] Set `<revision>` in `pom.xml` to the next version with `-SNAPSHOT`.
 - [ ] "Update and restart" (B-26, check 4). Skip this for the first release.
       Install the previous release, and start it. GitHub can need about 5

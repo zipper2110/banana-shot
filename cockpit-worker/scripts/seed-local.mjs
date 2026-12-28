@@ -34,9 +34,11 @@ for (const database of ['bananashot-analytics', 'bananashot-feedback', 'bananash
 
 const sessions = ['DELETE FROM analytics_session;'];
 let id = 0;
-// The user count: a made-up install for each session. The marks start 20 days ago.
-const installs = 45;
+// The user count: a made-up install for each session. The marks start 75 days ago. Few installs use the app often, and
+// many only on some days, so the groups of B-103 (days with use in a month) all have users.
+const installs = 120;
 const countedPeriods = new Set();
+const daysOfUse = new Map();
 for (let day = today - 89 * DAY; day <= today; day += DAY) {
   const sinceRelease = (day - releaseDay) / DAY;
   const base = sinceRelease < 0 ? 0.3 : Math.min(26, 3 + sinceRelease * 0.6);
@@ -63,13 +65,21 @@ for (let day = today - 89 * DAY; day <= today; day += DAY) {
     if (chance(0.02)) counters.uncaught_error = int(1, 2);
     // Some sessions have more than 4 hours: the week charts can leave them out.
     const active = chance(0.03) ? int(14401, 40000) : Math.round(Math.exp(random() * 8.6));
-    if (active >= 60 && day >= today - 20 * DAY) {
-      const install = int(1, installs);
+    if (active >= 60 && day >= today - 75 * DAY) {
+      const install = Math.ceil(installs * random() ** 2.2) || 1;
       const date = new Date(day);
       const week = day - ((date.getUTCDay() + 6) % 7) * DAY;
       for (const [key, period] of [['user_week', week], ['user_month', date.toISOString().slice(0, 7)]]) {
         const counted = `${install}|${key}|${period}`;
         if (!countedPeriods.has(counted)) { countedPeriods.add(counted); counters[key] = 1; }
+      }
+      // B-103: the session that counts the 2nd, 4th or 8th day of the install in the month has the mark of the milestone.
+      const monthKey = `${install}|${date.toISOString().slice(0, 7)}`;
+      const days = daysOfUse.get(monthKey) ?? new Set();
+      if (!days.has(day)) {
+        days.add(day);
+        daysOfUse.set(monthKey, days);
+        if ([2, 4, 8].includes(days.size)) counters[`user_month_d${days.size}`] = 1;
       }
     }
     if (level === 'extended') {

@@ -23,6 +23,10 @@ class EnabledAnalyticsTest {
     private val transport = RecordingTransport()
     private val sessions = mutableListOf<EnabledAnalytics>()
     private val counted = java.util.Collections.synchronizedList(mutableListOf<AnalyticsPreferences.UserPeriods>())
+    /** B-103: the milestones that the fake device count gives, and the accepted milestones. */
+    private var dayMilestones: List<Int> = emptyList()
+    private val countedDays = java.util.Collections.synchronizedList(mutableListOf<AnalyticsPreferences.ActiveDay>())
+    private val acceptedDays = java.util.Collections.synchronizedList(mutableListOf<Int>())
 
     @AfterTest
     fun tearDown() {
@@ -711,6 +715,60 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `B-103 one minute of active time counts the day once and sends its milestones with the user marks`() {
+        dayMilestones = listOf(2, 4)
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS.copy(week = null), activeDay = DAY), level = AnalyticsLevel.ESSENTIAL)
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(59))
+        session.countUser()
+        assertNoSend()
+        assertEquals(emptyList(), countedDays)                               // a short session does not count the day
+
+        clock.advance(Duration.ofSeconds(1))
+        session.countUser()
+        assertEquals(
+            mapOf("session_n_2_5" to 1, "user_month" to 1, "user_month_d2" to 1, "user_month_d4" to 1),
+            counters(transport.next()),
+        )
+        clock.advance(Duration.ofSeconds(60))
+        session.countUser()
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_month_d4"])        // the next summary keeps the marks
+        assertNoSend()
+        assertEquals(listOf(DAY), countedDays)
+        assertEquals(listOf(4), acceptedDays)
+    }
+
+    @Test
+    fun `B-103 a counted day with no milestone sends nothing at once, and a refused send keeps the milestone`() {
+        val quiet = start(AnalyticsPreferences.SessionStart(3, activeDay = DAY))
+        transport.next()
+        quiet.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(60))
+        quiet.countUser()
+        assertNoSend()
+        assertEquals(listOf(DAY), countedDays)
+
+        dayMilestones = listOf(8)
+        val session = start(AnalyticsPreferences.SessionStart(4, activeDay = DAY))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(60))
+        transport.status = 429
+        session.countUser()
+        assertEquals(1, counters(transport.next())["user_month_d8"])
+        assertNoSend()
+        assertEquals(emptyList(), acceptedDays)
+        transport.status = 204
+        clock.advance(Duration.ofSeconds(60))
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_month_d8"])
+        assertNoSend()
+        assertEquals(listOf(8), acceptedDays)
+    }
+
+    @Test
     fun `sends on a daemon thread`() {
         start()
         transport.next()
@@ -738,6 +796,8 @@ class EnabledAnalyticsTest {
         transport, "1.2.3", "windows", AnalyticsEvent.Language.ofCode("es"), sessionStart, level, clock, activeClock, executor,
         sendInterval = Duration.ofDays(1), finalSendLimit = finalSendLimit,
         onUserCounted = { counted += it },
+        onActiveDay = { countedDays += it; dayMilestones },
+        onDayMarksAccepted = { _, milestone -> acceptedDays += milestone },
     ).also { sessions += it }
 
     /** Waits until the analytics thread has done all queued work, then checks that nothing was sent. */
@@ -762,6 +822,7 @@ class EnabledAnalyticsTest {
 
     private companion object {
         val PERIODS = AnalyticsPreferences.UserPeriods(week = "2026-12-21", month = "2026-12")
+        val DAY = AnalyticsPreferences.ActiveDay(month = "2026-12", date = "2026-12-28")
     }
 
     private class FakeClock : AnalyticsClock {

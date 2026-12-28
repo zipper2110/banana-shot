@@ -116,6 +116,14 @@ Wrangler builds `dist/` at the start and after each change in `public/`,
 `i18n/`, or `tools/`. Then open `http://localhost:8790/`. The IDE can also start the
 configuration `site` in `.claude/launch.json`.
 
+## Setup file for the Microsoft Store
+
+`https://banana-shot-editor.app/store/<version>/BananaShot-win-Setup.exe`
+gives the setup file of a GitHub release with no redirect. The Microsoft
+Store refuses the GitHub address, because it redirects. The code is
+`store-download.js`. Do not remove this path: the Store downloads the app
+from it. Test it with `node --test site/tools/store-download.test.mjs`.
+
 ## Deploy
 
 GitHub Actions can do the deploy: run the workflow "Cloudflare deploy" from `master` and select "Site and www-redirect".

@@ -132,6 +132,14 @@ object AnalyticsSchema {
         addAll(DETECT_REVIEW_KEYS)
     }
 
+    /**
+     * B-103: the milestones of the days with use in a UTC month. The session that counts the 2nd, the 4th or the 8th day
+     * sends the mark `user_month_d2`, `user_month_d4` or `user_month_d8`. The first day is [USER_MONTH]. The exact count
+     * never goes out.
+     */
+    // Before ESSENTIAL_KEYS: the object sets its values in this order.
+    val DAY_MILESTONES: List<Int> = listOf(2, 4, 8)
+
     /** The keys of the essential level. All other keys need the extended level. */
     val ESSENTIAL_KEYS: Set<String> = buildSet {
         add(UNCLEAN_EXIT)
@@ -139,6 +147,7 @@ object AnalyticsSchema {
         listOf("1", "2_5", "6_20", "21p").forEach { add("session_n_$it") }
         add(USER_WEEK)
         add(USER_MONTH)
+        DAY_MILESTONES.forEach { add(dayMark(it)) }
         // The crash of the previous session (B-67).
         AnalyticsCrash.Kind.entries.forEach { add(crashKind(it)) }
         AnalyticsCrash.Library.entries.forEach { add(crashLibrary(it)) }
@@ -213,6 +222,8 @@ object AnalyticsSchema {
      */
     const val USER_WEEK = "user_week"
     const val USER_MONTH = "user_month"
+
+    fun dayMark(milestone: Int): String = "${USER_MONTH}_d$milestone"
 
     /** The key of the number of this analytics session on this install. */
     fun sessionBucket(number: Int): String = "session_n_" + when {

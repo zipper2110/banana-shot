@@ -320,6 +320,54 @@ app have in a week and in a month? The session numbers cannot answer it.
   - If the answer of the server gets lost, the install can count twice. This
     is rare.
 
+### Days with use in a month
+
+Decided on 2026-12-28 by the user (B-103). The question: how regularly do
+people use the app? The cockpit shows four groups for each month: Randoms
+(1 day), Occasionals (2-3 days), Regulars (4-7 days) and Ultras (8+ days).
+
+- The keys: `user_month_d2`, `user_month_d4` and `user_month_d8`. With
+  `user_month` (the 1st day), they are the milestones 1, 2, 4 and 8. Each is
+  1 or absent. They are essential keys. The exact number of days never
+  leaves the device.
+- A day counts when a session reaches 1 minute of active time, as for
+  `user_week` and `user_month`. More sessions on the same day count one day.
+- The day is the local date of the session start. The reason: two sessions
+  in one evening that go past midnight UTC are one day of use for the user.
+  The month is the UTC month of the session start, as for `user_month` and the
+  `first_received_at` of the server. Thus a local date that falls in the next
+  UTC month at a month boundary counts in the month of the session start.
+- On the device (Preferences): `analytics.daysMonth` (the UTC month of the
+  count), `analytics.daysCount` (the number of days, maximum 31),
+  `analytics.lastDay` (the last counted local date) and
+  `analytics.daysMarked` (the highest milestone that the server accepted).
+  They stay on the device.
+- The app saves the new day count at once. Thus a lost connection cannot
+  count a day two times. The app saves the accepted milestone only after a
+  2xx answer. Thus a lost connection cannot lose a milestone: the next
+  session sends all milestones from the accepted one up to the count, for
+  example `user_month_d4` and `user_month_d8` together.
+- A new UTC month starts a new count. An answer of the server for the old
+  month does not change the new count, and an unsent mark of the old month
+  does not go into the new month.
+- With statistics off, the app counts and saves nothing. The choice "off"
+  removes the four values.
+- The server groups a session by `first_received_at`. Thus the marks belong
+  to the month of the session start.
+- The groups: Randoms = `user_month` − d2, Occasionals = d2 − d4, Regulars =
+  d4 − d8, Ultras = d8. No group goes below 0. `queries/regularity.sql` and the
+  cockpit card "How regularly people use the app" give them.
+- Limits of the groups:
+  - The limits of the user count stay (installs, versions from 2.1.0 on).
+  - The month that goes on is not complete: a user can still move to a
+    higher group. The cockpit marks it.
+  - The first month of version 2.1.0 starts in the middle of the month.
+  - A lost answer of the server can count a mark two times. This is rare.
+- The schema version stays 5, and the notice version stays 4. The marks are
+  the same type of data as `user_month` (a step, not a number of uses), and a
+  new essential key of the same type did not change the version before. The
+  Privacy page of the app names them.
+
 ### Tabs
 
 | Key | Meaning |

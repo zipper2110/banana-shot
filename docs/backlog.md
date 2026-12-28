@@ -160,6 +160,36 @@ The work for the paid version is in `backlog-paid.md`.
   day (`e4438723`: no crash; `d434bf71`: 2986 tests, green). Two different
   pipelines crash at the same place, so the cause is probably not in Metal
   alone (not proven).
+- 2026-12-28: the crash blocks the check before the release of 2.1.0. The
+  test worker saw it 4 times on this day (1d2f4fbd, ffe97d41, 737b51ea,
+  ebc2bee9): exit code 134 in `OverrideScoreDialogTest` after 405 tests,
+  so the other classes did not run. Attempt 2 of ffe97d41 passed (3211
+  tests). The stack of run 52282428899 (attempt 1, job 161685746129):
+  SIGSEGV in `objc_retain`, from `_Block_copy` in
+  `+[ThreadUtilities performOnMainThreadWaiting:block:]`, from `OGLSD_Flush`
+  in `OGLRenderQueue.flushBuffer`, thread "Java2D Queue Flusher", 48 s after
+  the start of the JVM. `OGLSD_Flush` gives the layer of the current
+  destination surface to a block for the AppKit thread. The retain of that
+  layer crashes, so the layer was probably already released (not proven).
+- Probable cause (not proven): each test of `OverrideScoreDialogTest` makes
+  an `OverrideScoreDialog`. Its constructor calls `pack()` (a native window
+  with a layer, not shown), and the test disposes it at once. Ten such
+  windows come and go in less than a second. The flusher thread can then
+  flush to the surface of a window whose layer the dispose released. This
+  is a race in the JDK (25.0.5.1), not in the code of the app: the stack has
+  no frame of the app. No JDK bug with this stack was found (searched
+  bugs.openjdk.org: the related Queue Flusher crashes JDK-8146238,
+  JDK-8244818 and JDK-8262750 have other triggers). In the app, a dialog
+  stays on the screen for some seconds before its dispose, so the race is
+  much less probable there. No crash on a real Mac is known.
+- Change (2026-12-28): the job `macos-test` runs
+  `.github/scripts/macos-unit-tests.sh`. After a crash, it runs the classes
+  that did not finish (also the crashed class) in a new JVM, at most 3 tries
+  in all. Each crash gives a warning on the run and a line in the job
+  summary. The step is green only when the last try ends with no crash and
+  no report has a failure or an error. The summary gives the count of the
+  classes and the tests. The Windows job and `pom.xml` do not change. The
+  job also shows the thread list and the events of an hs_err file.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

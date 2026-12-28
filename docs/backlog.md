@@ -190,6 +190,21 @@ The work for the paid version is in `backlog-paid.md`.
   no report has a failure or an error. The summary gives the count of the
   classes and the tests. The Windows job and `pom.xml` do not change. The
   job also shows the thread list and the events of an hs_err file.
+- Result (2026-12-28): CI run 52351553042 (b8547625, the same app code as
+  96b69e82), job `macos-test` 161920231231, green. Try 1 crashed (exit code
+  134) in `OverrideScoreDialogTest` after 405 tests. Try 2 ran the other
+  classes: 2806 tests, no failure. The summary: 434 classes, 3211 tests, 0
+  failures, 0 errors, 44 skipped, in 2 tries. 405 + 2806 = 3211, the count
+  of ffe97d41. So the job gives a full result also after a crash.
+- The crash data of this job (hs_err_pid2899.log) has the same stack as
+  run 52282428899: `objc_retain` from `OGLSD_Flush`, thread "Java2D Queue
+  Flusher", 46.7 s after the start of the JVM. The thread list: at the
+  crash, "AWT-EventQueue-0" was in native code, and the "AppKit Thread" was
+  blocked. This agrees with the probable cause (the event thread works on
+  a native window while the flusher flushes), but it does not prove it:
+  the hs_err file has no stack of the event thread. The last 20 JVM events
+  are thread starts and ends up to 40.3 s, so they do not show the moment
+  of the crash. The cause stays not known.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

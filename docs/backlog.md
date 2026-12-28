@@ -1615,3 +1615,7 @@ warning).
   `detect.review.gapItem.addTip` and `export.sameAsSource.text`. The mix is
   older than 2.0.0.
 - Done when: all German texts of the app and of Help use "du".
+- Other languages with two words for one thing (the fit check of 2.1.0,
+  2026-12-28): Spanish "ordenador", "computadora" and "equipo", and "agregar"
+  and "añadir"; Chinese 检查 and 审阅 for the review. In Chinese, a space is
+  missing before the number in "找到了38 个".

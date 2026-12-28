@@ -254,6 +254,11 @@ jobs:
         # The tests then use the libmpv and FFmpeg of the app, not an ffmpeg of Homebrew on the runner.
         run: distribution/macos/get-native-dependencies.sh
 
+      - name: Show no crash dialog
+        # B-64: a crash of a unit test JVM must not open the macOS window "java quit unexpectedly". That window can
+        # take the focus from the first UI flow test. The crash stays in the log and in the job summary.
+        run: defaults write com.apple.CrashReporter DialogType none
+
       - name: Unit tests
         id: unit
         # B-64: the test JVM sometimes crashes in the thread "Java2D Queue Flusher". After a crash, the script runs the
@@ -320,6 +325,54 @@ jobs:
         id: screen
         if: ${{ !cancelled() && needs.plan.outputs.macos_ui_flow == 'true' }}
         run: swift .github/scripts/set-macos-resolution.swift 1920 1080
+
+      - name: Wait until a new window can get the focus
+        # In the old separate job, the compile gave about 2 min between the change of the screen and the first UI
+        # flow test. In this job, the tests start about 4 s after the change, and the first test once did not get the
+        # focus (run 52367034305: "Timed out waiting for component 'new-project-name' to gain focus"). This probe
+        # does what the test driver does: it opens a window, clicks a text field with the robot, and waits until the
+        # field has the focus. It tries for at most 90 s, and it writes the time. It does not stop the job.
+        id: focus
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          cat > /tmp/FocusProbe.java <<'EOF'
+          import java.awt.*;
+          import java.awt.event.InputEvent;
+          import javax.swing.*;
+          public class FocusProbe { public static void main(String[] a) throws Exception {
+            long start = System.currentTimeMillis();
+            Robot robot = new Robot();
+            for (int i = 1; System.currentTimeMillis() - start < 90_000; i++) {
+              JTextField[] field = new JTextField[1];
+              JFrame[] frame = new JFrame[1];
+              SwingUtilities.invokeAndWait(() -> {
+                frame[0] = new JFrame("focus probe");
+                field[0] = new JTextField(20);
+                frame[0].add(field[0]);
+                frame[0].setSize(400, 120);
+                frame[0].setLocationRelativeTo(null);
+                frame[0].setVisible(true);
+                frame[0].toFront();
+              });
+              robot.waitForIdle();
+              Point p = field[0].getLocationOnScreen();
+              robot.mouseMove(p.x + 20, p.y + 8);
+              robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+              robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+              boolean focused = false;
+              for (int w = 0; w < 50 && !focused; w++) { Thread.sleep(100); focused = field[0].isFocusOwner(); }
+              SwingUtilities.invokeAndWait(() -> frame[0].dispose());
+              long s = (System.currentTimeMillis() - start) / 1000;
+              if (focused) { System.out.println("A new window got the focus in try " + i + ", after " + s + " s."); System.exit(0); }
+              System.out.println("Try " + i + ": no focus after " + s + " s.");
+            }
+            System.out.println("::warning title=UI flow focus::No new window got the focus in 90 s.");
+            System.exit(1);
+          } }
+          EOF
+          java /tmp/FocusProbe.java 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          ps -axo pid,comm | grep -i -E "ReportCrash|Problem Reporter|UserNotificationCenter" | grep -v grep || true
 
       - name: UI flow tests
         id: uiflow

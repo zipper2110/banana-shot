@@ -374,12 +374,13 @@ internal class ClipsArt(
 
 /**
  * The failed or stopped run: a dot for each step of the run (done, failed or stopped, waiting) and [caption] under the
- * dots ("1 of 5 steps done").
+ * dots ("1 of 6 steps done").
  */
 internal class StepDotsArt(private val states: List<SegState>, private val caption: String) : HeroArt() {
     override fun paintArt(g: Graphics2D) = with(g) {
         val n = states.size.coerceAtLeast(1)
-        val gap = 40.0
+        // 6 steps (with the deep search) go nearer to each other: else the box cuts the first and the last dot
+        val gap = minOf(40.0, 190.0 / (n - 1).coerceAtLeast(1))
         val x0 = 110 - gap * (n - 1) / 2
         val cy = 64.0
         for (i in 0 until n - 1) {

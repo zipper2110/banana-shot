@@ -227,7 +227,7 @@ internal object ReviewIncompleteDialogs {
             border = BorderFactory.createEmptyBorder(6, 10, 6, 12)
             add(JLabel(Dot).apply { border = BorderFactory.createEmptyBorder(0, 0, 0, 8) })
             MessageDialog.runsOf(text, Palette.FG_2).forEach { run ->
-                add(JLabel(run.text).apply {
+                add(FullTextLabel(run.text).apply {
                     font = run.font
                     foreground = run.color
                 })

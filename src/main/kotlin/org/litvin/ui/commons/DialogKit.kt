@@ -506,9 +506,10 @@ internal class DialogGroup(
         border = BorderFactory.createEmptyBorder(8, 14, 4, 14)
     }
     private val captionLabel = object : JLabel(DisplayFormats.upper(title), UiKit.icon(ikon, 14, Palette.FG_3), LEFT) {
-        // The label measures the text without the letter spacing, so it adds the width of the spacing.
+        // The painted text can be wider or narrower than the measured text: at 100 % the letters are on whole pixels.
+        // The label uses the larger width, so that the last letter is never cut.
         override fun getPreferredSize(): Dimension = super.getPreferredSize().let {
-            Dimension(icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4, it.height)
+            Dimension(max(it.width, icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4), it.height)
         }
     }.apply {
         font = UiKit.trackedFont(10.5f, 0.1, UiKit.Weight.BOLD)

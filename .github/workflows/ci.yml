@@ -73,10 +73,10 @@ jobs:
         run: distribution/macos/get-native-dependencies.sh
 
       - name: Build and run tests
-        # B-64: the Metal pipeline of Java2D crashes on the virtual GPU of the runner (MTLRenderQueue.flushBuffer).
-        # The JVM of the unit tests uses the OpenGL pipeline. Not JAVA_TOOL_OPTIONS: its "Picked up" line goes into the
-        # output of the child processes of the tests (InstanceLockTest). The app and the UI flow job do not change.
-        run: mvn -B test -Dsurefire.extraArgLine=-Dsun.java2d.metal=false
+        # B-64: the test JVM sometimes crashes in the thread "Java2D Queue Flusher" (Metal and OpenGL). After a crash,
+        # the script runs the classes that did not finish in a new JVM, so all classes run. Each crash is a warning and
+        # a line in the job summary. The JVM of the unit tests uses the OpenGL pipeline. The app does not change.
+        run: bash .github/scripts/macos-unit-tests.sh
 
       - name: Show the Java2D pipeline of the test JVM
         # The surefire reports keep the system properties of the test JVM (B-64).
@@ -85,8 +85,10 @@ jobs:
 
       - name: Show the output of a crashed test process
         # surefire keeps the output of a test JVM that crashed in .dumpstream files, and the JVM writes hs_err files.
-        if: failure()
+        # B-64: also after a crash that a later try recovered from, so the job keeps the crash data.
+        if: always()
         run: |
+          if [ "${{ job.status }}" = success ] && ! ls hs_err_pid*.log > /dev/null 2>&1; then exit 0; fi
           for file in target/surefire-reports/*.dumpstream target/surefire-reports/*-output.txt; do
             [ -f "$file" ] || continue
             echo "===== $file"
@@ -97,4 +99,7 @@ jobs:
             [ -f "$file" ] || continue
             echo "===== $file"
             head -n 200 "$file"
+            # B-64: what the other threads did at the time of the crash, and the last events of the JVM.
+            sed -n '/^Java Threads:/,/^$/p' "$file"
+            sed -n '/^Events (/,/^$/p' "$file" | head -n 80
           done

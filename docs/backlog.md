@@ -160,6 +160,36 @@ The work for the paid version is in `backlog-paid.md`.
   day (`e4438723`: no crash; `d434bf71`: 2986 tests, green). Two different
   pipelines crash at the same place, so the cause is probably not in Metal
   alone (not proven).
+- 2026-12-28: the crash blocks the check before the release of 2.1.0. The
+  test worker saw it 4 times on this day (1d2f4fbd, ffe97d41, 737b51ea,
+  ebc2bee9): exit code 134 in `OverrideScoreDialogTest` after 405 tests,
+  so the other classes did not run. Attempt 2 of ffe97d41 passed (3211
+  tests). The stack of run 52282428899 (attempt 1, job 161685746129):
+  SIGSEGV in `objc_retain`, from `_Block_copy` in
+  `+[ThreadUtilities performOnMainThreadWaiting:block:]`, from `OGLSD_Flush`
+  in `OGLRenderQueue.flushBuffer`, thread "Java2D Queue Flusher", 48 s after
+  the start of the JVM. `OGLSD_Flush` gives the layer of the current
+  destination surface to a block for the AppKit thread. The retain of that
+  layer crashes, so the layer was probably already released (not proven).
+- Probable cause (not proven): each test of `OverrideScoreDialogTest` makes
+  an `OverrideScoreDialog`. Its constructor calls `pack()` (a native window
+  with a layer, not shown), and the test disposes it at once. Ten such
+  windows come and go in less than a second. The flusher thread can then
+  flush to the surface of a window whose layer the dispose released. This
+  is a race in the JDK (25.0.5.1), not in the code of the app: the stack has
+  no frame of the app. No JDK bug with this stack was found (searched
+  bugs.openjdk.org: the related Queue Flusher crashes JDK-8146238,
+  JDK-8244818 and JDK-8262750 have other triggers). In the app, a dialog
+  stays on the screen for some seconds before its dispose, so the race is
+  much less probable there. No crash on a real Mac is known.
+- Change (2026-12-28): the job `macos-test` runs
+  `.github/scripts/macos-unit-tests.sh`. After a crash, it runs the classes
+  that did not finish (also the crashed class) in a new JVM, at most 3 tries
+  in all. Each crash gives a warning on the run and a line in the job
+  summary. The step is green only when the last try ends with no crash and
+  no report has a failure or an error. The summary gives the count of the
+  classes and the tests. The Windows job and `pom.xml` do not change. The
+  job also shows the thread list and the events of an hs_err file.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 
@@ -1560,3 +1590,32 @@ warning).
   statistics off do not count. The groups of a month are final only at its end.
 - The privacy texts of the app and of the site name the marks. The server must
   accept the marks before the release.
+
+### B-104 The switch "Use the GPU" does not stop the GPU video read
+
+- Found in the release check of 2.1.0 (2026-12-28). The switch "Use the GPU"
+  of More options turns off only the GPU of the models. On Windows, the
+  detection still reads the pictures of the video with the GPU (d3d11va,
+  else dxva2, `RoughMedia.HwDecode`). The line "Runs on: the processor (the
+  GPU is turned off)" is then not fully true.
+- A user who turns the GPU off because of driver problems still gets the GPU
+  read. When the GPU read fails, the CPU reads the remaining pictures, and
+  the app uses the CPU read until it closes.
+- Not changed for 2.1.0 (the manager, 2026-12-28): the read runs in a
+  separate ffmpeg process with a CPU fallback, the pictures are byte-equal,
+  and a change also touches the time estimate just before the release.
+- Done when: with the switch off, the video read uses the CPU, and the time
+  on the Start button uses the costs of the CPU read.
+
+### B-105 German texts mix "du" and "Sie"
+
+- Found in the release check of 2.1.0 (2026-12-28). Most German texts use
+  "du". About 12 texts use the formal "Sie", for example
+  `detect.result.step1` to `step3`, `detect.vcheck.slide.*`,
+  `detect.review.gapItem.addTip` and `export.sameAsSource.text`. The mix is
+  older than 2.0.0.
+- Done when: all German texts of the app and of Help use "du".
+- Other languages with two words for one thing (the fit check of 2.1.0,
+  2026-12-28): Spanish "ordenador", "computadora" and "equipo", and "agregar"
+  and "añadir"; Chinese 检查 and 审阅 for the review. In Chinese, a space is
+  missing before the number in "找到了38 个".

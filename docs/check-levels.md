@@ -59,17 +59,24 @@ The user decided this on 2026-12-27: when more than one change is in work, the
 regression runs one time after all the changes, and not after each part. One
 session, the test worker, owns the regression.
 
-- The regression is: `ci.yml` (all unit tests, Windows and macOS),
-  `ui-flow-qps.yml` (UI flow tests and hotkeys) and `ui-flow-macos.yml`, on
-  GitHub. A push to `master` starts them, and a newer push stops the older
-  run. Thus the run of the newest commit covers all changes.
+- The regression is: `ci.yml` and `ui-flow-qps.yml` (UI flow tests and
+  hotkeys on Windows), on GitHub. `ci.yml` has the job `build-and-test` (all
+  unit tests on Windows) and the job `macos` (all unit tests and the UI flow
+  tests on macOS, on one Mac). A push to `master` starts them.
+- A newer push stops the older Windows jobs. The `macos` job of a newer push
+  waits until the older `macos` job ends, and does not stop it: a stopped
+  Mac job gives no result. A newer push replaces a `macos` job that waits.
+  Thus the run of the newest commit covers all changes.
 - The test worker collects the requests. When no push came for about
   10 minutes, or when the manager says so, it reads the result of the newest
   commit that has runs (a `[skip ci]` commit has none).
 - For each failure it finds the change that caused it, and it reports to the
   worker of that change: the test, the error, and the commit.
-- A Mac job that got no runner, and the known crash of the Mac runner (B-64),
-  are not failures of a change. It starts such a job again one time.
+- When the `macos` job got no runner, `mac-runner-retry.yml` starts it again
+  by itself: at most 4 times, and only while no newer run exists. The test
+  worker does not start a Mac job again by hand. The known crash of the Mac
+  test JVM (B-64) is not a failure of a change: the job then runs the other
+  test classes, and it shows the crash as a warning.
 - It does not correct the app. It keeps a list of the open failures, and it
   tells the manager when `master` is good.
 

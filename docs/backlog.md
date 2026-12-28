@@ -205,6 +205,14 @@ The work for the paid version is in `backlog-paid.md`.
   the hs_err file has no stack of the event thread. The last 20 JVM events
   are thread starts and ends up to 40.3 s, so they do not show the moment
   of the crash. The cause stays not known.
+- 2026-12-28: the job `macos-test` of `ci.yml` and the job `ui-flow-macos`
+  of "UI flow on macOS" are now one job `macos` in `ci.yml`. It asks for one
+  Mac for each push, not two. The unit tests run first, on the default
+  screen. The UI flows run also when the unit tests fail, with the Metal
+  pipeline and with no new compile. The job summary shows each part. The
+  reason: in the last 90 runs (25 to 28 December), 40 of 204 Mac jobs got
+  no runner. `mac-runner-retry.yml` now starts such a job again (at most 4
+  times, only for the newest run of `master`).
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

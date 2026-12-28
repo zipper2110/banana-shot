@@ -6,10 +6,9 @@ on:
   pull_request:
     branches: [ main, master ]
 
-# A newer push stops the older run: one run at the end covers all changes (docs/check-levels.md, "Test worker").
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# The concurrency is set for each job (docs/check-levels.md, "Test worker"). On Windows, a newer push stops the older
+# job. The macOS job of a newer push waits until the older macOS job ends, and it does not stop it: Macs are few, and
+# a stopped job that had a Mac gives no result. A waiting macOS job is replaced by the job of a newer push.
 
 permissions:
   contents: read
@@ -19,6 +18,9 @@ jobs:
     # The Windows version. The Swing tests need a display. The release workflow
     # uses the same runner.
     runs-on: windows-2022
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-windows
+      cancel-in-progress: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,12 +51,17 @@ jobs:
         # A broken translation stops the run. A missing translation is a warning: the page shows the English text.
         run: node site/tools/build-site.mjs --check
 
-  macos-test:
-    # The macOS version (B-13): an Apple Silicon runner with the minimum macOS version of the app. The Swing tests
-    # have a display there. The robot tests of the ui-flow profile need the Accessibility permission and do not run
-    # here.
+  macos:
+    # The macOS version (B-13, B-64): one Apple Silicon runner with the minimum macOS version of the app, for the unit
+    # tests and the robot tests of the ui-flow profile. One job asks for one Mac, with one checkout, one set of native
+    # files and one compile. The UI flows run also when the unit tests fail, and the job summary shows each part.
+    # mac-runner-retry.yml starts this job again when it got no runner. Keep the job name: that workflow looks for it.
+    name: macos
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-macos
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,23 +79,24 @@ jobs:
         # The tests then use the libmpv and FFmpeg of the app, not an ffmpeg of Homebrew on the runner.
         run: distribution/macos/get-native-dependencies.sh
 
-      - name: Build and run tests
-        # B-64: the test JVM sometimes crashes in the thread "Java2D Queue Flusher" (Metal and OpenGL). After a crash,
-        # the script runs the classes that did not finish in a new JVM, so all classes run. Each crash is a warning and
-        # a line in the job summary. The JVM of the unit tests uses the OpenGL pipeline. The app does not change.
+      - name: Unit tests
+        id: unit
+        # B-64: the test JVM sometimes crashes in the thread "Java2D Queue Flusher". After a crash, the script runs the
+        # classes that did not finish in a new JVM, so all classes run. Each crash is a warning and a line in the job
+        # summary. The JVM of the unit tests uses the OpenGL pipeline. The app and the UI flows keep Metal.
         run: bash .github/scripts/macos-unit-tests.sh
 
       - name: Show the Java2D pipeline of the test JVM
         # The surefire reports keep the system properties of the test JVM (B-64).
-        if: always()
+        if: ${{ !cancelled() }}
         run: grep -h -o 'name="sun.java2d.metal" value="[^"]*"' target/surefire-reports/TEST-*.xml | sort | uniq -c || true
 
       - name: Show the output of a crashed test process
         # surefire keeps the output of a test JVM that crashed in .dumpstream files, and the JVM writes hs_err files.
         # B-64: also after a crash that a later try recovered from, so the job keeps the crash data.
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
-          if [ "${{ job.status }}" = success ] && ! ls hs_err_pid*.log > /dev/null 2>&1; then exit 0; fi
+          if [ "${{ steps.unit.outcome }}" = success ] && ! ls hs_err_pid*.log > /dev/null 2>&1; then exit 0; fi
           for file in target/surefire-reports/*.dumpstream target/surefire-reports/*-output.txt; do
             [ -f "$file" ] || continue
             echo "===== $file"
@@ -103,3 +111,78 @@ jobs:
             sed -n '/^Java Threads:/,/^$/p' "$file"
             sed -n '/^Events (/,/^$/p' "$file" | head -n 80
           done
+
+      # The UI flows (B-13, step 9): the robot moves the mouse and types, so macOS must give the Accessibility
+      # permission to the test process. The image of the GitHub macOS runner gives Accessibility, Screen Recording,
+      # and Post Event to the agent of the runner (actions/runner-images, configure-tccdb-macos.sh), and macOS gives
+      # the permissions of the responsible process to the processes that it starts.
+      - name: Show the screen and the permissions of the runner
+        # The app window of the tests is 1200 x 800. The screen must be larger.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          sw_vers
+          system_profiler SPDisplaysDataType || true
+          osascript -e 'tell application "Finder" to get bounds of window of desktop' || true
+          cat > /tmp/Screen.java <<'EOF'
+          public class Screen { public static void main(String[] a) {
+            var env = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment();
+            for (var d : env.getScreenDevices()) {
+              var c = d.getDefaultConfiguration();
+              System.out.println(d.getIDstring() + " bounds=" + c.getBounds() + " scale=" + c.getDefaultTransform().getScaleX()
+                + " usable=" + java.awt.Toolkit.getDefaultToolkit().getScreenInsets(c));
+              for (var m : d.getDisplayModes()) System.out.println("  mode " + m.getWidth() + "x" + m.getHeight());
+            } } }
+          EOF
+          java /tmp/Screen.java || true
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+            "select service, client, auth_value from access where service in ('kTCCServiceAccessibility','kTCCServicePostEvent','kTCCServiceScreenCapture');" || true
+
+      - name: Make the screen larger than the app window
+        # The default screen of the runner is 1024 x 768. The app window of the tests is 1200 x 800, and the bottom
+        # buttons of the taller dialogs were below the screen. The unit tests ran before this step on the default
+        # screen, as before.
+        id: screen
+        if: ${{ !cancelled() }}
+        run: swift .github/scripts/set-macos-resolution.swift 1920 1080
+
+      - name: UI flow tests
+        id: uiflow
+        # The goals of the ui-flow profile, with no new compile: the unit test step compiled the classes and the tests.
+        # Both suites run before the checks of their results, as in "mvn -Pui-flow verify".
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
+        run: >-
+          mvn -B -Pui-flow
+          failsafe:integration-test@ui-flow failsafe:integration-test@ui-flow-hotkeys
+          failsafe:verify@ui-flow failsafe:verify@ui-flow-hotkeys
+          -Dbananashot.uiFlow.screenshots=true
+
+      - name: Write the result of each part
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### macOS"
+            echo "- Unit tests: ${{ steps.unit.outcome }}"
+            echo "- UI flows: ${{ steps.uiflow.outcome || 'did not run' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          python3 - target/failsafe-reports >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import glob, sys
+          import xml.etree.ElementTree as ET
+          for path in sorted(glob.glob(sys.argv[1] + "/failsafe-summary*.xml")):
+              root = ET.parse(path).getroot()
+              values = {key: root.findtext(key, "?") for key in ("completed", "failures", "errors", "skipped")}
+              print(f"- {path.rsplit('/', 1)[-1]}: {values['completed']} tests, {values['failures']} failures, "
+                    f"{values['errors']} errors, {values['skipped']} skipped, timeout {root.get('timeout', '?')}")
+          EOF
+
+      - name: Keep the reports and the screenshots of the UI flows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ui-flow-macos-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            target/failsafe-reports/
+            target/ui-test-artifacts/
+            target/translator-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14

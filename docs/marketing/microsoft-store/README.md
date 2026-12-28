@@ -3,6 +3,9 @@
 Written on 2026-12-25. The steps come from the Microsoft pages of that day.
 Partner Center can look different.
 
+Status: version 2.0.0 submitted on 2026-12-28. It waits for the review of
+Microsoft.
+
 Decision: publish the signed setup EXE of the GitHub release, not an MSIX
 package. The app keeps its own update ("Update and restart").
 

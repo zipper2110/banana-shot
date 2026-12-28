@@ -108,7 +108,9 @@ class DetectFeedTest {
         for (s in 10..40) assertEquals(1.0, first[31 + s].left.toDouble() / second[s].left, 0.15, "$s s of work")
         // the fault before the change: the clock of the stage contains the load
         val before = imageStage(31.0, { 650.0 }, opened = {})
-        assertTrue(before.maxOf { it.left } > 3 * before[30].left)
+        // (only the time of this stage: the later stages keep their plan of 0.671 s for each second of video)
+        val later = 0.671 * 600
+        assertTrue(before.drop(31).maxOf { it.left } - later > 3 * (before[30].left - later))
     }
 
     @Test

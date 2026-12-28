@@ -28,8 +28,8 @@ package. The app keeps its own update ("Update and restart").
   does not say how to move an app from an individual to a company account.
   If you start as an individual, a later company account can need a new
   listing, without the old ratings.
-- [ ] Test the silent install in Windows Sandbox or on a PC without
-      BananaShot. Open PowerShell in the folder of the setup file:
+- [x] Test the silent install in Windows Sandbox or on a PC without
+      BananaShot. Passed (the author, reported on 2026-12-28). Open PowerShell in the folder of the setup file:
 
   ```powershell
   $p = Start-Process .\BananaShot-win-Setup.exe -ArgumentList "--silent" -Wait -PassThru

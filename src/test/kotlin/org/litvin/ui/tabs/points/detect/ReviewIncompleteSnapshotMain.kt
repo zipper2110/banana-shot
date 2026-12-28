@@ -50,7 +50,7 @@ object ReviewIncompleteSnapshotMain {
     private fun pages(out: File, code: String, areas: List<Pair<Int, Int>>): Int {
         var found = 0
         fun check(page: String, root: JComponent, width: Int, height: Int) {
-            val problems = WizardFit.fitProblems(root).toMutableList()
+            val problems = (WizardFit.fitProblems(root) + WizardFit.fractionalCuts(root, anywhere = true)).toMutableList()
             for ((w, h) in areas) {
                 if (width > w || height > h - 80) problems += "the page is ${width}x$height, larger than the area ${w}x$h"
             }

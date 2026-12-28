@@ -91,9 +91,9 @@ internal object WizardFit {
      * A199 (S2): a [FocusCard] paints its parts with fractional metrics (UiKit.smooth), and Swing measures the
      * labels and buttons without them. The shown labels and buttons in a card with a plain text that is wider, as
      * painted, than its room and its right padding: the last letters are cut. A [org.litvin.ui.commons.UiButton]
-     * measures and paints its text itself, so it is not checked.
+     * measures and paints its text itself, so it is not checked. [anywhere]: also the parts that are not in a card.
      */
-    fun fractionalCuts(root: Container): List<String> {
+    fun fractionalCuts(root: Container, anywhere: Boolean = false): List<String> {
         val out = mutableListOf<String>()
         fun walk(c: Container, inCard: Boolean) {
             for (child in c.components) {
@@ -114,7 +114,7 @@ internal object WizardFit {
                 if (child is Container) walk(child, card)
             }
         }
-        walk(root, root is FocusCard)
+        walk(root, anywhere || root is FocusCard)
         return out
     }
 

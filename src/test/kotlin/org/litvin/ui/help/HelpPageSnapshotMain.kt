@@ -54,6 +54,7 @@ object HelpPageSnapshotMain {
                 check.size = Dimension(checkFrame.contentPane.width, checkFrame.contentPane.height)
                 check.validate()
                 val found = org.litvin.ui.tabs.points.detect.WizardFit.fitProblems(check) + org.litvin.ui.tabs.points.detect.WizardFit.htmlCuts(check) +
+                    org.litvin.ui.tabs.points.detect.WizardFit.fractionalCuts(check, anywhere = true) +
                     listOfNotNull("the page scrolls to the side".takeIf { checkScroll.horizontalScrollBar.isVisible })
                 checkFrame.dispose()
                 problems += found.size

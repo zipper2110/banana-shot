@@ -78,7 +78,7 @@ BananaShot 是免费的。包含所有功能，无需账号，没有广告，也
 
 - Windows 10 或 Windows 11
 - 存储空间：应用需要不到 1 GB，你的视频需要更多空间
-- 内存：4 GB
+- 内存：4 GB（自动检测需要 8 GB）
 - 显卡：不限
 
 ## Recommended requirements

@@ -50,7 +50,7 @@ const DESCRIPTION = [
 const FEATURES = [
   ["home", "Cut the dead time between the points"],
   ["home", "Automatic detection (preview), free and on your computer: the app finds the rallies, and you check and fix them in a quick review flow"],
-  ["store", "Scoreboard for Tennis, padel, beach tennis, and table tennis (experimental)"],
+  ["store", "Scoreboard for tennis, padel, beach tennis, and table tennis (experimental)"],
   ["home", "Match statistics and a momentum chart"],
   ["home", "Color correction, rotation, and crop"],
   ["store", "Leave notes on the video"],
@@ -66,7 +66,7 @@ const FEATURES = [
 const MINIMUM = [
   ["store", "Windows 10 or Windows 11"],
   ["store", "Storage: Under 1 GB for the app, and more for your videos"],
-  ["store", "RAM: 4GB"],
+  ["store", "RAM: 4GB (8GB for the automatic detection)"],
   ["store", "GPU: Any"],
 ];
 

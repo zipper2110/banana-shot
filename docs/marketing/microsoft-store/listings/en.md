@@ -52,7 +52,7 @@ BananaShot is free. That's all features, with no account, no ads, and no waterma
 
 - Cut the dead time between the points
 - Automatic detection (preview), free and on your computer: the app finds the rallies, and you check and fix them in a quick review flow
-- Scoreboard for Tennis, padel, beach tennis, and table tennis (experimental)
+- Scoreboard for tennis, padel, beach tennis, and table tennis (experimental)
 - Match statistics and a momentum chart
 - Color correction, rotation, and crop
 - Leave notes on the video
@@ -78,7 +78,7 @@ BananaShot is free. That's all features, with no account, no ads, and no waterma
 
 - Windows 10 or Windows 11
 - Storage: Under 1 GB for the app, and more for your videos
-- RAM: 4GB
+- RAM: 4GB (8GB for the automatic detection)
 - GPU: Any
 
 ## Recommended requirements

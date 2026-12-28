@@ -78,7 +78,7 @@ BananaShot は無料です。すべての機能が使えて、アカウントも
 
 - Windows 10 または Windows 11
 - ストレージ：アプリ本体は 1 GB 未満。動画用の空きも必要です
-- メモリ：4 GB
+- メモリ：4 GB（自動検出には 8 GB）
 - グラフィックスカード：種類は問いません
 
 ## Recommended requirements

@@ -173,7 +173,7 @@ Fill in the other 10 languages with a CSV file:
 3. Make the import folder. The number is the number of screenshots:
 
    ```bash
-   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> 4
+   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> 6
    ```
 
    The script stops when an English text in Partner Center is different from

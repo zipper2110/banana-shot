@@ -78,7 +78,7 @@ BananaShot ist kostenlos. Und zwar mit allen Funktionen, ohne Konto, ohne Werbun
 
 - Windows 10 oder Windows 11
 - Speicherplatz: weniger als 1 GB für die App und mehr für deine Videos
-- RAM: 4 GB
+- RAM: 4 GB (8 GB für die automatische Erkennung)
 - Grafikkarte: beliebig
 
 ## Recommended requirements

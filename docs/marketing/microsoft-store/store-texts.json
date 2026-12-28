@@ -1,6 +1,6 @@
 {
-  "Scoreboard for Tennis, padel, beach tennis, and table tennis (experimental)": {
-    "en": "Scoreboard for Tennis, padel, beach tennis, and table tennis (experimental)",
+  "Scoreboard for tennis, padel, beach tennis, and table tennis (experimental)": {
+    "en": "Scoreboard for tennis, padel, beach tennis, and table tennis (experimental)",
     "es": "Marcador para tenis, pádel, tenis playa y tenis de mesa (experimental)",
     "es-419": "Marcador para tenis, pádel, tenis playa y tenis de mesa (experimental)",
     "ru": "Табло для тенниса, падела, пляжного и настольного тенниса (экспериментально)",
@@ -90,18 +90,18 @@
     "zh-Hans": "存储空间：应用需要不到 1 GB，你的视频需要更多空间",
     "zh-Hant": "儲存空間：應用程式不到 1 GB，另外要留空間給你的影片"
   },
-  "RAM: 4GB": {
-    "en": "RAM: 4GB",
-    "es": "RAM: 4 GB",
-    "es-419": "RAM: 4 GB",
-    "ru": "Оперативная память: 4 GB",
-    "pt": "Memória RAM: 4 GB",
-    "pt-PT": "Memória RAM: 4 GB",
-    "fr": "RAM : 4 Go",
-    "de": "RAM: 4 GB",
-    "ja": "メモリ：4 GB",
-    "zh-Hans": "内存：4 GB",
-    "zh-Hant": "記憶體：4 GB"
+  "RAM: 4GB (8GB for the automatic detection)": {
+    "en": "RAM: 4GB (8GB for the automatic detection)",
+    "es": "RAM: 4 GB (8 GB para la detección automática)",
+    "es-419": "RAM: 4 GB (8 GB para la detección automática)",
+    "ru": "Оперативная память: 4 GB (8 GB для автоматического поиска)",
+    "pt": "Memória RAM: 4 GB (8 GB para a detecção automática)",
+    "pt-PT": "Memória RAM: 4 GB (8 GB para a deteção automática)",
+    "fr": "RAM : 4 Go (8 Go pour la détection automatique)",
+    "de": "RAM: 4 GB (8 GB für die automatische Erkennung)",
+    "ja": "メモリ：4 GB（自動検出には 8 GB）",
+    "zh-Hans": "内存：4 GB（自动检测需要 8 GB）",
+    "zh-Hant": "記憶體：4 GB（自動偵測需要 8 GB）"
   },
   "GPU: Any": {
     "en": "GPU: Any",

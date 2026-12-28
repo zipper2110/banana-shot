@@ -32,6 +32,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.EllipsisLabel
 import org.litvin.ui.commons.FullTextLabel
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.HintBalloon
@@ -991,8 +992,9 @@ internal class RoughReview(
             // The warnings of the detection. The manager (2026-12-18): one line with an ellipsis, so that the list keeps
             // its rows in a small window; the full text is in the tooltip and the accessible description.
             DetectTexts.warnings(host.warnings())?.let { text ->
-                add(object : JLabel(host.warnings().joinToString(" · ", transform = DetectTexts::warning)) {
-                    // The text must not make the side wider: the label shows what fits, with an ellipsis
+                add(object : EllipsisLabel(host.warnings().joinToString(" · ", transform = DetectTexts::warning)) {
+                    // The text must not make the side wider: the label shows what fits, with an ellipsis that shows also
+                    // with the fractional text widths of the app (2026-12-28: "...of this dou" with no ellipsis)
                     override fun getPreferredSize(): Dimension = super.getPreferredSize().apply { width = minOf(width, SIDE_MIN_WIDTH - 32) }
                     override fun getMinimumSize(): Dimension = Dimension(0, super.getMinimumSize().height)
                 }.apply {

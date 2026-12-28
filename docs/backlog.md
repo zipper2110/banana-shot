@@ -1529,3 +1529,15 @@ warning).
   watermark, it helps more people find the app, and the user can turn it off
   at any time, for free. The texts "no watermark" (Pricing page, YouTube,
   AlternativeTo) must change with the release of 2.1.0.
+
+### B-102 The time left of the detection on a PC with no SMT
+
+- In 2.1.0. A PC with 8 cores and 8 logical processors showed 2 h 39 min for a
+  run of 74 min.
+- The estimate uses the real count of the cores. The threads of the models did
+  not change.
+- The measured speed of a step gives the time of that step only. The lab runner
+  keeps the old rule, because its times are from a different PC.
+- The total bar does not go back when a later step becomes longer.
+- Not measured: a computer with 4 real cores or fewer. On such a computer with
+  a GPU, the estimate can be short.

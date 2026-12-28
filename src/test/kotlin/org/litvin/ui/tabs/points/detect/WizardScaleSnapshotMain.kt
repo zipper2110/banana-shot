@@ -58,7 +58,7 @@ object WizardScaleSnapshotMain {
 
         /** True: the runner has the pose models, so the runs have the 5th step "Server and serve side". */
         var serve = false
-        // The serve step for one second of video: 0.105 s, OnnxRoughRunner.serveSecondsFor with 4 logical processors.
+        // The serve step for one second of video: 0.105 s, a value of an older estimate.
         override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
             get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105)
             else if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.42) else null

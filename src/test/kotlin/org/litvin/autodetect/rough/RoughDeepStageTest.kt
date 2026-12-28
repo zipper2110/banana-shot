@@ -93,11 +93,11 @@ class RoughDeepStageTest {
         val before = withProperty("off") { OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = fake) }
         assertTrue(runner.deepRuns())
         assertFalse(OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe").deepRuns())          // no model files: no engine
-        assertEquals(OnnxRoughRunner.deepSecondsFor(16), runner.stageWeights.getValue(DetectStage.DEEP), 1e-12)
+        assertEquals(OnnxRoughRunner.DEEP_SECONDS, runner.stageWeights.getValue(DetectStage.DEEP), 1e-12)
         // 58.5 min for each hour of video on the dev PC (8 cores, no GPU) before the run: 2.5 s for each gap second, 60 %
         // gaps, 65 % of them searched
-        assertEquals(58.5 * 60, 3600 * OnnxRoughRunner.deepSecondsFor(16, "Windows 11", "amd64"), 1e-9)
-        assertEquals(2.5, OnnxRoughRunner.deepGapSecondsFor(16, "Windows 11", "amd64"), 1e-12)
+        assertEquals(58.5 * 60, 3600 * OnnxRoughRunner.DEEP_SECONDS, 1e-9)
+        assertEquals(2.5, OnnxRoughRunner.CPU_DECODE.deepGap, 1e-12)
         // when the rows are known: the real gaps (0-10 s, 50.3-120 s; the R1 row 60-65 s is read)
         assertEquals(79.7, runner.deepGapSeconds(result(dir), null, RoughServeInput())!!, 1e-9)
         assertNull(withProperty("off") { runner.deepGapSeconds(result(dir), null, RoughServeInput()) })
@@ -115,7 +115,7 @@ class RoughDeepStageTest {
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
         val withDeep = runner.estimateSeconds(video, null)!!
         val noDeep = withProperty("off") { before.estimateSeconds(video, null)!! }
-        assertEquals(noDeep + 900 * OnnxRoughRunner.deepSecondsFor(16), withDeep, 1e-9)
+        assertEquals(noDeep + 900 * OnnxRoughRunner.DEEP_SECONDS, withDeep, 1e-9)
         // the progress bars: the deep search is the last stage
         val state = DetectState.Running(dir, ballPass = false, weights = runner.stageWeights + (DetectStage.SERVE to 0.1))
         assertEquals(DetectStage.DEEP, DetectProgress.stages(state).last())
@@ -167,7 +167,7 @@ class RoughDeepStageTest {
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
         val withDeep = runner.estimateSeconds(video, null)!!
         assertEquals(withDeep, runner.estimateSeconds(video, null, deepSearch = true)!!, 1e-9)
-        assertEquals(withDeep - 900 * OnnxRoughRunner.deepSecondsFor(16), runner.estimateSeconds(video, null, deepSearch = false)!!, 1e-9)
+        assertEquals(withDeep - 900 * OnnxRoughRunner.DEEP_SECONDS, runner.estimateSeconds(video, null, deepSearch = false)!!, 1e-9)
         // A run with the setting off: no deep weight, so no deep step; settings.json keeps the choice
         val states = java.util.concurrent.CopyOnWriteArrayList<DetectState>()
         runner.listen { states += it }

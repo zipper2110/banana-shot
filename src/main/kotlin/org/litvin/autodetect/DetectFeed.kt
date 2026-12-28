@@ -49,16 +49,8 @@ class DetectFeed {
     private var segmentStartMs = 0L
     private var segmentStartPart = 0.0
 
-    /** B-84: the measured weight of each stage at the load of its models ([deviceWeights]). */
-    private val deviceReference = HashMap<DetectStage, Double>()
-
-    /** B-84: a self-test of this run changed the weights of the later stages: the speed factor uses [deviceReference]. */
-    private var onDevice = false
-
     /** The start of a run: [running] is its first state (no stage yet). */
     fun begin(running: DetectState.Running) {
-        deviceReference.clear()
-        onDevice = false
         endedSeconds.clear()
         endedReference.clear()
         segmentStartMs = running.stageStartedAtMs
@@ -75,7 +67,20 @@ class DetectFeed {
         val running = state as? DetectState.Running ?: return
         val video = running.videoSeconds?.takeIf { it > 0 } ?: return
         val weights = running.weights ?: return
-        publish(running.copy(weights = weights + (stage to seconds / video)))
+        publish(reweighed(running, running.copy(weights = weights + (stage to seconds / video))))
+    }
+
+    /**
+     * [next] is [running] with other weights. A longer later stage makes the done part of the run smaller, so the total bar
+     * would go back (2026-12-28: from 13 to 10 % when the real gaps were 1.5 times the plan). Then the bar goes on from the
+     * part that it shows now ([DetectState.Running.totalFrom]).
+     */
+    private fun reweighed(running: DetectState.Running, next: DetectState.Running): DetectState.Running {
+        val now = nowMs()
+        val shown = DetectProgress.of(running, now).totalPart
+        val plain = next.copy(totalFrom = null)
+        val part = DetectProgress.of(plain, now).totalPart
+        return if (part < shown) plain.copy(totalFrom = DetectState.TotalFrom(part, shown)) else plain
     }
 
     /**
@@ -98,29 +103,27 @@ class DetectFeed {
     /**
      * B-84: the [weights] of the stages after a self-test measured the device ([DetectState.Running.weights]). The stages
      * after the present one get them. The present stage and the stages before it keep their size in the bars (the bars
-     * never go back). But the measured speed of a stage gives the time of the later stages, so it must have the same base
-     * as their weights. Else the gain of the GPU counts two times. So, when a later weight changes, the speed uses the
-     * new weights of the stages before too ([DetectState.Running.deviceWeight], [speedFactor]). The same weights change
-     * nothing.
+     * never go back). The time left of the present stage uses its new weight ([DetectState.Running.deviceWeight]) until its
+     * own speed is measured. The same weights change nothing.
      */
     fun deviceWeights(weights: Map<DetectStage, Double>) {
         val running = state as? DetectState.Running ?: return
         val stage = running.stage ?: return
         val old = running.weights ?: return
-        if (stage in old) weights[stage]?.let { deviceReference[stage] = it }
         val next = old.mapValues { (s, w) -> if (s.ordinal > stage.ordinal) weights[s] ?: w else w }
         if (next == old) return
-        onDevice = true
-        publish(running.copy(weights = next, deviceWeight = deviceReference[stage], speedFactor = speedFactor(running)))
+        publish(reweighed(running, running.copy(weights = next, deviceWeight = weights[stage].takeIf { stage in old })))
     }
 
-    /** The time of the ended stages divided by their reference time, or the present factor when they are too short. */
+    /**
+     * The time of the ended stages divided by their reference time, or the present factor when they are too short. Null for
+     * a runner with its own stage times ([DetectState.Running.weights], the in-app runner): they are for this computer, and
+     * the speed of one stage does not tell the speed of the next one. 2026-12-28: the picture stage took 2.1 and 1.45 times
+     * its plan on a second PC, and the later stages did not.
+     */
     private fun speedFactor(running: DetectState.Running): Double? {
-        val reference = endedReference.entries.sumOf { (stage, seconds) ->
-            val weight = running.weights?.get(stage)?.takeIf { it > 0 }
-            val device = deviceReference[stage]?.takeIf { onDevice }
-            if (weight != null && device != null) seconds * device / weight else seconds
-        }
+        if (running.weights != null) return null
+        val reference = endedReference.values.sum()
         if (reference < MIN_FACTOR_REFERENCE_S) return running.speedFactor
         return (endedSeconds.values.sum() / reference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)
     }

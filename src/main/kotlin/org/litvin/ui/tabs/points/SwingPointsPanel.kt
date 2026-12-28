@@ -353,6 +353,8 @@ class SwingPointsPanel internal constructor(
 
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 
+        override val watermark get() = scoring.watermark
+
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             val label = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.label
             // The user (2026-12-17): the review can save a point over another point
@@ -489,6 +491,8 @@ class SwingPointsPanel internal constructor(
         // In advanced mode, Point start shows the serve number (B-68).
         onServeNumber = { markPanel.serve = it },
         onFirstScoreSettings = { sport -> experimentalSportNotice.showOnce(this, sport) },
+        comments = { commentDispatcher.state().comments },
+        videoMs = { player.totalDurationMs().takeIf { it > 0 } },
     )
     private val frameLoader = VideoFrameLoader()
 
@@ -1559,7 +1563,7 @@ class SwingPointsPanel internal constructor(
         refreshOverlay()
     }
 
-    /** The scoreboard and the comments at the playhead over the video. */
+    /** The scoreboard, the watermark and the comments at the playhead over the video. */
     private fun refreshOverlay() {
         val (shown, clocks) = overlayComments()
         commentFramesShown = CommentAnimations.previewFrames(shown, clocks)
@@ -1568,7 +1572,8 @@ class SwingPointsPanel internal constructor(
         val badgeText = activeBadgeText()
         badgeShown = badgeText
         player.setPreviewOverlay(VideoOverlay { area ->
-            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + CommentAss.previewEvents(shown, area, clocks) +
+            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + scoring.watermark.events(area) +
+                CommentAss.previewEvents(shown, area, clocks) +
                 (badgeText?.let { org.litvin.export.ReplayBadgeAss.events(it, area.width, area.height, area.x, area.y) } ?: emptyList())
         })
         commentDrag.refresh()

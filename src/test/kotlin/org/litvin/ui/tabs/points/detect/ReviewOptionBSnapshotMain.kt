@@ -134,6 +134,7 @@ object ReviewOptionBSnapshotMain {
         override fun winnerOf(pointId: String) = scoring.outcomeSet(pointId) ?: Outcome.NONE
         override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+        override val watermark get() = scoring.watermark
         override fun markup(onScoreChanged: () -> Unit): ReviewMarkup {
             val markup = ReviewMarkup(scoring.reviewScoring {})
             scoring.reviewShown(ReviewRenderer { markup.render(); onScoreChanged() })

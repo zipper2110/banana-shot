@@ -210,6 +210,8 @@ The work for the paid version is in `backlog-paid.md`.
   not support different files yet, and some features can work
   incorrectly. The warning asks the user to request the support for their
   case through the feedback form.
+- Changed on 2026-12-28 (B-100): a different frame rate or sound is
+  supported and gives no warning.
 - Decided on 2026-11-17: the author tests the feature with their own
   videos, then releases it. The user who asked for it (DJI camera) checks
   it with their files. If it does not work, the author asks that user for
@@ -1470,9 +1472,26 @@ The work for the paid version is in `backlog-paid.md`.
 zoom, the replays and the scoreboard use one picture size), and files with
 different colors, for example HDR and normal video.
 
-**Not known yet:** how the preview plays from one file to the next when the
-frame rate or the sound changes (Windows and macOS); the times of the points,
-replays and comments after a file with a different frame rate.
+**State on 2026-12-28:** built and merged into master (parts 1, 2 and the
+warning).
+
+- The preview: mpv plays the next sound too early after a file with no sound,
+  and opens the sound device again for a different sound format. So the
+  preview gives silence to a file with no sound and one sound format to all
+  files (`JoinedPreview`).
+- The detection reads each file separately. It needed no change.
+- Checked on Windows with test clips of 30 and 50 fps, stereo and mono, 44.1
+  and 48 kHz and no sound: the export (`MixedFilesExportTest`), the preview in
+  the real player (`JoinedPreviewCheckMain`) and the detection
+  (`MultiPartCheckMain`).
+- On macOS, the CI job `macos-test` runs `MixedFilesExportTest`. The Windows
+  test job has no ffmpeg and skips it, so run it on a PC with the bundled
+  ffmpeg after a change of the export.
+- Not checked: the preview and the detection on macOS, and the DJI files of
+  the user.
+- Known limit, also with equal files: in the export, the sound can be up to
+  about 20 ms too early after each file boundary. For files with a different
+  frame rate or sound, this is corrected.
 
 - Done when: a project of files with 30 and 50 fps, stereo and mono, 44.1 and
   48 kHz, and one file with no sound has no warning; the preview, the
@@ -1489,19 +1508,55 @@ replays and comments after a file with a different frame rate.
   points has no watermark.
 - A switch in the scoreboard settings turns it off, at any time and for free.
   It is on by default. The watermark does not need a visible scoreboard.
-- The look: the ball of the logo in a light, pale lime (`#E6F2B4`). The seams and
+- The look: the ball of the logo in light lime (`#D3F35A`). The seams and
   the play triangle are holes, so the video shows through them. Next to it are
-  "BananaShot" in white and "POINTS FOUND BY AI" in a paler lime (`#EAF5C0`). All of
-  it has 82 % opacity and a soft shadow. The text is a brand text: English in
+  "BananaShot" in white and "POINTS FOUND BY AI" in the lime of the ball. All of
+  it has 95 % opacity and a soft shadow. The text is a brand text: English in
   all languages.
-- The animation: open for 1 minute, then only the ball for 1 minute, and so on.
-  To close, the ball rolls one turn to the right edge over the text, in about
-  0.8 s. To open, it rolls back. The time is the time of the exported video.
+- The animation is only at the start of each exported video (the author,
+  2026-12-28): only the ball for 0.5 s, then the words roll out from the ball in
+  0.8 s. After that the watermark stays open to the end. A very short video
+  starts open.
 - The place: the bottom right corner. It uses a different corner when the
   scoreboard is there.
-- While the watermark shows, the scoreboard has no "BananaShot app" line, so the
-  name does not show two times.
+- The author changed it on 2026-12-28 after the first version: the watermark
+  also shows in the video of the Points tab and of the detection review, it is
+  10 % smaller (1 em = 1.755 % of the width at 16:9), and it is nearer to the
+  right edge (1.4 % of the width).
+- The "BananaShot app" line of the scoreboard follows only its own switch. The
+  watermark does not hide it (the author, 2026-12-28).
 - The public texts say it clearly: videos with detected points have a small
   watermark, it helps more people find the app, and the user can turn it off
   at any time, for free. The texts "no watermark" (Pricing page, YouTube,
   AlternativeTo) must change with the release of 2.1.0.
+
+### B-102 The time left of the detection on a PC with no SMT
+
+- In 2.1.0. A PC with 8 cores and 8 logical processors showed 2 h 39 min for a
+  run of 74 min.
+- The estimate uses the real count of the cores. The threads of the models did
+  not change.
+- The measured speed of a step gives the time of that step only. The lab runner
+  keeps the old rule, because its times are from a different PC.
+- The total bar does not go back when a later step becomes longer.
+- Not measured: a computer with 4 real cores or fewer. On such a computer with
+  a GPU, the estimate can be short.
+
+### B-103 How regularly people use the app
+
+- Decided by the user on 2026-12-28, for 2.1.0. The question: which part of
+  the users are regulars, and which part uses the app only sometimes?
+- The app counts the different days with active use in a month, on the device.
+  It sends one mark when the count reaches a milestone: the 2nd, the 4th and
+  the 8th day. The mark of the first day is `user_month`, which exists already.
+- Days, not sessions: five starts in one evening are one match, not a habit.
+- Milestones, not the exact number: with few users, the numbers 23 and 24
+  could connect two sessions. There is no user ID.
+- The cockpit shows four groups for each month: randoms (1 day), occasionals
+  (2 or 3 days), regulars (4 to 7 days) and ultras (8 days or more). A group is
+  the number of one milestone minus the number of the next one.
+- Only for the month. The count of the users of a week stays as it is.
+- Limits: one person with two computers counts as two users. The users with the
+  statistics off do not count. The groups of a month are final only at its end.
+- The privacy texts of the app and of the site name the marks. The server must
+  accept the marks before the release.

@@ -28,4 +28,23 @@ class FullTextLabelTest {
             assertEquals(JLabel(text).apply { this.font = font }.preferredSize, FullTextLabel(text).apply { this.font = font }.preferredSize)
         }
     }
+
+    @Test
+    fun `an ellipsis label ends a long text with an ellipsis inside the label and keeps the full text`() {
+        // 2026-12-28: the warning of the run showed "...points of this dou" with no ellipsis
+        val font = Font(Font.SANS_SERIF, Font.PLAIN, 12)
+        val long = "The court was found on only 5 of 49 points of this doubles match. Most points have no server and no serve side."
+        val label = EllipsisLabel(long).apply {
+            this.font = font
+            iconTextGap = 6
+            setSize(300, 16)
+        }
+        val shown = label.fittedText()
+        assertTrue(shown.endsWith("\u2026"), shown)
+        assertTrue(long.startsWith(shown.dropLast(1).trimEnd()), shown)
+        assertTrue(ceil(UiKit.textWidth(shown, font)) < 300, shown)
+        assertEquals(long, label.text)
+        label.setSize(2000, 16)
+        assertEquals(long, label.fittedText())
+    }
 }

@@ -132,21 +132,14 @@ class OnnxRoughRunnerTest {
         // the serve step scales with the cores of this computer: 8 threads are 4 cores on x86 and 8 cores on Apple
         // silicon ([RoughImage.cores]); half of the threads give 2 x the time on both
         fun serve(threads: Int) = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = threads).stageWeights.getValue(DetectStage.SERVE)
-        assertEquals(OnnxRoughRunner.serveSecondsFor(8), serve(8), 1e-12)
+        assertEquals(OnnxRoughRunner.SERVE_SECONDS * OnnxRoughRunner.coreFactor(RoughImage.cores(8)), serve(8), 1e-12)
         assertEquals(2 * serve(8), serve(4), 1e-12)
         assertEquals(OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE),
             OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8).stageWeights.getValue(DetectStage.IMAGE), 1e-12)
     }
 
     @Test
-    fun `the serve estimate is scaled by the cores, and Apple silicon has one logical processor on each core`() {
-        val s = OnnxRoughRunner.SERVE_SECONDS
-        assertEquals(s, OnnxRoughRunner.serveSecondsFor(16, "Windows 11", "amd64"), 1e-12)
-        assertEquals(2 * s, OnnxRoughRunner.serveSecondsFor(8, "Windows 11", "amd64"), 1e-12)
-        assertEquals(s, OnnxRoughRunner.serveSecondsFor(32, "Windows 11", "amd64"), 1e-12, "the pose has at most 8 threads")
-        assertEquals(2 * s, OnnxRoughRunner.serveSecondsFor(8, "Mac OS X", "x86_64"), 1e-12)
-        // S6, the M1 (8 cores): 0.124 s measured; before, 0.21
-        assertEquals(s, OnnxRoughRunner.serveSecondsFor(8, "Mac OS X", "aarch64"), 1e-12)
+    fun `with no real count, the cores are half of the logical processors, and all of them on Apple silicon`() {
         assertEquals(listOf(1, 4, 8, 8), listOf(1, 8, 16, 8).zip(listOf("Windows 11", "Windows 11", "Windows 11", "Mac OS X"))
             .map { (n, os) -> RoughImage.cores(n, os, if (os.startsWith("Mac")) "aarch64" else "amd64") })
     }
@@ -192,7 +185,7 @@ class OnnxRoughRunnerTest {
         assertEquals(0.532, gpu / cpu, 0.01)
         assertEquals(47.4, gpu / 60 / hour, 0.4)
         assertEquals(runner.stageWeights.getValue(DetectStage.IMAGE), OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE) * runner.speed().image, 1e-12)
-        assertTrue(runner.stageWeights.getValue(DetectStage.DEEP) < OnnxRoughRunner.deepSecondsFor(16) * 0.55)
+        assertTrue(runner.stageWeights.getValue(DetectStage.DEEP) < OnnxRoughRunner.DEEP_SECONDS * 0.55)
         // a fault of the source of the times gives the CPU estimate
         assertEquals(cpu, OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { error("x") })
             .estimateSeconds(video, range)!!, 1e-9)
@@ -208,7 +201,7 @@ class OnnxRoughRunnerTest {
         var speeds: Map<String, OrtSelector.Speed> = emptyMap()
         var reads = 0
         val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8, deepEngine = { _, _, _, _, _ -> error("not run") },
-            speeds = { speeds }, readSpeeds = { reads++; speeds = saved })
+            speeds = { speeds }, readSpeeds = { reads++; speeds = saved }, realCores = { 8 })
         val cpu = runner.stageWeights
         fun weights() = (runner.feed.state as DetectState.Running).weights!!
         runner.feed.begin(DetectState.Running(dir, videoSeconds = 600.0, ballPass = false, weights = cpu))

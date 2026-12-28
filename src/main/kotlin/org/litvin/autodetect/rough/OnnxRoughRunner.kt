@@ -70,10 +70,15 @@ class OnnxRoughRunner(
     private val gpuDecode: (File) -> Boolean = { RoughMedia(ffmpeg, ffprobe).gpuDecode(it) },
     /** B-84: reads the saved self-tests again for [speeds], after a self-test of this run (0.5 s: it reads the models). */
     private val readSpeeds: () -> Unit = { OrtSelector.app().preview(detectionModels(modelDir)) },
+    /** The real count of the cores ([ProcessorCores.count]) for the estimate; null: the rule of [RoughImage.cores]. */
+    private val realCores: () -> Int? = { null },
 ) : DetectEngine {
     private val logger = KotlinLogging.logger {}
     /** The state of the run (internal: the tests set its clock). */
     internal val feed = DetectFeed()
+
+    /** The cores for the estimate only: the threads of the models stay with [RoughImage.ortThreads] and [poseThreads]. */
+    private val estimateCores: Int by lazy { realCores() ?: RoughImage.cores(threads) }
 
     @Volatile
     private var stopped = false
@@ -164,7 +169,7 @@ class OnnxRoughRunner(
             if (own.any { speeds()[it]?.let { s -> s.ratio >= 1.0 } != false }) runCatching(readSpeeds).onFailure { logger.warn(it) { "The self-test times are not read" } }
             feed.loaded(code)
             val video = readSeconds(rangeMs, timelineSeconds)?.takeIf { it > 0 } ?: return
-            val gap = deepGap?.let { mapOf(DetectStage.DEEP to it * deepGapSecondsFor(threads, costs = costs) * speed().deep / video) } ?: emptyMap()
+            val gap = deepGap?.let { mapOf(DetectStage.DEEP to it * costs.deepGap * speed().deep / video) } ?: emptyMap()
             feed.deviceWeights(rangeWeights(stageWeights, rangeMs, timelineSeconds) + gap)
         } catch (e: Exception) {
             logger.warn(e) { "The time left does not use the self-test" }
@@ -173,7 +178,7 @@ class OnnxRoughRunner(
 
     /**
      * The run time on this computer: the seconds of the video times the measured cost of one second
-     * ([SECONDS_PER_VIDEO_SECOND]; 95 % of it the image stage), and the serve step scaled by the count of threads.
+     * ([SECONDS_PER_VIDEO_SECOND]; 95 % of it the image stage), and the serve step scaled by the cores ([DeviceSpeed]).
      * The Rough part is not scaled by the threads (E491: DINOv2 runs on 4 to 6 threads, [RoughImage.ortThreads], and took
      * the same time with 4 and 16 threads; before, 16 / threads showed the Mac M1 run 3 times too long, E456).
      * With a match range, the image stage reads only the range and [RoughPipeline.MARGIN_S] s at each edge, and one
@@ -182,7 +187,7 @@ class OnnxRoughRunner(
      * known.
      */
     /**
-     * A197: the stage times of [DecodeCosts.stageSeconds] on this computer (the same thread rule as [estimateSeconds]),
+     * A197: the stage times of [DecodeCosts.stageSeconds] on this computer (the same rule of the cores as [estimateSeconds]),
      * with the decode of the last estimated or run video ([costs]).
      */
     override val stageWeights: Map<DetectStage, Double>
@@ -190,30 +195,24 @@ class OnnxRoughRunner(
             val c = costs
             val f = speed(c)
             return c.stageSeconds + mapOf(DetectStage.IMAGE to c.image * f.image) +
-                (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to serveSeconds(c) * f.serve) else emptyMap()) +
-                (if (deepRuns()) mapOf(DetectStage.DEEP to deepSeconds(c) * f.deep) else emptyMap())
+                (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to c.serve * f.serve) else emptyMap()) +
+                (if (deepRuns()) mapOf(DetectStage.DEEP to c.deep * f.deep) else emptyMap())
         }
 
     /**
-     * B-85: the factors of the stages for the device of the next run ([DeviceSpeed.of]): 1 for the CPU, no saved
-     * self-test, or no answer yet of [gpuPreview].
+     * B-85: the factors of the stages for the device of the next run and the cores of this computer ([DeviceSpeed.of]).
+     * The CPU times count for no saved self-test and for no answer yet of [gpuPreview].
      */
     internal fun speed(c: DecodeCosts = costs): DeviceSpeed =
         DeviceSpeed.of(runCatching(speeds).getOrDefault(emptyMap()), runCatching { detectionModels(modelDir).map { it.name } }.getOrDefault(emptyList()),
-            runCatching(gpuNext).getOrDefault(false), c)
+            runCatching(gpuNext).getOrDefault(false), c, coreFactor(estimateCores))
 
     /** B-83: the deep search stage runs: the runner has the engine, and [DEEP_PROPERTY] is not "off". */
     fun deepRuns(): Boolean = deepEngine != null && System.getProperty(DEEP_PROPERTY) != "off"
 
-    /** B-83: the deep search for one second of video on this computer ([deepSecondsFor] the threads of this runner). */
-    private fun deepSeconds(c: DecodeCosts): Double = deepSecondsFor(threads, costs = c)
-
     /** The serve step and, with [deep], the deep search ([deepRuns]) for one second of read video, on the device of [f]. */
     private fun afterRowsSeconds(f: DeviceSpeed, deep: Boolean, c: DecodeCosts): Double =
-        (if (RoughServeStage.available(modelDir)) serveSeconds(c) * f.serve else 0.0) + (if (deep && deepRuns()) deepSeconds(c) * f.deep else 0.0)
-
-    /** The serve step for one second of video on this computer ([serveSecondsFor] the threads of this runner). */
-    private fun serveSeconds(c: DecodeCosts): Double = serveSecondsFor(threads, costs = c)
+        (if (RoughServeStage.available(modelDir)) c.serve * f.serve else 0.0) + (if (deep && deepRuns()) c.deep * f.deep else 0.0)
 
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? = estimateFile(video, rangeMs, deep = true)
 
@@ -350,7 +349,7 @@ class OnnxRoughRunner(
             // step gives the reads that show the complete gaps, so before it the usual share of the gaps counts
             fun gapTime(seconds: Double?) {
                 deepGap = seconds
-                seconds?.let { feed.stageSeconds(DetectStage.DEEP, it * deepGapSecondsFor(threads, costs = costs) * speed().deep) }
+                seconds?.let { feed.stageSeconds(DetectStage.DEEP, it * costs.deepGap * speed().deep) }
             }
             gapTime(deepGapSeconds(result, range, input, settings.deepSearch)?.let { it * SEARCHED_SHARE })
             var serveSeconds: Double? = null
@@ -786,7 +785,7 @@ class OnnxRoughRunner(
          * 230 s and 222 s). The ratio keeps the E454 calibration; the times of one day differ by up to 20 %.
          * The MacBook Air M1 (S6, all 8 threads, m1113t 0 to 600 s) took 0.151 s: the estimate is about 40 % too long
          * there. It stays: one Mac and one clip only, a long estimate is the safe side, and the bars correct the time
-         * left with the measured speed during the run ([DetectState.Running.speedFactor]).
+         * left of a stage with its measured speed during the run ([org.litvin.autodetect.DetectProgress]).
          */
         const val SECONDS_PER_VIDEO_SECOND = 0.21
 
@@ -794,19 +793,16 @@ class OnnxRoughRunner(
         const val REFERENCE_CORES = 8
 
         /**
-         * The serve step for one second of video on a computer with [logical] processors: [SERVE_SECONDS] times
-         * [REFERENCE_CORES] / the cores ([RoughImage.cores], the Apple silicon rule of [RoughImage.ortThreads]), with at
-         * most [REFERENCE_CORES] cores (the pose has at most 8 threads, [poseThreads]). Before, the step was scaled by the
-         * logical processors: the M1 run of S6 (8 cores, 8 logical processors, 206 rows in 8087 s) got 0.21 s for each
-         * second of video and took 0.124 s; the estimate of the run was about 40 % too long. The PC values stay (16
-         * logical processors: 0.105; 8: 0.21).
+         * The time of the CPU work of the serve step and the deep search on a computer with [cores] cores, against the
+         * reference PC: [REFERENCE_CORES] / the cores, with at most [REFERENCE_CORES] cores (the pose has at most 8 threads,
+         * [poseThreads]). [DeviceSpeed] says which part of a stage is CPU work.
+         *
+         * The cores are the real ones ([ProcessorCores]). 2026-12-28, a PC with 8 cores and no SMT (8 logical processors):
+         * with 4 cores (half of the logical processors) the plan was 126 min for a run of 74 min with the models on the CPU,
+         * and 64 min for a run of about 33 min on the GPU; with 8 cores it is 68 and 34 min. The M1 has 8 cores too. A
+         * computer with 4 real cores or fewer is not measured: its factor is only calculated.
          */
-        internal fun serveSecondsFor(
-            logical: Int,
-            os: String = System.getProperty("os.name").orEmpty(),
-            arch: String = System.getProperty("os.arch").orEmpty(),
-            costs: DecodeCosts = CPU_DECODE,
-        ): Double = costs.serve * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
+        internal fun coreFactor(cores: Int): Double = REFERENCE_CORES.toDouble() / cores.coerceIn(1, REFERENCE_CORES)
 
         /**
          * A197: the run time of each stage for one second of video, for the progress bars (E454, the m1020 clip, 900 s
@@ -860,22 +856,6 @@ class OnnxRoughRunner(
 
         /** B-83: the system property that turns the deep search off ("off"; tests and support only, no control in the app). */
         const val DEEP_PROPERTY = "bananashot.deepSearch"
-
-        /** B-83: the deep search for one second of video on a computer with [logical] processors (the rule of [serveSecondsFor]). */
-        internal fun deepSecondsFor(
-            logical: Int,
-            os: String = System.getProperty("os.name").orEmpty(),
-            arch: String = System.getProperty("os.arch").orEmpty(),
-            costs: DecodeCosts = CPU_DECODE,
-        ): Double = costs.deepGap * GAP_SHARE * SEARCHED_SHARE * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
-
-        /** B-83: the deep search for one second of gap on a computer with [logical] processors (the same rule). */
-        internal fun deepGapSecondsFor(
-            logical: Int,
-            os: String = System.getProperty("os.name").orEmpty(),
-            arch: String = System.getProperty("os.arch").orEmpty(),
-            costs: DecodeCosts = CPU_DECODE,
-        ): Double = costs.deepGap * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
 
         /**
          * The input of the serve step from the run settings: doubles when [DetectSettings.format] is doubles; the court
@@ -937,7 +917,7 @@ class OnnxRoughRunner(
          */
         val GPU_DECODE = DecodeCosts(
             image = 93.0 / 900, perVideoSecond = 107.0 / 900, serve = 0.24,
-            deepGap = 1.3, imageShare = 0.82, serveShare = 0.85, deepShare = 0.85,
+            deepGap = 1.3, imageShare = 0.82, serveShare = 0.85, deepShare = 0.85, cpuDecode = false,
         )
 
         val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(
@@ -1068,7 +1048,7 @@ class OnnxRoughRunner(
  * [OnnxRoughRunner.GPU_DECODE]): [image] the image stage for each read second ([OnnxRoughRunner.readSeconds]),
  * [perVideoSecond] the media, sound, image and rally stages together, [serve] the serve step for each read second, [deepGap] the deep search for each gap second (before the run:
  * × [OnnxRoughRunner.GAP_SHARE] × [OnnxRoughRunner.SEARCHED_SHARE] for each read second),
- * and the shares of the model part of each stage ([DeviceSpeed]).
+ * and the shares of the model part of each stage ([DeviceSpeed]). [cpuDecode]: the rest of a stage is work of the CPU.
  */
 class DecodeCosts(
     val image: Double,
@@ -1078,16 +1058,25 @@ class DecodeCosts(
     val imageShare: Double,
     val serveShare: Double,
     val deepShare: Double,
+    val cpuDecode: Boolean = true,
 ) {
+    /** The deep search for each read second before the run, when the gaps are not known. */
+    val deep: Double get() = deepGap * OnnxRoughRunner.GAP_SHARE * OnnxRoughRunner.SEARCHED_SHARE
+
     /** The stage weights of the media, sound, image and rally stages for each read second. */
     val stageSeconds: Map<DetectStage, Double> get() = OnnxRoughRunner.STAGE_SECONDS + (DetectStage.IMAGE to image)
 }
 
 /**
- * B-85: the time factors of the stages on the device of a run (1 = the CPU time). For a stage with a model:
+ * B-85: the time factors of the stages on the device of a run (1 = the CPU time of the reference PC). For a stage with a model:
  * 1 - share x (1 - ratio), with the shares of the decode [costs] ([DecodeCosts.imageShare], [DecodeCosts.serveShare],
  * [DecodeCosts.deepShare]) and the ratio GPU ms / CPU ms of the saved self-test ([OrtSelector.Speed]).
- * The same formula on Windows and on a Mac. [rough] is the factor of the media, sound, image and rally stages together
+ * The same formula on Windows and on a Mac.
+ *
+ * The cores of the computer ([OnnxRoughRunner.coreFactor]) change only the CPU work of [serve] and [deep]: a model on the
+ * CPU, and the rest of the stage with the CPU decode. A model on the GPU does not follow the cores. The rest with the GPU
+ * decode is the decode and some CPU work; their shares are not measured, so it does not follow the cores too. [image]
+ * never follows them (E491). [rough] is the factor of the media, sound, image and rally stages together
  * ([DecodeCosts.perVideoSecond]).
  */
 class DeviceSpeed(val image: Double, val serve: Double, val deep: Double, val costs: DecodeCosts = OnnxRoughRunner.CPU_DECODE) {
@@ -1116,7 +1105,7 @@ class DeviceSpeed(val image: Double, val serve: Double, val deep: Double, val co
          * The factors from the times [speeds] of the models [names] (DINOv2, the detector, the pose; the order of
          * [OnnxRoughRunner.detectionModels]; [OrtSelector.speeds]). The serve step and the deep search run the detector
          * and the pose: their ratio is the sum of the GPU ms over the sum of the CPU ms; with one of the two on the CPU,
-         * the mean of its 1 and the ratio of the other.
+         * the mean of its CPU time (1, or [coreFactor]) and the ratio of the other.
          *
          * A model with no entry is not tested yet on the GPU of the next run ([gpu]): it gets a careful ratio
          * ([CAREFUL_IMAGE_RATIO], [CAREFUL_PEOPLE_RATIO]). But when a model of this GPU goes to the CPU (ratio 1), the GPU
@@ -1129,20 +1118,28 @@ class DeviceSpeed(val image: Double, val serve: Double, val deep: Double, val co
             names: List<String>,
             gpu: Boolean = speeds.isNotEmpty(),
             costs: DecodeCosts = OnnxRoughRunner.CPU_DECODE,
+            coreFactor: Double = 1.0,
         ): DeviceSpeed {
-            if (!(gpu || speeds.isNotEmpty()) || names.size < 3) return DeviceSpeed(1.0, 1.0, 1.0, costs)
+            // the serve step and the deep search: the part of the models (the share), and the rest
+            fun people(share: Double, ratio: Double) = (1 - share) * (if (costs.cpuDecode) coreFactor else 1.0) + share * ratio
+            if (!(gpu || speeds.isNotEmpty()) || names.size < 3) {
+                return DeviceSpeed(1.0, people(costs.serveShare, coreFactor), people(costs.deepShare, coreFactor), costs)
+            }
             val slow = names.any { n -> speeds[n]?.let { it.ratio >= 1.0 } == true }
-            fun untested(careful: Double) = if (slow) 1.0 else careful
-            val dino = speeds[names[0]]?.ratio ?: untested(CAREFUL_IMAGE_RATIO)
+            val dino = speeds[names[0]]?.ratio ?: if (slow) 1.0 else CAREFUL_IMAGE_RATIO
+            // the ratio of the detector or the pose alone: a model on the CPU takes the CPU time of this computer
+            fun one(speed: OrtSelector.Speed?) = when {
+                speed == null -> if (slow) coreFactor else CAREFUL_PEOPLE_RATIO
+                speed.ratio >= 1.0 -> coreFactor
+                else -> speed.ratio
+            }
             val det = speeds[names[1]]
             val pose = speeds[names[2]]
-            val people = when {
+            val ratio = when {
                 det != null && pose != null && det.ratio < 1 && pose.ratio < 1 -> minOf(1.0, (det.gpuMs + pose.gpuMs) / (det.cpuMs + pose.cpuMs))
-                det != null || pose != null -> ((det?.ratio ?: untested(CAREFUL_PEOPLE_RATIO)) + (pose?.ratio ?: untested(CAREFUL_PEOPLE_RATIO))) / 2
-                else -> untested(CAREFUL_PEOPLE_RATIO)
+                else -> (one(det) + one(pose)) / 2
             }
-            fun factor(share: Double, ratio: Double) = 1 - share * (1 - ratio.coerceIn(0.0, 1.0))
-            return DeviceSpeed(factor(costs.imageShare, dino), factor(costs.serveShare, people), factor(costs.deepShare, people), costs)
+            return DeviceSpeed(1 - costs.imageShare * (1 - dino), people(costs.serveShare, ratio), people(costs.deepShare, ratio), costs)
         }
     }
 }

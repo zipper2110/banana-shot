@@ -76,6 +76,8 @@ data class RenderJob(
     val replays: List<org.litvin.export.ExportReplay> = emptyList(),
     // Each point in its own file (B-91). Then outputPath is a folder. Null writes one video to outputPath.
     val separateVideos: org.litvin.export.SeparateVideos? = null,
+    // The corner of the watermark (B-101). Null for a job with no watermark, also for a job from an older build.
+    val watermarkCorner: org.litvin.scoring.ScoreboardPosition? = null,
     // True when the worker made the folder of the separate files. A job that starts again after the app closed then
     // continues in this folder, and keeps the files that are complete.
     var separateFolderMade: Boolean = false,
@@ -563,10 +565,26 @@ object RenderQueueManager {
                         finishedBytes += separateFile.length()
                         continue
                     }
+                    // With a watermark (B-101), each pass has its own overlay file, because the watermark uses the time of the output.
+                    val watermark = org.litvin.export.watermark.WatermarkPasses.of(job, passes, videoDurationMs)
+                    fun videoOverlay(pass: org.litvin.export.ExportPassPlanner.Video, index: Int): String? {
+                        if (watermark == null) return assFile?.absolutePath
+                        val passAss = java.io.File(partOut.absolutePath + ".video$index.ass")
+                        cardAssFiles += passAss
+                        return try {
+                            watermark.writeVideo(pass, passAss).absolutePath
+                        } catch (t: Throwable) {
+                            logger.warn(t) { "Failed to prepare the watermark; the export does not show it" }
+                            assFile?.absolutePath
+                        }
+                    }
                     val singleVideo = passes.singleOrNull() as? org.litvin.export.ExportPassPlanner.Video
                     if (singleVideo != null) {
                         // A trimmed full video has one range of the source as its keep.
-                        val build = buildFor(singleVideo.chunk.keeps, partOut, singleVideo.chunk.outputOffsetMs, chunkOutput = false)
+                        val build = buildFor(
+                            singleVideo.chunk.keeps, partOut, singleVideo.chunk.outputOffsetMs, chunkOutput = false,
+                            subtitlesPath = videoOverlay(singleVideo, 0),
+                        )
                         logger.debug { "ffmpeg command: ${build.preview}" }
                         val pass = runFfmpegPass(
                             request, build.args, finalOut.parentFile, partOut, errTail, tailSize,
@@ -583,6 +601,7 @@ object RenderQueueManager {
                                 abandoned = true
                             }
                         }
+                        discardIntermediates()
                     } else {
                         logger.info { "Render job ${job.id}: ${keeps.size} segments over $passCount encode passes" }
                         var bytesBase = finishedBytes
@@ -597,6 +616,7 @@ object RenderQueueManager {
                                 is org.litvin.export.ExportPassPlanner.Video ->
                                     buildFor(
                                         pass.chunk.keeps, passFile, pass.chunk.outputOffsetMs, chunkOutput = true,
+                                        subtitlesPath = videoOverlay(pass, index),
                                         fadeIn = pass.fadeIn, fadeOut = pass.fadeOut,
                                     )
                                 is org.litvin.export.ExportPassPlanner.Replay -> {
@@ -605,7 +625,8 @@ object RenderQueueManager {
                                     cardAssFiles += replayAss
                                     val withOverlay = try {
                                         org.litvin.i18n.I18n.inVideo(job.videoTextLanguage) {
-                                            AssOverlayWriter.writeReplay(replayAss, pass.replay, job.overlayWidth, job.outHeight)
+                                            watermark?.writeReplay(pass, replayAss)
+                                                ?: AssOverlayWriter.writeReplay(replayAss, pass.replay, job.overlayWidth, job.outHeight)
                                         }
                                         true
                                     } catch (t: Throwable) {

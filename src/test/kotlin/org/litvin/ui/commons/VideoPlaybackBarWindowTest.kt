@@ -1,5 +1,6 @@
 package org.litvin.ui.commons
 
+import javax.swing.JLabel
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +41,20 @@ class VideoPlaybackBarWindowTest {
         assertEquals(5_000, bar.seekSlider.value)
         bar.seekSlider.value = 2_500
         assertEquals(25_000L, seeks.last())
+    }
+
+    @Test
+    fun `the time at the right end of the bar is the trim end`() = onEdt {
+        val bar = bar()
+        val end = bar.components.filterIsInstance<JLabel>().single { it.name == "test-total-time" }
+        bar.setTime(15_000, 100_000)
+        assertEquals("00:01:40", end.text)
+        bar.setWindow(10_000L..20_000L)
+        assertEquals("00:00:20", end.text)
+        bar.setTime(16_000, 100_000)
+        assertEquals("00:00:20", end.text)
+        bar.setWindow(null)
+        assertEquals("00:01:40", end.text)
     }
 
     @Test

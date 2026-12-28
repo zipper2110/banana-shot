@@ -6,6 +6,8 @@ AppInfo.kt | BananaShot | The app name is the same in all languages.
 AppInfo.kt | Dmitrii Litvin | The name of the author.
 app/DetectAnalytics.kt | The detection stopped: no message | The start of an error of DetectRunner: the analytics finds the fail reason by it.
 scoring/ScoreboardSettingsV1.kt | BananaShot app | The credit line of the scoreboard is the brand text.
+export/watermark/WatermarkAss.kt | BananaShot | The watermark is the brand text. It is the same in all languages.
+export/watermark/WatermarkAss.kt | POINTS FOUND BY AI | The line of the watermark. It stays in English in all languages.
 ui/feedback/FeedbackDialog.kt | BananaShot ${state.systemSummary} | The app name and the system facts of the report.
 ui/tabs/share/SwingSharePanel.kt | 1280 × 720 PNG | A size and a file type.
 projects/NewProjectRules.kt | Project | The fallback folder name of a project. It is a file name, not a text in the UI.

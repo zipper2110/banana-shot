@@ -360,11 +360,12 @@ internal class ExportPreviewWindow(
 
     private fun refreshOverlay(current: ExportPreviewDirector) {
         val overlay = current.overlay
-        val shown = ExportPreviewOverlay.events(job, overlay, REFERENCE_AREA)
+        val watermark = current.timeline.watermarkAt(job, current.index, current.outMs)
+        val shown = ExportPreviewOverlay.events(job, overlay, REFERENCE_AREA, watermark)
         if (shown == overlayShown) return
         overlayShown = shown
         player.setPreviewOverlay(
-            if (shown.isEmpty()) null else VideoOverlay { area -> ExportPreviewOverlay.events(job, overlay, area) },
+            if (shown.isEmpty()) null else VideoOverlay { area -> ExportPreviewOverlay.events(job, overlay, area, watermark) },
         )
     }
 

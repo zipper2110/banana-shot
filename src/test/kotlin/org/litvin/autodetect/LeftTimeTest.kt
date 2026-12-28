@@ -68,6 +68,8 @@ class LeftTimeTest {
         }
         // no line for a long time: the estimate grows, because the stage is slower than its lines said
         val state = feed.state as DetectState.Running
-        assertTrue(DetectProgress.of(state, now + 300_000).leftSeconds!! > 1.5 * DetectProgress.of(state, now).leftSeconds!!)
+        // (only its own time, 288 s in the plan: the search after it keeps its plan of 1080 s)
+        val before = DetectProgress.of(state, now).leftSeconds!! - 1080
+        assertTrue(DetectProgress.of(state, now + 300_000).leftSeconds!! - 1080 > 1.5 * before)
     }
 }

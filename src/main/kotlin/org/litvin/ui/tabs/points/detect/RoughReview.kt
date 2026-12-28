@@ -32,6 +32,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.EllipsisLabel
 import org.litvin.ui.commons.FullTextLabel
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.HintBalloon
@@ -991,8 +992,9 @@ internal class RoughReview(
             // The warnings of the detection. The manager (2026-12-18): one line with an ellipsis, so that the list keeps
             // its rows in a small window; the full text is in the tooltip and the accessible description.
             DetectTexts.warnings(host.warnings())?.let { text ->
-                add(object : JLabel(host.warnings().joinToString(" · ", transform = DetectTexts::warning)) {
-                    // The text must not make the side wider: the label shows what fits, with an ellipsis
+                add(object : EllipsisLabel(host.warnings().joinToString(" · ", transform = DetectTexts::warning)) {
+                    // The text must not make the side wider: the label shows what fits, with an ellipsis that shows also
+                    // with the fractional text widths of the app (2026-12-28: "...of this dou" with no ellipsis)
                     override fun getPreferredSize(): Dimension = super.getPreferredSize().apply { width = minOf(width, SIDE_MIN_WIDTH - 32) }
                     override fun getMinimumSize(): Dimension = Dimension(0, super.getMinimumSize().height)
                 }.apply {
@@ -1439,6 +1441,8 @@ internal class RoughReview(
             listSync = false
         }
         refresh()
+        // The last detected point can be gone, or the first one can be back, also while the video is paused (B-101).
+        if ((host.watermark?.isShown == true) != shownWatermark) drawBoard(player.currentTimeMs())
     }
 
     private fun refresh() {
@@ -1700,6 +1704,9 @@ internal class RoughReview(
     /** The scoreboard that the video shows now, or null. */
     private var shownBoard: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
+    /** True when the video shows the watermark now (B-101). */
+    private var shownWatermark = false
+
     /** Shows [next] over the video, when the chips change. */
     private fun showChips(next: List<VideoChip>) {
         if (next == videoChips) return
@@ -1713,13 +1720,17 @@ internal class RoughReview(
     /** For the snapshot programs: the chips over the video. */
     internal val chipsForTest: List<VideoChip> get() = videoChips
 
-    /** The video overlay: the scoreboard ([shownBoard]) and the chips ([videoChips]). No overlay when both are empty. */
+    /**
+     * The video overlay: the scoreboard ([shownBoard]), the watermark ([shownWatermark]) and the chips ([videoChips]). No
+     * overlay when all are empty.
+     */
     private fun showOverlay() {
         if (closed) return
         val board = shownBoard
         val shown = videoChips
         val warning = videoWarning
-        if (board == null && shown.isEmpty() && warning == null) {
+        val watermark = host.watermark.takeIf { shownWatermark }
+        if (board == null && shown.isEmpty() && warning == null && watermark == null) {
             videoWarningBox = null
             player.setPreviewOverlay(null)
             return
@@ -1738,11 +1749,15 @@ internal class RoughReview(
             }
             // The scale is read at each draw: the OSD size of mpv can come after the overlay is set.
             val scale = player.overlayScale()
-            val chips = ReviewChipsAss.place(shown, area, scale, boardBox)
-            events += ReviewChipsAss.eventsOf(chips)
+            val watermarkBox = watermark?.box(area)
+            val chips = ReviewChipsAss.place(shown, area, scale, boardBox, watermarkBox)
             // The warning label of a collapsed list keeps away from the board and the chips (the author, 2026-12-18)
-            val label = warning?.let { ReviewChipsAss.placeWarning(it, area, scale, boardBox, chips) }
+            val label = warning?.let { ReviewChipsAss.placeWarning(it, area, scale, boardBox, chips, watermarkBox) }
             videoWarningBox = label?.let { Rectangle2D.Double(it.x, it.y, it.width, it.height) }
+            // The user reads the chips and clicks the label. In a video with no free place, the watermark does not show.
+            val covered = (chips + listOfNotNull(label)).any { watermarkBox?.intersects(it.x, it.y, it.width, it.height) == true }
+            if (!covered) watermark?.let { events += it.events(area) }
+            events += ReviewChipsAss.eventsOf(chips)
             label?.let { events += ReviewChipsAss.eventsOf(listOf(it)) }
             events
         })
@@ -1756,8 +1771,10 @@ internal class RoughReview(
     private fun drawBoard(nowMs: Long, force: Boolean = false) {
         if (closed) return
         val board = host.scoreboardAt(nowMs)
-        if (!force && board == shownBoard) return
+        val watermark = host.watermark?.isShown == true
+        if (!force && board == shownBoard && watermark == shownWatermark) return
         shownBoard = board
+        shownWatermark = watermark
         showOverlay()
     }
 

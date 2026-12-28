@@ -73,6 +73,33 @@ object ReviewDockSnapshotMain {
             addNotify()
             validate()
         }
+        // The head of the open side with the warning of the run (2026-12-28: the warning was cut at the right edge)
+        if (System.getProperty("card.head") == "true") {
+            val warning = descendants(review).first { it.name == "review-warning" } as javax.swing.JLabel
+            val side = descendants(review).first { it.name == "review-side" }
+            val fm = warning.getFontMetrics(warning.font)
+            println(
+                "warning: bounds ${warning.bounds}, parent ${warning.parent.width}, side ${side.width}, text width " +
+                    "${fm.stringWidth(warning.text)}, painted ${org.litvin.ui.commons.UiKit.textWidth(warning.text, warning.font)}",
+            )
+            val view = java.awt.Rectangle(0, 0, warning.width, warning.height)
+            val clipped = javax.swing.SwingUtilities.layoutCompoundLabel(
+                warning, fm, warning.text, warning.icon, warning.verticalAlignment, warning.horizontalAlignment,
+                warning.verticalTextPosition, warning.horizontalTextPosition, view, java.awt.Rectangle(), java.awt.Rectangle(), warning.iconTextGap,
+            )
+            println("  ui ${warning.ui.javaClass.name}, html ${warning.getClientProperty("html")}, clipped '$clipped', text '${warning.text}'")
+            var c: Component? = warning
+            while (c != null && c !== review) { println("  ${c.javaClass.name.substringAfterLast('.')} ${c.name} ${c.bounds}"); c = c.parent }
+            val area = javax.swing.SwingUtilities.convertRectangle(warning.parent.parent, warning.parent.bounds, review)
+            val image = BufferedImage(((side.width + 20) * scale).toInt(), ((area.y + area.height + 10) * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+            val g = image.createGraphics()
+            g.scale(scale, scale)
+            review.printAll(g)
+            g.dispose()
+            val file = File(out, "head-$code-${theme.id}-$windowWidth-${(scale * 100).toInt()}.png")
+            ImageIO.write(image, "png", file)
+            println("wrote $file")
+        }
         // As in the app: the side is open first (its pair of Delete and Add can be one over the other), then collapsed
         review.setSideCollapsed(true)
         frame.validate()

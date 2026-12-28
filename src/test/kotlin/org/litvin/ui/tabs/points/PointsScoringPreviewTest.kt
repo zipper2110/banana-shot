@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points
 
+import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
@@ -11,11 +12,51 @@ import java.nio.file.Files
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** B-63: the Points tab preview removes the board at once when a start setting change hides it. */
 class PointsScoringPreviewTest {
     private val area = Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
+
+    @Test
+    fun `the watermark shows while a detected point exists and does not change the scoreboard (B-101)`() {
+        val dir = Files.createTempDirectory("b101-preview").toFile()
+        try {
+            ScoreIO.writeForProjectDir(
+                dir.path, ScoreV1(outcomes = mapOf("A" to Outcome.P1), scoreboard = ScoreboardSettingsV1(start = ScoreboardStart.VIDEO_START)),
+            )
+            var overlayChanges = 0
+            SwingUtilities.invokeAndWait {
+                val scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {},
+                    onOverlayChanged = { overlayChanges++ }, onScoreRequest = {}, loadFrame = {},
+                    videoMs = { 600_000L },
+                )
+                val byHand = PointV1(id = "A", startMs = 10_000, endMs = 15_000)
+                val detected = PointV1(id = "B", startMs = 20_000, endMs = 25_000, auto = AutoMarkV1())
+                scoring.load(dir.path)
+                scoring.setPoints(listOf(byHand, detected))
+                scoring.moveTo(0L)
+                assertTrue(scoring.watermark.isShown)
+                assertNotNull(scoring.watermark.box(area))
+                assertEquals(true, scoring.scoreboardAt(0L)!!.second.showAppCredit)
+                val withWatermark = scoring.scoreboardEvents(area)
+
+                // The last detected point goes away: the watermark goes at once.
+                val before = overlayChanges
+                scoring.setPoints(listOf(byHand))
+                assertTrue(overlayChanges > before, "The video must draw the overlay again")
+                assertFalse(scoring.watermark.isShown)
+                assertNull(scoring.watermark.box(area))
+                assertEquals(withWatermark, scoring.scoreboardEvents(area))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 
     @Test
     fun `a change from the video start to the first point removes the board before the first point`() {

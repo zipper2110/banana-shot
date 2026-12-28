@@ -92,10 +92,11 @@ If your country is not in the list, or the check fails, write to
 | Privacy policy URL | `https://banana-shot-editor.app/privacy/` |
 | Website | `https://banana-shot-editor.app/` |
 | Support contact | `https://banana-shot-editor.app/contact/` |
-| Phone and address | Optional for an individual account |
+| Phone and address | Leave empty, if the form permits it: the form says that customers use this information |
 | Depends on non-Microsoft drivers or NT services | No |
 | Tested for accessibility | No |
 | Pen and ink | No |
+| Generative AI features | No (the detection finds points; it does not make new content) |
 | System requirements | Keyboard and mouse |
 
 Notes for certification (the limit is 2,000 characters):
@@ -110,6 +111,8 @@ How to test:
 1. Start BananaShot and create a new project with any MP4 video.
 2. On the Points tab, mark the start of a point, then click the player who won it.
 3. On the Export tab, export the points. The new MP4 file has a scoreboard.
+
+Automatic detection (preview) finds the points of a match with machine learning models that run on the computer. It does not generate content.
 
 Internet use: the app works offline. It checks for updates on GitHub. It sends anonymous usage statistics without a user ID or an install ID. The essential statistics are on by default. The user can turn them off in More > Privacy. The app never sends videos. A feedback report is sent only when the user clicks Send.
 

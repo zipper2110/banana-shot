@@ -1682,3 +1682,19 @@ warning).
 - Related: B-99 (the rotation).
 - Done when: the author can level a tilted video with the lines, and the
   exported video has no lines.
+
+### B-108 The last comment color is the default in all projects
+
+- The author, 2026-12-28: remember the last color of a comment, and use it by
+  default globally, for any project.
+- Today the last color is saved in each project (`commentDefaults` of the
+  project file, `CommentDispatcher`). A new project starts with the standard
+  color again.
+- The last style, size and opacity of a comment are already global
+  (`CommentStyleDefaults`, in the app settings). Save the color there too.
+- A project that already has its own last color: the global color wins,
+  because the author wants one default for any project. Comments that exist
+  never change their color.
+- The comments of a replay use the same default.
+- Done when: the user picks a color in one project, and the next new comment
+  has this color in each other project, also after a restart of the app.

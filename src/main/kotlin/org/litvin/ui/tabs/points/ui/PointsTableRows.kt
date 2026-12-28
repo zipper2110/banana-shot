@@ -562,7 +562,8 @@ internal class CommentRow(
  * One instant replay under the row of its point (B-50): the replay icon, "Replay 1", the speed, the zoom, and the time
  * that the replay adds. A click opens the replay editor on the replay. Move up, Move down, and Delete
  * show on hover. The replays of a point play in the order of the rows.
- * When the details do not fit after the time, the row has two lines, and the details are on the second line.
+ * When the details do not fit after the time, the row has two lines, and the details are on the second line. When they
+ * do not fit there either, the speed stays on the first line.
  * The row is not a timeline event, so it has no visual index and no selected state.
  */
 internal class ReplayRow(
@@ -638,6 +639,12 @@ internal class ReplayRow(
         addedRight(columns) + DETAILS_GAP + ReplayDetails.width(detailItems, textFont, Palette.FG_3) > columns.right
     }
 
+    /** The number of the details on the first line. */
+    private val firstLineDetails: Int = TableColumns(TableColumns.SIDE_COLUMN_WIDTH - SCROLL_BAR).let { columns ->
+        val secondLineFits = columns.start + ReplayDetails.width(detailItems, textFont, Palette.FG_3) <= columns.right
+        if (!twoLines) detailItems.size else if (secondLineFits) 0 else 1
+    }
+
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
@@ -661,11 +668,11 @@ internal class ReplayRow(
                 UiKit.drawText(g2, added, textFont, Palette.FG_3, addedRight - UiKit.textWidth(added, textFont), top, h)
             }
             // A replay row has no marks and no star, so the details can use these columns.
-            val detailsX = if (twoLines) columns.start else addedRight + DETAILS_GAP
             val detailsRight = if (buttonsLeft != null) buttonsLeft - TableColumns.GAP else columns.right
-            ReplayDetails.paint(
-                g2, detailItems, textFont, Palette.FG_3, detailsX, if (twoLines) top + h else 0f, h, detailsRight, whole = hovered,
-            )
+            fun details(items: List<ReplayDetail>, x: Int, lineTop: Float) =
+                ReplayDetails.paint(g2, items, textFont, Palette.FG_3, x, lineTop, h, detailsRight, whole = hovered)
+            details(detailItems.take(firstLineDetails), addedRight + DETAILS_GAP, top)
+            details(detailItems.drop(firstLineDetails), columns.start, top + h)
         } finally {
             g2.dispose()
         }

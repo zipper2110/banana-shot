@@ -423,7 +423,8 @@ class SwingProjectsPanel(
 
     /**
      * The hint next to the title of the list. It is the only part of the head that can be narrower than its text: a long
-     * language in a narrow window shows it on two lines. Thus the page buttons and the themes are never cut.
+     * language in a narrow window shows it on two lines. Thus the page buttons and the themes are never cut. When two
+     * lines are not sufficient, the hint does not show: the tooltip of the Open button tells the same.
      */
     private class HintLabel(text: String) : JLabel(text) {
         init {
@@ -439,6 +440,7 @@ class SwingProjectsPanel(
             val g2 = ProjectsUi.smooth(g)
             try {
                 val lines = ProjectsUi.wrapWords(text, font, width.toFloat())
+                if (lines.size > 2) return
                 val top = (height - lines.size * LINE) / 2f
                 lines.forEachIndexed { index, line ->
                     ProjectsUi.drawText(g2, line, font, foreground, 0f, top + index * LINE, LINE.toFloat())

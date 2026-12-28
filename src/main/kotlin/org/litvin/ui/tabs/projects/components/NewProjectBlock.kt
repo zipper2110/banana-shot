@@ -112,7 +112,7 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     private val numberFont = ProjectsUi.font(11f, ProjectsUi.Weight.BOLD)
     private val scheduleIcon = ProjectsUi.icon(Material2OutlinedMZ.SCHEDULE, 13, Palette.FG_3)
 
-    /** The text lines of each step. The width leaves room for the scroll bar, so the lines do not change when it shows. */
+    /** The text lines of each step. */
     private val stepLines = steps.map { textLines(it.text, chipsWidth(it) + TEXT_GAP) }
     private val optionalNote = tr("projects.workflow.optional")
 
@@ -189,7 +189,7 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     }
 
     /** The width for a text that has [taken] pixels of other parts at its right. */
-    private fun textRoom(taken: Int): Float = (contentWidth - SCROLL_BAR - TEXT_X - taken).toFloat()
+    private fun textRoom(taken: Int): Float = (contentWidth - TEXT_X - taken).toFloat()
 
     private fun textLines(text: String, taken: Int): List<String> = ProjectsUi.wrapWords(text, stepFont, textRoom(taken))
 
@@ -224,8 +224,5 @@ private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
         const val CHIP_GAP = 4
         const val TEXT_X = CIRCLE + 10
         const val TEXT_GAP = 10
-
-        /** The width of the scroll bar of the start panel. It shows when the window is low. */
-        const val SCROLL_BAR = 10
     }
 }

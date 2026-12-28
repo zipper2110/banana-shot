@@ -460,7 +460,9 @@ internal class PointNavigator(
         val w = width - insets.left - insets.right
         var y = insets.top
         val star = if (favoriteButton.isVisible) STAR + ICON_GAP else 0
-        val label = min(ceil(UiKit.textWidth(pointLabel.text, pointLabel.font)).toInt() + 4, max(0, w - star))
+        // The preferred width can be larger than the measured text: then the label would end with "…".
+        val text = max(ceil(UiKit.textWidth(pointLabel.text, pointLabel.font)).toInt() + 4, pointLabel.preferredSize.width + 2)
+        val label = min(text, max(0, w - star))
         pointLabel.setBounds(x, y, label, TITLE_HEIGHT)
         favoriteButton.setBounds(x + label + ICON_GAP, y + (TITLE_HEIGHT - STAR) / 2, STAR, STAR)
         y += TITLE_HEIGHT + ROW_GAP

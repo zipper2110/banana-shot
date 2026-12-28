@@ -1560,3 +1560,28 @@ warning).
   statistics off do not count. The groups of a month are final only at its end.
 - The privacy texts of the app and of the site name the marks. The server must
   accept the marks before the release.
+
+### B-104 The switch "Use the GPU" does not stop the GPU video read
+
+- Found in the release check of 2.1.0 (2026-12-28). The switch "Use the GPU"
+  of More options turns off only the GPU of the models. On Windows, the
+  detection still reads the pictures of the video with the GPU (d3d11va,
+  else dxva2, `RoughMedia.HwDecode`). The line "Runs on: the processor (the
+  GPU is turned off)" is then not fully true.
+- A user who turns the GPU off because of driver problems still gets the GPU
+  read. When the GPU read fails, the CPU reads the remaining pictures, and
+  the app uses the CPU read until it closes.
+- Not changed for 2.1.0 (the manager, 2026-12-28): the read runs in a
+  separate ffmpeg process with a CPU fallback, the pictures are byte-equal,
+  and a change also touches the time estimate just before the release.
+- Done when: with the switch off, the video read uses the CPU, and the time
+  on the Start button uses the costs of the CPU read.
+
+### B-105 German texts mix "du" and "Sie"
+
+- Found in the release check of 2.1.0 (2026-12-28). Most German texts use
+  "du". About 12 texts use the formal "Sie", for example
+  `detect.result.step1` to `step3`, `detect.vcheck.slide.*`,
+  `detect.review.gapItem.addTip` and `export.sameAsSource.text`. The mix is
+  older than 2.0.0.
+- Done when: all German texts of the app and of Help use "du".

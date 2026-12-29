@@ -6,6 +6,8 @@ Partner Center can look different.
 Status: version 2.0.0 is in the Store (submitted on 2026-12-28, approved by
 2026-12-29): `https://apps.microsoft.com/detail/XPDMLV107D2LJ6`
 
+- Version 2.1.0 is submitted as an update (2026-12-29). Microsoft reviews it
+  (up to 3 business days). Until then, the Store has version 2.0.0.
 - The install from the Store works (the author, reported on 2026-12-29).
 - Open: the Store shows the publisher "Captain Jack" (2026-12-29). The
   license and the signature of the setup file name Dmitrii Litvin. The author
@@ -217,6 +219,15 @@ For the texts:
    node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> 6 --write-english
    ```
 4. Copy the screenshots into `images/` of the folder, and import it.
+
+Notes from the update to 2.1.0:
+
+- "Packages": change the version in the package URL, click "Save draft", then
+  "Save all". Partner Center then loads the installer (about 1 minute).
+- "Package validation" is optional. The page says 30 minutes, but the check
+  was not finished after more than 45 minutes. The author decided to submit
+  without its result ("Submit anyway").
+- The pages that you do not change keep their values from the last version.
 
 ## Sources
 

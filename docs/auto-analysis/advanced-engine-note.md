@@ -199,3 +199,31 @@ The point at 113:11 is new in form 2, with a wrong winner.
 4. Follow-up 2: a rule for the last shot that does not depend on the clip end so much, first for the points that end with a serve fault. Only after follow-up 1.
 
 **Review of the result** by a second agent that did not do the work: the same counts, verdict "partly reliable". It found the two lucky points and the causes of the lost "sure" marks. I checked the changed points, the wrong "sure" winner and the fault counts on the raw rows. I did not check its split of the lost "sure" marks.
+
+## 10. The same check on Edvard (order of the manager, 2026-12-30; written before the run)
+
+Kind: quick check, the second match. Igor and the method: part 9. No graphics card, no new detection.
+
+- **Hypothesis:** also on Edvard, the winners with the clips of Basic are not worse than with the clips of the Python run.
+- **Limit, scaled to 148 points:** "No" = net 4 or more points worse on the points where both forms give a winner, or 4 or more lost winners. For both matches together (343 points), 2.6 in 100 is 9 points.
+- **Expected (guess):** net between 3 better and 3 worse, 0 to 2 lost winners. About 85 to 92 % of the winners right in both forms. Reason: on Igor only the clip end changed winners, in 6 of 188 points. The ends of Basic are not much different here.
+- **Impact:** "yes" on a second match makes way B safer, and Misha can wait for a night. "No" = the last-shot rule (part 12) comes before the advanced run of the app.
+- **Forms.** All 4 have the same flights, net events, poses and court files:
+  - `app1` against `app2`: the same as forms 1 and 2 of Igor. **This pair decides.**
+  - `held1` against `held2`: the rally model, the case tables and the end model did not learn Edvard. This is a side number.
+- **Gate:** `held1` is the lab benchmark. The known answer is the entry of 12 December: 128 of 144 right (88.9 %) with the count of E234. More than 3 in 100 away = stop and find the cause.
+- **What makes the match weak as a proof:** the chain rules were fitted on Edvard and 3 other matches, with clips of the Python run. So form 1 can be too good. The model of Basic also learned from Edvard, so its clips can be too good too.
+  The match can show a fault of way B. It does not prove the level of right winners.
+- **Inputs, checked:**
+  - Video: the same file for the lab data and for Basic (same id, 5652 s, frame times from 0).
+  - Truth: 153 marks, 148 with a winner (65 near, 83 far), 5 `NONE`. No conflict between the marks and `ends.json`. Edvard has no marks of first-serve faults, so there is no fault number.
+  - Flights: `data\m1030` has more than 20 versions, all of November. The newest (`fullflights_s0.35_ev.json`) is older than the code of today. So I use the flights and net events that the lab bench made on 12 December
+    (`ws\s1\bench\flights\37bc5665ef92d3fc`). After that time, of the flight code only `lab.py` changed (a training mask). The ball input of the rally model comes from the same flights (`wasbf\a41b164187d295ff`).
+  - The flights cover 700 to 5375 s. Basic has 148 clips in 700 to 5365 s, 1 possible point, and 1 clip with no server.
+- **No pictures of Edvard are saved.** A clip with no saved shirt colors takes the colors of the old clip with the largest overlap. The colors give only the names of the players, so I count only the winner end (near or far), as for Igor.
+- **Time:** about 1 min (estimated from Igor). The run stops after 3 min. Scripts: `check_edvard.py`, `compare_edvard.py`. Code: the same copy of dadc289d.
+
+## 11. The levels of the "sure" mark (written before the count)
+
+Question of S4: which small group of points holds most of the wrong winners? Data: form 2 of Igor and `app2` of Edvard. For each `confidentLevel` 0 to 4: the points, right, wrong and no winner. I compare the existing levels and `pBall`
+(its distance from 0.5). For each choice: how many points the user must look at, and how much of the wrong winners the group holds. No new limit is made from these two matches.

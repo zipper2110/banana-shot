@@ -403,7 +403,13 @@ class SwingPointsPanel internal constructor(
             reviewLooked += pointIds.size
         }
 
-        // Step 5 of the advanced plan: "Swap players" of the review, as in the lab review (PointsReviewLab)
+        // Step 5 of the advanced plan: the notes of the lab tools, and "Swap players" of the review, as in the lab review
+        override fun noteOf(pointId: String) = detectLab?.noteOf(pointId).orEmpty()
+
+        override fun setNote(pointId: String, text: String) {
+            detectLab?.setNote(pointId, text)
+        }
+
         override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.swapWinners(pointIds)
@@ -1756,6 +1762,7 @@ class SwingPointsPanel internal constructor(
                 projectDir = File(dir),
                 analytics = analytics,
                 hints = hints,
+                labTools = detectLab?.labTools == true,
             ).also { review -> detectTab?.showReview(review) }
     }
 

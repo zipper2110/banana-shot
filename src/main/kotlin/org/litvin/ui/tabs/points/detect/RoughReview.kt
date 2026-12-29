@@ -111,6 +111,8 @@ internal class RoughReview(
     private val paid: () -> Boolean = { org.litvin.shared.util.Edition.isPaid },
     /** The detected rally of each automatic point, from the files of the project. The review only reads them. */
     private val readDetections: (File) -> Map<String, org.litvin.autodetect.PointDetection> = org.litvin.autodetect.DetectImport::detectionsOfRecords,
+    /** Decision 5 of the advanced plan: the lab switch. Only with it the review shows the Expert texts and the notes. */
+    private val labTools: Boolean = false,
     private val onClosed: () -> Unit,
 ) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -727,6 +729,91 @@ internal class RoughReview(
         isVisible = false
     }
 
+    /** Step 5, part 5 (lab tools only): the confidence text and the evidence lines of the detection of the point. */
+    private val expertText = javax.swing.JTextArea().apply {
+        name = "review-expert"
+        isEditable = false
+        isFocusable = false
+        lineWrap = true
+        wrapStyleWord = true
+        isOpaque = false
+        font = UiKit.font(11.5f)
+        foreground = Palette.FG_2
+        border = BorderFactory.createEmptyBorder(0, 0, 4, 0)
+    }
+
+    /** Step 5, part 5 (lab tools only): the note of the user about the detection of the point. [noteForId] is its point. */
+    private val noteArea = javax.swing.JTextArea(NOTE_ROWS, 20).apply {
+        name = "review-note"
+        lineWrap = true
+        wrapStyleWord = true
+        font = UiKit.font(12f)
+        foreground = Palette.FG
+        caretColor = Palette.FG
+        background = Palette.PANEL_DIM
+        border = BorderFactory.createEmptyBorder(4, 8, 4, 8)
+        toolTipText = tr("detect.review.noteTip")
+        addFocusListener(object : java.awt.event.FocusAdapter() {
+            override fun focusLost(e: java.awt.event.FocusEvent?) = saveNote()
+        })
+    }
+    private var noteForId: String? = null
+
+    /** Step 5, part 5: the Expert parts under the line of an Advanced point. Only with the lab tools. */
+    private val expertBox = JPanel(BorderLayout(0, 2)).apply {
+        name = "review-expert-box"
+        isOpaque = false
+        border = BorderFactory.createEmptyBorder(4, 16, 0, 16)
+        add(expertText, BorderLayout.NORTH)
+        add(FullTextLabel(tr("detect.review.noteLabel")).apply {
+            font = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
+            foreground = Palette.FG_3
+        }, BorderLayout.CENTER)
+        add(JPanel(BorderLayout()).apply {
+            isOpaque = false
+            val insets = noteArea.insets
+            preferredSize = Dimension(100, NOTE_ROWS * noteArea.getFontMetrics(noteArea.font).height + insets.top + insets.bottom + 2)
+            add(javax.swing.JScrollPane(noteArea).apply {
+                border = BorderFactory.createLineBorder(Palette.LINE)
+                horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            }, BorderLayout.CENTER)
+        }, BorderLayout.SOUTH)
+        isVisible = false
+    }
+
+    /** Saves the text of the note field for its point, when the text is new. */
+    private fun saveNote() {
+        val id = noteForId ?: return
+        val text = noteArea.text.trim()
+        if (text != host.noteOf(id)) host.setNote(id, text)
+    }
+
+    /** Step 5, part 5: the Expert parts of [point] (null: none), with its [rally] of an Advanced result. */
+    private fun refreshExpert(point: PointV1?, rally: org.litvin.autodetect.DetectedRally?, near: Int?) {
+        val shown = labTools && point != null && rally != null
+        if (expertBox.isVisible != shown) {
+            expertBox.isVisible = shown
+            expertBox.revalidate()
+        }
+        if (point?.id != noteForId) {
+            saveNote()
+            noteForId = point?.id.takeIf { shown }
+            noteArea.text = noteForId?.let(host::noteOf).orEmpty()
+            noteArea.caretPosition = 0
+        }
+        if (!shown) return
+        expertText.text = (listOfNotNull(PointConfidence.text(rally!!)) + EvidenceTexts.lines(rally, near, host.players)).joinToString("\n")
+    }
+
+    /** Step 5, part 5: the Expert text, or null when it hides. For the tests. */
+    internal val expertTextForTest: String? get() = expertText.text.takeIf { expertBox.isVisible }
+
+    /** Step 5, part 5: types [text] into the note field and leaves it. For the tests. */
+    internal fun typeNoteForTest(text: String) {
+        noteArea.text = text
+        saveNote()
+    }
+
     /**
      * Step 5, part 3 (layout A, the user, 2026-12-29): the court image at the top right of the video, with the bounces
      * and the last event ([ReviewCourtOverlay]). Only a point of an Advanced result with shots has it. "2nd serve" is a
@@ -1045,7 +1132,11 @@ internal class RoughReview(
                     // Step 5, part 2: the line of an Advanced point over the markup; A197 item 17: the markup above the point bar
                     add(JPanel(BorderLayout()).apply {
                         isOpaque = false
-                        add(advancedLine, BorderLayout.NORTH)
+                        add(JPanel(BorderLayout()).apply {
+                            isOpaque = false
+                            add(advancedLine, BorderLayout.NORTH)
+                            add(expertBox, BorderLayout.CENTER)                   // part 5: lab tools only
+                        }, BorderLayout.NORTH)
                         markup?.let { add(it.panel, BorderLayout.CENTER) }
                     }, BorderLayout.NORTH)
                     add(controls, BorderLayout.CENTER)
@@ -1335,6 +1426,11 @@ internal class RoughReview(
             getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
             actionMap.put(id, object : AbstractAction() {
                 override fun actionPerformed(e: ActionEvent?) {
+                    // Step 5, part 5: the note field gets the keys. Escape goes back to the keys of the review.
+                    if (java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner === noteArea) {
+                        if (key == "ESCAPE") focusVideo()
+                        return
+                    }
                     // An open menu gets the keys. Escape closes the menu, and not the window.
                     val menus = javax.swing.MenuSelectionManager.defaultManager()
                     if (menus.selectedPath.isNotEmpty()) {
@@ -1812,6 +1908,7 @@ internal class RoughReview(
             advancedLine.isVisible = shown
             advancedLine.revalidate()
         }
+        refreshExpert(point.takeIf { shown }, rally, if (shown) AdvancedReview.nearPlayer(point!!, detection!!) else null)
         if (!shown) return
         val near = AdvancedReview.nearPlayer(point!!, detection!!)
         nearLabel.text = near?.let { tr("detect.review.near", "name" to host.players.name(it)) } ?: tr("detect.review.nearUnknown")
@@ -3385,6 +3482,7 @@ internal class RoughReview(
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
     override fun close() {
         if (closed) return
+        saveNote()
         labelDir?.let { dir ->
             Toolkit.getDefaultToolkit().removeAWTEventListener(actionListener)
             // "Accept all" checks the points just before the close: the complete mark needs the points of now.
@@ -3847,6 +3945,9 @@ internal class RoughReview(
 
         /** The kept mark of a collapsed list, with the other kept choices of the review ([ReviewPoints.overlayLayers]). */
         const val SIDE_COLLAPSED = "review-side-collapsed"
+
+        /** Step 5, part 5: the rows of the note field. */
+        const val NOTE_ROWS = 2
 
         /** Step 5, part 3: the kept choice "the court image is hidden" (C). */
         const val COURT_HIDDEN = "review-court-hidden"

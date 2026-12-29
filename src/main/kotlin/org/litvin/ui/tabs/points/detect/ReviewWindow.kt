@@ -104,11 +104,6 @@ internal interface ReviewHost : ReviewPoints {
      */
     fun roughOnly(): Boolean = false
 
-    /** The note of the user about the detection of the clip. */
-    fun noteOf(pointId: String): String = ""
-
-    fun setNote(pointId: String, text: String) {}
-
     /** The name of the [ReviewTab] that the user had open the last time, or null. */
     fun reviewTab(): String? = null
 

@@ -42,8 +42,12 @@ internal class PointsReviewLab(
     private var recordDetections: Map<String, PointDetection> = emptyMap()
     private var detectNotes: Map<String, DetectNote> = emptyMap()
 
+    /** The project folder of the last [load], or null. */
+    private var loaded: File? = null
+
     /** Reads the records of the imports and the notes of the project. */
     private fun load(dir: File) {
+        loaded = dir
         recordNearPlayers = runCatching { DetectImportLab.nearPlayersOfRecords(dir) }.getOrDefault(emptyMap())
         recordDetections = runCatching { DetectImport.detectionsOfRecords(dir) }.getOrDefault(emptyMap())
         detectNotes = runCatching { DetectNotes.read(dir) }.getOrDefault(emptyMap())
@@ -52,6 +56,7 @@ internal class PointsReviewLab(
     override fun erased() {
         recordNearPlayers = emptyMap()
         recordDetections = emptyMap()
+        loaded = null
     }
 
     override fun pointDeclined(point: PointV1) {
@@ -73,6 +78,18 @@ internal class PointsReviewLab(
 
     override fun pointRestored(pointId: String) {
         projectDir()?.let { dir -> runCatching { DetectDeclined.remove(dir, pointId) } }
+    }
+
+    override val labTools: Boolean get() = !roughOnly()
+
+    override fun noteOf(pointId: String): String {
+        projectDir()?.takeIf { it != loaded }?.let(::load)
+        return host.noteOf(pointId)
+    }
+
+    override fun setNote(pointId: String, text: String) {
+        projectDir()?.takeIf { it != loaded }?.let(::load)
+        host.setNote(pointId, text)
     }
 
     override fun openReview(

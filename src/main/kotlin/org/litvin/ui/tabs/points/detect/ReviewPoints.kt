@@ -110,6 +110,11 @@ internal interface ReviewPoints {
      */
     fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {}
 
+    /** The note of the user about the detection of the clip (lab data: only the lab tools show it). */
+    fun noteOf(pointId: String): String = ""
+
+    fun setNote(pointId: String, text: String) {}
+
     /** The warnings of the newest detection result, for example "no court found". The window shows them at the top. */
     fun warnings(): List<String> = emptyList()
 

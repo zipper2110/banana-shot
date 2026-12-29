@@ -143,6 +143,12 @@ class RoughReviewTest {
                 if (p.id in pointIds && p.auto != null && near != null) p.copy(auto = p.auto.copy(nearPlayer = 3 - near)) else p
             }
         }
+        /** Step 5, part 5: the notes of the lab tools. */
+        val notes = mutableMapOf<String, String>()
+        override fun noteOf(pointId: String) = notes[pointId].orEmpty()
+        override fun setNote(pointId: String, text: String) {
+            notes[pointId] = text
+        }
         override fun warnings() = warningList
         override fun overlayLayers() = layers
         override fun setOverlayLayers(layers: Set<String>) {
@@ -1956,12 +1962,12 @@ class RoughReviewTest {
         }
     }
 
-    private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, block: Opened.() -> Unit) {
+    private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, block: Opened.() -> Unit) {
         SwingUtilities.invokeAndWait {
             val host = Host(points)
             val player = Player()
             lateinit var opened: Opened
-            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }) {
+            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }, labTools = labTools) {
                 opened.closedCalls++
             }
             opened = Opened(window, host, player)
@@ -2059,6 +2065,30 @@ class RoughReviewTest {
                 window.selectPoint("a")
                 assertEquals(false, window.courtShown)
                 assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `step 5 - only the lab tools show the Expert texts and the note of an Advanced point`() {
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(null, window.expertTextForTest)
+            }
+            advancedReview(points, dir, paid = true, labTools = true) {
+                window.selectPoint("a")
+                assertTrue(window.expertTextForTest!!.isNotBlank())
+                window.typeNoteForTest("the return was out")
+                assertEquals("the return was out", host.notes["a"])
+                window.selectPoint("d")                                                  // no detection: no Expert parts
+                assertEquals(null, window.expertTextForTest)
+            }
+        }
+        advancedProject("basic") { dir, points ->
+            advancedReview(points, dir, paid = true, labTools = true) {
+                window.selectPoint("a")
+                assertEquals(null, window.expertTextForTest)
             }
         }
     }

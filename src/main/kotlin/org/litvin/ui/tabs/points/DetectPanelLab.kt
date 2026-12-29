@@ -19,6 +19,14 @@ internal interface DetectPanelLab {
     /** The clip with [pointId] came back (Undo of a decline). */
     fun pointRestored(pointId: String)
 
+    /** Step 5 of the advanced plan: true with the lab tools (decision 5: Expert, evidence texts and notes). */
+    val labTools: Boolean get() = false
+
+    /** The note of the user about the detection of the clip (lab data). */
+    fun noteOf(pointId: String): String = ""
+
+    fun setNote(pointId: String, text: String) {}
+
     /** All clips of the project were erased. */
     fun erased()
 

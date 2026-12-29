@@ -1980,6 +1980,61 @@ class RoughReviewTest {
         }
     }
 
+    @Test
+    fun `step 4 - an accepted possible point of an Advanced result gets its winner and its near player, and the record keeps its id`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val paid = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
+        val dir = Files.createTempDirectory("advanced-possible").toFile()
+        try {
+            val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            val rows = points.indices.map { org.litvin.autodetect.DetectedRally(start = 10.0 + it * 20, end = 20.0 + it * 20) }
+            val finds = listOf(org.litvin.autodetect.DeepFind(toss = 25.0, end = 29.0, serverNear = true, serveSide = "deuce", serveSure = true))
+            // The Advanced values of the possible point (made-up): player 2 wins, player 1 is at the near end
+            val possible = org.litvin.autodetect.DetectedRally(
+                id = "cand:deep:25000", start = 24.44, end = 29.0, winner = "P2", confidence = 0.9, p1Near = true,
+                serverNear = true, serveSide = "deuce",
+            )
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "advanced"), rallies = rows, possible = listOf(possible),
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, List<Double?>(100) { 0.0 }))),
+                    deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 4, finds = finds),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-29T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals(listOf("cand:deep:25000"), window.removedIds)
+                    list.selectedIndex = 0
+                    key("G")
+                    key("R")
+                    val added = host.points().single { it.id !in points.map(PointV1::id) }
+                    assertEquals(Outcome.P2, host.winners[added.id])
+                    assertEquals(90, added.auto?.winnerPercent)
+                    assertEquals(1, added.auto?.nearPlayer)
+                    assertEquals(true, added.auto?.checked)
+                    val record = org.litvin.autodetect.DetectDeclined.read(dir).single { it.addedId == added.id }
+                    assertEquals("cand:deep:25000", record.candidateId)
+                    val detection = org.litvin.autodetect.DetectImport.detectionsOfRecords(dir).getValue(added.id)
+                    assertEquals(org.litvin.autodetect.DetectLevel.ADVANCED, detection.level)
+                    assertEquals("P2", detection.rally.winner)
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+            if (paid == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid)
+        }
+    }
+
     /**
      * The first-server question at point 1 of 3 games of 4 points, the answer [answer], with the server marks [marks] in
      * the score before it: the servers of the first point of each game, and the server marks after the answer.

@@ -2805,13 +2805,17 @@ internal class RoughReview(
         val start = maxOf(lower, row.pointStartMs - settings.padBeforeMs.toLong(), 0L)
         val end = minOf(upper, total, row.pointEndMs + settings.padAfterMs.toLong())
         val id = org.litvin.points.EdlIO.generateId()
-        val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = AutoMarkV1(AutoKind.RALLY, checked = true))
-        if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, Outcome.NONE)) {
+        // Step 4 (auto-detect): a possible point of an Advanced result gives its winner and its near player
+        val accepted = newestRun?.let { (record, result) ->
+            org.litvin.autodetect.DetectImport.possibleOf(result, row)?.let { org.litvin.autodetect.DetectImport.acceptValues(it, record.swapped, settings) }
+        }
+        val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = accepted?.mark ?: AutoMarkV1(AutoKind.RALLY, checked = true))
+        if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, accepted?.outcome ?: Outcome.NONE)) {
             say(tr("detect.review.noRoom"))
             return null
         }
         val recordId = "cand-$id"
-        runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true, addedId = id)) }
+        runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true, addedId = id, candidateId = row.pointId)) }
         pushUndo(UndoStep.CandidateDone(recordId, id))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()

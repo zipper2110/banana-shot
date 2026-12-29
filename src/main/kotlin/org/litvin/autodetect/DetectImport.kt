@@ -12,6 +12,7 @@ import org.litvin.scoring.PointDetails
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringEngine
+import org.litvin.shared.util.Edition
 import org.litvin.shared.util.Timecode
 import java.io.File
 import java.time.LocalDateTime
@@ -128,6 +129,9 @@ data class PointDetection(
     val importFile: String? = null,
     val level: DetectLevel = DetectLevel.MEDIUM,
 )
+
+/** Step 4 (auto-detect): the [mark] and the winner ([outcome]) of a point that the user made from a possible point. */
+data class AcceptedValues(val mark: AutoMarkV1, val outcome: Outcome)
 
 /** Changes the result of a detection run into clips of the project. */
 object DetectImport {
@@ -508,8 +512,8 @@ object DetectImport {
      * 2 modes"). So its clips get no winner, server or fault clip, a later Medium import can fill them
      * ([upgradableClips]), and the review shows no shots.
      */
-    fun importRallies(result: DetectResult): List<DetectedRally> =
-        if (DetectLevel.ofResult(result.settings) != DetectLevel.BASIC) result.rallies
+    fun importRallies(result: DetectResult, paid: Boolean = Edition.isPaid): List<DetectedRally> =
+        if (levelOf(result, paid) != DetectLevel.BASIC) result.rallies
         else splitAtParts(
             // A197 item 32: the Rough runner gives the server end and the serve side of each row
             result.rallies.map {
@@ -520,6 +524,47 @@ object DetectImport {
             },
             result.parts,
         )
+
+    /**
+     * The level of [result] for the import and the review. Step 4 (auto-detect, decision 2 of the plan): the free app
+     * reads an Advanced result as a Basic one. It keeps the file and the data: it does not change or delete them.
+     */
+    fun levelOf(result: DetectResult, paid: Boolean = Edition.isPaid): DetectLevel =
+        DetectLevel.ofResult(result.settings).let { if (it == DetectLevel.ADVANCED && !paid) DetectLevel.BASIC else it }
+
+    /** The time limit for a match of a possible point by its start, for a record with no [DeclinedPoint.candidateId]. */
+    private const val POSSIBLE_START_S = 0.05
+
+    /**
+     * Step 4 (auto-detect): the Advanced values of the possible point [record] in [result], or null (a Basic result, the
+     * free app, or no such possible point). The id ([DeclinedPoint.candidateId], else [DeclinedPoint.pointId]) finds it;
+     * a record of before with no id finds the possible point of the deep search with the same start (within 0.05 s).
+     */
+    fun possibleOf(result: DetectResult, record: DeclinedPoint, paid: Boolean = Edition.isPaid): DetectedRally? {
+        if (levelOf(result, paid) != DetectLevel.ADVANCED || result.possible.isEmpty()) return null
+        val id = record.candidateId ?: record.pointId
+        result.possible.firstOrNull { it.id != null && it.id == id }?.let { return it }
+        if (record.candidateId != null || record.source != DeclinedPoint.SOURCE_DEEP) return null
+        val start = record.rallyStart ?: (record.pointStartMs / 1000.0)
+        return result.possible.firstOrNull { it.id?.startsWith(DeepFinds.DEEP_ID) == true && kotlin.math.abs(it.start - start) <= POSSIBLE_START_S }
+    }
+
+    /**
+     * Step 4 (auto-detect): the mark and the winner of a point that the user made from the possible point [rally] (its
+     * Advanced values), with the rules of [plan]: the winner only with [DetectSettings.addWinners] and enough
+     * confidence; [swapped] as in [plan]. The mark is checked: the user accepted it.
+     */
+    fun acceptValues(rally: DetectedRally, swapped: Boolean, settings: DetectSettings): AcceptedValues {
+        val s = settings.normalized()
+        val percent = rally.confidence?.let { (it * 100).roundToInt().coerceIn(50, 100) }
+        val winner = when (rally.winner.takeIf { s.addWinners && percent != null && percent >= DetectSettings.MIN_WINNER_PERCENT }) {
+            "P1" -> if (swapped) Outcome.P2 else Outcome.P1
+            "P2" -> if (swapped) Outcome.P1 else Outcome.P2
+            else -> Outcome.NONE
+        }
+        val kind = if (rally.kind == "short") AutoKind.SHORT else AutoKind.RALLY
+        return AcceptedValues(AutoMarkV1(kind, percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swapped), checked = true), winner)
+    }
 
     /** True when player 1 of the detection is player 2 of the project in [rally]: the swap of its look, else [swapped]. */
     fun swappedOf(rally: DetectedRally, swapped: Boolean, lookSwaps: List<Boolean>?): Boolean =
@@ -563,7 +608,7 @@ object DetectImport {
             runCatching {
                 val record = DetectJson.mapper.readValue(file, ImportRecord::class.java)
                 val result = DetectResult.read(File(folder, record.resultFile))
-                val level = DetectLevel.ofResult(result.settings)
+                val level = levelOf(result)
                 val rallies = importRallies(result)
                 record.rows.forEach { row ->
                     val id = row.pointId ?: return@forEach
@@ -582,7 +627,8 @@ object DetectImport {
                 }
             }
         }
-        found.putAll(deepDetections(DetectDeclined.read(projectDir)))
+        val newest = runCatching { newestRun(projectDir)?.second }.getOrNull()
+        found.putAll(deepDetections(DetectDeclined.read(projectDir), newest))
         return found
     }
 
@@ -590,8 +636,13 @@ object DetectImport {
      * B-83: the detected rows of the points that the user made from sure finds of the deep search ([DeclinedPoint.deepDetection]),
      * by point id. The serve check of the review uses their server end and serve side as those of a row.
      */
-    fun deepDetections(records: List<DeclinedPoint>): Map<String, PointDetection> =
-        records.mapNotNull { r -> r.deepDetection()?.let { rally -> r.addedId!! to PointDetection(rally, swapped = false, level = DetectLevel.BASIC) } }.toMap()
+    fun deepDetections(records: List<DeclinedPoint>, result: DetectResult? = null): Map<String, PointDetection> =
+        records.mapNotNull { r ->
+            // Step 4 (auto-detect): an accepted possible point of an Advanced result has its Advanced values
+            val advanced = result?.takeIf { r.candidate && r.addedId != null }?.let { possibleOf(it, r) }
+            if (advanced != null) return@mapNotNull r.addedId!! to PointDetection(advanced, swapped = false, level = DetectLevel.ADVANCED)
+            r.deepDetection()?.let { rally -> r.addedId!! to PointDetection(rally, swapped = false, level = DetectLevel.BASIC) }
+        }.toMap()
 
     /** The newest result file of the project, or null when the project has none. */
     fun latestResult(projectDir: File): File? =

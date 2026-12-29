@@ -455,14 +455,20 @@ class DetectImportTest {
     @Test
     fun `the detection of a clip has the level of the run of its result`() {
         val dir = Files.createTempDirectory("detect-import").toFile()
+        // Step 4 (auto-detect): only the paid app reads an Advanced result as Advanced; the free app reads it as Basic
+        val paid = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
         try {
             val file = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, "result-1.json")
             DetectJson.mapper.writeValue(file, result(rally(10.0, 20.0)).copy(settings = mapOf("ballPass" to true, "level" to "advanced")))
             DetectImport.apply(dir, file, DetectSettings())
             val id = EdlIO.readForProjectDir(dir.absolutePath).points.single().id
             assertEquals(DetectLevel.ADVANCED, DetectImport.detectionsOfRecords(dir).getValue(id).level)
+            System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "false")
+            assertEquals(DetectLevel.BASIC, DetectImport.detectionsOfRecords(dir).getValue(id).level)
         } finally {
             dir.deleteRecursively()
+            if (paid == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid)
         }
     }
 

@@ -711,6 +711,11 @@ internal class RoughReview(
         iconTextGap = 6
     }
 
+    /** Step 5, part 3: "Court image" (C) shows or hides the court image on the video. */
+    private val courtButton = button(
+        tr("detect.review.courtImage"), Material2MZ.SPORTS_TENNIS, "review-court", tr("detect.review.courtImageTip"), keys = listOf("C"),
+    ) { toggleCourt() }
+
     /** Step 5, part 2: the line over the winner buttons; it shows only for a point of an Advanced result. */
     private val advancedLine = ChipLine().apply {
         name = "review-advanced-line"
@@ -718,8 +723,64 @@ internal class RoughReview(
         add(nearLabel)
         add(swapButton)
         add(detectedLabel)
+        add(courtButton)
         isVisible = false
     }
+
+    /**
+     * Step 5, part 3 (layout A, the user, 2026-12-29): the court image at the top right of the video, with the bounces
+     * and the last event ([ReviewCourtOverlay]). Only a point of an Advanced result with shots has it. "2nd serve" is a
+     * chip of the review ([videoChips]), so the court does not show it again.
+     */
+    private val court = ReviewCourtOverlay().apply { secondServeChip = false }
+
+    /** The point and the rally of the court image now, or null: no court image. */
+    private var courtOf: Pair<String, org.litvin.autodetect.DetectedRally>? = null
+
+    /** The shots of the court image now. */
+    private var courtShots: List<ShotView> = emptyList()
+
+    /** The state of the court image that the video shows now ([drawBoard]), or null for no court image. */
+    private var shownCourt: String? = null
+
+    /** True when the user hid the court image (C). The review keeps the choice with its other kept choices. */
+    private val courtHidden: Boolean get() = COURT_HIDDEN in host.overlayLayers()
+
+    /** True when the video shows the court image of the selected point. */
+    internal val courtShown: Boolean get() = courtOf != null && !courtHidden
+
+    /** C and "Court image": hides or shows the court image. */
+    private fun toggleCourt() {
+        if (courtOf == null) return
+        val kept = host.overlayLayers()
+        host.setOverlayLayers(if (courtHidden) kept - COURT_HIDDEN else kept + COURT_HIDDEN)
+        drawBoard(player.currentTimeMs(), force = true)
+    }
+
+    /** Step 5, part 3: the court image of [point] (null: none). It shows only with shots of an Advanced result. */
+    private fun setCourtPoint(point: PointV1?) {
+        val detection = point?.let { detections[it.id] }
+        val rally = point?.let { advancedRally(it.id) }?.takeIf { it.chain?.shots.orEmpty().isNotEmpty() }
+        val next = if (point != null && detection != null && rally != null) point.id to rally else null
+        courtButton.isVisible = next != null
+        if (next == courtOf) return
+        courtOf = next
+        courtShots = if (next == null) emptyList() else ShotViews.of(rally!!, AdvancedReview.nearPlayer(point!!, detection!!), host.players)
+        court.setPoint(rally, courtShots, emptyList(), point?.startMs?.toLong() ?: 0L, point?.endMs?.toLong() ?: 0L)
+        drawBoard(player.currentTimeMs(), force = true)
+    }
+
+    /** The state of the court image at [nowMs]: the shots that ended, and the last event. Null: no court image. */
+    private fun courtStateAt(nowMs: Long): String? {
+        if (!courtShown) return null
+        court.setTime(nowMs)
+        val ended = courtShots.count { !it.afterPoint && it.endMs != null && it.endMs <= nowMs }
+        return "${courtOf?.first}|$ended|${court.eventText}"
+    }
+
+    /** Step 5, part 3: the last event of the court image, or null when the video shows no court image. For the tests. */
+    internal val courtEventForTest: String?
+        get() = if (!courtShown) null else court.setTime(player.currentTimeMs()).let { court.eventText }
 
     /** Shows only the open points with a winner that is not sure, or all rows again (the count above the list). */
     internal fun toggleNotSure() {
@@ -1293,6 +1354,7 @@ internal class RoughReview(
         bind("shift R") { previousPoint() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
+        bind("C") { toggleCourt() }
         bind(AppShortcuts.TOGGLE_FAVORITE.keyStroke) { toggleFavoriteSelected() }
         // On macOS also Backspace: the delete key of a Mac keyboard (the user, 2026-12-18)
         AppShortcuts.deleteStrokes().forEach { stroke ->
@@ -1671,6 +1733,7 @@ internal class RoughReview(
         val markupId = if (onRow) null else point?.id
         if (markup != null && markup.pointId != markupId) markup.pointId = markupId
         refreshAdvancedLine(points.firstOrNull { it.id == markupId }.takeIf { gapItem == null })
+        setCourtPoint(points.firstOrNull { it.id == markupId }.takeIf { gapItem == null })
         markup?.pickable = onRow && pickRow() != null
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         // S2 (option B): the tag on the video: the point and its place in the list, or the kind of the row to check
@@ -1931,7 +1994,8 @@ internal class RoughReview(
         val shown = videoChips
         val warning = videoWarning
         val watermark = host.watermark.takeIf { shownWatermark }
-        if (board == null && shown.isEmpty() && warning == null && watermark == null) {
+        val courtOn = courtShown
+        if (board == null && shown.isEmpty() && warning == null && watermark == null && !courtOn) {
             videoWarningBox = null
             player.setPreviewOverlay(null)
             return
@@ -1960,6 +2024,12 @@ internal class RoughReview(
             if (!covered) watermark?.let { events += it.events(area) }
             events += ReviewChipsAss.eventsOf(chips)
             label?.let { events += ReviewChipsAss.eventsOf(listOf(it)) }
+            // Step 5, part 3: the court image at the top right, under a board at the top right
+            if (courtOn) {
+                court.board = board
+                court.setTime(player.currentTimeMs())
+                events += court.events(area)
+            }
             events
         })
     }
@@ -1973,9 +2043,11 @@ internal class RoughReview(
         if (closed) return
         val board = host.scoreboardAt(nowMs)
         val watermark = host.watermark?.isShown == true
-        if (!force && board == shownBoard && watermark == shownWatermark) return
+        val courtState = courtStateAt(nowMs)
+        if (!force && board == shownBoard && watermark == shownWatermark && courtState == shownCourt) return
         shownBoard = board
         shownWatermark = watermark
+        shownCourt = courtState
         showOverlay()
     }
 
@@ -3764,6 +3836,9 @@ internal class RoughReview(
 
         /** The kept mark of a collapsed list, with the other kept choices of the review ([ReviewPoints.overlayLayers]). */
         const val SIDE_COLLAPSED = "review-side-collapsed"
+
+        /** Step 5, part 3: the kept choice "the court image is hidden" (C). */
+        const val COURT_HIDDEN = "review-court-hidden"
 
         const val DOCK_GAP = 8
 

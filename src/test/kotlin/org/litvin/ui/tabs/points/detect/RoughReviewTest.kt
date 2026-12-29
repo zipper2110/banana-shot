@@ -1923,7 +1923,14 @@ class RoughReviewTest {
                 PointV1(id = "d", startMs = 70_000, endMs = 80_000),
             )
             val rallies = listOf(
-                org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3, p1Near = true),
+                // the shots of the shot chain: the serve of the near player (in, 150 km/h), the return of the far player (net)
+                org.litvin.autodetect.DetectedRally(
+                    start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3, p1Near = true,
+                    chain = org.litvin.autodetect.ShotChain(shots = listOf(
+                        org.litvin.autodetect.ChainShot(t = 11.0, near = true, end = "in", kmh = 150.0, court = listOf(1.0, 4.0), tEnd = 11.6),
+                        org.litvin.autodetect.ChainShot(t = 12.0, near = false, end = "net", tEnd = 12.7),
+                    )),
+                ),
                 // a 2nd serve: the detection saw a fault before the start
                 org.litvin.autodetect.DetectedRally(
                     start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1, p1Near = true,
@@ -2011,6 +2018,41 @@ class RoughReviewTest {
                 // the near end and the detected winner follow the swap
                 assertEquals(listOf(tr("detect.review.near", "name" to "Bea"),
                     tr("detect.review.detected", "name" to "Bea", "sure" to tr("detect.review.detected.likely"))), window.advancedLineForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `step 5 - the court image shows on the video for a point with shots, and C hides it`() {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertTrue(window.courtShown)
+                assertTrue(window.find("review-court")!!.isVisible)
+                val with = player.overlay!!.assEvents(area).size
+                player.seek(11_700)                                                      // the serve bounced in
+                assertTrue(window.courtEventForTest!!.contains("150"))
+                key("C")
+                assertEquals(false, window.courtShown)
+                assertTrue(player.overlay == null || player.overlay!!.assEvents(area).size < with)
+                key("C")
+                assertTrue(window.courtShown)
+                window.selectPoint("b")                                                  // no shots: no court image, no button
+                assertEquals(false, window.courtShown)
+                assertEquals(false, window.find("review-court")!!.isVisible)
+            }
+        }
+        advancedProject("basic") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(false, window.courtShown)
+            }
+        }
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = false) {
+                window.selectPoint("a")
+                assertEquals(false, window.courtShown)
             }
         }
     }

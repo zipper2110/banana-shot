@@ -22,6 +22,11 @@ Settings (JSON file, all optional):
                (shot_chain.POSE10). Default false, not in result.json "settings" unless the file sets it.
   pose10       A140: true: the pose10 stage (NVIDIA GPU only; else a warning and no stage). Default false, and not in
                result.json "settings" unless the file sets it.
+  rows         the file result.json of the basic detection of the app (given_rows.py): the clips, the servers, the serve
+               sides and the possible points come from it, and the run adds the winners, the shots and the faults. No
+               image stage and no rally model. The chain adds, removes and moves no clip. "possible" of result.json
+               has the possible points with the values of a second pass of the chain. One video file and singles only.
+               Not in the defaults: a run without this setting is the run of before.
   parallel     A129: true (default, not in result.json "settings" unless the file sets it): side processes run
                audio, image, pose and the court stages beside the ball stage (detect_side.py). false: one stage
                after the other, as before. Both give the same result.json.
@@ -1787,6 +1792,10 @@ def main():
     if os.path.exists(KEYS_FILE) and not a.force:
         STAGE_KEYS.update(json.load(open(KEYS_FILE)))
     vid = check_video(work, a.video)
+    basic = given = None                             # the setting "rows": the basic result, and its clips (given_rows.py)
+    if cfg.get("rows"):
+        import given_rows
+        basic = given_rows.load(cfg["rows"], vid)
     VIDEO.update(video_format(a.video))                # E200: before each ball tag of this run
     if a.adopt_keys:
         import lab
@@ -1863,6 +1872,12 @@ def main():
     RANGE = match_range(cfg.get("range"), n)   # A81: the ball, net and flights stages and the rallies use only the range
     if RANGE is not None:
         say(f"match range: {RANGE[0]} s to {RANGE[1]} s of {n} s (A81)")
+    if basic is not None:
+        given = given_rows.given(basic, n)
+        say(f"rows: {len(given.rows)} clips and {len(given.possible)} possible points of the basic detection")
+        far = [r for r in given.rows if RANGE is not None and (r["end"] <= RANGE[0] or r["start"] >= RANGE[1])]
+        if far:
+            warn(f"{len(far)} clips of the basic detection are outside the match range of this run: they get no winner.")
 
     # ---- audio and image features
     model_name = "base"
@@ -1883,7 +1898,8 @@ def main():
         side = detect_side.Side(say, side_record, lambda: court_problem(W("court_track.json")))
     else:
         stage("audio", [W("feat_audio.npy"), W("feat_mel.npy")], stage_audio, a.force, stage_key("audio"))
-        stage("image", [W("feat_dino.npy")], stage_image, a.force, stage_key("image"))
+        if basic is None:                            # only the rally model reads the image features
+            stage("image", [W("feat_dino.npy")], stage_image, a.force, stage_key("image"))
         save_times()
 
     def court_follow():
@@ -1906,7 +1922,7 @@ def main():
         out = {"audio": [W("feat_audio.npy"), W("feat_mel.npy")], "image": [W("feat_dino.npy")],
                "court": [W("court_track.json")], "court2": [W("court_track_refined.json")], "pose": [W("pose.npy")]}
         keys = {"audio": stage_key("audio"), "image": stage_key("image"), "court": court_key, "pose": pose_key()}
-        feats = [s for s in ("audio", "image") if must_run(s, out[s], a.force, keys[s])]
+        feats = [s for s in ("audio", "image") if (basic is None or s != "image") and must_run(s, out[s], a.force, keys[s])]
         court_runs = must_run("court", out["court"], a.force, court_key)
         problem = None if court_runs else court_problem(W("court_track.json"))
         court2 = court_runs
@@ -1958,7 +1974,8 @@ def main():
             side.start("features", c, c[-1], pose_go=(True if pose and not court_runs else None))
         else:                                        # the serial stages, in the serial order
             stage("audio", out["audio"], stage_audio, a.force, keys["audio"])
-            stage("image", out["image"], stage_image, a.force, keys["image"])
+            if basic is None:
+                stage("image", out["image"], stage_image, a.force, keys["image"])
         if not mode["court"]:
             return None                              # main: the serial court stages
         if court_runs:
@@ -2301,9 +2318,9 @@ def main():
     import rally_model, chain
     chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])     # G12: the settings, not the environment
     chain.sc.POSE10 = bool(cfg.get("pose10Chain"))     # A140: the winner flip by the pose hitter (off; not in RUN_DEFAULTS)
-    if ball_ok and rally_model.uses_players(model_name) and not stage_players(work, a, warn):     # A142
+    if given is None and ball_ok and rally_model.uses_players(model_name) and not stage_players(work, a, warn):     # A142
         model_name = "ball"
-    if not ball_ok:                                   # A164: the Rough model (rally_model.ROUGH_DELTA)
+    if given is None and not ball_ok:                 # A164: the Rough model (rally_model.ROUGH_DELTA)
         model_name = rally_model.rough_name()
         if "dinodelta" in rally_model.MODELS[model_name] and not os.path.exists(W("feat_dinodelta.npy")):
             warn("No feat_dinodelta.npy: the rallies use the base model.")
@@ -2314,39 +2331,52 @@ def main():
     say("@stage rallies start")
     t = time.time()
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None
-    prob = rally_model.predict(MID, model_name, flights=None if full is None else full["flights"])
-    STAGE_KEYS["rallies"] = rally_key(model_name)
-    save_keys()
-    np.save(W(f"rally_prob_{model_name}.npy"), prob.astype(np.float32))
+    if given is None:
+        prob = rally_model.predict(MID, model_name, flights=None if full is None else full["flights"])
+        STAGE_KEYS["rallies"] = rally_key(model_name)
+        save_keys()
+        np.save(W(f"rally_prob_{model_name}.npy"), prob.astype(np.float32))
+    else:                                             # the clips of the basic detection: no rally model
+        prob, model_name = given.prob, basic.get("rallyModel")
+        STAGE_KEYS["rallies"] = content_key("rows", files=[cfg["rows"]])
+        save_keys()
     seg, serves = chain.segments(prob, full, cfg) if RANGE is None else chain.segments(prob, full, cfg, *RANGE)
+    if given is not None:                             # only the serve events are from chain.segments
+        seg = [given_rows.seg(r, prob) for r in given.rows]
     STAGE_S["rallies"] = round(time.time() - t, 1)
     say("@stage rallies done", STAGE_S["rallies"])
 
     # ---- pose10 (A140, off by default): poses at 10 fps in the rally windows. An error gives a warning; the run goes on.
     if ball_ok and seg and cfg.get("pose10"):
-        stage_pose10(work, a, cfg, seg, warn)
+        stage_pose10(work, a, cfg, seg if given is None else sorted(seg + [given_rows.seg(r, prob) for r in given.possible]), warn)
 
     # ---- winners. G13: from here an exception gives a partial result with the rallies that are ready.
     out, partial = chain.rally_rows(seg), False
+    possible = []                                     # the possible points of the basic detection (setting "rows")
+    if given is not None:
+        out, possible = [dict(r) for r in given.rows], [dict(r) for r in given.possible]
     try:
-        if ball_ok and seg:
+        if ball_ok and (seg or possible):
             say("@stage winners start")
             t = time.time()
             chain.FAULTS.clear()
-            out = chain.winners(MID, seg, full, serves, prob=prob)
+            if given is None:
+                out = chain.winners(MID, seg, full, serves, prob=prob)
+            else:
+                out, possible = given_rows.run(given, lambda s, keep: chain.winners(MID, s, full, serves, prob=prob, given=keep))
             for text in chain.fault_texts():
                 warn(text)
             STAGE_S["winners"] = round(time.time() - t, 1)
             say("@stage winners done", STAGE_S["winners"])
         if ball_ok:
             try:
-                add_views(work, out, n)
+                add_views(work, out + possible, n)
             except Exception as e:        # with no view, the app shows the picture of the rally start
                 traceback.print_exc()
                 warn(f"No player pictures ({type(e).__name__}: {e}). The player question shows the picture of the rally start.")
             try:
                 net = load_net_events(work)
-                add_net_hits(out, net)
+                add_net_hits(out + possible, net)
                 write_overlay(work, n, full, serves, net)
             except Exception as e:        # the overlay is a debug view: the result is more important
                 traceback.print_exc()
@@ -2368,6 +2398,10 @@ def main():
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,
            "videoFormat": dict(VIDEO, ballDecode="10-bit decode (decode10.py)" if VIDEO["bits"] > 8 else "ball_wasb"),
            "rallies": out}
+    if given is not None:                              # the setting "rows": see given_rows.py
+        res["possible"] = possible
+        res["rowsFrom"] = given_rows.record(given, cfg["rows"])
+        res.update({k: basic[k] for k in given_rows.COPY if basic.get(k) is not None})
     if recovery(work):                                 # A134: the tries of the guard (lab data, not a user warning)
         res["recovery"] = recovery(work)
     if FALLBACK:                                       # A132: for the lab (not a user warning); only after a fallback

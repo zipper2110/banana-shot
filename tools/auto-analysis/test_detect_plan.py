@@ -129,6 +129,15 @@ class Plan(unittest.TestCase):
         for s in ("court", "ball", "flights", "pose", "winners"):
             self.assertEqual(p[s][:2], ("none", "noBall"), s)
 
+    def test_the_rows_of_the_basic_detection_need_no_image_stage(self):
+        self.valid_folder()
+        os.remove(self.w("feat_dino.npy"))
+        self.assertEqual(self.plan()["image"][:2], ("missing", "nofile"))
+        self.settings = {"rows": "basic.json"}
+        p = self.plan()
+        self.assertEqual(p["image"][:2], ("none", "rows"))
+        self.assertEqual(p["ball"][:2], ("valid", "cache"))
+
     def seconds_of(self):
         return {json.loads(x.split(" ", 1)[1])["stage"]: json.loads(x.split(" ", 1)[1])["seconds"] for x in self.lines[:-1]}
 

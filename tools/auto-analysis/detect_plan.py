@@ -148,7 +148,10 @@ def plan(a, d=None):
     if cfg.get("pose10"):
         guess["pose10"] = pose_device.dense_seconds(n)
     judge("audio", [W("feat_audio.npy"), W("feat_mel.npy")], d.stage_key("audio"))
-    judge("image", [W("feat_dino.npy")], d.stage_key("image"))
+    if cfg.get("rows"):                              # the clips of the basic detection: no rally model reads the image features
+        none(["image"], "rows")
+    else:
+        judge("image", [W("feat_dino.npy")], d.stage_key("image"))
     ball_ok = bool(cfg["ballPass"])
     if not ball_ok:
         none(["court", "court2", "ball", "netmask", "netband", "flights", "netevents", "wasbf", "pose"], "noBall")

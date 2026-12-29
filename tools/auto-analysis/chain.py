@@ -433,9 +433,9 @@ def load_pose10(mid, out):
     return np.load(f) if os.path.exists(f) else None
 
 
-def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
+def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None):
     """The evidence of each rally of seg (start, end, prob). p: the parameters of the old ball rule. prob: the GRU
-    probability of each second, for the rally end detector (None: the evidence uses the GRU end)."""
+    probability of each second, for the rally end detector (None: the evidence uses the GRU end). given: see winners()."""
     out = lab.mdir(mid)
     n = lab.n_seconds(mid)
     pose = lab.pose_by_second(out, n)                # the poses of the picture of each second (G2)
@@ -454,7 +454,9 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
     hits = rally_end.load_hits(out)
     p10 = load_pose10(mid, out)                      # A140: the 10 fps poses (None: no pose10 stage)
     gru = prob
-    for (a, b, prob) in seg:
+    for k, (a, b, prob) in enumerate(seg):
+        g_near, g_right = (None, None) if given is None else given[k]     # the server and the x side that the row keeps
+        own = serves if g_near is None else [e for e in serves if bool(e[1]) == g_near]      # the serve events of its server
         # E60: the end of the winner evidence (the window of the flights and the time cut). The row keeps the GRU end b.
         t_end = rally_end.end(mid, a, b, full, nets, gru, hits, T_CUT_E2E) if END_MODEL else b
         fls = [full["flights"][i] for i in np.nonzero((fl_t0 >= a - 1.0) & (fl_t0 <= t_end + 2.5))[0]]
@@ -467,8 +469,10 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         if sc.SERVE_START != "0":                    # E164: the serve events of the window for shot_chain.serve_start
             pt["serves"] = [e for e in serves if a - 1.0 <= e[0] <= t_end + 2.5]
         if "s" in sc.SERVE_BOX:                      # A96: the serve side (A55) for the service box of the chain
-            pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, serves, a, None,
+            pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, own, a, g_near,
                                               feet=True)          # A167: (near, x > 0, from the feet) for the box side
+            if g_right is not None:                  # the basic detection reads the side from the feet too
+                pt["sideServe"] = (g_near, g_right, True)
         q, w, old_case = sc.old_rule(pt, T_CUT_E2E, p)    # G7 step 1: the old rule is in the shot chain
         pw = 0.5 if w is None else (md.case_prob(q, p, mid) if w else 1 - md.case_prob(q, p, mid))
         ch = None
@@ -494,7 +498,9 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         x_srv = float(np.median(xs)) if srv is not None and xs else None
         pose_side = None if x_srv is None or abs(x_srv) < SIDE_X else (srv, x_srv > 0)
         srv_pose = srv                               # A111: the server end of the pose alone
-        ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and (e[2] == "toss" or serve_fact(e))]
+        ev = [e for e in own if a - 1.0 <= e[0] <= a + 2.5 and (e[2] == "toss" or serve_fact(e))]
+        if g_near is not None:
+            srv = g_near
         speed = None
         if ev:
             srv = ev[0][1]
@@ -560,7 +566,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
                      "shots": int(sum(sc.usable(f, p["min_speed"]) and sc.pos_ok(f) and a <= f["t0"] <= b for f in fls)), "poseSide": pose_side})
         if SERVE_POSE_SIDE:                          # A55
             has_court = os.path.exists(os.path.join(out, "court.json"))
-            rows[-1]["sideServe"] = serve_pose_side(mid, pose if has_court else None, serves, a, srv)
+            rows[-1]["sideServe"] = serve_pose_side(mid, pose if has_court else None, own, a, srv) if g_right is None else (g_near, g_right)
             if FAULT_END_Y and not SERVE_END_Y_ON and ev and court_hit(ev[0]):     # A111: the side for the fault rule
                 rows[-1]["sideServeY"] = side_without_court_hits(mid, pose if has_court else None, serves, a, srv_pose)
             if FAULT_FLIGHT_M:                       # A168: the side of the fault rule (a flight only from FAULT_FLIGHT_M)
@@ -644,24 +650,29 @@ def segments(prob, full, cfg, t0=0.0, t1=None):
     return rallies(prob, serves, hi, lo, bool(cfg.get("shortPoints", False)), t0, t1), serves
 
 
-def winners(mid, seg, full, serves, p=PARAMS, prob=None):
+def winners(mid, seg, full, serves, p=PARAMS, prob=None, given=None):
     """Step 2. The result rows of the rallies in seg: evidence; the winner = the evidence (pBall), or with CHAIN_DECODER=1 the score decoder from 0-0 with the server
     not known. Player 1 is the player at the near end in the first rally. The player at the near end comes from
     the shirt colors (identity.py, E22): the decoder gets it as evidence for each rally (E22b). The decoder's own
     state is not usable for the names: right for 30 to 66 %. prob: the GRU probabilities for the rally end
-    detector (E60)."""
+    detector (E60).
+    given (the setting "rows" of detect.py, given_rows.py; None: the way of before): the rallies come from the basic
+    detection. One (server near?, x side of the server > 0?) for each rally of seg, None for a value that is not known.
+    Then the result has one row for each rally of seg in the same order, with the same start and end, and a known
+    server and side stay: the rules that add, remove or move a rally and server_rule do not act on them."""
     import identity
-    rows = evidence(mid, seg, full, serves, p, prob)
-    if SERVE_ANCHOR and prob is not None:
+    keep = given is not None
+    rows = evidence(mid, seg, full, serves, p, prob, given)
+    if SERVE_ANCHOR and prob is not None and not keep:
         add = serve_anchor_segs(rows, serves, full["flights"], prob)
         if add:                                      # the evidence of all rallies again, with the new ones (A46)
             seg = sorted(list(seg) + add, key=lambda s: s[0])
             rows = evidence(mid, seg, full, serves, p, prob)
-    if SECOND_SERVE and prob is not None:
+    if SECOND_SERVE and prob is not None and not keep:
         add = second_serve_segs(rows, serves, full["flights"], prob)
         if add:                                      # the evidence of all rallies again, with the new ones (A38)
             rows = evidence(mid, sorted(list(seg) + add, key=lambda s: s[0]), full, serves, p, prob)
-    if FAULT_OWN:                                    # A127: a fault serve with the other side is a point of its own
+    if FAULT_OWN and not keep:                       # A127: a fault serve with the other side is a point of its own
         add = side_fault_segs(rows, full["flights"])
         if add:                                      # the evidence of all rallies again, with the new ones (as A46)
             own = {a for a, _, _ in add}
@@ -670,13 +681,13 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
             for r in rows:
                 if r["start"] in own:
                     r["ownServe"] = True             # fault_rallies keeps it
-    if FAULT_SIDE:
+    if FAULT_SIDE and not keep:
         rows = fault_rallies(rows, serves)
-    if NO_SERVE_DROP:
+    if NO_SERVE_DROP and not keep:
         rows = [r for r in rows if not (r["prob"] >= 0 and r.get("chain") is not None and not r["chain"]["shots"] and r["serverNear"] is None)]
-    if PLAY_DROP:
+    if PLAY_DROP and not keep:
         rows = [r for r in rows if not play_between(r, serves)]
-    if SHORT_END:                                    # A123: no short row of ball handling
+    if SHORT_END and not keep:                       # A123: no short row of ball handling
         rows = short_end_drop(rows, serves)
     st0 = {(0, 0, 0, 0, -1, srv, True, 0): 0.5 for srv in (1, 2)}
     # A106: with identity.ID_BREAK (CHAIN_ID_BREAK) a clothes change after a pause is a break of the color identity; the
@@ -702,7 +713,7 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
     for i, (r, pp, p1_near) in enumerate(zip(rows, post, near1)):
         near_wins = None if abs(pp - 0.5) < 0.02 else bool(pp > 0.5)
         out.append({
-            "start": start_clamp(r["start"], r["end"], serves) if START_CLAMP else r["start"], "end": r["end"],
+            "start": start_clamp(r["start"], r["end"], serves) if START_CLAMP and not keep else r["start"], "end": r["end"],
             "kind": "short" if r["prob"] < 0 else "rally",
             "prob": None if r["prob"] < 0 else r["prob"], "pNotPoint": r["pNull"],
             "p1Near": p1_near, "pNearWins": pp, "pBall": r["pBall"], "look": look[i],
@@ -720,12 +731,12 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
         if r.get("servePoseGap") is not None:        # A141 P1
             out[-1]["servePoseGap"] = r["servePoseGap"]
     sides = [r.get("sideServe") for r in rows]
-    if let_rule.MODE:                                # A86 (E237): the same-side let rule, off by default (CHAIN_LET_RULE)
+    if let_rule.MODE and not keep:                   # A86 (E237): the same-side let rule, off by default (CHAIN_LET_RULE)
         out, sides = let_rule.apply(mid, out, sides, serves)
-    if serve_gate.MODE:                              # A71 (E232, E233): the gate on by default, parity off (CHAIN_SERVE_GATE)
+    if serve_gate.MODE and not keep:                 # A71 (E232, E233): the gate on by default, parity off (CHAIN_SERVE_GATE)
         out = serve_gate.apply(mid, out, sides)
     if server_rule.FILL:
-        server_rule.apply(mid, out)
+        server_rule.apply(mid, out, [keep and given[i][0] is not None for i in range(len(out))])
     confidence.apply(out, serves)
     for o in out:                                    # A101: after confidence.py (S4), which does not know the reason
         if (o.get("chain") or {}).get("doubt"):

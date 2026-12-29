@@ -70,8 +70,9 @@ def fill(rows, votes):
     return rows
 
 
-def apply(mid, rows):
-    """fill() with the pose votes of the rows of match mid (the poses of each second, lab.pose_by_second)."""
+def apply(mid, rows, fixed=None):
+    """fill() with the pose votes of the rows of match mid (the poses of each second, lab.pose_by_second). fixed: for each
+    row True when its server must stay (the setting "rows" of detect.py): such a row gets no vote. None: no such row."""
     import lab
     pose = lab.pose_by_second(lab.mdir(mid), lab.n_seconds(mid))
-    return fill(rows, [vote(pose, r["start"]) for r in rows])
+    return fill(rows, [(None, None) if fixed is not None and fixed[i] else vote(pose, r["start"]) for i, r in enumerate(rows)])

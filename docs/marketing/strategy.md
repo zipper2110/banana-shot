@@ -192,7 +192,7 @@ The full grouped list is in `docs/marketing/competitors.md`.
 |---|---|---|
 | Do nothing (upload the raw video) | Free, no work | Nobody watches 2 hours of ball pickups |
 | General editors (DaVinci Resolve, Premiere, CapCut, Shotcut) | Cut anything | Long learning curve, no tennis score, the scoreboard is manual work for each point |
-| SwingVision (iPhone, iPad) | AI cuts, stats, line calls | About $180 per year, Apple only, AI errors |
+| SwingVision (iPhone, iPad, Mac, Android) | AI cuts (also in the free plan), stats, line calls, automatic score | The score needs Pro, about $180 per year. No Windows app, a recommended camera position, AI errors |
 | Aero AI, Perfect Swing (iPhone) | AI cuts dead time | Subscription or Apple only, no scoreboard |
 | Scorify, BT Tennis Camera, Scoreboard apps | Score on the video while you record | You must keep score during the match. No dead-time cut |
 | Tennis Studio (Windows, Microsoft Store) | Cut, crop, score overlay from a Garmin watch | Closest competitor. Check its price and quality before you compare |
@@ -760,6 +760,8 @@ reply.
 ## Sources
 
 - SwingVision prices: [App Store listing](https://apps.apple.com/us/app/swingvision-tennis-pickleball/id989461317)
+- SwingVision on Android: [SwingVision blog](https://blog.swing.vision/2026/11/18/swingvision-android/)
+- SwingVision plans: [plan page](https://swing.vision/subscribe)
 - Aero AI: [App Store listing](https://apps.apple.com/us/app/aero-ai/id6744615101)
 - Perfect Swing: [App Store listing](https://apps.apple.com/us/app/id6751231905)
 - Tennis Studio for Windows: [Microsoft Store listing](https://apps.microsoft.com/detail/9mwj0rtzbmqm?hl=en-US)

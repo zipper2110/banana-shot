@@ -180,10 +180,27 @@ Phase 2.
    of the author on YouTube.
 5. SwingVision alternatives for Windows. Done on 2026-10-18:
    `/guides/swingvision-alternatives-windows/`. The page shows the date of
-   the check. Sources, checked on 2026-10-18:
-   - SwingVision: the US App Store page. Apple devices only (iPhone, iPad,
-     Mac). Pro: $179.99 per year (the listing also shows two different
-     monthly prices, so the page gives only the yearly price).
+   the check. Sources, checked on 2026-10-18 (SwingVision: 2026-12-29):
+   - SwingVision: iPhone, iPad, Mac, and Android 13 or later. There is no
+     Windows app. Sources:
+     - Android: `https://blog.swing.vision/2026/11/18/swingvision-android/`.
+       The Android app does not record. The user records with the camera app
+       of the phone and imports the video.
+     - Other cameras (a GoPro is an example) and the camera position:
+       `https://swing.vision/guides/import-existing-footage`.
+       The position is a recommendation for the best results, not a
+       minimum: behind the baseline, at least 5 feet high, both baselines
+       in view.
+     - Plans: `https://swing.vision/subscribe`. The free plan cuts the dead
+       time and shows shot statistics, up to 8 hours per month. The automatic
+       scoring and the full court line calls need Pro. Do not write that all
+       line calls need Pro: the page tells this only of full court calls.
+     - Price: the US App Store page. Pro: $179.99 per year (the listing also
+       shows two different monthly prices, so the page gives only the yearly
+       price).
+     - The pages of `swing.vision` need a browser with JavaScript.
+     - Before 2026-12-29, the page said "Apple devices only" and that the
+       iPhone or iPad must record the match. Do not use these claims again.
    - Rallytics: `https://rallytics.app/`. Windows and Mac, AI rally
      detection, a low-resolution copy goes to the analysis, 2 free hours,
      packs from $4.99, $89.99 per year. No score on its site.
@@ -199,8 +216,9 @@ Phase 2.
      no thumbnail tool.
    Check these facts again every 6 months, or when a user reports a change.
    Change the date on the page and in the JSON-LD (`dateModified`).
-   The Rallytics facts were checked again on 2026-12-24 (see item 8). The
-   facts of SwingVision and Tennis Studio still have the date 2026-10-18.
+   The Rallytics facts were checked again on 2026-12-24 (see item 8), and
+   the SwingVision facts on 2026-12-29. The facts of Tennis Studio still have
+   the date 2026-10-18.
 6. How to make a padel match video with a scoreboard. Done on 2026-10-18:
    `/guides/padel-match-video-scoreboard/`.
 7. Phone or computer: where to edit a tennis match video. Done on

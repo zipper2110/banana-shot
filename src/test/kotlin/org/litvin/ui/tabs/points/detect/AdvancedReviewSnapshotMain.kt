@@ -110,6 +110,16 @@ object AdvancedReviewSnapshotMain {
         )
     }
 
+    /** The fake player, with a video of 1 hour: the fake alone stops at 10 s, before the made-up points. */
+    private class LongPlayer(private val fake: FakeMediaPlayer) : org.litvin.media.SwingMediaPlayer by fake {
+        private var timeMs = 0L
+        override fun seek(ms: Long) {
+            timeMs = ms.coerceIn(0L, totalDurationMs())
+        }
+        override fun currentTimeMs(): Long = timeMs
+        override fun totalDurationMs(): Long = 3_600_000L
+    }
+
     private class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
         override val players = ScorePlayers("Player 1", "Player 2")
         override fun points() = list.sortedBy { it.startMs }
@@ -162,7 +172,7 @@ object AdvancedReviewSnapshotMain {
                 scoring.load(dir.path)
                 scoring.setPoints(points)
                 val host = Host(points, scoring)
-                val fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
+                val fake = LongPlayer(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR))
                 val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false, paid = { true }) {}
                 fun key(k: String) = review.actionMap.get("review.$k")?.actionPerformed(null) ?: println("no key $k")
                 // The first 8 points: the detected winner with an ending (winner, unforced error of the other, ace), and R
@@ -172,8 +182,8 @@ object AdvancedReviewSnapshotMain {
                 }
                 review.selectPoint("p9")
                 review.pointsChanged()
-                // The playhead after the third shot of point 9
-                fake.seek(points[8].startMs + 3_900L)
+                // The playhead after the bounce of the third shot of point 9: the court shows 3 bounces
+                fake.seek(points[8].startMs + 4_500L)
                 review.onTime(fake.currentTimeMs())
                 val frame = JFrame().apply {
                     contentPane = review

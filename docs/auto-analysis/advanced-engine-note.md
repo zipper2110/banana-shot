@@ -218,10 +218,12 @@ Kind: quick check, the second match. Igor and the method: part 9. No graphics ca
   - Video: the same file for the lab data and for Basic (same id, 5652 s, frame times from 0).
   - Truth: 153 marks, 148 with a winner (65 near, 83 far), 5 `NONE`. No conflict between the marks and `ends.json`. Edvard has no marks of first-serve faults, so there is no fault number.
   - Flights: `data\m1030` has more than 20 versions, all of November. The newest (`fullflights_s0.35_ev.json`) is older than the code of today. So I use the flights and net events that the lab bench made on 12 December
-    (`ws\s1\bench\flights\37bc5665ef92d3fc`). After that time, of the flight code only `lab.py` changed (a training mask). The ball input of the rally model comes from the same flights (`wasbf\a41b164187d295ff`).
+    (`ws\s1\bench\flights\37bc5665ef92d3fc`). After that time, of the flight code only `lab.py` (a training mask) and one function of `court_fit.py` changed. The flights do not use them. The ball input of the rally model comes from the same flights (`wasbf\a41b164187d295ff`).
   - The flights cover 700 to 5375 s. Basic has 148 clips in 700 to 5365 s, 1 possible point, and 1 clip with no server.
 - **No pictures of Edvard are saved.** A clip with no saved shirt colors takes the colors of the old clip with the largest overlap. The colors give only the names of the players, so I count only the winner end (near or far), as for Igor.
 - **Time:** about 1 min (estimated from Igor). The run stops after 3 min. Scripts: `check_edvard.py`, `compare_edvard.py`. Code: the same copy of dadc289d.
+- **Review of the setup** by the agent of part 9: one blocking fault, corrected before the run. The fits without Edvard also need `flights_s0.35_ev.json` in the work folder. Added: the list of the points that differ between `held1` and the lab
+  entry must be empty or explained. Known before the run: Basic has no clip at one marked point (75:48, winner P1). It is in neither deciding number, so I report it apart.
 
 ## 11. The levels of the "sure" mark (written before the count)
 

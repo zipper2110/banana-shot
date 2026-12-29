@@ -15,6 +15,12 @@ interface AdvancedLevel {
 
     /** True when a Basic result of [projectDir] is ready for [video], [settings] and [rangeMs]: Advanced then adds only its part. */
     fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean
+
+    /**
+     * The picture [picture] of the work folder of [result] (the player question of an Advanced result), or null when
+     * the file is not there.
+     */
+    fun frameFile(result: DetectResult, projectDir: File, picture: Int): File? = null
 }
 
 /** The reason why Advanced is off ([AdvancedLevel.off]). [files]: the number of video files for [Kind.SEVERAL_FILES]. */

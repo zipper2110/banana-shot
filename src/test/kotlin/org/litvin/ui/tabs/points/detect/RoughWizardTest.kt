@@ -614,6 +614,74 @@ class RoughWizardTest {
     }
 
     @Test
+    fun `step 4 - an Advanced result asks who is at the near end for each look before the import, also after a close`() = withRoot { root ->
+        val paid = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
+        try {
+            // Two looks of the players (a change of clothes at 300 s); player 1 of the detection is at the near end in both
+            val file = root.result(
+                """{"videoSeconds": 600, "settings": {"level": "advanced"},""" +
+                    """ "looks": [{"start": 0.0, "end": 300.0}, {"start": 300.0, "end": 600.0}],""" +
+                    """ "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true, "winner": "P1", "look": 0},""" +
+                    """ {"start": 310.0, "end": 320.0, "p1Near": true, "winner": "P2", "look": 1}]}""",
+            )
+            val host = Host(root.project, root.video)
+            val engine = FakeEngine(advancedLevel = FakeLevel())
+            wizard(root, engine, host) { wizard, frame ->
+                edt {
+                    engine.publish(DetectState.Finished(root.project, file))
+                    wizard.restart()
+                }
+                edt {
+                    // The question is on the Result step; nothing is in the project yet, and Next is off
+                    assertEquals(RoughWizard.Step.RESULT, wizard.step)
+                    assertNotNull(frame.find("detect-identify"))
+                    assertEquals(PlayerQuestion.title(PlayerQuestion.Part(1, 2, 0.0)), text(frame, "detect-player-question-title"))
+                    assertTrue(host.imports.isEmpty())
+                    assertFalse(frame.button("detect-result-next").isEnabled)
+                    frame.button("detect-near-player-1").doClick()                    // Anna at the near end: no swap
+                    assertTrue(host.imports.isEmpty())
+                    assertEquals(PlayerQuestion.title(PlayerQuestion.Part(2, 2, 300.0)), text(frame, "detect-player-question-title"))
+                }
+                // The project keeps the answer so far
+                assertEquals(listOf(PendingPlayers.PendingAnswer(0, false)), PendingPlayers.read(root.project)?.answers)
+            }
+            // The app closes before the second answer: the next open asks the second question again
+            val again = FakeEngine(advancedLevel = FakeLevel())
+            wizard(root, again, host) { wizard, frame ->
+                edt {
+                    assertEquals(RoughWizard.Step.RESULT, wizard.step)
+                    assertEquals(PlayerQuestion.title(PlayerQuestion.Part(2, 2, 300.0)), text(frame, "detect-player-question-title"))
+                    assertTrue(host.imports.isEmpty())
+                    frame.button("detect-near-player-2").doClick()                    // after the change: Bea at the near end
+                }
+                edt {
+                    // All answers: the import, with the answer of each look
+                    assertEquals(1, host.imports.size)
+                    assertFalse(host.imports.single().third)
+                    assertEquals(listOf<List<Boolean>?>(listOf(false, true)), host.lookSwaps)
+                    assertNull(PendingPlayers.read(root.project))
+                    assertNull(frame.find("detect-identify"))
+                    assertTrue(frame.button("detect-result-next").isEnabled)
+                }
+            }
+            // The free app reads the Advanced result as Basic: no question, the import at once
+            System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "false")
+            val free = Host(root.project, root.video)
+            val basic = FakeEngine()
+            wizard(root, basic, free) { wizard, _ ->
+                edt {
+                    basic.publish(DetectState.Finished(root.project, file))
+                    wizard.restart()
+                }
+                edt { assertEquals(listOf(false), free.imports.map { it.third }) }
+            }
+        } finally {
+            if (paid == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid)
+        }
+    }
+
+    @Test
     fun `the players step after the match range writes the names and the colors into the project (A197 item 21)`() = withRoot { root ->
         val host = Host(root.project, root.video)
         wizard(root, FakeEngine(), host) { wizard, frame ->

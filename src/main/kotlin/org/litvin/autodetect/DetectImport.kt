@@ -566,6 +566,18 @@ object DetectImport {
         return AcceptedValues(AutoMarkV1(kind, percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swapped), checked = true), winner)
     }
 
+    /**
+     * Step 4 (auto-detect, the manager 2026-12-30): true when player 1 of the detection is player 2 of the project in
+     * the possible point [possible] of [result], from the answers of the import [record]. A possible point with a look
+     * uses the answer of that look. With no look, it uses the look of the nearest clip before it; with no clip before
+     * it, the first answer ([ImportRecord.swapped]).
+     */
+    fun possibleSwapped(result: DetectResult, record: ImportRecord, possible: DetectedRally): Boolean {
+        if (possible.look != null) return record.swappedOf(possible)
+        val before = result.rallies.filter { it.start <= possible.start }.maxByOrNull { it.start }
+        return before?.let(record::swappedOf) ?: record.swapped
+    }
+
     /** True when player 1 of the detection is player 2 of the project in [rally]: the swap of its look, else [swapped]. */
     fun swappedOf(rally: DetectedRally, swapped: Boolean, lookSwaps: List<Boolean>?): Boolean =
         rally.look?.let { lookSwaps?.getOrNull(it) } ?: swapped
@@ -627,8 +639,8 @@ object DetectImport {
                 }
             }
         }
-        val newest = runCatching { newestRun(projectDir)?.second }.getOrNull()
-        found.putAll(deepDetections(DetectDeclined.read(projectDir), newest))
+        val newest = runCatching { newestRun(projectDir) }.getOrNull()
+        found.putAll(deepDetections(DetectDeclined.read(projectDir), newest?.second, newest?.first))
         return found
     }
 
@@ -636,11 +648,15 @@ object DetectImport {
      * B-83: the detected rows of the points that the user made from sure finds of the deep search ([DeclinedPoint.deepDetection]),
      * by point id. The serve check of the review uses their server end and serve side as those of a row.
      */
-    fun deepDetections(records: List<DeclinedPoint>, result: DetectResult? = null): Map<String, PointDetection> =
+    fun deepDetections(records: List<DeclinedPoint>, result: DetectResult? = null, record: ImportRecord? = null): Map<String, PointDetection> =
         records.mapNotNull { r ->
-            // Step 4 (auto-detect): an accepted possible point of an Advanced result has its Advanced values
+            // Step 4 (auto-detect): an accepted possible point of an Advanced result has its Advanced values, and the
+            // answer of the player question of its look ([possibleSwapped]) of the import [record] of [result]
             val advanced = result?.takeIf { r.candidate && r.addedId != null }?.let { possibleOf(it, r) }
-            if (advanced != null) return@mapNotNull r.addedId!! to PointDetection(advanced, swapped = false, level = DetectLevel.ADVANCED)
+            if (advanced != null) {
+                val swapped = record?.let { possibleSwapped(result, it, advanced) } ?: false
+                return@mapNotNull r.addedId!! to PointDetection(advanced, swapped = swapped, level = DetectLevel.ADVANCED)
+            }
             r.deepDetection()?.let { rally -> r.addedId!! to PointDetection(rally, swapped = false, level = DetectLevel.BASIC) }
         }.toMap()
 

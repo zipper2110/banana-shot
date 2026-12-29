@@ -109,6 +109,44 @@ class DetectImportAdvancedTest {
         }
     }
 
+    @Test
+    fun `player 1 at the far end - the answer swaps the winner, the near player and the server of each clip`() {
+        val advanced = result(DetectLevel.ADVANCED)
+        val ids = generateSequence(1) { it + 1 }.map { "p$it" }.iterator()
+        val plain = withPaid(true) { DetectImport.plan(advanced, emptyList(), advanced = true, DetectSettings(), { ids.next() }) }
+        val swapped = withPaid(true) { DetectImport.plan(advanced, emptyList(), advanced = true, DetectSettings(), { ids.next() }, swapped = true) }
+        val a = plain.points.single { it.id == plain.rows[0].pointId }
+        val b = swapped.points.single { it.id == swapped.rows[0].pointId }
+        assertEquals(Outcome.P1 to Outcome.P2, plain.outcomes[a.id] to swapped.outcomes[b.id])
+        assertEquals(1 to 2, a.auto?.nearPlayer to b.auto?.nearPlayer)
+        assertEquals(1 to 2, plain.detectedServers[a.id] to swapped.detectedServers[b.id])
+    }
+
+    @Test
+    fun `a possible point uses the answer of its look, else the look of the nearest clip before it`() {
+        val looks = listOf(LookSegment(0.0, 100.0), LookSegment(100.0, 200.0))
+        val clips = listOf(DetectedRally(start = 10.0, end = 20.0, look = 0), DetectedRally(start = 110.0, end = 120.0, look = 1))
+        val result = DetectResult(settings = mapOf("level" to "advanced"), rallies = clips, looks = looks)
+        val record = ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), emptyList(), swapped = false, lookSwaps = listOf(false, true))
+        // its own look
+        assertTrue(DetectImport.possibleSwapped(result, record, possible.copy(start = 30.0, look = 1)))
+        // no look: the clip before it at 110 s (look 1), and the clip before it at 10 s (look 0)
+        assertTrue(DetectImport.possibleSwapped(result, record, possible.copy(start = 150.0)))
+        assertFalse(DetectImport.possibleSwapped(result, record, possible.copy(start = 50.0)))
+        // no clip before it: the first answer
+        assertFalse(DetectImport.possibleSwapped(result, record, possible.copy(start = 5.0)))
+        assertTrue(DetectImport.possibleSwapped(result, record.copy(swapped = true), possible.copy(start = 5.0)))
+        // The detection of an accepted possible point after a swap: the review shows the other player
+        val accepted = DeclinedPoint(pointId = "cand-x", pointStartMs = 150_000, pointEndMs = 157_000, candidateId = possible.id, addedId = "made", kept = true,
+            reason = DeclinedPoint.REASON_CANDIDATE, removedBy = DeclinedPoint.REMOVED_BY_RULE)
+        val withPossible = result.copy(possible = listOf(possible.copy(start = 150.0, end = 157.0)))
+        val found = withPaid(true) { DetectImport.deepDetections(listOf(accepted), withPossible, record) }.getValue("made")
+        assertTrue(found.swapped)
+        assertEquals(1, DetectImport.nearPlayer(found.rally, found.swapped))        // p1Near = false and swapped: player 1 of the project
+        val values = withPaid(true) { DetectImport.acceptValues(found.rally, found.swapped, DetectSettings()) }
+        assertEquals(Outcome.P1, values.outcome)                                    // P2 of the detection is player 1 of the project
+    }
+
     private fun <T> withPaid(paid: Boolean, block: () -> T): T {
         val before = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
         System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid.toString())

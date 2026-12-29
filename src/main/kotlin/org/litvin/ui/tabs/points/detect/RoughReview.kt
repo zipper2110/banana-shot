@@ -2975,7 +2975,9 @@ internal class RoughReview(
         val id = org.litvin.points.EdlIO.generateId()
         // Step 4 (auto-detect): a possible point of an Advanced result gives its winner and its near player
         val accepted = newestRun?.let { (record, result) ->
-            org.litvin.autodetect.DetectImport.possibleOf(result, row)?.let { org.litvin.autodetect.DetectImport.acceptValues(it, record.swapped, settings) }
+            org.litvin.autodetect.DetectImport.possibleOf(result, row)?.let {
+                org.litvin.autodetect.DetectImport.acceptValues(it, org.litvin.autodetect.DetectImport.possibleSwapped(result, record, it), settings)
+            }
         }
         val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = accepted?.mark ?: AutoMarkV1(AutoKind.RALLY, checked = true))
         if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, accepted?.outcome ?: Outcome.NONE)) {

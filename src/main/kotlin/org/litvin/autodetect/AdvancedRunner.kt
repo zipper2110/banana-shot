@@ -70,6 +70,9 @@ class AdvancedRunner(
 
         override fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean =
             readyBasic(projectDir, video, settings, rangeMs, modelId()) != null
+
+        override fun frameFile(result: DetectResult, projectDir: File, picture: Int): File? =
+            runCatching { python?.frameFile(result, projectDir, picture) }.getOrNull()
     }
 
     /** The cards of the levels show only in the paid app (decision 2 of the plan). */

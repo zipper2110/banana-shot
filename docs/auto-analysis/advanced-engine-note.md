@@ -106,18 +106,19 @@ Singles and one video file only, and the tab says it.
   `rowsFrom` = what the run read. `curve`, `removedRows`, `format` and `deepSearch` come from Basic.
 - With no good court, or after an error in the winner stage, the clips of Basic stay, with no winners and a warning.
 - **Open:** the confidence level reads the time from the clip start to the serve. Its limits (0.5 to 2.1 s) were measured on the starts of the Python run, and a possible point starts 0.56 s
-  before the toss. So the "sure" mark can be wrong in the new mode. Winners do not use it. The check counts it as a side number.
+  before the toss. So the "sure" mark can be wrong in the new mode. Winners do not use it. The check counts it as a side number. If it is clearly wrong, it needs new limits before the review shows it (the review counts the winners that are not sure).
 
-## 9. The quick check on Igor (design of the manager, 2026-12-29; written before the run; NOT STARTED, it waits for the go of the user)
+## 9. The quick check on Igor (design of S5 with the changes of the manager, 2026-12-29; written before the run; NOT STARTED, it waits for the go of the user)
 
 Kind: quick check. It can stop way B or give a reason to continue. It does not prove the winners in general (one match).
 
-- **Hypothesis:** with the clips of Basic, the winners are not worse than with the clips of the Python run. It is false if the net loss is 5 or more points on the same points.
+- **Hypothesis:** with the clips of Basic, the winners are not worse than with the clips of the Python run. It is false if the net loss is 5 or more points on the same points, or if form 2 gives no winner on 5 or more points where form 1 gives one.
 - **Form 1, the baseline:** the clips of the Python run, with the code of today. **Form 2:** the clips, servers and sides of Basic (`rows`). Both forms use the same code commit, ball file, flights, poses and pictures.
 - **Expected:** form 1 near 84.5 % right (E234, older code). Reason: the chain changed only a little after it. Form 2: the same within 4 points net (a guess: the chain is the same, and the clips are cleaner).
 - **Gate:** if form 1 is more than 3 in 100 away from 84.5 %, stop and find the cause before form 2 counts.
 - **First number, it decides:** only the points that both forms find, and where both forms give a winner. I give right to wrong and wrong to right apart. Net = right to wrong minus wrong to right.
-  **"No" = net 5 or more** (2.6 in 100 of 195). A point with no winner in one of the forms does not count here. I report the number of these points.
+  **"No" = net 5 or more** (2.6 in 100 of 195). A point with no winner in one of the forms does not count here.
+- **Lost winners, they decide too:** the points where form 1 gives a winner and form 2 gives none. **5 or more = "No"**, because the first number does not show this loss. I report the opposite case too.
 - **Second number:** right winners of all points with a winner, for each form alone.
 - **Noise:** the chain gives the same result each time, so two equal runs have no difference. The error comes from the small number of points: with 10 changed winners, a net of 3 can be chance. A net of 5 is thus a warning, not a proof.
 - **Truth:** the marks of the user: 195 points with a winner (`gt.json`; its 2 `NONE` marks do not count), and the end of the winner in `ends.json`. Igor is held out: no fit on it.

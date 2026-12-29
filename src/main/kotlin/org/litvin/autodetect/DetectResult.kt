@@ -33,6 +33,11 @@ data class DetectedFault(val t: Double = 0.0, val kind: String? = null, val spee
 data class DetectedRally(
     val start: Double = 0.0,
     val end: Double = 0.0,
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the id of a possible point in [DetectResult.possible], the id
+     * of the review ("cand:deep:<toss ms>", [DeepFinds.DEEP_ID]). Null for a clip.
+     */
+    val id: String? = null,
     val kind: String = "rally",
     val prob: Double? = null,
     val pNotPoint: Double? = null,
@@ -229,6 +234,14 @@ data class DetectResult(
      */
     val range: List<Double>? = null,
     val rallies: List<DetectedRally> = emptyList(),
+    /**
+     * Step 4 of the advanced detection plan (auto-detect, way B): the possible points of the Basic run with the values of
+     * the Advanced run (winner, shots, speeds, faults, near player), with their [DetectedRally.id]. Empty in a Basic result.
+     */
+    @field:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val possible: List<DetectedRally> = emptyList(),
+    /** Step 4: what an Advanced run read from the Basic result (the setting `rows`), or null in another result. */
+    val rowsFrom: Map<String, Any?>? = null,
     /**
      * A115: the looks of the players, in time order (the index is [DetectedRally.look]). Empty in old result files
      * and in a run with one look of the players: then the import asks the player question once.

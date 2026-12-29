@@ -103,6 +103,13 @@ internal interface ReviewPoints {
     /** Marks the automatic clips as reviewed. */
     fun markChecked(pointIds: Collection<String>)
 
+    /**
+     * Step 5, part 2: "Swap players" of the review of an Advanced result: gives the points of [pointIds] the other
+     * winner (not a point with an ending) and the other player at the near end. [nearFallback] gives the near player of
+     * a point whose mark does not have it.
+     */
+    fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {}
+
     /** The warnings of the newest detection result, for example "no court found". The window shows them at the top. */
     fun warnings(): List<String> = emptyList()
 

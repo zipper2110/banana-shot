@@ -49,6 +49,12 @@ data class DeclinedPoint(
      * Null for all other records. Only in the local record: it is not sent.
      */
     val source: String? = null,
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the id of the possible point ("cand:deep:<toss ms>") of a
+     * record that the user accepted; the accept writes another [pointId]. With it, the point gets the Advanced values
+     * of the possible point ([DetectImport.possibleOf]). Null in other records and in the records of before.
+     */
+    val candidateId: String? = null,
 ) {
     /**
      * B-83: the detected row of the point that the user made from a find of the deep search ([addedId]), with the sure

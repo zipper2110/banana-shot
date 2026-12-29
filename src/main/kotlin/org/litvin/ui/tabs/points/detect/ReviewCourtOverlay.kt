@@ -40,6 +40,9 @@ internal class ReviewCourtOverlay {
     /** True while the Expert overlay shows its shot panel at the top right: the court goes under it. */
     var underPanel = false
 
+    /** False when the review shows "2nd serve" in its own chips (step 5 of the advanced plan): no chip at the court. */
+    var secondServeChip = true
+
     /** True when the selected point has detection data: the overlay then draws the court. */
     val active: Boolean get() = rally != null
 
@@ -126,7 +129,7 @@ internal class ReviewCourtOverlay {
         // At the left of the court, right-aligned: the chip, then the last event, one sentence on each line.
         val right = left - 10.0 * unit
         var y = top
-        if (secondServeShown) {
+        if (secondServeShown && secondServeChip) {
             val size = 15.0 * unit
             val width = textWidth(CHIP_TEXT, size)
             shapes += OverlayShape.Rect(right - width - 0.9 * size, y - 0.2 * size, width + 0.9 * size, 1.4 * size, fill = Palette.LIME_FILL, radius = 0.3 * size)

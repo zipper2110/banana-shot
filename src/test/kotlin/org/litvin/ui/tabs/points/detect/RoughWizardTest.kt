@@ -52,6 +52,8 @@ class RoughWizardTest {
         private val deep: Boolean = false,
         /** B-85: the GPU answers, one for each question; empty: the runner does not tell. */
         val gpuAnswers: ArrayDeque<org.litvin.autodetect.rough.OrtSelector.Preview> = ArrayDeque(),
+        /** Step 4 (auto-detect): the Advanced level of the runner, or null (the release). */
+        override val advancedLevel: org.litvin.autodetect.AdvancedLevel? = null,
     ) : DetectEngine {
         var gpuQuestions = 0
         /** B-85: an answer that is not there yet: the next question gets it before [gpuAnswers]. */
@@ -498,6 +500,116 @@ class RoughWizardTest {
                 assertNull(frame.find("detect-deep-search-row"))
                 assertFalse(wizard.currentSettings().deepSearch)
             }
+        }
+    }
+
+    /** Step 4: an Advanced level of a test. Doubles put it off; [ready] answers the check of a ready Basic result. */
+    private class FakeLevel : org.litvin.autodetect.AdvancedLevel {
+        @Volatile var ready = false
+        /** The settings of each ready check. */
+        val checks = java.util.concurrent.CopyOnWriteArrayList<DetectSettings>()
+        override fun off(video: org.litvin.autodetect.DetectVideo, format: String?) =
+            if (format == DetectSettings.FORMAT_DOUBLES) org.litvin.autodetect.AdvancedOff(org.litvin.autodetect.AdvancedOff.Kind.DOUBLES) else null
+        override fun addedSeconds(seconds: Double) = seconds * 10
+        override fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean {
+            checks += settings
+            return ready
+        }
+    }
+
+    private fun waitFor(what: String, test: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < until) {
+            var done = false
+            edt { done = test() }
+            if (done) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("no $what in 5 s")
+    }
+
+    @Test
+    fun `step 4 - Basic is the first level, then the level of the last start, the choice comes back after doubles, and a change checks Basic is ready again`() = withRoot { root ->
+        val paid = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
+        try {
+            root.saved = DetectSettings(deepSearch = true)                       // a file without the level
+            val level = FakeLevel()
+            val engine = FakeEngine(600.0, deep = true, advancedLevel = level)
+            wizard(root, engine) { wizard, frame ->
+                edt {
+                    wizard.show(RoughWizard.Step.RANGE)
+                    frame.button("detect-next").doClick()
+                    frame.button("detect-format-0").doClick()                    // singles
+                }
+                waitFor("estimate") { wizard.runSeconds != null }
+                val ready = { (frame.find("detect-level-basic-time") as JLabel).text == tr("detect.levels.ready") }
+                edt {
+                    val cards = assertNotNull(wizard.levelCards)
+                    // 1. Basic first: one click on Start never begins a long run that the user did not choose
+                    assertFalse(cards.advancedSelected)
+                    assertEquals(DetectLevel.BASIC, wizard.currentSettings().level)
+                    assertFalse(ready())
+                    // Tab and Space: each card has a radio button
+                    val radio = frame.find("detect-level-advanced-radio") as javax.swing.JRadioButton
+                    assertTrue(radio.isFocusable)
+                    radio.doClick()
+                    assertTrue(cards.advancedSelected)
+                    // 2. Doubles put Advanced off; singles again: the choice of the user comes back
+                    frame.button("detect-format-1").doClick()
+                    assertFalse(cards.advancedSelected)
+                    assertFalse(radio.isEnabled)
+                    frame.button("detect-format-0").doClick()
+                    assertTrue(cards.advancedSelected)
+                    assertTrue(radio.isEnabled)
+                }
+                // 3. A change of "Look for missed points" checks again, outside the event thread
+                val before = level.checks.size
+                level.ready = true
+                edt { (frame.find("detect-deep-search") as javax.swing.AbstractButton).doClick() }
+                waitFor("ready check") { level.checks.size > before && ready() }
+                assertFalse(level.checks.last().deepSearch)
+                level.ready = false
+                edt { (frame.find("detect-deep-search") as javax.swing.AbstractButton).doClick() }
+                waitFor("not ready") { level.checks.last().deepSearch && !ready() }
+                // and a change of singles or doubles
+                val count = level.checks.size
+                level.ready = true
+                edt { frame.button("detect-format-1").doClick() }
+                waitFor("check after doubles") { level.checks.size > count }
+                edt {
+                    frame.button("detect-format-0").doClick()
+                    frame.button("detect-start").doClick()
+                }
+                assertEquals(DetectLevel.ADVANCED, engine.starts.last().second.level)
+            }
+            // The next wizard selects the level of the last start (the close of the window saves on the event thread)
+            edt {}
+            assertEquals(DetectLevel.ADVANCED, root.saved.level)
+            wizard(root, FakeEngine(600.0, advancedLevel = FakeLevel())) { wizard, frame ->
+                edt {
+                    wizard.show(RoughWizard.Step.RANGE)
+                    frame.button("detect-next").doClick()
+                    frame.button("detect-format-0").doClick()
+                    assertTrue(assertNotNull(wizard.levelCards).advancedSelected)
+                }
+            }
+            // A choice with no start does not change the saved level
+            edt {}
+            root.saved = root.saved.copy(level = DetectLevel.BASIC)
+            wizard(root, FakeEngine(600.0, advancedLevel = FakeLevel())) { wizard, frame ->
+                edt {
+                    wizard.show(RoughWizard.Step.RANGE)
+                    frame.button("detect-next").doClick()
+                    frame.button("detect-format-0").doClick()
+                    (frame.find("detect-level-advanced-radio") as javax.swing.JRadioButton).doClick()
+                    assertTrue(assertNotNull(wizard.levelCards).advancedSelected)
+                }
+            }
+            edt {}
+            assertEquals(DetectLevel.BASIC, root.saved.level)
+        } finally {
+            if (paid == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid)
         }
     }
 

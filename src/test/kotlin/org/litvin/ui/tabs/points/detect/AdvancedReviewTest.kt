@@ -33,6 +33,19 @@ class AdvancedReviewTest {
     }
 
     @Test
+    fun `the detected winner follows the players of the import and a later swap of the near end`() {
+        val point = org.litvin.points.PointV1(id = "a", startMs = 0, endMs = 1000, auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, false))
+        val detection = PointDetection(rally.copy(p1Near = true), swapped = false, level = DetectLevel.ADVANCED)
+        assertEquals(1, AdvancedReview.nearPlayer(point, detection))
+        assertEquals(1, AdvancedReview.detectedWinner(point, detection))
+        assertEquals(2, AdvancedReview.detectedWinner(point, detection.copy(swapped = true)))
+        val swapped = point.copy(auto = point.auto!!.copy(nearPlayer = 2))
+        assertEquals(2, AdvancedReview.nearPlayer(swapped, detection))
+        assertEquals(2, AdvancedReview.detectedWinner(swapped, detection))
+        assertNull(AdvancedReview.detectedWinner(point, detection.copy(rally = rally.copy(winner = null))))
+    }
+
+    @Test
     fun `the list shows an ending only on a checked point, and the serve fault always`() {
         assertNull(AdvancedReview.listEnding(Ending.WINNER, checked = false))
         assertEquals(Ending.WINNER, AdvancedReview.listEnding(Ending.WINNER, checked = true))

@@ -1,0 +1,121 @@
+package org.litvin.autodetect
+
+import org.litvin.points.AutoKind
+import org.litvin.scoring.Outcome
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Step 4, part 7 of the advanced detection plan (auto-detect): the import of an Advanced result. Made-up results only. */
+class DetectImportAdvancedTest {
+    private val clip = DetectedRally(
+        start = 10.0, end = 18.0, prob = 0.9, winner = "P1", confidence = 0.92, shots = 5, serveSpeedKmh = 150.0, p1Near = true,
+        serverNear = true, serveSide = "deuce", fault = DetectedFault(t = 8.0, speed = 140.0),
+    )
+    private val possible = DetectedRally(id = DeepFinds.DEEP_ID + "30560", start = 30.0, end = 37.0, winner = "P2", confidence = 0.8, p1Near = false)
+
+    private fun result(level: DetectLevel) = DetectResult(
+        version = 2, settings = mapOf("level" to level.code), rallies = listOf(clip),
+        possible = if (level == DetectLevel.ADVANCED) listOf(possible) else emptyList(),
+    )
+
+    @Test
+    fun `the paid app reads the Advanced values, and the free app reads an Advanced result as Basic`() {
+        val advanced = result(DetectLevel.ADVANCED)
+        assertEquals(DetectLevel.ADVANCED, DetectImport.levelOf(advanced, paid = true))
+        assertEquals(listOf(clip), DetectImport.importRallies(advanced, paid = true))
+        assertEquals(DetectLevel.BASIC, DetectImport.levelOf(advanced, paid = false))
+        val free = DetectImport.importRallies(advanced, paid = false).single()
+        assertEquals(10.0, free.start)
+        assertEquals(18.0, free.end)
+        assertTrue(free.serverNear == true)
+        assertNull(free.winner)
+        assertNull(free.fault)
+        assertNull(free.shots)
+        // The result itself does not change
+        assertEquals(listOf(clip), advanced.rallies)
+    }
+
+    @Test
+    fun `the free app makes no fault clip and no winner from an Advanced result`() {
+        val advanced = result(DetectLevel.ADVANCED)
+        val settings = DetectSettings(level = DetectLevel.ADVANCED)
+        var n = 0
+        val paid = withPaid(true) { DetectImport.plan(advanced, emptyList(), advanced = true, settings = settings, newId = { "id${n++}" }) }
+        assertEquals(2, paid.points.size, "the paid app in advanced scoring: the fault clip and the clip")
+        assertEquals(AutoKind.FAULT, paid.points.first().auto?.kind)
+        assertEquals(Outcome.P1, paid.outcomes[paid.points.last().id])
+        val free = withPaid(false) { DetectImport.plan(advanced, emptyList(), advanced = true, settings = settings, newId = { "id${n++}" }) }
+        assertEquals(1, free.points.size)
+        assertTrue(free.outcomes.isEmpty())
+    }
+
+    @Test
+    fun `basic scoring makes no serve fault clip, also from an Advanced result (A84)`() {
+        val plan = withPaid(true) {
+            DetectImport.plan(result(DetectLevel.ADVANCED), emptyList(), advanced = false, settings = DetectSettings(level = DetectLevel.ADVANCED))
+        }
+        assertEquals(1, plan.points.size)
+    }
+
+    @Test
+    fun `an accepted possible point finds its Advanced values by its id, else by its start`() {
+        val advanced = result(DetectLevel.ADVANCED)
+        val byId = DeclinedPoint(pointId = "cand-x", candidateId = possible.id, addedId = "x", reason = DeclinedPoint.REASON_CANDIDATE,
+            removedBy = DeclinedPoint.REMOVED_BY_RULE)
+        assertEquals(possible, DetectImport.possibleOf(advanced, byId, paid = true))
+        val old = byId.copy(candidateId = null, rallyStart = 30.02, source = DeclinedPoint.SOURCE_DEEP)
+        assertEquals(possible, DetectImport.possibleOf(advanced, old, paid = true))
+        assertNull(DetectImport.possibleOf(advanced, old.copy(rallyStart = 31.0), paid = true))
+        assertNull(DetectImport.possibleOf(advanced, byId, paid = false))
+        assertNull(DetectImport.possibleOf(result(DetectLevel.BASIC), byId, paid = true))
+        val found = withPaid(true) { DetectImport.deepDetections(listOf(byId), advanced) }
+        assertEquals(PointDetection(possible, swapped = false, level = DetectLevel.ADVANCED), found["x"])
+    }
+
+    @Test
+    fun `accepting a possible point copies its winner and its near player`() {
+        val (mark, winner) = DetectImport.acceptValues(possible, swapped = false, settings = DetectSettings())
+        assertEquals(Outcome.P2, winner)
+        assertEquals(80, mark.winnerPercent)
+        assertEquals(2, mark.nearPlayer, "p1Near false and not swapped: player 2 is at the near end")
+        assertTrue(mark.checked == true)
+        val (_, swappedWinner) = DetectImport.acceptValues(possible, swapped = true, settings = DetectSettings())
+        assertEquals(Outcome.P1, swappedWinner)
+        val (low, none) = DetectImport.acceptValues(possible.copy(confidence = null), swapped = false, settings = DetectSettings())
+        assertEquals(Outcome.NONE, none)
+        assertNull(low.winnerPercent)
+    }
+
+    @Test
+    fun `the result file keeps possible and rowsFrom, and a Basic result writes no possible key`() {
+        val root = Files.createTempDirectory("advanced-import").toFile()
+        try {
+            val file = File(root, "result.json")
+            file.writeText("""{"version": 2, "settings": {"level": "advanced"}, "rallies": [], "possible": [{"id": "cand:deep:1000", "start": 0.44,
+                |"end": 5.0, "winner": "P1", "shots": 3}], "rowsFrom": {"clips": 0, "possible": 1}}""".trimMargin())
+            val read = DetectResult.read(file)
+            assertEquals("cand:deep:1000", read.possible.single().id)
+            assertEquals(3, read.possible.single().shots)
+            assertEquals(1, read.rowsFrom?.get("possible"))
+            assertFalse(DetectJson.mapper.writeValueAsString(result(DetectLevel.BASIC)).contains("\"possible\""))
+            assertFalse(DetectJson.mapper.writeValueAsString(clip).contains("\"id\""))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun <T> withPaid(paid: Boolean, block: () -> T): T {
+        val before = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid.toString())
+        try {
+            return block()
+        } finally {
+            if (before == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, before)
+        }
+    }
+}

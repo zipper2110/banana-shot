@@ -134,6 +134,15 @@ class RoughReviewTest {
         override fun markChecked(pointIds: Collection<String>) {
             list = list.map { if (it.id in pointIds && it.auto != null) it.copy(auto = it.auto.copy(checked = true)) else it }
         }
+        /** Step 5, part 2: the point ids of each "Swap players"; the fake swaps the near player of the marks. */
+        val swaps = mutableListOf<Set<String>>()
+        override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
+            swaps += pointIds
+            list = list.map { p ->
+                val near = p.auto?.nearPlayer ?: nearFallback[p.id]
+                if (p.id in pointIds && p.auto != null && near != null) p.copy(auto = p.auto.copy(nearPlayer = 3 - near)) else p
+            }
+        }
         override fun warnings() = warningList
         override fun overlayLayers() = layers
         override fun setOverlayLayers(layers: Set<String>) {
@@ -1914,8 +1923,19 @@ class RoughReviewTest {
                 PointV1(id = "d", startMs = 70_000, endMs = 80_000),
             )
             val rallies = listOf(
-                org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3),
-                org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1),
+                // the shots of the shot chain: the serve of the near player (in, 150 km/h), the return of the far player (net)
+                org.litvin.autodetect.DetectedRally(
+                    start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3, p1Near = true,
+                    chain = org.litvin.autodetect.ShotChain(shots = listOf(
+                        org.litvin.autodetect.ChainShot(t = 11.0, near = true, end = "in", kmh = 150.0, court = listOf(1.0, 4.0), tEnd = 11.6),
+                        org.litvin.autodetect.ChainShot(t = 12.0, near = false, end = "net", tEnd = 12.7),
+                    )),
+                ),
+                // a 2nd serve: the detection saw a fault before the start
+                org.litvin.autodetect.DetectedRally(
+                    start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1, p1Near = true,
+                    fault = org.litvin.autodetect.DetectedFault(t = 27.0),
+                ),
                 org.litvin.autodetect.DetectedRally(start = 50.0, end = 60.0, winner = "P1", confidence = 0.99, confidentLevel = 4),
             )
             val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
@@ -1978,11 +1998,80 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `step 5 - an Advanced point shows the near end, the detected winner and 2nd serve, and Swap players changes the near end`() {
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(listOf(tr("detect.review.near", "name" to "Anna"),
+                    tr("detect.review.detected", "name" to "Anna", "sure" to tr("detect.review.detected.likely"))), window.advancedLineForTest)
+                assertTrue(tr("points.serve.second") !in window.chipTextsForTest)
+                window.selectPoint("b")
+                assertEquals(tr("detect.review.detected", "name" to "Bea", "sure" to tr("detect.review.detected.notSure")),
+                    window.advancedLineForTest?.get(1))
+                assertTrue(tr("points.serve.second") in window.chipTextsForTest)
+                window.selectPoint("d")                                                  // no detection: no line
+                assertEquals(null, window.advancedLineForTest)
+                window.selectPoint("a")
+                window.swapPlayers(SwapScope.FROM_POINT)
+                // the points of the result from "a" on; "d" is not of the result
+                assertEquals(listOf(setOf("a", "b", "c")), host.swaps)
+                // the near end and the detected winner follow the swap
+                assertEquals(listOf(tr("detect.review.near", "name" to "Bea"),
+                    tr("detect.review.detected", "name" to "Bea", "sure" to tr("detect.review.detected.likely"))), window.advancedLineForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `step 5 - the court image shows on the video for a point with shots, and C hides it`() {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertTrue(window.courtShown)
+                assertTrue(window.find("review-court")!!.isVisible)
+                val with = player.overlay!!.assEvents(area).size
+                player.seek(11_700)                                                      // the serve bounced in
+                assertTrue(window.courtEventForTest!!.contains("150"))
+                key("C")
+                assertEquals(false, window.courtShown)
+                assertTrue(player.overlay == null || player.overlay!!.assEvents(area).size < with)
+                key("C")
+                assertTrue(window.courtShown)
+                // part 4: the shots as marks under the bar, in the hitter color, with the speed (C does not hide them)
+                assertEquals(listOf(11_000L to "150", 12_000L to null), window.shotMarksForTest.map { it.timeMs to it.label })
+                assertEquals(listOf(host.players.color(1), host.players.color(2)), window.shotMarksForTest.map { it.color })
+                window.selectPoint("b")                                                  // no shots: no court image, no button
+                assertEquals(false, window.courtShown)
+                assertEquals(false, window.find("review-court")!!.isVisible)
+                assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+        advancedProject("basic") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(false, window.courtShown)
+                assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = false) {
+                window.selectPoint("a")
+                assertEquals(false, window.courtShown)
+                assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+    }
+
+    @Test
     fun `step 5 - a Basic result in the paid app, and the free app, show the review of 2_1_0 and keep the advanced data`() {
         advancedProject("basic") { dir, points ->
             advancedReview(points, dir, paid = true) {
                 assertEquals(listOf<AdvancedReview.Sure?>(null, null, null, null), window.rowSure)
                 assertEquals(null, window.notSureText)
+                window.selectPoint("b")
+                assertEquals(null, window.advancedLineForTest)
+                assertTrue(tr("points.serve.second") !in window.chipTextsForTest)
             }
         }
         advancedProject("advanced") { dir, points ->
@@ -1990,6 +2079,8 @@ class RoughReviewTest {
             val before = folder.listFiles()!!.filter { it.name.startsWith("result-") || it.name.startsWith("import-") }.associate { it.name to it.readBytes().toList() }
             advancedReview(points, dir, paid = false) {
                 assertEquals(listOf<AdvancedReview.Sure?>(null, null, null, null), window.rowSure)
+                window.selectPoint("a")
+                assertEquals(null, window.advancedLineForTest)
                 assertEquals(null, window.notSureText)
                 window.toggleNotSure()                                                   // nothing to filter
                 assertEquals(false, window.notSureOnly)
@@ -2076,6 +2167,61 @@ class RoughReviewTest {
             }
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `step 4 - an accepted possible point of an Advanced result gets its winner and its near player, and the record keeps its id`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val paid = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
+        val dir = Files.createTempDirectory("advanced-possible").toFile()
+        try {
+            val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            val rows = points.indices.map { org.litvin.autodetect.DetectedRally(start = 10.0 + it * 20, end = 20.0 + it * 20) }
+            val finds = listOf(org.litvin.autodetect.DeepFind(toss = 25.0, end = 29.0, serverNear = true, serveSide = "deuce", serveSure = true))
+            // The Advanced values of the possible point (made-up): player 2 wins, player 1 is at the near end
+            val possible = org.litvin.autodetect.DetectedRally(
+                id = "cand:deep:25000", start = 24.44, end = 29.0, winner = "P2", confidence = 0.9, p1Near = true,
+                serverNear = true, serveSide = "deuce",
+            )
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "advanced"), rallies = rows, possible = listOf(possible),
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, List<Double?>(100) { 0.0 }))),
+                    deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 4, finds = finds),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-29T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals(listOf("cand:deep:25000"), window.removedIds)
+                    list.selectedIndex = 0
+                    key("G")
+                    key("R")
+                    val added = host.points().single { it.id !in points.map(PointV1::id) }
+                    assertEquals(Outcome.P2, host.winners[added.id])
+                    assertEquals(90, added.auto?.winnerPercent)
+                    assertEquals(1, added.auto?.nearPlayer)
+                    assertEquals(true, added.auto?.checked)
+                    val record = org.litvin.autodetect.DetectDeclined.read(dir).single { it.addedId == added.id }
+                    assertEquals("cand:deep:25000", record.candidateId)
+                    val detection = org.litvin.autodetect.DetectImport.detectionsOfRecords(dir).getValue(added.id)
+                    assertEquals(org.litvin.autodetect.DetectLevel.ADVANCED, detection.level)
+                    assertEquals("P2", detection.rally.winner)
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+            if (paid == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid)
         }
     }
 

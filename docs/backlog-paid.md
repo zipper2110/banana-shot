@@ -159,6 +159,10 @@ paid feature is implemented, add it to that list.
 
 - Added on 2026-12-06. A product idea for the roadmap. It is not
   implemented. The research is in `docs/auto-analysis/README.md`.
+- Decided on 2026-12-29: the Detect tab gets a switch between the basic and
+  the advanced detection. The advanced detection is only in the paid
+  version. The work is on the branch `auto-detect`
+  (`docs/auto-analysis/advanced-tab-plan.md` there).
 - The automatic match analysis has two tiers:
   - **Basic tier, in the free version:** rally detection (the start and the
     end of each point) and the score (the winner of each point, and thus the

@@ -308,8 +308,7 @@ Do this section when the release has macOS files: the repository variable
       `/download/mac/` (`assets/download.js`). The button downloads
       `BananaShot-win-Setup.exe` or `BananaShot-osx-Setup.pkg` of the new
       release.
-- [ ] Microsoft Store (only when the app is in the Store,
-      `docs/marketing/microsoft-store/README.md`): in Partner Center, start
+- [ ] Microsoft Store (`docs/marketing/microsoft-store/README.md`): in Partner Center, start
       an update submission. Set the package URL to
       `https://banana-shot-editor.app/store/<version>/BananaShot-win-Setup.exe`
       (not the GitHub address: the Store refuses a redirect), write "What's

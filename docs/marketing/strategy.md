@@ -616,8 +616,8 @@ Tactics 1 and 2 alone can give 5 users in one or two weeks.
       phone", "How to cut the dead time from a match video".
 - [ ] Add the app to AlternativeTo, the Microsoft Store, winget, and 2 or 3
       software catalogs. AlternativeTo: submitted on 2026-10-18 (`seo.md`).
-      Microsoft Store: version 2.0.0 submitted on 2026-12-28, waits for the
-      review of Microsoft (`microsoft-store/README.md`).
+      Microsoft Store: in the Store since 2026-12-29
+      (`microsoft-store/README.md`).
 - [ ] Open the social accounts of B-34 (YouTube and Instagram first) when
       you can answer messages there.
 - [ ] Post a "Show HN" with the technical story.

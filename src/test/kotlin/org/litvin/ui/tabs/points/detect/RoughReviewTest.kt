@@ -2038,21 +2038,27 @@ class RoughReviewTest {
                 assertTrue(player.overlay == null || player.overlay!!.assEvents(area).size < with)
                 key("C")
                 assertTrue(window.courtShown)
+                // part 4: the shots as marks under the bar, in the hitter color, with the speed (C does not hide them)
+                assertEquals(listOf(11_000L to "150", 12_000L to null), window.shotMarksForTest.map { it.timeMs to it.label })
+                assertEquals(listOf(host.players.color(1), host.players.color(2)), window.shotMarksForTest.map { it.color })
                 window.selectPoint("b")                                                  // no shots: no court image, no button
                 assertEquals(false, window.courtShown)
                 assertEquals(false, window.find("review-court")!!.isVisible)
+                assertEquals(emptyList(), window.shotMarksForTest)
             }
         }
         advancedProject("basic") { dir, points ->
             advancedReview(points, dir, paid = true) {
                 window.selectPoint("a")
                 assertEquals(false, window.courtShown)
+                assertEquals(emptyList(), window.shotMarksForTest)
             }
         }
         advancedProject("advanced") { dir, points ->
             advancedReview(points, dir, paid = false) {
                 window.selectPoint("a")
                 assertEquals(false, window.courtShown)
+                assertEquals(emptyList(), window.shotMarksForTest)
             }
         }
     }

@@ -39,6 +39,12 @@ internal class ReviewBoundsBar(
     /** A point that the selected point overlaps: its id, its number in the list, and its times. */
     data class Covered(val id: String, val number: Int, val range: LongRange)
 
+    /**
+     * Step 5, part 4: a shot of an Advanced point as a mark under the bar: the time of the hit, the color of the hitter,
+     * a short [label] (the speed in km/h, or null), and a [tip] for the pointer.
+     */
+    data class ShotMark(val timeMs: Long, val color: java.awt.Color, val label: String?, val tip: String)
+
     private var windowStart = 0L
     private var windowEnd = 1L
     private var start = 0L
@@ -51,6 +57,7 @@ internal class ReviewBoundsBar(
     private var playheadMs = 0L
     private var hasPoint = false
     private var shots: List<ShotView> = emptyList()
+    private var marks: List<ShotMark> = emptyList()
     private var covered: List<Covered> = emptyList()
 
     /** The Delete button over each covered point, in the order of [covered]. */
@@ -116,6 +123,18 @@ internal class ReviewBoundsBar(
         repaint()
     }
 
+    /** Step 5, part 4: shows [marks] under the bar (the release review with an Advanced point), or no marks. */
+    fun setShotMarks(marks: List<ShotMark>) {
+        if (marks == this.marks) return
+        val grows = marks.isEmpty() != this.marks.isEmpty()
+        this.marks = marks
+        if (grows) revalidate()
+        repaint()
+    }
+
+    /** For tests: the shot marks under the bar. */
+    internal val shotMarksForTest: List<ShotMark> get() = marks
+
     /**
      * The user (2026-12-18): on a small window the track is 30 % lower ([LOW_TRACK_HEIGHT]), and the video gets the
      * height. A drag of an edge works in the full height of the bar, so the edges stay easy to grab.
@@ -134,6 +153,7 @@ internal class ReviewBoundsBar(
     /** The shot under the pointer on the shot tracks. */
     override fun getToolTipText(event: MouseEvent): String? {
         if (event.y < shotsTop) return null
+        if (marks.isNotEmpty()) return marks.minByOrNull { abs(xOf(it.timeMs) - event.x) }?.takeIf { abs(xOf(it.timeMs) - event.x) <= MARK_HIT }?.tip
         val ms = msAt(event.x)
         return shots.lastOrNull { ms >= it.startMs && ms <= it.untilMs }?.tip
     }
@@ -293,7 +313,11 @@ internal class ReviewBoundsBar(
 
     /** No shots (the release review): no shot tracks, only the room for the edges below the track. */
     override fun getPreferredSize() =
-        Dimension(400, LABEL_HEIGHT + trackHeight + if (shots.isEmpty()) BOTTOM_ROOM else SHOTS_GAP + 2 * SHOT_TRACK + 6)
+        Dimension(400, LABEL_HEIGHT + trackHeight + when {
+            shots.isNotEmpty() -> SHOTS_GAP + 2 * SHOT_TRACK + 6
+            marks.isNotEmpty() -> SHOTS_GAP + MARKS_ROOM
+            else -> BOTTOM_ROOM
+        })
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
@@ -400,6 +424,20 @@ internal class ReviewBoundsBar(
                     g2.fillRect(x - 1, upper - 2, 3, 2 * SHOT_TRACK + 6)
                 }
             }
+            // Step 5, part 4: a tick for each shot in the hitter color, with the speed under it when it has room
+            g2.font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
+            val metrics = g2.fontMetrics
+            var labelEnd = Int.MIN_VALUE
+            marks.forEach { mark ->
+                val x = xOf(mark.timeMs)
+                g2.color = mark.color
+                g2.fillRoundRect(x - 2, upper - 3, 4, MARK_TICK, 2, 2)
+                val label = mark.label ?: return@forEach
+                val textX = x - metrics.stringWidth(label) / 2
+                if (textX <= labelEnd + 3) return@forEach
+                g2.drawString(label, textX, upper - 3 + MARK_TICK + metrics.ascent)
+                labelEnd = textX + metrics.stringWidth(label)
+            }
             g2.clip = null
             if (playheadMs in windowStart..windowEnd) {
                 val x = xOf(playheadMs)
@@ -423,6 +461,13 @@ internal class ReviewBoundsBar(
         /** Below the bar: two shot tracks of this height. */
         const val SHOTS_GAP = 6
         const val SHOT_TRACK = 7
+
+        /** Step 5, part 4: the room under the bar for the shot marks: a tick and a line of 10.5 pt text. */
+        const val MARKS_ROOM = 22
+        const val MARK_TICK = 7
+
+        /** The tip of a mark shows within this distance of the pointer (px). */
+        const val MARK_HIT = 6
         const val EDGE = 6
         const val GRAB = 9
         const val MIN_LENGTH_MS = 300L

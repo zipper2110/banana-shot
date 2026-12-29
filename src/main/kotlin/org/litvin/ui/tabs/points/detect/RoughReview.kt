@@ -734,8 +734,8 @@ internal class RoughReview(
      */
     private val court = ReviewCourtOverlay().apply { secondServeChip = false }
 
-    /** The point and the rally of the court image now, or null: no court image. */
-    private var courtOf: Pair<String, org.litvin.autodetect.DetectedRally>? = null
+    /** The point, the rally and the near player of the court image now, or null: no court image. */
+    private var courtOf: Triple<String, org.litvin.autodetect.DetectedRally, Int?>? = null
 
     /** The shots of the court image now. */
     private var courtShots: List<ShotView> = emptyList()
@@ -761,12 +761,20 @@ internal class RoughReview(
     private fun setCourtPoint(point: PointV1?) {
         val detection = point?.let { detections[it.id] }
         val rally = point?.let { advancedRally(it.id) }?.takeIf { it.chain?.shots.orEmpty().isNotEmpty() }
-        val next = if (point != null && detection != null && rally != null) point.id to rally else null
+        val next = if (point != null && detection != null && rally != null) Triple(point.id, rally, AdvancedReview.nearPlayer(point, detection)) else null
         courtButton.isVisible = next != null
         if (next == courtOf) return
         courtOf = next
-        courtShots = if (next == null) emptyList() else ShotViews.of(rally!!, AdvancedReview.nearPlayer(point!!, detection!!), host.players)
+        courtShots = if (next == null) emptyList() else ShotViews.of(next.second, next.third, host.players)
         court.setPoint(rally, courtShots, emptyList(), point?.startMs?.toLong() ?: 0L, point?.endMs?.toLong() ?: 0L)
+        // Step 5, part 4: the shots as marks under the bar, in the hitter color, with the speed
+        bar.setShotMarks(courtShots.filter { !it.afterPoint }.map { shot ->
+            ReviewBoundsBar.ShotMark(
+                shot.startMs, shot.color,
+                shot.kmh?.takeIf { ReviewEventText.speedText(it) != null }?.let { kotlin.math.round(it).toInt().toString() },
+                ReviewEventText.at(listOf(shot), maxOf(shot.startMs, shot.endMs ?: shot.startMs)).orEmpty(),
+            )
+        })
         drawBoard(player.currentTimeMs(), force = true)
     }
 
@@ -777,6 +785,9 @@ internal class RoughReview(
         val ended = courtShots.count { !it.afterPoint && it.endMs != null && it.endMs <= nowMs }
         return "${courtOf?.first}|$ended|${court.eventText}"
     }
+
+    /** Step 5, part 4: the shot marks under the bar. For the tests. */
+    internal val shotMarksForTest: List<ReviewBoundsBar.ShotMark> get() = bar.shotMarksForTest
 
     /** Step 5, part 3: the last event of the court image, or null when the video shows no court image. For the tests. */
     internal val courtEventForTest: String?

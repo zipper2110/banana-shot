@@ -468,3 +468,32 @@ Calculated from the stage rates of `detect_plan.py` (the slower of two old runs)
 - The size of the work folder: the disk for each hour of video.
 - The Basic result and the new result in the `autodetect` folder of the project: the same clips, servers and sides?
 - The winners after the user corrected them in the review: the share of right winners, and the limit 0.85. This is truth only when the user looked at each point.
+
+## 16. The first real advanced run: the user, on Oksana (links 1 to 3, written during the run, before any result)
+
+The user started the run in the app on 2026-12-30 at 00:56: a new project, range 696 to 4176 s (58 min), video 6688 s, commit 4d3df3c5. At the start, 5.5 GB of commit memory was free. When this text was written, the project had no result file.
+
+**Kind:** full verification on a match that no model and no winner rule learned from. Oksana was kept as the clean match for a later test. It is used now.
+
+**Truth:** the older project of the user on the same match (read as a copy): 113 points, 112 with a winner (Dima 62, Oksana 50). Basic gives no winners, so the user marked each one. It is good truth: the marks give a clean score (6:4, 4:2, no open game),
+and in all 16 games the near end changes exactly as the rules say. Each of the 112 points had its own clip in the Basic result of 27 December.
+
+**The names:** player 1 is Dima and player 2 is Oksana in both projects. The count uses the ends (near or far), so a wrong answer to the player question does not change it. The script compares the names apart and gives a warning when they look swapped.
+
+**1. Hypotheses**
+1. The run ends with an advanced result and with no new try, and keeps all clips, servers and sides of its Basic result.
+2. 80 % or more of the winners that it gives are right.
+3. The winners with a probability under 0.85 are 50 % or less of the winners, and hold 60 % or more of the wrong ones. This is reported as a number only: with 10 to 20 wrong winners, one match is too small.
+4. The script part takes not more than the formula says: 0.46 x 6688 + 1.80 x 3480 s = 156 min.
+
+**2. Expected (guess for the winners, calculated for the time)**
+- 82 to 90 % right (Igor 88 %, Edvard 91 %; the chain was made with matches like these). 2 to 8 points with no winner. Under 0.85: about 45 % of the winners, with 60 to 80 % of the wrong ones.
+- 125 to 156 min for the script part, and about 30 min for Basic. The estimate of the app of before says 99 min. The stages run one after the other, because 5.5 GB is less than the 11 GB that the court stage needs beside the ball stage.
+- **Limits:** right winners 80 % or more = yes, under 75 % = no, between = not decided. More than 9 of 112 points with no winner = look for a fault first.
+- **Chance:** about 7 points in 100 in each direction. A detection that is really 75 % right passes the 80 % in 1 of 10 cases. One that is really 85 % right passes in 9 of 10.
+
+**3. Impact:** "yes" = Advanced can go on to the next step with real matches. "No" = Advanced stays in the lab, and we look for the cause in the wrong points. The time and the memory correct the estimate of the app in both cases.
+
+**What it cannot show:** serve faults (the old project has no fault marks), the points that Basic does not find, other cameras and courts.
+
+**How it is counted:** `ws\s5\advanced\oksana\compare_oksana.py`, ready before the result, and tested with made winners. A point belongs to the clip with the largest overlap (at least half of the shorter one), and one clip counts for one point. It reads the project as a copy and the work folder read only.

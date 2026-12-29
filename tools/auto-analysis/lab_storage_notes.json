@@ -131,7 +131,7 @@
    "what": "Lab match m1020.",
    "why": "A lab match of the bench.",
    "rebuild": "partly: see data.",
-   "source": "D:\\PXL_20261020_1_Iliya.mp4 (by the date).",
+   "source": "D:\\PXL_20261020_1_Iliya.mp4 (by the date). The user replaced it on 2026-12-29 with D:\\PXL_20261020_1_Iliya_36.6.mp4 (encoded again, same frames and times).",
    "risk": "kf frames lost in cleanup 1; no copy; a new decode is needed (kf.done.lost).",
    "advice": "keep"
   },

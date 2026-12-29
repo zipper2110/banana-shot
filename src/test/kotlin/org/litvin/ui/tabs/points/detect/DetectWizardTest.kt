@@ -96,7 +96,7 @@ class DetectWizardTest {
         val root = Files.createTempDirectory("detect-dialog").toFile()
         try {
             val project = File(root, "project").apply { mkdirs() }
-            block(project, DetectRunner(DetectLab("python", "detect.py", File(root, "work").path), File(root, "appdata").apply { mkdirs() }))
+            block(project, DetectRunner(DetectLab("python", "detect.py", File(root, "work").path, labTools = true), File(root, "appdata").apply { mkdirs() }))
         } finally {
             root.deleteRecursively()
         }
@@ -147,7 +147,7 @@ class DetectWizardTest {
 
     @Test
     fun `the settings file of a run has the match range in seconds, and no range for the full video`() {
-        val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
+        val runner = DetectRunner(DetectLab("python", "detect.py", "work", labTools = true), Files.createTempDirectory("detect-runner").toFile())
         val settings = DetectSettings(ballPass = true)
         assertEquals(
             mapOf<String, Any>("ballPass" to true, "level" to "medium", "threshold" to 0.5, "shortPoints" to false, "range" to listOf(1_200.0, 5_546.0)),

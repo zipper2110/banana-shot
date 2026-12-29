@@ -106,9 +106,9 @@ Singles and one video file only, and the tab says it.
   `rowsFrom` = what the run read. `curve`, `removedRows`, `format` and `deepSearch` come from Basic.
 - With no good court, or after an error in the winner stage, the clips of Basic stay, with no winners and a warning.
 - **Open:** the confidence level reads the time from the clip start to the serve. Its limits (0.5 to 2.1 s) were measured on the starts of the Python run, and a possible point starts 0.56 s
-  before the toss. So the "sure" mark can be wrong in the new mode. Winners do not use it. The check counts it as a side number. If it is clearly wrong, it needs new limits before the review shows it (the review counts the winners that are not sure).
+  before the toss. So the "sure" mark can be wrong in the new mode (result: part 9). Winners do not use it. The check counts it as a side number. If it is clearly wrong, it needs new limits before the review shows it (the review counts the winners that are not sure).
 
-## 9. The quick check on Igor (design of S5 with the changes of the manager, 2026-12-29; written before the run; NOT STARTED, it waits for the go of the user)
+## 9. The quick check on Igor (design of S5 with the changes of the manager, 2026-12-29; written before the run; the user gave the go on 2026-12-29)
 
 Kind: quick check. It can stop way B or give a reason to continue. It does not prove the winners in general (one match).
 
@@ -121,7 +121,7 @@ Kind: quick check. It can stop way B or give a reason to continue. It does not p
 - **Lost winners, they decide too:** the points where form 1 gives a winner and form 2 gives none. **5 or more = "No"**, because the first number does not show this loss. I report the opposite case too.
 - **Second number:** right winners of all points with a winner, for each form alone.
 - **Noise:** the chain gives the same result each time, so two equal runs have no difference. The error comes from the small number of points: with 10 changed winners, a net of 3 can be chance. A net of 5 is thus a warning, not a proof.
-- **Truth:** the marks of the user: 195 points with a winner (`gt.json`; its 2 `NONE` marks do not count), and the end of the winner in `ends.json`. Igor is held out: no fit on it.
+- **Truth:** the marks of the user: 195 points with a winner (`gt.json`; its 2 `NONE` marks do not count), and the end of the winner in `ends.json`. No model learned from Igor, but some chain rules came from errors on Igor with the clips of the Python run (`shot_chain.py`, `chain.py`). So form 1 can look a little too good.
 - **Match rule:** `lab.match_points`: one clip for one point, with an overlap of half of the shorter one or more.
 - **Inputs (read only):** `data\m1116` (flights `fullflights_s0.35.json`, `pose.npy`, `net_events.json`, `hits.npy`, court files, `rally_prob_ball.npy`), the pictures in `ws\s4\ho\base\m1116\kf`, and the Basic result `ws\mgr\rel21b\runs\igor\result.json`.
   The run works on a copy in `ws\s5\advanced\check`. The flights are the saved ones: the check tests the chain of today, not the flight code of today.
@@ -130,3 +130,72 @@ Kind: quick check. It can stop way B or give a reason to continue. It does not p
 - **Time:** about 10 min of CPU for the two forms (a guess: the shirt colors of the new clips need new picture reads). First 10 clips are timed. The run stops at 2 times the estimate from this part. It uses the heavy lock, and it writes a line for each step.
 - **It cannot show:** the value for possible points (Igor has only 7), other matches, and the ball windows. The windows are not in this check. They get their own test.
 - **Impact:** "yes" = continue with way B. "No" = first find which clips change the winners (start, end or server), then correct the chain or use way A.
+
+### Before the run (2026-12-29)
+
+- The Basic result and the lab data have the same video id, the same length (8891 s) and the same time base (the true frame times from 0).
+- 197 marks: 195 with a winner (98 near, 97 far) and 2 `NONE`. The winner end in `ends.json` agrees with the winner and the near player of all 195.
+- The count of E234 gives 84.5 % (164 of 194 found points). It counts a point with no winner as "far wins". I use this count only for the gate of form 1.
+  In all other numbers, a point with no winner is its own class.
+- The saved full run of 12 December gives 86.1 % with the same count. So form 1 can be nearer to 86 than to 84.5. The gate does not change.
+- A marked fault is found when a clip has a fault candidate from 0.5 s before to 0.5 s after the mark. I also count the candidates at no mark.
+- Differences between the forms: the clips, the servers and sides, and the probability curve of the end rule (form 2 has the curve of Basic). All three come with the Basic result.
+- Both forms use the serve events of the full video. An app run would use only the match range of the user. This has no effect on a clip in the range.
+- Code: a copy of dadc289d. Scripts: `ws\s5\advanced\check\check.py` and `compare.py`.
+- **Review of the setup** by an agent that did not do the work: no blocking fault. Added before the run: a comparison of form 1 with the saved run of 12 December, point by point (the gate alone can miss a fault of 5 points),
+  and the removal of all lab variables. The sentence about Igor as held-out data is corrected.
+- **Time:** 10 clips took 1.9 s, with the pictures. New estimate: 2 min for both forms (the first estimate was 10 min). The run stops after 4 min.
+
+### Result (2026-12-30): not "No". Way B continues.
+
+**Reliability: partly reliable.** The counts are right (three separate counts agree) and both limits are far away. But only 6 winners changed, 2 of the gains are luck, and Igor is an easy match for Basic.
+
+**Observation:** the run took 52 s (00:03:19 to 00:04:11): form 1 7 s, form 2 44 s, most of it for the pictures of the shirt colors. A line for each 50 clips. No error, no chain fault. The run was the planned one.
+
+| Points of 195 (measured) | Form 1: clips of the Python run | Form 2: clips of Basic |
+|---|---|---|
+| Winner right | 165 | 167 |
+| Winner wrong | 24 | 22 |
+| No winner | 5 | 6 |
+| Point not found | 1 | 0 |
+| Right, of the points with a winner | 87.3 % | 88.4 % |
+| Server right | 190 | 195 |
+| Marked faults with a candidate (of 70) | 50, and 9 at no mark | 55, and 10 at no mark |
+| "Sure" winners on points, right | 50 of 50 | 33 of 34 |
+
+- **Gate:** passed. Form 1 has 86.1 % with the count of E234 (1.6 above 84.5 %), the same as the saved run of 12 December. Two points differ from that run (31:17 and 46:40). The cause is the rule for a ball on the line (A190).
+- **First number:** 188 common points. 1 right to wrong, 4 wrong to right: 3 net better. The limit for "No" was 5 net worse.
+- **Lost winners:** 1. Gained: 0. The limit for "No" was 5.
+- **Prediction:** right (within 4 points net).
+
+**The changed points.** In each one, the shots are almost the same, and the **end** of the clip changes which shot is the last one. Servers and sides changed no winner that we can see.
+
+| Time in the video | Change | Cause |
+|---|---|---|
+| 9:12 | wrong to right | End 1.3 s earlier. A false far shot falls away. A good reason |
+| 41:22 | wrong to right | End 1.7 s later. The last near shot counts now. A good reason, but a weak case (0.70) |
+| 85:25 | wrong to right | **Luck.** Marked as a serve fault. Both forms call the serve "in". Form 2 counts a later touch of the ball |
+| 111:27 | wrong to right | **Luck.** Marked as a serve fault. The clip ends 7.8 s after the mark, so ball play after the point counts |
+| 30:23 | right to none | End 0.7 s later. The serve into the net was seen, but the ball handling after it became the last shot |
+| 36:18 | right to wrong | End 0.7 s later. A bounce after the end of the point became the landing of the last shot |
+
+The point at 113:11 is new in form 2, with a wrong winner.
+
+**Interpretation:** form 2 is not worse. It is also not shown to be better: 4 against 1 can be chance, and with no lucky points it is 2 against 1, and 1 lost.
+
+**New knowledge**
+- The clips of Basic can replace the clips of the Python run on this match. The rally model is not necessary for the winners.
+- The chain is sensitive to the clip end, most of all for points that end with a serve fault (3 of the 6 changes).
+- The "sure" mark is not shown to be wrong, but it is given less often: 34 in place of 50. 21 marks are lost, and 20 of these winners are right. About half of the loss comes from the earlier starts, and about half from the other ends.
+  The one wrong "sure" winner is at 91:51. Its clip ends 2.9 s before the mark. Form 1 has the same wrong winner, but does not call it "sure". So new limits for the start alone are not sufficient.
+- Side finding (not proven): 6 more marked faults have a candidate, and 1 is lost. In about half of them, form 1 had the fault in a clip.
+
+**What it does not show:** other matches, clips that are less clean (the Basic result of Yana has more false clips), the possible points (4 of 7 got a winner, no truth), and the ball stage in a real run. The video pictures were not looked at for the changed points.
+
+**Action points**
+1. Continue with way B. No change of the chain now.
+2. Do not show "sure" as a strong promise in the review before a second match.
+3. Follow-up 1 (highest value): the same check on Misha. Its flights are saved. It needs a Basic run (about 1 hour of graphics card, estimated) and then 1 min of CPU. Hypothesis: the net loss is less than 5 points there too.
+4. Follow-up 2: a rule for the last shot that does not depend on the clip end so much, first for the points that end with a serve fault. Only after follow-up 1.
+
+**Review of the result** by a second agent that did not do the work: the same counts, verdict "partly reliable". It found the two lucky points and the causes of the lost "sure" marks. I checked the changed points, the wrong "sure" winner and the fault counts on the raw rows. I did not check its split of the lost "sure" marks.

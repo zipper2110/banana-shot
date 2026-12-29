@@ -1901,6 +1901,105 @@ class RoughReviewTest {
         }
     }
 
+    /**
+     * Step 5 of the advanced plan: a project with one import of a result of [level]. The rallies of the points: a sure
+     * winner (level 3), a winner that is not sure (level 1), a reviewed point (level 4), and a point with no detection.
+     */
+    private fun advancedProject(level: String, block: (File, List<PointV1>) -> Unit) {
+        val dir = Files.createTempDirectory("advanced-review").toFile()
+        try {
+            val points = listOf(
+                rough("a", 10_000), rough("b", 30_000),
+                rough("c", 50_000).let { it.copy(auto = it.auto!!.copy(checked = true)) },
+                PointV1(id = "d", startMs = 70_000, endMs = 80_000),
+            )
+            val rallies = listOf(
+                org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3),
+                org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1),
+                org.litvin.autodetect.DetectedRally(start = 50.0, end = 60.0, winner = "P1", confidence = 0.99, confidentLevel = 4),
+            )
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(settings = mapOf("level" to level), rallies = rallies),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-30T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rallies.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            block(dir, points)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, block: Opened.() -> Unit) {
+        SwingUtilities.invokeAndWait {
+            val host = Host(points)
+            val player = Player()
+            lateinit var opened: Opened
+            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }) {
+                opened.closedCalls++
+            }
+            opened = Opened(window, host, player)
+            try {
+                opened.block()
+            } finally {
+                window.close()
+            }
+        }
+    }
+
+    @Test
+    fun `step 5 - the paid app shows how sure the winners of an Advanced result are, and filters the winners that are not sure`() {
+        advancedProject("advanced") { dir, points ->
+            val files = File(dir, org.litvin.autodetect.DetectImport.FOLDER).listFiles()!!.associate { it.name to it.readBytes().toList() }
+            advancedReview(points, dir, paid = true) {
+                // a reviewed point and a point with no detection show no "sure" value
+                assertEquals(listOf(AdvancedReview.Sure(3, false), AdvancedReview.Sure(1, true), null, null), window.rowSure)
+                assertEquals(tr("detect.review.notSure.count", "count" to 1), window.notSureText)
+                window.toggleNotSure()
+                assertTrue(window.notSureOnly)
+                assertEquals(listOf(AdvancedReview.Sure(1, true)), window.rowSure)
+                assertEquals("b", window.selectedPointId)
+                key("R")                                                                 // the last point that is not sure
+                assertEquals(false, window.notSureOnly)
+                assertEquals(null, window.notSureText)
+                assertEquals(4, window.rowSure.size)
+            }
+            // The review only reads the result and the import record
+            assertEquals(files.filterKeys { it.startsWith("result-") || it.startsWith("import-") },
+                File(dir, org.litvin.autodetect.DetectImport.FOLDER).listFiles()!!.associate { it.name to it.readBytes().toList() }
+                    .filterKeys { it.startsWith("result-") || it.startsWith("import-") })
+        }
+    }
+
+    @Test
+    fun `step 5 - a Basic result in the paid app, and the free app, show the review of 2_1_0 and keep the advanced data`() {
+        advancedProject("basic") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                assertEquals(listOf<AdvancedReview.Sure?>(null, null, null, null), window.rowSure)
+                assertEquals(null, window.notSureText)
+            }
+        }
+        advancedProject("advanced") { dir, points ->
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER)
+            val before = folder.listFiles()!!.filter { it.name.startsWith("result-") || it.name.startsWith("import-") }.associate { it.name to it.readBytes().toList() }
+            advancedReview(points, dir, paid = false) {
+                assertEquals(listOf<AdvancedReview.Sure?>(null, null, null, null), window.rowSure)
+                assertEquals(null, window.notSureText)
+                window.toggleNotSure()                                                   // nothing to filter
+                assertEquals(false, window.notSureOnly)
+                key("R")
+                key("R")
+            }
+            assertEquals(before, before.keys.associateWith { File(folder, it).readBytes().toList() })
+        }
+    }
+
     @Test
     fun `B-83 - a deep search find is a possible point with no duplicate, and its point gets the sure serve`() {
         org.litvin.autodetect.GapItems.enabled = false                                       // as in the release

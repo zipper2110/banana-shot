@@ -28,15 +28,15 @@ Não temos ficheiros de vídeo assim. Se tiver alguns, experimente-os e diga-nos
 
 ## Pequenas melhorias e correções
 
-- Os vídeos com pontos encontrados pela deteção têm agora uma pequena marca de água do BananaShot. Ajuda mais pessoas a conhecer a aplicação. Pode desativá-la a qualquer momento, gratuitamente, em **Definições do marcador**.
+- Em Cores e Enquadramento, a barra de pesquisa mostra agora só a parte cortada do vídeo, como no separador Pontos.
+- Pré-visualização da exportação: pode aumentar a janela, ela mostra o número do ponto que está a ser reproduzido, e **Ir para o ponto** abre esse ponto no separador Pontos.
+- Os projetos de outros desportos já não têm o separador Detetar. Pedimos desculpa por ter parecido que a deteção podia funcionar com outros desportos. É só para ténis e, infelizmente, de momento não a podemos oferecer para outros desportos.
 - **Mais opções** no separador Detetar: o tempo antes e depois de cada troca de bola, **Procurar pontos perdidos** e **Usar a GPU**. Se é novo na aplicação, cada ponto começa 0,5 s antes da troca de bola.
 - O tempo no botão **Iniciar deteção** muda com as suas escolhas.
 - Se uma deteção correr mal, a aplicação pode perguntar-lhe o que falhou. Nada é enviado até clicar em **Enviar**.
 - Windows: se faltar um ficheiro da deteção, a aplicação diz-lhe qual e o que fazer.
-- Em Cores e Enquadramento, a barra de pesquisa mostra agora só a parte cortada do vídeo, como no separador Pontos.
-- Pré-visualização da exportação: pode aumentar a janela, ela mostra o número do ponto que está a ser reproduzido, e **Ir para o ponto** abre esse ponto no separador Pontos.
 - Revisão: a estrela e a tecla A marcam um ponto como favorito, como no separador Pontos. Quando todos os pontos estiverem revistos, pode concluir a revisão, e os pontos possíveis ficam guardados.
 - Revisão: um clique num vencedor num ponto possível transforma-o agora num ponto com esse vencedor. Antes, o clique ia para o ponto anterior.
 - O tempo restante de uma deteção está mais perto do tempo real, e a barra de progresso já não volta atrás.
-- Os projetos de outros desportos não têm o separador Detetar, porque a deteção é só para ténis.
-- Um recorte num vídeo com uma etiqueta de rotação, por exemplo um vídeo de telemóvel gravado na vertical, fica agora certo na pré-visualização e na exportação.
+- Se recortar um vídeo que gravou com o telemóvel na vertical, o recorte fica agora com a parte certa da imagem, na pré-visualização e na exportação.
+- Os vídeos com pontos encontrados pela deteção têm agora uma pequena marca de água do BananaShot. Ajuda mais pessoas a conhecer a aplicação. Pode desativá-la a qualquer momento, gratuitamente, em **Definições do marcador**.

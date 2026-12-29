@@ -28,15 +28,15 @@ Solche Videodateien haben wir selbst nicht. Wenn du welche hast, probiere sie bi
 
 ## Kleine Verbesserungen und Korrekturen
 
-- Videos mit Punkten, die die Erkennung gefunden hat, haben jetzt ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den **Einstellungen der Spielstandsanzeige** ausschalten.
+- In Farben und Ausschnitt zeigt die Fortschrittsleiste jetzt nur den getrimmten Teil des Videos, wie im Tab Punkte.
+- Export-Vorschau: Du kannst das Fenster größer machen, es zeigt die Nummer des Punkts, der gerade läuft, und **Zum Punkt** öffnet diesen Punkt im Tab Punkte.
+- Projekte anderer Sportarten haben den Tab Erkennen nicht mehr. Es tut uns leid, dass es so aussah, als könnte die Erkennung auch mit anderen Sportarten funktionieren. Sie ist nur für Tennis, und leider können wir sie im Moment für andere Sportarten nicht anbieten.
 - **Weitere Optionen** im Tab Erkennen: die Zeit vor und nach jedem Ballwechsel, **Nach verpassten Punkten suchen** und **GPU verwenden**. Wenn du neu in der App bist, beginnt jeder Punkt 0,5 s vor dem Ballwechsel.
 - Die Zeit auf der Schaltfläche **Erkennung starten** ändert sich mit deiner Auswahl.
 - Wenn eine Erkennung schlecht läuft, kann die App dich fragen, was schiefging. Nichts wird gesendet, bevor du auf **Senden** klickst.
 - Windows: Wenn eine Datei der Erkennung fehlt, sagt dir die App, welche, und was du tun kannst.
-- In Farben und Ausschnitt zeigt die Fortschrittsleiste jetzt nur den getrimmten Teil des Videos, wie im Tab Punkte.
-- Export-Vorschau: Du kannst das Fenster größer machen, es zeigt die Nummer des Punkts, der gerade läuft, und **Zum Punkt** öffnet diesen Punkt im Tab Punkte.
 - Durchsicht: Der Stern und die Taste A markieren einen Punkt als Favoriten, wie im Tab Punkte. Wenn alle Punkte durchgesehen sind, kannst du die Durchsicht beenden, und die möglichen Punkte bleiben gespeichert.
 - Durchsicht: Ein Klick auf einen Gewinner bei einem möglichen Punkt macht ihn jetzt zu einem Punkt mit diesem Gewinner. Vorher ging der Klick an den Punkt davor.
 - Die Restzeit einer Erkennung ist näher an der echten Zeit, und der Fortschrittsbalken geht nicht mehr zurück.
-- Projekte anderer Sportarten haben keinen Tab Erkennen, weil die Erkennung nur für Tennis ist.
-- Ein Zuschnitt bei einem Video mit Drehungs-Tag, zum Beispiel einem hochkant aufgenommenen Handyvideo, stimmt jetzt in der Vorschau und im Export.
+- Wenn du ein Video zuschneidest, das du mit dem Handy hochkant aufgenommen hast, schneidet der Zuschnitt jetzt den richtigen Teil des Bildes aus, in der Vorschau und im Export.
+- Videos mit Punkten, die die Erkennung gefunden hat, haben jetzt ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den **Einstellungen der Spielstandsanzeige** ausschalten.

@@ -28,15 +28,15 @@ We don't have video files like these ourselves. If you have some, please try the
 
 ## Minor updates and fixes
 
-- Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the **Scoreboard settings**.
+- In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.
+- Export preview: you can make the window larger, it shows the number of the point that plays, and **Go to point** opens that point in the Points tab.
+- Projects of other sports no longer have the Detect tab. We're sorry that it looked like the detection could work with other sports. It's only for tennis, and unfortunately we can't offer it for other sports at the moment.
 - **More options** in the Detect tab: the time before and after each rally, **Look for missed points**, and **Use the GPU**. If you're new to the app, each point starts 0.5 s before the rally.
 - The time on the **Start detection** button changes with your choices.
 - If a detection goes badly, the app can ask you what went wrong. Nothing is sent until you click **Send**.
 - Windows: if a file of the detection is missing, the app tells you which one and what to do.
-- In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.
-- Export preview: you can make the window larger, it shows the number of the point that plays, and **Go to point** opens that point in the Points tab.
 - Review: the star and the A key mark a point as a favorite, as in the Points tab. When all points are reviewed, you can finish the review, and the possible points stay saved.
 - Review: a winner click on a possible point now makes it a point with that winner. Before, the click went to the point before it.
 - The time left of a detection is closer to the real time, and the progress bar doesn't go back.
-- Projects of other sports have no Detect tab, because the detection is only for tennis.
-- A crop on a video with a rotation tag, for example a phone video recorded upright, is now right in the preview and the export.
+- If you crop a video that you recorded with your phone upright, the crop now cuts the right part of the picture, in the preview and in the export.
+- Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the **Scoreboard settings**.

@@ -28,15 +28,15 @@ Nós mesmos não temos arquivos de vídeo assim. Se você tiver alguns, teste e 
 
 ## Pequenas melhorias e correções
 
-- Vídeos com pontos encontrados pela detecção agora têm uma pequena marca d’água do BananaShot. Ela ajuda mais pessoas a conhecer o app. Você pode desativá-la a qualquer momento, de graça, em **Configurações do placar**.
+- Em Cores e Enquadramento, a barra de busca agora mostra só a parte recortada do vídeo, como na aba Pontos.
+- Pré-visualização da exportação: você pode aumentar a janela, ela mostra o número do ponto que está tocando, e **Ir para o ponto** abre esse ponto na aba Pontos.
+- Projetos de outros esportes não têm mais a aba Detectar. Pedimos desculpas por ter parecido que a detecção funcionava com outros esportes. Ela é só para tênis e, infelizmente, no momento não podemos oferecê-la para outros esportes.
 - **Mais opções** na aba Detectar: o tempo antes e depois de cada rali, **Procurar pontos perdidos** e **Usar a GPU**. Se você é novo no app, cada ponto começa 0,5 s antes do rali.
 - O tempo no botão **Iniciar detecção** muda conforme suas escolhas.
 - Se uma detecção não for bem, o app pode perguntar o que deu errado. Nada é enviado até você clicar em **Enviar**.
 - Windows: se faltar um arquivo da detecção, o app diz qual é e o que fazer.
-- Em Cores e Enquadramento, a barra de busca agora mostra só a parte recortada do vídeo, como na aba Pontos.
-- Pré-visualização da exportação: você pode aumentar a janela, ela mostra o número do ponto que está tocando, e **Ir para o ponto** abre esse ponto na aba Pontos.
 - Revisão: a estrela e a tecla A marcam um ponto como favorito, como na aba Pontos. Quando todos os pontos estão revisados, você pode concluir a revisão, e os pontos possíveis ficam salvos.
 - Revisão: um clique em um vencedor num ponto possível agora o transforma em um ponto com esse vencedor. Antes, o clique ia para o ponto anterior.
 - O tempo restante de uma detecção fica mais perto do tempo real, e a barra de progresso não volta mais.
-- Projetos de outros esportes não têm a aba Detectar, porque a detecção é só para tênis.
-- Um corte num vídeo com uma tag de rotação, por exemplo um vídeo de celular gravado na vertical, agora fica certo na pré-visualização e na exportação.
+- Se você cortar um vídeo que gravou com o celular na vertical, o corte agora pega a parte certa da imagem, na pré-visualização e na exportação.
+- Vídeos com pontos encontrados pela detecção agora têm uma pequena marca d’água do BananaShot. Ela ajuda mais pessoas a conhecer o app. Você pode desativá-la a qualquer momento, de graça, em **Configurações do placar**.

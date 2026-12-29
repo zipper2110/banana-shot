@@ -693,7 +693,7 @@ internal class RoughReview(
 
     /** Step 5, part 2: the player at the near end of an Advanced point. */
     private val nearLabel = FullTextLabel().apply {
-        name = "review-near"
+        name = "review-advanced-near"
         font = UiKit.font(12.5f)
         foreground = Palette.FG
         iconTextGap = 6
@@ -744,7 +744,7 @@ internal class RoughReview(
 
     /** Step 5, part 5 (lab tools only): the note of the user about the detection of the point. [noteForId] is its point. */
     private val noteArea = javax.swing.JTextArea(NOTE_ROWS, 20).apply {
-        name = "review-note"
+        name = "review-expert-note"
         lineWrap = true
         wrapStyleWord = true
         font = UiKit.font(12f)
@@ -1137,18 +1137,19 @@ internal class RoughReview(
                 isOpaque = false
                 add(JPanel(BorderLayout()).apply {
                     isOpaque = false
-                    // Step 5, part 2: the line of an Advanced point over the markup; A197 item 17: the markup above the point bar
+                    // Step 5, part 2: the line of an Advanced point over the markup (part 5: the Expert card, lab tools only)
                     add(JPanel(BorderLayout()).apply {
                         isOpaque = false
-                        add(JPanel(BorderLayout()).apply {
-                            isOpaque = false
-                            add(advancedLine, BorderLayout.NORTH)
-                            add(expertBox, BorderLayout.CENTER)                   // part 5: lab tools only
-                        }, BorderLayout.NORTH)
-                        markup?.let { add(it.panel, BorderLayout.CENTER) }
+                        add(advancedLine, BorderLayout.NORTH)
+                        add(expertBox, BorderLayout.CENTER)
                     }, BorderLayout.NORTH)
-                    add(controls, BorderLayout.CENTER)
-                    add(playbackBar, BorderLayout.SOUTH)
+                    // A197 item 17: the markup above the point bar
+                    add(JPanel(BorderLayout()).apply {
+                        isOpaque = false
+                        markup?.let { add(it.panel, BorderLayout.NORTH) }
+                        add(controls, BorderLayout.CENTER)
+                        add(playbackBar, BorderLayout.SOUTH)
+                    }, BorderLayout.CENTER)
                 }, BorderLayout.CENTER)
                 add(dock, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)

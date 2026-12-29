@@ -50,9 +50,11 @@ import javax.swing.SwingUtilities
  * detected winner, Court image), the court image and the chips on the video, and the shot marks under the bar.
  *
  * The fake player has no video and no mpv overlay: the program paints a plain picture as the video, and paints the chips
- * and the court image with Java2D. It writes `<out>/advanced-review-<lang>.png`.
+ * and the court image with Java2D. It writes `<out>/advanced-review-<size>-<lang>.png` and prints the fit problems
+ * ([WizardFit]).
  *
- * Usage: AdvancedReviewSnapshotMain <out>; -Dwizard.languages=en,ru (default en), -Dreview.size=1441x830.
+ * Usage: AdvancedReviewSnapshotMain <out>; -Dwizard.languages=en,de,ru (default en), -Dreview.size=1441x830; the
+ * smallest review area is 1280x700 (as in ReviewOptionBSnapshotMain).
  */
 object AdvancedReviewSnapshotMain {
     @JvmStatic
@@ -193,7 +195,7 @@ object AdvancedReviewSnapshotMain {
                 review.printAll(g)
                 paintVideo(g, review, fake.component)
                 g.dispose()
-                ImageIO.write(image, "png", File(out, "advanced-review-$code.png"))
+                ImageIO.write(image, "png", File(out, "advanced-review-${width}x$height-$code.png"))
                 review.close()
                 frame.dispose()
             }

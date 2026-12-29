@@ -62,8 +62,11 @@ class DetectSetupTest {
         assertTrue(setup.roughOnly)
         assertIs<AdvancedRunner>(setup.engine)
         assertSame(base.prefs, setup.prefs)
-        labFile(root)
+        labFile(root, ", \"labTools\": true")
         assertFalse(assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root))).roughOnly)
+        // The default is the release view (the manager, 2026-12-30)
+        labFile(root)
+        assertTrue(assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root))).roughOnly)
     }
 
     @Test

@@ -1962,7 +1962,22 @@ class RoughReviewTest {
         }
     }
 
+    /**
+     * The review of [points] in [dir] in the paid app ([paid]) or in the free app. The edition property is set too: the
+     * import reads an Advanced result as a Basic one in the free app (DetectImport.levelOf).
+     */
     private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, block: Opened.() -> Unit) {
+        val edition = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid.toString())
+        try {
+            advancedReviewOf(points, dir, paid, labTools, block)
+        } finally {
+            if (edition == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY)
+            else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, edition)
+        }
+    }
+
+    private fun advancedReviewOf(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean, block: Opened.() -> Unit) {
         SwingUtilities.invokeAndWait {
             val host = Host(points)
             val player = Player()

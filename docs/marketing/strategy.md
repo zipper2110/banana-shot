@@ -28,7 +28,10 @@ real numbers from the cockpit when you have them.
 
 ### What helps adoption
 
-- It is free, with no account, no ads, and no watermark.
+- It is free, with no account and no ads. From 2.1.0, a video with points
+  that the automatic detection found has a small watermark (B-101). It
+  helps more people find the app. The user can turn it off at any time, for
+  free.
 - It solves one clear problem: a 2-hour recording becomes a 30-minute video
   with a score.
 - The competitors are mostly phone apps with AI and a subscription.

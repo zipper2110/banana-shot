@@ -1,7 +1,6 @@
 {
   "Most of a tennis match recording is time between the points. How to keep only the points, by hand in a video editor or with a tennis video editor.": "網球比賽錄影大部分是回合之間的時間。如何只保留回合：在影片剪輯軟體中手動剪，或使用網球影片剪輯軟體。",
   "Most of a tennis match recording is time between the points. How to keep only the points.": "網球比賽錄影大部分是回合之間的時間。如何只保留回合。",
-  "By Dmitrii Litvin, the author of BananaShot. Updated on 2026-10-18.": "作者：Dmitrii Litvin，BananaShot 的作者。更新於 2026-10-18。",
   "Most of a tennis recording is dead time: picking up balls, changeovers, and the walk back to the baseline. To cut it, you mark where each point starts and ends, and export only those parts. A two-hour match often becomes a 30-minute video.": "網球錄影大部分是空檔：撿球、換邊，還有走回底線。要剪掉空檔，你要標記每個回合的開始和結束，然後只匯出這些部分。兩小時的比賽常常會變成 30 分鐘的影片。",
   "Two ways to do it": "兩種做法",
   "1. By hand in a video editor": "1. 在影片剪輯軟體中手動剪",
@@ -42,5 +41,6 @@
   "Play the video faster between the points, and slow it down for the end of a point.": "回合之間用較快的速度播放影片，快到回合結尾時再放慢。",
   "Mark the best points as favorites while you go. Then you can export a highlights video too, with no extra work. See <a>how to make a highlights video</a>.": "邊看邊把最好的回合加入收藏。這樣你也能匯出精華影片，不用多花工夫。請參閱<a>如何製作精華影片</a>。",
   "If the light changes or the phone moves during the match, you can correct the colors and the framing for that part of the video.": "如果比賽中光線變了或手機移動了，你可以為影片的那一段校正顏色和取景。",
-  "Try it with your next match": "用你的下一場比賽試試看"
+  "Try it with your next match": "用你的下一場比賽試試看",
+  "Want to finish the video in your own editor? BananaShot can export each point as its own file, so the cuts are already done. On the Export tab, click the arrow next to <strong>Start export</strong>, and select <strong2>Export points as separate videos</strong2>.": "想在自己的剪輯軟體裡完成影片？BananaShot 可以把每個回合匯出成單獨的檔案，剪接已經完成了。在匯出分頁中，點選<strong>開始匯出</strong>旁邊的箭頭，然後選擇<strong2>將回合匯出為個別影片</strong2>。"
 }

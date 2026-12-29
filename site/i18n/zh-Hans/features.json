@@ -17,7 +17,6 @@
   "Every feature, free on Windows and Mac.": "所有功能，在 Windows 和 Mac 上都免费。",
   "Find and mark the points": "找出并标记回合",
   "Automatic detection <span>Preview</span>": "自动检测 <span>预览版</span>",
-  "The app can find the rallies of your match and make a point for each one. Then you check the points in a quick review flow and fix what it got wrong. It's free, and it runs on your computer. A run takes about 10 to 50 minutes for each hour of video, depending on the computer.": "应用可以找出比赛中的回合，并逐个标记好。然后你在快速审阅中检查这些回合，改正它弄错的地方。它是免费的，并且在你的电脑上运行。每小时视频大约需要 10 到 50 分钟，具体取决于电脑。",
   "What does it save?": "它能省下什么？",
   "By hand, you go through the whole video and mark each point. The auto-detection does this first pass for you, so you only check its work.": "手动标记时，你要看完整个视频，逐个标记回合。自动检测会替你完成这第一遍，你只需要检查结果。",
   "How do I check it?": "怎么检查？",
@@ -66,7 +65,6 @@
   "A detail of the technique, for training.": "训练时看技术细节。",
   "Share and export": "分享和导出",
   "Export your way": "按你的方式导出",
-  "Export the full match, only the points, or only your favorites. Keep the original quality, up to 4K 60fps, or pick a smaller file. You can watch a preview before the export starts.": "导出整场比赛、仅回合或仅收藏。可以保留原始质量，最高 4K 60fps，也可以选更小的文件。导出开始前可以先看预览。",
   "The full match for the players, and the highlights for social media.": "整场比赛给球员看，集锦发到社交媒体。",
   "A small file to send in a chat.": "适合在聊天里发送的小文件。",
   "A few exports in a row: they wait in a queue.": "连续导出几个视频：它们会在队列中等待。",
@@ -90,5 +88,9 @@
   "The app is in English, Spanish, Portuguese, French, German, Russian, Japanese, and Chinese.": "应用支持英语、西班牙语、葡萄牙语、法语、德语、俄语、日语和中文。",
   "Get BananaShot": "获取 BananaShot",
   "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "免费，支持 Windows 10 和 11，以及搭载 Apple 芯片的 Mac（macOS 15 或更新版本）。可以打开 MP4、MOV、MKV、AVI、M4V 和 WMV 文件。",
-  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "自动检测是可选的。你可以像以前一样手动标记回合，也可以这场用、下一场不用。自动检测仅适用于网球。其他运动需要手动标记回合。你的视频只留在你的电脑上。"
+  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "自动检测是可选的。你可以像以前一样手动标记回合，也可以这场用、下一场不用。自动检测仅适用于网球。其他运动需要手动标记回合。你的视频只留在你的电脑上。",
+  "The app can find the rallies of your match and make a point for each one. Then you check the points in a quick review flow and fix what it got wrong. It's free, and it runs on your computer. A run takes about 15 to 60 minutes for each hour of video, depending on the computer.": "应用可以找出比赛中的回合，并逐个标记好。然后你在快速审阅中检查这些回合，改正它弄错的地方。它是免费的，并且在你的电脑上运行。每小时视频大约需要 15 到 60 分钟，具体取决于电脑。",
+  "Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings.": "含有自动检测所找到回合的视频，会带一个小小的 BananaShot 水印。这能让更多人知道这款应用。你可以随时在记分牌设置中免费关闭它。",
+  "Export the full match, only the points, or only your favorites. You can also get each point as its own video. Keep the original quality, up to 4K 60fps, or pick a smaller file. You can watch a preview before the export starts.": "导出整场比赛、仅回合或仅收藏。你也可以把每个回合导出成单独的视频。可以保留原始质量，最高 4K 60fps，也可以选更小的文件。导出开始前可以先看预览。",
+  "Separate clips, ready for your video editor.": "单独的片段，可以直接放进你的视频剪辑软件。"
 }

@@ -1,7 +1,6 @@
 {
   "Most of a tennis match recording is time between the points. How to keep only the points, by hand in a video editor or with a tennis video editor.": "La mayor parte de la grabación de un partido de tenis es tiempo entre puntos. Cómo quedarte solo con los puntos, a mano o con un editor de vídeos de tenis.",
   "Most of a tennis match recording is time between the points. How to keep only the points.": "La mayor parte de la grabación de un partido de tenis es tiempo entre puntos. Cómo quedarte solo con los puntos.",
-  "By Dmitrii Litvin, the author of BananaShot. Updated on 2026-10-18.": "Por Dmitrii Litvin, el autor de BananaShot. Actualizado el 2026-10-18.",
   "Most of a tennis recording is dead time: picking up balls, changeovers, and the walk back to the baseline. To cut it, you mark where each point starts and ends, and export only those parts. A two-hour match often becomes a 30-minute video.": "La mayor parte de una grabación de tenis son tiempos muertos: recoger bolas, cambios de lado y volver andando a la línea de fondo. Para quitarlos, marcas dónde empieza y termina cada punto y exportas solo esas partes. Un partido de dos horas a menudo queda en un vídeo de 30 minutos.",
   "Two ways to do it": "Dos maneras de hacerlo",
   "1. By hand in a video editor": "1. A mano en un editor de vídeo",
@@ -42,5 +41,6 @@
   "Play the video faster between the points, and slow it down for the end of a point.": "Reproduce el vídeo más rápido entre los puntos y más despacio al final de cada punto.",
   "Mark the best points as favorites while you go. Then you can export a highlights video too, with no extra work. See <a>how to make a highlights video</a>.": "Marca los mejores puntos como favoritos sobre la marcha. Así también puedes exportar un vídeo de mejores momentos, sin trabajo extra. Mira <a>cómo hacer un vídeo de mejores momentos</a>.",
   "If the light changes or the phone moves during the match, you can correct the colors and the framing for that part of the video.": "Si la luz cambia o el móvil se mueve durante el partido, puedes corregir los colores y el encuadre de esa parte del vídeo.",
-  "Try it with your next match": "Pruébalo con tu próximo partido"
+  "Try it with your next match": "Pruébalo con tu próximo partido",
+  "Want to finish the video in your own editor? BananaShot can export each point as its own file, so the cuts are already done. On the Export tab, click the arrow next to <strong>Start export</strong>, and select <strong2>Export points as separate videos</strong2>.": "¿Quieres terminar el vídeo en tu propio editor? BananaShot puede exportar cada punto en su propio archivo, así que los cortes ya están hechos. En la pestaña Exportar, haz clic en la flecha junto a <strong>Exportar</strong> y elige <strong2>Exportar puntos como vídeos separados</strong2>."
 }

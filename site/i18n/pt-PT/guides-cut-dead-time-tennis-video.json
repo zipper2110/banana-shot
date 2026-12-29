@@ -31,5 +31,6 @@
   "Play the video faster between the points, and slow it down for the end of a point.": "Reproduza o vídeo mais depressa entre os pontos e abrande no fim de um ponto.",
   "Mark the best points as favorites while you go. Then you can export a highlights video too, with no extra work. See <a>how to make a highlights video</a>.": "Vá marcando logo os melhores pontos como favoritos. Assim também pode exportar um vídeo de melhores momentos, sem trabalho extra. Veja <a>como fazer um vídeo de melhores momentos</a>.",
   "If the light changes or the phone moves during the match, you can correct the colors and the framing for that part of the video.": "Se a luz mudar ou o telemóvel se mexer durante a partida, pode corrigir as cores e o enquadramento só nessa parte do vídeo.",
-  "Try it with your next match": "Experimente com a sua próxima partida"
+  "Try it with your next match": "Experimente com a sua próxima partida",
+  "Want to finish the video in your own editor? BananaShot can export each point as its own file, so the cuts are already done. On the Export tab, click the arrow next to <strong>Start export</strong>, and select <strong2>Export points as separate videos</strong2>.": "Quer terminar o vídeo no seu próprio editor? O BananaShot pode exportar cada ponto num ficheiro separado, por isso os cortes já estão feitos. No separador Exportar, clique na seta ao lado de <strong>Iniciar exportação</strong> e selecione <strong2>Exportar pontos como vídeos separados</strong2>."
 }

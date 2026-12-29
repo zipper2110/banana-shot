@@ -37,27 +37,29 @@ internal object AdvancedReview {
     /**
      * The "sure" value of [rally], or null when the rally has no winner value.
      *
-     * The limits are here only. The bars are the confidence level of the detection (confidence.py: 0 to 4) when the
-     * result has it, else they come from the winner confidence ([BAR_CONFIDENCE]). A winner is "not sure" under
-     * [SURE_BARS]. Level 2 is a serve at the start and a winner margin of 0.8 or more.
+     * The limits are here only. The decision of 2026-12-30 (docs/auto-analysis/gap-program.md): a winner is "not sure"
+     * under the winner probability [NOT_SURE_BELOW]. S5 measured that the levels of the confidence level do not separate
+     * the wrong winners. The bars come from the probability ([BAR_CONFIDENCE]): a winner that is not sure has 2 bars or
+     * fewer. A result with no probability uses the confidence level (0 to 4): not sure under [SURE_BARS].
      *
-     * ⚠ The values are not measured for an Advanced run on the clips of Basic (S5 measures them, 2026-12-29). Change the
-     * limits here, and nowhere else.
+     * ⚠ 0.85 is not proven: check it on more matches and on the first real run. Change the limits here, and nowhere else.
      */
     fun sureOf(rally: DetectedRally): Sure? {
-        val bars = rally.confidentLevel?.coerceIn(0, MAX_BARS)
-            ?: rally.confidence?.let { c -> BAR_CONFIDENCE.count { c >= it } }
-            ?: return null
+        rally.confidence?.let { p -> return Sure(BAR_CONFIDENCE.count { p >= it }, p < NOT_SURE_BELOW) }
+        val bars = rally.confidentLevel?.coerceIn(0, MAX_BARS) ?: return null
         return Sure(bars, bars < SURE_BARS)
     }
 
     const val MAX_BARS = 4
 
-    /** A winner with fewer bars is "not sure". */
+    /** A winner probability under this value is "not sure" (the manager, 2026-12-30). */
+    const val NOT_SURE_BELOW = 0.85
+
+    /** For a result with no probability: a confidence level under this value is "not sure". */
     const val SURE_BARS = 2
 
-    /** The winner confidence (0.5 to 1) of each bar, for a result with no confidence level. */
-    private val BAR_CONFIDENCE = listOf(0.6, 0.7, 0.8, 0.9)
+    /** The winner probability (0.5 to 1) of each bar. The third bar is [NOT_SURE_BELOW]. */
+    private val BAR_CONFIDENCE = listOf(0.6, 0.75, NOT_SURE_BELOW, 0.95)
 
     /**
      * The ending that the list shows for a point of an Advanced result: the user sets the endings, so a point shows its

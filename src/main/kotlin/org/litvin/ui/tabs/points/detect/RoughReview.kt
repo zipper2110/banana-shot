@@ -873,6 +873,14 @@ internal class RoughReview(
         return "${courtOf?.first}|$ended|${court.eventText}"
     }
 
+    /** Step 5, part 3: the shapes of the court image for a video in [area], or none. For the snapshot programs. */
+    internal fun courtShapesForTest(area: Rectangle2D.Double): List<org.litvin.media.OverlayShape> {
+        if (!courtShown) return emptyList()
+        court.board = shownBoard
+        court.setTime(player.currentTimeMs())
+        return court.shapes(area)
+    }
+
     /** Step 5, part 4: the shot marks under the bar. For the tests. */
     internal val shotMarksForTest: List<ReviewBoundsBar.ShotMark> get() = bar.shotMarksForTest
 

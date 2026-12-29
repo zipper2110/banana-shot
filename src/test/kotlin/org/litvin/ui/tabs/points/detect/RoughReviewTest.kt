@@ -1985,11 +1985,11 @@ class RoughReviewTest {
             val files = File(dir, org.litvin.autodetect.DetectImport.FOLDER).listFiles()!!.associate { it.name to it.readBytes().toList() }
             advancedReview(points, dir, paid = true) {
                 // a reviewed point and a point with no detection show no "sure" value
-                assertEquals(listOf(AdvancedReview.Sure(3, false), AdvancedReview.Sure(1, true), null, null), window.rowSure)
+                assertEquals(listOf(AdvancedReview.Sure(4, false), AdvancedReview.Sure(0, true), null, null), window.rowSure)
                 assertEquals(tr("detect.review.notSure.count", "count" to 1), window.notSureText)
                 window.toggleNotSure()
                 assertTrue(window.notSureOnly)
-                assertEquals(listOf(AdvancedReview.Sure(1, true)), window.rowSure)
+                assertEquals(listOf(AdvancedReview.Sure(0, true)), window.rowSure)
                 assertEquals("b", window.selectedPointId)
                 key("R")                                                                 // the last point that is not sure
                 assertEquals(false, window.notSureOnly)

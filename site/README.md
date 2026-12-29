@@ -11,6 +11,8 @@ The public site of BananaShot: `https://banana-shot-editor.app/`. B-10 in
 - Each page is `public/<name>/index.html`. The URL is `/<name>/`.
 - `public/assets/site.css` has all styles. The colors come from
   `Palette.kt` of the app.
+- The text of a button (`.btn`) is in a `<span>`. The style centers the text
+  with this `<span>`.
 - Each page has the Open Graph tags (`og:*`, `twitter:card`) for the link
   previews in chats and social networks. All pages use the image
   `public/assets/og-image.jpg`. Its source is in `design/social-preview/`.

@@ -670,7 +670,7 @@ class RoughWizardTest {
                 assertNotNull(frame.find("detect-result-step3"))
                 assertNotNull(frame.find("detect-result-limits"))                   // A197 item 16
                 assertEquals(
-                    "The detection is a preview. It can miss some points, and it can add some false points. If you care " +
+                    "The detection can miss some points, and it can add some false points. If you care " +
                         "about consistent rallies and a correct score, make sure to double-check the detected points.",
                     WizardPages.resultLimitsText(),
                 )

@@ -342,9 +342,9 @@ direction is by chance. A repair of only the 5 bad points is about 1.5 points in
 - **Faults of this run:** the first start on Edvard stopped with an error (no pictures for the shirt colors of clips with new ends). I corrected the script, with no change of the limit. No other agent looked at the setup before the run. A second agent counted the result after it: the same numbers, and the marked ends do reach the winner step.
 - Files: `marked_ends.py`, `marked_ends_igor.json`, `marked_ends_edvard.json`.
 
-## 13. The check on Misha: dropped (the manager, 2026-12-30)
+## 13. The check on Misha, from the saved features (written before the run)
 
-**Not run.** A full advanced run on Yana takes its place (part 14). The way without the video below was ready, but its test did not run and the review of its setup was stopped. It stays here as an option: about 1 min of CPU.
+The manager dropped this check when the video was gone, and ordered it again for the way without the video (2026-12-30). About 1 min of CPU, no graphics card.
 
 **The video is not on this PC.** `D:\PXL_20261113_1_Misha.mp4` (71.3 GB) is gone. The lab data are left: flights, poses, pictures, sound and picture features, marks. So a full Basic run is not possible now.
 
@@ -358,7 +358,7 @@ Test on the known matches: the curve has a correlation of 0.999 with the real on
 - The chain rules: not fitted on Misha. But the lab looked at Misha at milestones, and the court search got a rule from one fault there. So Misha is cleaner than Igor, but not fully unseen.
 
 **Links 1 to 3**
-- **Hypothesis:** on Misha, the winners with the clips of Basic are not worse than with the clips of the Python run.
+- **Hypothesis:** on Misha, the winners with the clips of Basic (made from the features) are not worse than with the clips of the Python run.
 - **Limit** (172 points with a winner, 2.6 in 100): "No" = net 5 or more worse on the common points, or 5 or more lost winners. For the 3 matches together (515 points): 13.
 - **Expected (guess):** net 4 better to 4 worse, 0 to 3 lost. Right winners 80 to 88 % in both forms.
 - **The limit of S4 (winner probability under 0.85 = "not sure"):** it is confirmed when the group catches 60 % or more of the wrong winners and holds 50 % or less of the winners. Counted with the clips of Basic. Igor and Edvard together: about 74 % and 44 %.
@@ -366,13 +366,21 @@ Test on the known matches: the curve has a correlation of 0.999 with the real on
 - **Impact:** "yes" = way B has an independent match, and the first advanced run in the app can come. "No" = the clip ends need a repair first.
 
 **Run**
-- Command: `misha.py run`, or `misha.py run <result.json>` with a real Basic result when the video is back. It stops when the file `GO_MISHA` is not there. Time: about 1 min of CPU (estimated from Igor), no graphics card. It stops itself after 4 min.
+- Command: `misha.py run`, or `misha.py run <result.json>` with a real Basic result when the video is back. It stops when the file `GO_MISHA` is not there (I write it after the review and the method test). Time: about 1 min of CPU (estimated from Igor), no graphics card. It stops itself after 4 min.
 - Gate: form 1 against the saved full run of 12 December, point by point. More than 5 different points = stop and find the cause.
 - Inputs: `data\m1113` (flights of 12 December 04:05, as old as those of Igor), pictures of `ws\s4\ho\base\m1113\kf`. The run works on a copy.
 - Truth: 174 marks, 172 with a winner, 51 marked faults.
 
-**Test of the method, before the go (Igor and Edvard, `misha.py test`):** the made clips with no servers against the real clips of Basic with servers. The method is good enough when, on each match, the right winners differ by 3 or fewer and the winners that are lost or gained
-differ by 3 or fewer. If not, Misha needs the video.
+**Test of the method first (Igor and Edvard, `misha.py test`).** The truth is the real Basic result. Known before this limit was written: the number of clips made and equal (see above). Not known: the end differences and the winners.
+- Clips: 98 % or more of the real clips are made, and 95 % or more of the ends are within 1 s.
+- Winners, on each match: the made clips with no servers against the real clips of Basic with servers. The right winners differ by 3 or fewer, and the winners lost or gained by 3 or fewer.
+- `real-ns` = the real clips with no servers. It shows the effect of the missing servers alone.
+- If one limit fails, the Misha result is only a hint, and the report says so first.
+
+**What this way cannot make without the pictures**
+- **Servers and sides of Basic.** The chain finds them itself, as in the Python run. So the number "server right" of Misha says nothing about Basic.
+- **Removed clips:** the app removes clips of first-serve faults with the server data. Here they stay (4 on Igor, 0 on Edvard). They are clips on no point, so they change no winner.
+- **Possible points and finds of the missed-point search.** So points with no clip count as "not found".
 
 ## 14. The first advanced run: a piece, then a full match at night (plan; nothing started; both need the go of the user)
 

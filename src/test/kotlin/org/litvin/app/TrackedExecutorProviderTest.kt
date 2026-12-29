@@ -57,8 +57,11 @@ class TrackedExecutorProviderTest {
 
         assertTrue(executor.isTerminated, "Ordinary executor did not terminate")
         assertTrue(scheduler.isTerminated, "Scheduled executor did not terminate")
+        // An executor is terminated a moment before its last thread ends, so give the threads time to end.
+        val owned = Thread.getAllStackTraces().keys.filter { it.name.startsWith(prefix) }
+        owned.forEach { it.join(5_000) }
         assertTrue(
-            Thread.getAllStackTraces().keys.none { it.isAlive && it.name.startsWith(prefix) },
+            owned.none { it.isAlive },
             "A provider-owned thread remained alive",
         )
     }

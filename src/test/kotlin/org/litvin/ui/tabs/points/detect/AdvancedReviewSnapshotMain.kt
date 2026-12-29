@@ -1,0 +1,263 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.autodetect.ChainShot
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectJson
+import org.litvin.autodetect.DetectResult
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectedFault
+import org.litvin.autodetect.DetectedRally
+import org.litvin.autodetect.EndsRecord
+import org.litvin.autodetect.ImportRecord
+import org.litvin.autodetect.ImportRow
+import org.litvin.autodetect.ShotChain
+import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.I18n
+import org.litvin.i18n.Messages
+import org.litvin.media.MediaScreen
+import org.litvin.media.OverlayShape
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreIO
+import org.litvin.scoring.ScoreV1
+import org.litvin.ui.tabs.points.ui.ScorePlayers
+import org.litvin.scoring.ScoringMode
+import org.litvin.ui.commons.AppLook
+import org.litvin.ui.commons.AppTheme
+import org.litvin.ui.flow.fakes.FakeMediaPlayer
+import org.litvin.ui.tabs.points.PointsScoring
+import org.litvin.ui.tabs.points.ui.ScoreSettingsEditor
+import java.awt.Component
+import java.awt.Container
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.geom.Rectangle2D
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import javax.swing.JFrame
+import javax.swing.SwingUtilities
+
+/**
+ * Step 5 of the advanced plan (layout A): the review of a made-up Advanced result in the paid app, as the user sees it.
+ * 20 points of "Player 1" and "Player 2"; the first 8 are reviewed. Each point has shots (a serve and 2 to 5 more), a
+ * winner probability, and point 9 comes after a serve fault. The selected point is 9, with the playhead after its third
+ * shot: the list with the sure bars and the count "winners not sure", the line of the point (near end, Swap players,
+ * detected winner, Court image), the court image and the chips on the video, and the shot marks under the bar.
+ *
+ * The fake player has no video and no mpv overlay: the program paints a plain picture as the video, and paints the chips
+ * and the court image with Java2D. It writes `<out>/advanced-review-<lang>.png`.
+ *
+ * Usage: AdvancedReviewSnapshotMain <out>; -Dwizard.languages=en,ru (default en), -Dreview.size=1441x830.
+ */
+object AdvancedReviewSnapshotMain {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
+        SwingUtilities.invokeAndWait { AppLook.start(AppTheme.DEFAULT) }
+        val out = File(args[0]).apply { mkdirs() }
+        val (w, h) = (System.getProperty("review.size") ?: "1441x830").split('x').map(String::toInt)
+        val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
+        var problems = 0
+        for (code in languages) {
+            I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
+            problems += page(out, code, w, h)
+        }
+        println(if (problems == 0) "ALL FITS" else "$problems FIT PROBLEMS")
+        System.exit(if (problems == 0) 0 else 1)
+    }
+
+    /** 20 made-up points of about 6 to 12 s, with gaps of 8 to 14 s. */
+    private fun points(): List<PointV1> {
+        val random = java.util.Random(11)
+        var t = 12_000
+        return (1..20).map { n ->
+            val length = 6_000 + random.nextInt(7) * 1_000
+            PointV1(id = "p$n", startMs = t, endMs = t + length, auto = AutoMarkV1(AutoKind.RALLY, 90, false, nearPlayer = 1)).also {
+                t += length + 8_000 + random.nextInt(7) * 1_000
+            }
+        }
+    }
+
+    /** The made-up rally of each point: shots at 1.2 s steps that alternate the ends, and a winner probability. */
+    private fun rally(point: PointV1, n: Int): DetectedRally {
+        val start = point.startMs / 1000.0
+        val count = 3 + n % 4
+        val confidence = listOf(0.97, 0.93, 0.62, 0.91, 0.88, 0.79, 0.96, 0.9, 0.94, 0.71)[n % 10]
+        val shots = (0 until count).map { i ->
+            val near = i % 2 == 0
+            val last = i == count - 1
+            ChainShot(
+                t = start + 1.0 + i * 1.2,
+                near = near,
+                end = if (last) (if (n % 2 == 0) "out" else "net") else "in",
+                kmh = if (i == 0) 150.0 + n * 2 else 95.0 + (i * 13 + n * 7) % 40,
+                court = if (last && n % 2 == 1) null else listOf((i * 1.7 + n) % 6.0 - 3.0, if (near) 5.5 + (i % 3) else -5.5 - (i % 3)),
+                tEnd = start + 1.0 + i * 1.2 + 0.7,
+            )
+        }
+        return DetectedRally(
+            start = start, end = point.endMs / 1000.0, winner = if (n % 3 == 1) "P2" else "P1", confidence = confidence,
+            confidentLevel = listOf(4, 3, 0, 3, 2, 1, 4, 3, 4, 0)[n % 10],
+            p1Near = true, serverNear = n % 4 < 2, chain = ShotChain(shots = shots),
+            fault = if (n == 8) DetectedFault(t = start - 4.0) else null,
+        )
+    }
+
+    private class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
+        override val players = ScorePlayers("Player 1", "Player 2")
+        override fun points() = list.sortedBy { it.startMs }
+        override val matchRangeMs: LongRange? = null
+        override fun winnerOf(pointId: String) = scoring.outcomeSet(pointId) ?: Outcome.NONE
+        override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)
+        override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+        override fun markup(onScoreChanged: () -> Unit): ReviewMarkup {
+            val markup = ReviewMarkup(scoring.reviewScoring {})
+            scoring.reviewShown(ReviewRenderer { markup.render(); onScoreChanged() })
+            return markup
+        }
+        override fun switchServer(pointId: String) = scoring.switchServerOf(pointId)
+        override fun setServer(pointId: String, player: Int) = scoring.setServerOf(pointId, player)
+        override fun gameMarks() = scoring.gameMarks()
+        override fun serverOf(pointId: String) = scoring.serverOf(pointId)
+        override fun gamePlaces() = scoring.gamePlaces()
+        override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
+        override fun setBounds(pointId: String, startMs: Long, endMs: Long) = true
+        override fun deletePoint(pointId: String) {
+            list = list.filter { it.id != pointId }
+        }
+        override fun addPoint(startMs: Long, endMs: Long): String? = null
+        override fun markChecked(pointIds: Collection<String>) {
+            list = list.map { if (it.id in pointIds && it.auto != null) it.copy(auto = it.auto.copy(checked = true)) else it }
+        }
+    }
+
+    private fun page(out: File, code: String, width: Int, height: Int): Int {
+        val dir = Files.createTempDirectory("advanced-review").toFile()
+        var found = 0
+        try {
+            val points = points()
+            val rallies = points.mapIndexed { i, p -> rally(p, i) }
+            // The import gave each point the detected winner
+            val outcomes = points.indices.associate { i -> points[i].id to if (rallies[i].winner == "P2") Outcome.P2 else Outcome.P1 }
+            ScoreIO.writeForProjectDir(dir.path, ScoreV1(outcomes = outcomes, scoreSettingsReviewed = true, scoringMode = ScoringMode.ADVANCED))
+            EndsRecord.write(dir, EndsRecord(skipped = true))
+            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+            DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
+            DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), rallies.indices.map { ImportRow(it, pointId = points[it].id) }),
+            )
+            SwingUtilities.invokeAndWait {
+                val scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {}, scoreSettingsEditor = ScoreSettingsEditor { _, current -> current },
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+                val host = Host(points, scoring)
+                val fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
+                val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false, paid = { true }) {}
+                fun key(k: String) = review.actionMap.get("review.$k")?.actionPerformed(null) ?: println("no key $k")
+                // The first 8 points: the detected winner with an ending (winner, unforced error of the other, ace), and R
+                rallies.take(8).forEachIndexed { i, r ->
+                    key(if (r.winner == "P2") listOf("0", "8", "7")[i % 3] else listOf("1", "3", "4")[i % 3])
+                    key("R")
+                }
+                review.selectPoint("p9")
+                fake.seek(points[8].startMs + 3_900L)
+                review.pointsChanged()
+                val frame = JFrame().apply {
+                    contentPane = review
+                    setSize(width, height)
+                    addNotify()
+                    validate()
+                }
+                fun lay(c: Container) {
+                    c.doLayout()
+                    c.components.filterIsInstance<Container>().forEach(::lay)
+                }
+                lay(review)
+                frame.validate()
+                val problems = WizardFit.fitProblems(review)
+                found = problems.size
+                println("$code ${review.width}x${review.height}: " + if (problems.isEmpty()) "all fits" else problems.joinToString("; "))
+                val scale = frame.graphicsConfiguration.defaultTransform.scaleX
+                val image = BufferedImage((review.width * scale).toInt(), (review.height * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+                val g = image.createGraphics()
+                g.scale(scale, scale)
+                review.printAll(g)
+                paintVideo(g, review, fake.component)
+                g.dispose()
+                ImageIO.write(image, "png", File(out, "advanced-review-$code.png"))
+                review.close()
+                frame.dispose()
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+        return found
+    }
+
+    /** A plain picture as the 16:9 video, the chips of the review ([ReviewChipsAss]) and the court image over it. */
+    private fun paintVideo(g: Graphics2D, review: RoughReview, video: Component) {
+        val box = SwingUtilities.convertRectangle(video.parent, video.bounds, review)
+        val w = minOf(box.width.toDouble(), box.height * 16.0 / 9.0)
+        val h = w * 9.0 / 16.0
+        val area = Rectangle2D.Double(box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h)
+        g.color = java.awt.Color(0x6E7F8C)
+        g.fill(area)
+        g.color = java.awt.Color(0x3E6E9E)
+        g.fill(Rectangle2D.Double(area.x + w * 0.12, area.y + h * 0.42, w * 0.76, h * 0.52))
+        g.color = java.awt.Color(0xE8E8E8)
+        g.stroke = java.awt.BasicStroke(2f)
+        g.draw(Rectangle2D.Double(area.x + w * 0.2, area.y + h * 0.48, w * 0.6, h * 0.42))
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)
+        val metrics = g.fontMetrics
+        ReviewChipsAss.place(review.chipsForTest, area).forEach { p ->
+            val fill = p.chip.fill
+            g.color = java.awt.Color(fill.red, fill.green, fill.blue, (p.chip.fillOpacity * 255).toInt())
+            g.fill(java.awt.geom.RoundRectangle2D.Double(p.x, p.y, p.width, p.height, p.height, p.height))
+            g.color = p.chip.ink
+            g.drawString(p.chip.text, (p.x + (p.width - metrics.stringWidth(p.chip.text)) / 2).toFloat(), (p.y + (p.height + metrics.ascent - metrics.descent) / 2).toFloat())
+        }
+        drawShapes(g, review.courtShapesForTest(area))
+    }
+
+    /** Draws overlay shapes with Java2D, close to the libass result of the app (as in ReviewIphoneSnapshotTest). */
+    private fun drawShapes(g: Graphics2D, shapes: List<OverlayShape>) {
+        shapes.forEach { shape ->
+            when (shape) {
+                is OverlayShape.Rect -> {
+                    val r = java.awt.geom.RoundRectangle2D.Double(shape.x, shape.y, shape.width, shape.height, 2 * shape.radius, 2 * shape.radius)
+                    shape.fill?.let { g.color = it; g.fill(r) }
+                    shape.stroke?.let { g.color = it; g.stroke = java.awt.BasicStroke(shape.strokeWidth.toFloat()); g.draw(r) }
+                }
+                is OverlayShape.Circle -> {
+                    val c = java.awt.geom.Ellipse2D.Double(shape.centerX - shape.radius, shape.centerY - shape.radius, 2 * shape.radius, 2 * shape.radius)
+                    shape.fill?.let { g.color = it; g.fill(c) }
+                    shape.stroke?.let { g.color = it; g.stroke = java.awt.BasicStroke(shape.strokeWidth.toFloat()); g.draw(c) }
+                }
+                is OverlayShape.Line -> {
+                    g.color = shape.color
+                    g.stroke = java.awt.BasicStroke(shape.width.toFloat(), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
+                    g.draw(java.awt.geom.Line2D.Double(shape.x1, shape.y1, shape.x2, shape.y2))
+                }
+                is OverlayShape.Text -> {
+                    var font = java.awt.Font(shape.font, if (shape.bold) java.awt.Font.BOLD else java.awt.Font.PLAIN, 100)
+                    val m = g.getFontMetrics(font)
+                    font = font.deriveFont((100.0 * shape.size / (m.ascent + m.descent)).toFloat())
+                    g.font = font
+                    g.color = shape.color
+                    g.drawString(shape.text, shape.x.toFloat(), (shape.y + g.fontMetrics.ascent).toFloat())
+                }
+            }
+        }
+    }
+}

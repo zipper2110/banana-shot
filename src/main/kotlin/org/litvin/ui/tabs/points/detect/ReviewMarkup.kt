@@ -108,6 +108,9 @@ internal class ReviewMarkup(private val scoring: ReviewScoring) : ReviewRenderer
         onLet = { advanced { scoring.apply(ScoreRequest.Let, it) } },
     )
 
+    /** Step 5: the ending of the point [pointId] in the score, or null (no ending, or no advanced scoring). */
+    fun endingOf(pointId: String): org.litvin.scoring.Ending? = if (scoring.isAdvanced) scoring.endingOf(pointId) else null
+
     override fun render() {
         val id = pointId
         val picking = id == null && pickable

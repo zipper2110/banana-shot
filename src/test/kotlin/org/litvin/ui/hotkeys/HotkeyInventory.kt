@@ -76,6 +76,9 @@ internal object HotkeyInventory {
 
     private const val NO_HELP_PAGE = "the screen has no Help page"
     private const val LABEL_MODE = "label mode is a lab tool: it needs a label folder of the author"
+
+    /** Branch auto-detect: the old lab windows are lab tools, and the Detect tab replaces them. */
+    private const val LAB_WINDOWS = "the old lab wizard and review windows are lab tools that the Detect tab replaces"
     private const val G4 = "G4: no Help text for the preview window (the manager, 2026-12-24); its buttons show the keys in tooltips"
     private const val G5 = "G5: no Help text for the replay editor (the manager, 2026-12-24); the window shows its keys next to the buttons"
     private const val STARTUP = "the dialog shows only at the start of the app, before the robot suite can arrive"
@@ -236,6 +239,10 @@ internal object HotkeyInventory {
             "Esc closes the intro; Enter clicks Got it; Space on the video plays it"),
         HotkeyRow("dialog-color-picker-keys", HotkeyScreen.DIALOG, listOf("LEFT", "RIGHT", "UP", "DOWN", "ENTER"),
             "the arrows change the hue of the focused hue bar; Enter clicks OK"),
+        // Branch auto-detect only: the old lab wizard window and the old lab review window. The Detect tab replaces them
+        // (step 4 of the advanced detection plan); this row goes with the windows.
+        HotkeyRow("lab-old-windows", HotkeyScreen.DIALOG, listOf("ESCAPE", "SPACE", "DELETE", "ENTER", "ctrl Z"),
+            "the keys of the old lab wizard and review windows (lab only)", noRobot = LAB_WINDOWS),
     )
 
     private const val HELPER = "(helper)"
@@ -246,6 +253,30 @@ internal object HotkeyInventory {
      * sites with [HotkeyInventoryTest.SITE]. A new site fails the test until it has a row here.
      */
     val SITES: Map<String, List<String>> = mapOf(
+        // Branch auto-detect: the old lab windows (they go with the windows)
+        "DetectWizard.kt: rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(\"ESCAPE\"), \"detect-escape\")" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"DELETE\") { deleteSelected() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"DOWN\") { changeSpeedBy(1) }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"ENTER\") { acceptAndNext() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"ESCAPE\") { close() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"F\") { toggleFrameStep() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"G\") { nextLongGap() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"I\") { setStartHere() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"LEFT\") { playbackBar.flashSeek(-STEP_MS); nudge(-STEP_MS) }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"N\") { addAfterSelected() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"O\") { setEndHere() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"R\") { acceptAndNext() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"RIGHT\") { playbackBar.flashSeek(STEP_MS); nudge(STEP_MS) }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"SPACE\") { togglePlay() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"UP\") { changeSpeedBy(-1) }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"V\") { if (expert && overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"ctrl Z\") { undoLast() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"shift LEFT\") { playbackBar.flashSeek(-LONG_STEP_MS); nudge(-LONG_STEP_MS) }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: bind(\"shift RIGHT\") { playbackBar.flashSeek(LONG_STEP_MS); nudge(LONG_STEP_MS) }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: if (!roughOnly) bind(\"S\") { switchServer() }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: if (!roughOnly) markup.keys().forEach { key -> bind(key.stroke) { key.action() } }" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: installKeys()" to listOf("lab-old-windows"),
+        "ReviewWindow.kt: root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)" to listOf(HELPER),
         "AnalyticsConsentDialog.kt: DialogKit.onEscape(dialog) { choose(Choice.ESSENTIAL) }" to listOf("dialog-consent-esc"),
         "BeforeDetection.kt: editor.installKeys(body, \"detectRange\")" to listOf("range-play", "range-seek", "range-seek-long"),
         "ColorPickerDialog.kt: addKeyListener(object : KeyAdapter() {" to listOf("dialog-color-picker-keys"),

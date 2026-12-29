@@ -296,6 +296,14 @@ internal object DetectTexts {
         org.litvin.autodetect.rough.OnnxRoughRunner.NO_COURT_WARNING -> tr("detect.wiz.noCourt")
         org.litvin.autodetect.rough.OnnxRoughRunner.NO_SERVE_MODELS_WARNING -> tr("detect.wiz.noServeModels")
         org.litvin.autodetect.DetectErrors.SERVE_FAILED -> tr("detect.wiz.serveFailed")
+        // Step 4 (auto-detect): the advanced part of a run failed; the result has the Basic clips (AdvancedRunner)
+        else -> if (text.startsWith(ADVANCED_FAILED)) tr("detect.advanced.failed", "message" to text.removePrefix(ADVANCED_FAILED).trim()) else other(text)
+    }
+
+    /** The prefix of the warning of a failed advanced part (the same text as AdvancedRunner.ADVANCED_FAILED_WARNING). */
+    const val ADVANCED_FAILED = "advanced part failed:"
+
+    private fun other(text: String): String = when (text) {
         else -> fewCourts(text) ?: text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
     }
 

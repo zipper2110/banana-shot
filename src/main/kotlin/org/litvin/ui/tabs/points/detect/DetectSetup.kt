@@ -20,6 +20,12 @@ import java.io.File
  */
 internal interface DetectSetup {
     val engine: DetectEngine
+
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the runner that the analytics listen to. An Advanced run sends
+     * no new values: the analytics see only its Basic part. The default is [engine].
+     */
+    val analyticsEngine: DetectEngine get() = engine
     val prefs: DetectPrefs
 
     /** True: the view of the first release (Basic Rough only, no winners). */
@@ -68,6 +74,12 @@ internal class RoughSetup(
 internal fun interface DetectSetupSource {
     /** The lab setup, or null when the PC has no lab (no autodetect.json in [appDataRoot]). */
     fun load(appDataRoot: File): DetectSetup?
+
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the lab setup on top of the released detection [basic] (null:
+     * no in-app detection), or null when the PC has no lab. The default ignores [basic].
+     */
+    fun load(appDataRoot: File, basic: DetectSetup?): DetectSetup? = load(appDataRoot)
 }
 
 /** Makes the detection of the app (A197). */
@@ -81,14 +93,18 @@ internal object DetectSetups {
     const val WORK_FOLDER = "detect-work"
 
     /**
-     * The detection of the app: the lab setup when the PC has the lab; else the in-app Rough runner when its model
-     * files are there ([OnnxRoughRunner.defaultModelDir]); else null (no detection).
+     * The detection of the app: the in-app Rough runner when its model files are there ([OnnxRoughRunner.defaultModelDir]),
+     * else null (no detection). Step 4 of the advanced detection plan (auto-detect): the released detection is always the
+     * base, also on a PC with the lab; the lab setup adds the advanced run on top of it.
      */
-    fun load(appDataRoot: File): DetectSetup? = lab(appDataRoot) ?: rough(appDataRoot)
+    fun load(appDataRoot: File): DetectSetup? {
+        val basic = rough(appDataRoot)
+        return lab(appDataRoot, basic) ?: basic
+    }
 
-    private fun lab(appDataRoot: File): DetectSetup? {
+    private fun lab(appDataRoot: File, basic: DetectSetup?): DetectSetup? {
         val source = runCatching { Class.forName(LAB_CLASS).getField("INSTANCE").get(null) as? DetectSetupSource }.getOrNull() ?: return null
-        return runCatching { source.load(appDataRoot) }.onFailure { logger.warn(it) { "No lab detection" } }.getOrNull()
+        return runCatching { source.load(appDataRoot, basic) }.onFailure { logger.warn(it) { "No lab detection" } }.getOrNull()
     }
 
     private fun rough(appDataRoot: File): DetectSetup? = runCatching {

@@ -81,7 +81,8 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
 
     /**
      * [start] with the plan [plan] of the run ([DetectPlan], A152). Null: the runner reads the plan of the cache before
-     * the run. A197: the plan is a part of the lab runner only, so it is not in [DetectEngine].
+     * the run. A197: the plan is a part of the lab runner only, so it is not in [DetectEngine]. [rows] (step 4, way B):
+     * the `result.json` of a Basic run; the script then keeps its clips and adds the advanced values (the setting `rows`).
      */
     fun startWithPlan(
         projectDir: File,
@@ -91,12 +92,13 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
         videoSeconds: Double? = null,
         rangeMs: LongRange? = null,
         plan: DetectPlan? = null,
+        rows: File? = null,
     ): Boolean {
         if (isRunning) return false
         stopped = false
         val work = File(lab.workRoot, workName).apply { mkdirs() }
         val settingsFile = File(work, "settings.json")
-        val runSettings = settingsJson(settings, rangeMs)
+        val runSettings = settingsJson(settings, rangeMs, rows)
         JsonFileIO.writeAtomically(DetectJson.mapper, settingsFile.absolutePath, runSettings)
         val logFile = File(work, "run.log")
         // A134: the guard, when the lab has it (it passes the arguments on to detect.py)
@@ -124,14 +126,15 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
      * The settings file of a run: the settings of detect.py and, with a match range (A81), "range" in seconds. The
      * threshold and the short points are fixed (A149).
      */
-    internal fun settingsJson(settings: DetectSettings, rangeMs: LongRange?): Map<String, Any> =
+    internal fun settingsJson(settings: DetectSettings, rangeMs: LongRange?, rows: File? = null): Map<String, Any> =
         mapOf<String, Any>(
             "ballPass" to settings.effectiveBallPass,
             "level" to settings.effectiveLevel.code,
             "threshold" to DetectSettings.RUN_THRESHOLD,
             "shortPoints" to DetectSettings.RUN_SHORT_POINTS,
         ) +
-            (rangeMs?.let { mapOf("range" to listOf(it.first / 1000.0, it.last / 1000.0)) } ?: emptyMap())
+            (rangeMs?.let { mapOf("range" to listOf(it.first / 1000.0, it.last / 1000.0)) } ?: emptyMap()) +
+            (rows?.let { mapOf("rows" to it.absolutePath) } ?: emptyMap())
 
     /**
      * The picture number [picture] (file `kf/<picture+1>.jpg`) of the work folder of [result], or null when it is not

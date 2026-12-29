@@ -53,6 +53,9 @@ import kotlin.test.assertTrue
  * With the property `detect.snapshot` (a folder), the test writes a picture of each step, size and language to
  * `<folder>/a153/<language>/<size>/<step>.png`. No window shows on the screen.
  */
+// The old lab wizard window. On macOS the JVM crashes in this class (B-64: SIGSEGV in "Java2D Queue Flusher", 3 of 3 tries
+// on 35f03e1f), and the crash blocks all later classes. The Detect tab replaces this window; the test goes with it.
+@org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.MAC, disabledReason = "B-64: the JVM crashes in this class on macOS")
 class DetectWizardFitTest {
     private class Host(override val projectDir: File?, override val video: File? = null) : DetectHost {
         var plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))

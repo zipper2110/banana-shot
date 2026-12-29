@@ -30,12 +30,38 @@ data class DetectLab(
     companion object {
         const val FILE_NAME = "autodetect.json"
 
-        /** The lab of [appDataRoot], or null when the file is not there, does not parse, or names a missing file. */
-        fun load(appDataRoot: File): DetectLab? {
+        /** Step 4 of the advanced detection plan: the system property with the path of `detect.py` (for tests). */
+        const val SCRIPT_PROPERTY = "bananashot.detectScript"
+
+        /** The path of `detect.py` in a checkout, from the working folder of the app. */
+        const val CHECKOUT_SCRIPT = "tools/auto-analysis/detect.py"
+
+        private val logger = io.github.oshai.kotlinlogging.KotlinLogging.logger {}
+
+        /**
+         * The lab of [appDataRoot], or null when the file is not there, does not parse, or names a missing file.
+         *
+         * The script (step 4, part 1; advanced-engine-note.md part 5) is the first file that is there: the property
+         * [SCRIPT_PROPERTY] ([property]), then [CHECKOUT_SCRIPT] in the working folder of the app ([workingDir]), then
+         * `script` of the file. Thus the app runs the script of its own checkout, and the file of the user does not
+         * change. `python`, `workRoot` and the environment still come from the file. The log names the script.
+         */
+        fun load(
+            appDataRoot: File,
+            workingDir: File = File(System.getProperty("user.dir") ?: "."),
+            property: String? = System.getProperty(SCRIPT_PROPERTY),
+        ): DetectLab? {
             val file = File(appDataRoot, FILE_NAME)
             if (!file.isFile) return null
             val lab = runCatching { DetectJson.mapper.readValue(file, DetectLab::class.java) }.getOrNull() ?: return null
-            return lab.takeIf { File(it.python).isFile && File(it.script).isFile && it.workRoot.isNotBlank() }
+            val script = listOfNotNull(property?.takeIf { it.isNotBlank() }?.let(::File), File(workingDir, CHECKOUT_SCRIPT), File(lab.script))
+                .firstOrNull { it.isFile }
+            if (script == null) {
+                logger.info { "No lab detection: no detect.py" }
+                return null
+            }
+            logger.info { "Lab detection script: ${script.absolutePath}" }
+            return lab.copy(script = script.absolutePath).takeIf { File(it.python).isFile && it.workRoot.isNotBlank() }
         }
     }
 }

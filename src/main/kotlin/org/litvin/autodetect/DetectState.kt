@@ -115,7 +115,25 @@ sealed interface DetectState {
         /** A197 item 29: the file (1 to [fileCount]) that the run reads now, for a video of several files; else null. */
         val fileNumber: Int? = null,
         val fileCount: Int? = null,
+        /**
+         * Step 4 of the advanced detection plan (auto-detect): this run is one part of a run of two parts (Basic, then the
+         * lab script), or null for a run of one part (all Basic runs). [DetectProgress] shows one progress for the two.
+         */
+        val outer: Outer? = null,
     ) : DetectState
+
+    /**
+     * The other part of a run of two parts: [before] are the stages of the part that ended, and it took [beforeSeconds];
+     * [after] are the stages of the part that comes, and it takes about [afterSeconds]. [ownSeconds] is the expected time of
+     * this part when its stages do not give one (null: not known).
+     */
+    data class Outer(
+        val before: List<DetectStage> = emptyList(),
+        val beforeSeconds: Double = 0.0,
+        val after: List<DetectStage> = emptyList(),
+        val afterSeconds: Double = 0.0,
+        val ownSeconds: Double? = null,
+    )
 
     /** The total bar showed [shown] when the new weights gave [part]: the rest of the bar is for the rest of the run. */
     data class TotalFrom(val part: Double, val shown: Double)

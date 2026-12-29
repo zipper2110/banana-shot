@@ -91,4 +91,10 @@ interface DetectEngine {
      * ([DetectProgress.weight]).
      */
     val stageWeights: Map<DetectStage, Double>? get() = null
+
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the Advanced level of this runner, or null (Basic only: the
+     * release and the free app). The Detect tab shows the level cards only when it is not null.
+     */
+    val advancedLevel: AdvancedLevel? get() = null
 }

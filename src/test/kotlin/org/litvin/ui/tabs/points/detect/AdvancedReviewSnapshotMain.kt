@@ -171,8 +171,10 @@ object AdvancedReviewSnapshotMain {
                     key("R")
                 }
                 review.selectPoint("p9")
-                fake.seek(points[8].startMs + 3_900L)
                 review.pointsChanged()
+                // The playhead after the third shot of point 9
+                fake.seek(points[8].startMs + 3_900L)
+                review.onTime(fake.currentTimeMs())
                 val frame = JFrame().apply {
                     contentPane = review
                     setSize(width, height)

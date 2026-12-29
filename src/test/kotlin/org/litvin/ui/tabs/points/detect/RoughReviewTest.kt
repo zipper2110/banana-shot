@@ -2054,6 +2054,11 @@ class RoughReviewTest {
                 val with = player.overlay!!.assEvents(area).size
                 player.seek(11_700)                                                      // the serve bounced in
                 assertTrue(window.courtEventForTest!!.contains("150"))
+                // The court is under the chips of the review at the top right ("Point 1 of 4", the side), not on them
+                val chips = ReviewChipsAss.place(window.chipsForTest, area)
+                val court = window.courtShapesForTest(area).filterIsInstance<org.litvin.media.OverlayShape.Rect>().first()
+                assertTrue(chips.isNotEmpty())
+                assertTrue(chips.all { court.y >= it.y + it.height }, "court top ${court.y}, chips ${chips.map { it.y + it.height }}")
                 key("C")
                 assertEquals(false, window.courtShown)
                 assertTrue(player.overlay == null || player.overlay!!.assEvents(area).size < with)

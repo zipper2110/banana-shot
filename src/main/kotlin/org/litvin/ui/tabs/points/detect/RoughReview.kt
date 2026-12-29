@@ -109,8 +109,12 @@ internal class RoughReview(
     private val hints: HintController = HintController.NONE,
     /** Step 5 of the advanced plan: true in the paid app. Only the paid app shows the advanced tools ([AdvancedReview]). */
     private val paid: () -> Boolean = { org.litvin.shared.util.Edition.isPaid },
-    /** The detected rally of each automatic point, from the files of the project. The review only reads them. */
-    private val readDetections: (File) -> Map<String, org.litvin.autodetect.PointDetection> = org.litvin.autodetect.DetectImport::detectionsOfRecords,
+    /**
+     * The detected rally of each automatic point, from the files of the project, read for the paid app (true) or the
+     * free app. The review only reads them.
+     */
+    private val readDetections: (File, Boolean) -> Map<String, org.litvin.autodetect.PointDetection> =
+        { dir, paid -> org.litvin.autodetect.DetectImport.detectionsOfRecords(dir, paid) },
     /** Decision 5 of the advanced plan: the lab switch. Only with it the review shows the Expert texts and the notes. */
     private val labTools: Boolean = false,
     private val onClosed: () -> Unit,
@@ -193,7 +197,7 @@ internal class RoughReview(
      * runner gives the server end and the serve side of each row: the serve check of the score uses them.
      */
     private val runDetections: Map<String, org.litvin.autodetect.PointDetection> by lazy {
-        reviewDir?.let { dir -> runCatching { readDetections(dir) }.getOrNull() } ?: emptyMap()
+        reviewDir?.let { dir -> runCatching { readDetections(dir, paid()) }.getOrNull() } ?: emptyMap()
     }
 
     /** B-83: [runDetections] and the points that the user made from sure deep search finds in this window (null: none). */
@@ -877,6 +881,7 @@ internal class RoughReview(
     internal fun courtShapesForTest(area: Rectangle2D.Double): List<org.litvin.media.OverlayShape> {
         if (!courtShown) return emptyList()
         court.board = shownBoard
+        court.chipsBox = boxOf(ReviewChipsAss.place(videoChips, area))
         court.setTime(player.currentTimeMs())
         return court.shapes(area)
     }
@@ -2105,6 +2110,10 @@ internal class RoughReview(
      * The video overlay: the scoreboard ([shownBoard]), the watermark ([shownWatermark]) and the chips ([videoChips]). No
      * overlay when all are empty.
      */
+    /** The box around the placed [chips], or null for no chip. */
+    private fun boxOf(chips: List<ReviewChipsAss.Placed>): Rectangle2D? =
+        chips.map { Rectangle2D.Double(it.x, it.y, it.width, it.height) as Rectangle2D }.reduceOrNull { a, b -> a.createUnion(b) }
+
     private fun showOverlay() {
         if (closed) return
         val board = shownBoard
@@ -2144,6 +2153,7 @@ internal class RoughReview(
             // Step 5, part 3: the court image at the top right, under a board at the top right
             if (courtOn) {
                 court.board = board
+                court.chipsBox = boxOf(chips)                                    // the court goes under the chips
                 court.setTime(player.currentTimeMs())
                 events += court.events(area)
             }
@@ -3164,7 +3174,9 @@ internal class RoughReview(
         val id = org.litvin.points.EdlIO.generateId()
         // Step 4 (auto-detect): a possible point of an Advanced result gives its winner and its near player
         val accepted = newestRun?.let { (record, result) ->
-            org.litvin.autodetect.DetectImport.possibleOf(result, row)?.let { org.litvin.autodetect.DetectImport.acceptValues(it, record.swapped, settings) }
+            org.litvin.autodetect.DetectImport.possibleOf(result, row)?.let {
+                org.litvin.autodetect.DetectImport.acceptValues(it, org.litvin.autodetect.DetectImport.possibleSwapped(result, record, it), settings)
+            }
         }
         val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = accepted?.mark ?: AutoMarkV1(AutoKind.RALLY, checked = true))
         if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, accepted?.outcome ?: Outcome.NONE)) {

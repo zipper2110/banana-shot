@@ -476,12 +476,18 @@ internal class RoughWizard(
         }
         // A155: a finished run of now whose result is not added yet: the wizard adds it.
         val finishedNow = state is DetectState.Finished && state.projectDir == dir && !EarlierRun.imported(dir!!, state.resultFile)
-        showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) && !finishedNow
+        // Step 4 (auto-detect): an open player question of an Advanced result comes again after an app exit
+        val pending = dir?.let(::pendingResult)
+        showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) && !finishedNow && pending == null
         when {
             state is DetectState.Running && state.projectDir == dir -> show(Step.PROGRESS)
             finishedNow && state is DetectState.Finished -> {
                 show(Step.NOTICE)
                 addResult(state.resultFile)
+            }
+            pending != null -> {
+                show(Step.NOTICE)
+                addResult(pending)
             }
             earlier?.let(::resultAgain) == true -> {
                 showsEarlier = false
@@ -623,7 +629,7 @@ internal class RoughWizard(
             Step.PLAYERS -> playersPage()
             Step.PROGRESS -> FocusPage(focusSteps, FocusCard(null, progress.page(liveLoad, filmingTipsGroup(filmingTips)), foot, "detect-run-card"),
                 FocusLayout.WIDE_CARD_MAX)
-            Step.RESULT -> FocusPage(focusSteps, FocusCard(
+            Step.RESULT -> asking?.let { FocusPage(focusSteps, FocusCard(null, questionPage(it), foot, "detect-identify-card")) } ?: FocusPage(focusSteps, FocusCard(
                 FocusPages.resultHero(resultCount, resultFormat, resultRunSeconds, resultArt()),
                 FocusPages.resultMain(resultFormat, resultWarnings, startOverButton(UiButton.Kind.SECONDARY)),
                 foot, "detect-result-card",
@@ -871,12 +877,14 @@ internal class RoughWizard(
             Step.RESULT -> {
                 // A197 item 18: "Erase and start over" of step 0 (the same text, question and effect), not the main button
                 left += eraseButton()
-                note = tr("detect.result.next")
+                // Step 4: while a player question is open, the points are not in the project yet, so Next is off
+                note = if (asking != null) tr("detect.identify.nextOff") else tr("detect.result.next")
                 // The points are already in the project: the tab comes back to this page until the user reviews a point.
                 right += bigButton(WizardTexts.NEXT, "detect-result-next", Material2OutlinedAL.ARROW_FORWARD) {
+                    if (asking != null) return@bigButton
                     analytics.record(AnalyticsEvent.DetectResultAction(AnalyticsEvent.DetectResultChoice.REVIEW))
                     EventQueue.invokeLater { onReview() }
-                }
+                }.apply { isEnabled = asking == null }
             }
             Step.NO_POINTS -> {
                 // Option B: the main action is the Points tab, as on step 0; the review is the second action
@@ -1083,6 +1091,7 @@ internal class RoughWizard(
         earlier = null
         showsEarlier = false
         failure = null
+        asking = null                                                   // the folder of the open question is gone
         show(Step.NOTICE)
     }
 
@@ -1323,8 +1332,12 @@ internal class RoughWizard(
 
     // ---- The result.
 
-    /** Reads the result [file] and adds its points: Rough gives no winners, so there is no player question (A194). */
-    private fun addResult(file: File) {
+    /**
+     * Reads the result [file] and adds its points. A Basic result has no winners, so there is no player question (A194).
+     * Step 4 (auto-detect): an Advanced result first asks "Who is at the near end?" for each look of the players (A115);
+     * the import starts after all answers ([given], else the answers that the project keeps).
+     */
+    private fun addResult(file: File, given: List<Pair<Int?, Boolean>>? = null) {
         if (adding) return
         val dir = host.projectDir ?: return importFailed(file, tr("detect.wiz.needsVideoAny"), retry = false)
         val read = runCatching { DetectResult.read(file) }.getOrElse {
@@ -1333,13 +1346,22 @@ internal class RoughWizard(
         DetectImport.checkVideo(read, runVideo())?.let { problem ->
             return importFailed(file, DetectTexts.importProblem(problem), retry = false)
         }
+        var swapped = false
+        var lookSwaps: List<Boolean>? = null
+        playerQuestions(file, read)?.let { asked ->
+            asked.answers += (given ?: pendingAnswers(dir, file)).take(asked.count)
+            if (asked.answers.size < asked.count) return ask(asked)
+            swapped = asked.answers.first().second
+            lookSwaps = org.litvin.autodetect.DetectImportLab.lookSwaps(read.looks.size, asked.answers)
+        }
+        asking = null
         adding = true
         try {
             // The user (2026-12-14): the format of the run is the choice of the user; the run keeps it in its result
             val settings = settings().let { s -> if (s.format == null) s.copy(format = read.format?.chosen) else s }
             saveSettings(kept(settings))
             // S5 (2026-12-16): a failed import (the host showed the error) ends on the failed page, not on the progress
-            val plan = runCatching { host.importResult(file, settings, swapped = false, rangeMs = read.rangeMs()) }
+            val plan = runCatching { host.importResult(file, settings, swapped = swapped, rangeMs = read.rangeMs(), lookSwaps = lookSwaps) }
                 .getOrElse { null }
                 ?: return importFailed(file, WizardTexts.IMPORT_FAILED, retry = true)
             PendingPlayers.clear(dir)
@@ -1366,6 +1388,87 @@ internal class RoughWizard(
         } finally {
             adding = false
         }
+    }
+
+    /**
+     * Step 4 (auto-detect, the manager 2026-12-30): the open player question of the Advanced result [file]: the
+     * [questions] (look index and question rally) or one [plain] question, and the [answers] so far (look index, swap).
+     */
+    private class Asking(
+        val file: File,
+        val read: DetectResult,
+        val questions: List<Pair<Int?, org.litvin.autodetect.DetectedRally>>,
+        val plain: Boolean,
+    ) {
+        val answers = mutableListOf<Pair<Int?, Boolean>>()
+        val count: Int get() = if (plain) 1 else questions.size
+    }
+
+    /** The open player question, or null. */
+    private var asking: Asking? = null
+
+    /** The player questions of an Advanced result [read], or null: a Basic result, or a result with no winners. */
+    private fun playerQuestions(file: File, read: DetectResult): Asking? {
+        if (DetectImport.levelOf(read) != DetectLevel.ADVANCED) return null
+        val questions = org.litvin.autodetect.DetectImportLab.questionRallies(read, read.rangeMs())
+        val plain = questions.isEmpty() && org.litvin.autodetect.DetectImportLab.needsPlainQuestion(read, read.rangeMs())
+        return if (questions.isEmpty() && !plain) null else Asking(file, read, questions, plain)
+    }
+
+    /** The answers that the project keeps for the result [file]. */
+    private fun pendingAnswers(dir: File, file: File): List<Pair<Int?, Boolean>> =
+        PendingPlayers.read(dir)?.takeIf { it.resultFile == file.name }?.answers?.map { it.look to it.swapped }.orEmpty()
+
+    /** The result of the project with an open player question that is not added yet, or null. */
+    private fun pendingResult(dir: File): File? {
+        val pending = PendingPlayers.read(dir) ?: return null
+        val file = File(File(dir, DetectImport.FOLDER), pending.resultFile)
+        return file.takeIf { pending.resultFile.isNotBlank() && it.isFile && !EarlierRun.imported(dir, it) }
+    }
+
+    /** Shows the next question of [asked] on the Result step, and keeps the answers so far in the project. */
+    private fun ask(asked: Asking) {
+        asking = asked
+        keepPending(asked)
+        show(Step.RESULT)
+    }
+
+    /** Writes the open question into the project, so that it opens again after an app exit (A147 (10)). */
+    private fun keepPending(asked: Asking) {
+        val dir = host.projectDir ?: return
+        if (asked.file.parentFile?.canonicalFile != File(dir, DetectImport.FOLDER).canonicalFile) return
+        PendingPlayers.write(dir, PendingPlayers(asked.file.name, asked.answers.map { PendingPlayers.PendingAnswer(it.first, it.second) }))
+    }
+
+    /** The page of the question: the picture of the players (or of the start of the rally) and a button for each player. */
+    private fun questionPage(asked: Asking): JComponent {
+        val dir = host.projectDir
+        val body = if (asked.plain) PlayerQuestion.plainBody() else {
+            val k = asked.answers.size.coerceAtMost(asked.questions.lastIndex)
+            val (look, rally) = asked.questions[k]
+            val picture = dir?.let { engine.advancedLevel?.frameFile(asked.read, it, rally.view?.pictureIndex() ?: (rally.start.toInt() + 1)) }
+            val part = if (look != null) PlayerQuestion.Part(k + 1, asked.questions.size, asked.read.looks[look].start) else null
+            PlayerQuestion.body(picture, rally, part)
+        }
+        return Stack(gap = 18).apply {
+            name = "detect-identify"
+            add(body)
+            add(PlayerQuestion.bigAnswers(host.players, ::answer))
+        }
+    }
+
+    /** The answer [near] (the player of the project at the near end) of the open question. */
+    private fun answer(near: Int) {
+        val asked = asking ?: return
+        if (asked.answers.size >= asked.count) return
+        asked.answers += if (asked.plain) {
+            null to org.litvin.autodetect.DetectImportLab.plainSwapped(near)
+        } else {
+            val (look, rally) = asked.questions[asked.answers.size]
+            look to org.litvin.autodetect.DetectImportLab.isSwapped(rally, near)
+        }
+        keepPending(asked)
+        if (asked.answers.size < asked.count) show(Step.RESULT) else addResult(asked.file, asked.answers.toList())
     }
 
     /**

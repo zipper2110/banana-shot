@@ -43,6 +43,12 @@ internal class ReviewCourtOverlay {
     /** False when the review shows "2nd serve" in its own chips (step 5 of the advanced plan): no chip at the court. */
     var secondServeChip = true
 
+    /**
+     * The box of the chips of the review over the video (step 5 of the advanced plan), or null. When it is at the top
+     * right, the court goes under it.
+     */
+    var chipsBox: java.awt.geom.Rectangle2D? = null
+
     /** True when the selected point has detection data: the overlay then draws the court. */
     val active: Boolean get() = rally != null
 
@@ -156,6 +162,7 @@ internal class ReviewCourtOverlay {
         val unit = area.width / DetectOverlay.REFERENCE_WIDTH
         var top = area.y + TOP_MARGIN * unit
         if (underPanel) top = maxOf(top, area.y + (TOP_MARGIN + DetectOverlay.PANEL_HEIGHT + GAP) * unit)
+        chipsBox?.takeIf { it.maxX > area.centerX && it.y < area.centerY }?.let { top = maxOf(top, it.maxY + GAP * unit) }
         board?.takeIf { (_, style) -> style.position == ScoreboardPosition.TOP_RIGHT }?.let { (scene, style) ->
             runCatching { ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height) }.getOrNull()?.let { place ->
                 top = maxOf(top, place.y + scene.height * place.scale + GAP * unit)

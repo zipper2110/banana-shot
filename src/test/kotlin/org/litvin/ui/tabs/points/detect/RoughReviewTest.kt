@@ -1939,7 +1939,7 @@ class RoughReviewTest {
                 ),
                 // a 2nd serve: the detection saw a fault before the start
                 org.litvin.autodetect.DetectedRally(
-                    start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1, p1Near = true,
+                    start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 0, p1Near = true,
                     fault = org.litvin.autodetect.DetectedFault(t = 27.0),
                 ),
                 org.litvin.autodetect.DetectedRally(start = 50.0, end = 60.0, winner = "P1", confidence = 0.99, confidentLevel = 4),

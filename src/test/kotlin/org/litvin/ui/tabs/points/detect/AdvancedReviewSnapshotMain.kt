@@ -23,7 +23,7 @@ import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
-import org.litvin.scoring.ScorePlayers
+import org.litvin.ui.tabs.points.ui.ScorePlayers
 import org.litvin.scoring.ScoringMode
 import org.litvin.ui.commons.AppLook
 import org.litvin.ui.commons.AppTheme
@@ -102,6 +102,7 @@ object AdvancedReviewSnapshotMain {
         }
         return DetectedRally(
             start = start, end = point.endMs / 1000.0, winner = if (n % 3 == 1) "P2" else "P1", confidence = confidence,
+            confidentLevel = listOf(4, 3, 0, 3, 2, 1, 4, 3, 4, 0)[n % 10],
             p1Near = true, serverNear = n % 4 < 2, chain = ShotChain(shots = shots),
             fault = if (n == 8) DetectedFault(t = start - 4.0) else null,
         )

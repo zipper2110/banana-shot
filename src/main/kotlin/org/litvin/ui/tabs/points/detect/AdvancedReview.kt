@@ -35,28 +35,31 @@ internal object AdvancedReview {
     data class Sure(val bars: Int, val notSure: Boolean)
 
     /**
-     * The "sure" value of [rally], or null when the rally has no winner value.
-     *
-     * The limits are here only. The decision of 2026-12-30 (docs/auto-analysis/gap-program.md): a winner is "not sure"
-     * under the winner probability [NOT_SURE_BELOW]. S5 measured that the levels of the confidence level do not separate
-     * the wrong winners. The bars come from the probability ([BAR_CONFIDENCE]): a winner that is not sure has 2 bars or
-     * fewer. A result with no probability uses the confidence level (0 to 4): not sure under [SURE_BARS].
-     *
-     * ⚠ 0.85 is not proven: check it on more matches and on the first real run. Change the limits here, and nowhere else.
+     * The "sure" value of [rally]. Null: the detection gives no winner (the user sets it, as today), or the rally has no
+     * winner probability (no bars and no yellow mark). The bars and the yellow mark come from the same value, the winner
+     * probability, so they never disagree: a winner that is not sure has 2 bars or fewer ([BAR_CONFIDENCE]).
      */
     fun sureOf(rally: DetectedRally): Sure? {
-        rally.confidence?.let { p -> return Sure(BAR_CONFIDENCE.count { p >= it }, p < NOT_SURE_BELOW) }
-        val bars = rally.confidentLevel?.coerceIn(0, MAX_BARS) ?: return null
-        return Sure(bars, bars < SURE_BARS)
+        if (rally.winner == null) return null
+        val p = rally.confidence ?: return null
+        return Sure(BAR_CONFIDENCE.count { p >= it }, checkWinner(p))
     }
 
-    const val MAX_BARS = 4
+    /**
+     * The decision "check this winner": the yellow mark and the count "winners not sure". It is here only, with one
+     * constant ([NOT_SURE_BELOW]).
+     *
+     * The manager (2026-12-30), from the table of S5 (docs/auto-analysis/advanced-engine-note.md, part 11): on two
+     * matches, a probability under 0.85 holds about 26 of the 35 wrong winners in 145 of 330 points. The levels of the
+     * confidence level do not separate better than chance. Most of the marked winners are right: the mark means
+     * "please look", not "probably wrong".
+     */
+    fun checkWinner(probability: Double): Boolean = probability < NOT_SURE_BELOW
 
-    /** A winner probability under this value is "not sure" (the manager, 2026-12-30). */
+    /** ⚠ Provisional, two matches; check on the next match. A winner probability under this value needs a check. */
     const val NOT_SURE_BELOW = 0.85
 
-    /** For a result with no probability: a confidence level under this value is "not sure". */
-    const val SURE_BARS = 2
+    const val MAX_BARS = 4
 
     /** The winner probability (0.5 to 1) of each bar. The third bar is [NOT_SURE_BELOW]. */
     private val BAR_CONFIDENCE = listOf(0.6, 0.75, NOT_SURE_BELOW, 0.95)

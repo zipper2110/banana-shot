@@ -118,7 +118,7 @@
   "Export: the full match, only the points, or only the favorites, with the scoreboard and the comments. Hardware encoders from NVIDIA, AMD, and Intel. An export queue.": "Экспорт: весь матч, только розыгрыши или только избранное, с табло и комментариями. Аппаратные кодировщики NVIDIA, AMD и Intel. Очередь экспорта.",
   "Feedback form in the app. Anonymous usage statistics: essential statistics on by default (you can turn them off), and extended statistics only if you turn them on.": "Форма отзыва в приложении. Анонимная статистика использования: основная включена по умолчанию (её можно выключить), а расширенная работает, только если вы её включите.",
   "Update check and \"Update and restart\".": "Проверка обновлений и кнопка «Обновить и перезапустить».",
-  "More options in the Detect tab: the time before and after the rally, Look for missed points, and Use the GPU": "Дополнительные параметры на вкладке «Поиск»: время до и после розыгрыша, «Искать пропущенные очки» и «Использовать GPU»",
+  "A magnifying glass finds a point in a gap of the video timeline": "Лупа находит розыгрыш в промежутке на шкале времени видео",
   "Release date: 2026-12-29": "Дата выхода: 2026-12-29",
   "The detection finds more points": "Поиск находит больше розыгрышей",
   "The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.": "Теперь поиск ещё раз просматривает промежутки между найденными розыгрышами. В наших тестах он теперь находит около 99 % розыгрышей. Часть из них он показывает как возможные розыгрыши, а решаете вы.",

@@ -2,7 +2,7 @@
 
 ## La détection trouve plus de points
 
-![Plus d’options dans l’onglet Détecter : le temps avant et après l’échange, Chercher les points manqués et Utiliser le GPU](options.png)
+![Une loupe trouve un point dans un trou de la chronologie de la vidéo](more-points.png)
 
 La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, elle trouve maintenant environ 99 % des points. Elle en affiche certains comme points possibles, et c’est vous qui décidez.
 

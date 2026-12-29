@@ -118,7 +118,7 @@
   "Export: the full match, only the points, or only the favorites, with the scoreboard and the comments. Hardware encoders from NVIDIA, AMD, and Intel. An export queue.": "匯出：整場比賽、只有回合，或只有收藏，都有記分板和註解。支援 NVIDIA、AMD 和 Intel 的硬體編碼器。匯出佇列。",
   "Feedback form in the app. Anonymous usage statistics: essential statistics on by default (you can turn them off), and extended statistics only if you turn them on.": "應用程式中的意見回饋表單。匿名使用統計：基本統計預設開啟（你可以關閉），擴充統計只有在你開啟時才會傳送。",
   "Update check and \"Update and restart\".": "檢查更新，以及「更新並重新啟動」。",
-  "More options in the Detect tab: the time before and after the rally, Look for missed points, and Use the GPU": "偵測分頁中的更多選項：回合前後的時間、尋找漏掉的回合和使用 GPU",
+  "A magnifying glass finds a point in a gap of the video timeline": "放大鏡在影片時間軸的空隙中找到一個回合",
   "Release date: 2026-12-29": "發布日期：2026-12-29",
   "The detection finds more points": "偵測能找到更多回合",
   "The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.": "偵測現在會再看一遍已找到的回合之間的空隙。在我們的測試中，它現在能找到約 99 % 的回合。其中一些會顯示為可能的回合，由你決定。",

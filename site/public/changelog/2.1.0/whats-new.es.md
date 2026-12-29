@@ -2,7 +2,7 @@
 
 ## La detección encuentra más puntos
 
-![Más opciones en la pestaña Detectar: el tiempo antes y después del peloteo, Buscar puntos perdidos y Usar la GPU](options.png)
+![Una lupa encuentra un punto en un hueco de la línea de tiempo del vídeo](more-points.png)
 
 La detección ahora mira por segunda vez los huecos entre los puntos que encontró. En nuestras pruebas, ahora encuentra cerca del 99 % de los puntos. Algunos los muestra como puntos posibles, y tú decides.
 

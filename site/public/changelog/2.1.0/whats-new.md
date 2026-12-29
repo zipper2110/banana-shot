@@ -2,7 +2,7 @@
 
 ## The detection finds more points
 
-![More options in the Detect tab: the time before and after the rally, Look for missed points, and Use the GPU](options.png)
+![A magnifying glass finds a point in a gap of the video timeline](more-points.png)
 
 The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.
 

@@ -118,7 +118,7 @@
   "Export: the full match, only the points, or only the favorites, with the scoreboard and the comments. Hardware encoders from NVIDIA, AMD, and Intel. An export queue.": "エクスポート：試合全体、ポイントのみ、お気に入りのみを、スコアボードとコメント付きで。NVIDIA、AMD、Intel のハードウェアエンコーダー。エクスポートの待機列。",
   "Feedback form in the app. Anonymous usage statistics: essential statistics on by default (you can turn them off), and extended statistics only if you turn them on.": "アプリ内のフィードバックフォーム。匿名の利用統計：基本の統計は既定でオン（オフにできます）、拡張の統計はオンにした場合のみ。",
   "Update check and \"Update and restart\".": "更新の確認と「更新して再起動」。",
-  "More options in the Detect tab: the time before and after the rally, Look for missed points, and Use the GPU": "検出タブのその他のオプション：ラリーの前後の時間、見逃したポイントを探す、GPU を使う",
+  "A magnifying glass finds a point in a gap of the video timeline": "動画のタイムラインのすき間で、虫めがねがポイントを見つけている",
   "Release date: 2026-12-29": "リリース日：2026-12-29",
   "The detection finds more points": "検出で見つかるポイントが増えました",
   "The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.": "検出は、見つけたポイントの間のすき間をもう一度調べるようになりました。私たちのテストでは、ポイントの約 99 % を見つけるようになりました。その一部は「ポイントの可能性」として表示され、どうするかはあなたが決めます。",

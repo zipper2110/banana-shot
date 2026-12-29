@@ -258,7 +258,12 @@ Do this section when the release has macOS files: the repository variable
       `site/public/changelog/<version>/whats-new.md` with its images in the
       same folder. Use relative image addresses, for example
       `![Zoom](zoom.png)`. Use PNG, JPEG, or GIF. A wide image gets the
-      width of the popup (about 550 pixels). Also write the extended page
+      width of the popup (about 550 pixels). The window belongs to the
+      OLD app, and apps before 2.1.0 scale a picture with no smoothing. So
+      make both files of each picture with
+      `site/tools/whats-new-picture.py` (`<name>.png` and `<name>@2x.png`),
+      and look at them in the installed old version on a screen at 125 %.
+      Prefer an illustration to a screenshot. Also write the extended page
       about the release on the site. Deploy the site before the next step,
       because the app loads the page when it sees the new `latest`.
 - [ ] Set `latest` in `release/version-policy.json` to the new release, and

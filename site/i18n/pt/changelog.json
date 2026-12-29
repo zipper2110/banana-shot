@@ -118,7 +118,7 @@
   "Export: the full match, only the points, or only the favorites, with the scoreboard and the comments. Hardware encoders from NVIDIA, AMD, and Intel. An export queue.": "Exportação: a partida completa, só os pontos ou só os favoritos, com o placar e os comentários. Codificadores de hardware da NVIDIA, AMD e Intel. Uma fila de exportação.",
   "Feedback form in the app. Anonymous usage statistics: essential statistics on by default (you can turn them off), and extended statistics only if you turn them on.": "Formulário de feedback no app. Estatísticas de uso anônimas: as essenciais ativadas por padrão (você pode desativá-las), e as estendidas só se você as ativar.",
   "Update check and \"Update and restart\".": "Verificação de atualizações e \"Atualizar e reiniciar\".",
-  "More options in the Detect tab: the time before and after the rally, Look for missed points, and Use the GPU": "Mais opções na aba Detectar: o tempo antes e depois do rali, Procurar pontos perdidos e Usar a GPU",
+  "A magnifying glass finds a point in a gap of the video timeline": "Uma lupa encontra um ponto em um espaço da linha do tempo do vídeo",
   "Release date: 2026-12-29": "Data de lançamento: 2026-12-29",
   "The detection finds more points": "A detecção encontra mais pontos",
   "The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.": "A detecção agora olha uma segunda vez os espaços entre os pontos que encontrou. Nos nossos testes, ela agora encontra cerca de 99 % dos pontos. Alguns aparecem como pontos possíveis, e você decide.",

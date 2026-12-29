@@ -32,5 +32,8 @@
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "Для Windows 10 и 11, 64-разрядная версия. Установщик занимает около TODO MB. Версия 2.1.0, вышла TODO.",
   "What's new": "Что нового",
   "Faster detection": "Для быстрого поиска",
-  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "По желанию: видеокарта. Встроенная тоже может подойти. Без неё поиск идёт на процессоре и занимает больше времени."
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "По желанию: видеокарта. Встроенная тоже может подойти. Без неё поиск идёт на процессоре и занимает больше времени.",
+  "Microsoft Store": "Microsoft Store",
+  "The Microsoft Store installs the app for you. With the setup file, do these steps:": "Microsoft Store сам установит приложение. Если вы скачали установщик, сделайте так:",
+  "Download from the": "Скачать из"
 }

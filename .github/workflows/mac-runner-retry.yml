@@ -1,0 +1,93 @@
+name: Mac runner retry
+
+# The free macOS runners are few. About 1 of 4 macOS jobs got no runner, and GitHub cancelled it after 15 min ("The
+# job was not acquired by Runner"). This workflow starts only the macOS job of ci.yml ("Full tests") again, at most 4
+# times for each run, and only while no newer run with the macOS part exists. It never starts again a job that had a
+# runner, and so not a job that failed.
+#
+# Safety: workflow_run runs this file from the default branch, with a token that can write. So this workflow checks
+# out no code, it runs no code and no text of the triggering run, and it reacts only to a daily run or a run by hand
+# of ci.yml in this repository. Only people with write access can start those. A run of a pull request (also of a
+# fork) is never such a run.
+on:
+  workflow_run:
+    workflows: [Full tests]
+    types: [completed]
+
+permissions:
+  actions: write   # to start the job again, and to read the runs and their jobs
+  checks: read     # to read the annotation "The job was not acquired by Runner" of the job
+
+# One loop for each run of ci.yml. A later completed event of the same run waits until the first loop ends.
+concurrency:
+  group: mac-runner-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Start the macOS job again when it got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          # The name of the macOS job in ci.yml.
+          JOB_NAME: macos
+          # The first attempt and at most 4 new tries.
+          MAX_ATTEMPT: 5
+        run: |
+          set -euo pipefail
+          run_field() { gh api "repos/$REPO/actions/runs/$RUN_ID" --jq "$1"; }
+          wait_until_completed() {
+            while [ "$(run_field .status)" != completed ]; do sleep 60; done
+          }
+          while :; do
+            wait_until_completed
+            attempt=$(run_field .run_attempt)
+            job=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs" \
+              --jq ".jobs[] | select(.name == \"$JOB_NAME\") | \"\(.id) \(.conclusion) \(.steps | length)\"")
+            if [ -z "$job" ]; then
+              echo "Attempt $attempt has no job $JOB_NAME. Nothing to do."
+              exit 0
+            fi
+            read -r job_id conclusion steps <<< "$job"
+            if [ "$conclusion" != cancelled ] || [ "$steps" != 0 ]; then
+              echo "The job $JOB_NAME of attempt $attempt ended with '$conclusion' and $steps steps. Nothing to do."
+              exit 0
+            fi
+            if ! gh api "repos/$REPO/check-runs/$job_id/annotations" --jq '.[].message' | grep -q "was not acquired by Runner"; then
+              echo "The job $JOB_NAME of attempt $attempt was cancelled, but not because it got no runner. Nothing to do."
+              exit 0
+            fi
+            # The newest run with the macOS part (its title has M as the third part letter: "Full tests WUM ...").
+            newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?per_page=30" --jq \
+              '[.workflow_runs[] | select(.event != "pull_request" and (.display_title | test("^Full tests ..M")))
+                | .run_number] | max // 0')
+            if [ "$newest" -gt "$RUN_NUMBER" ]; then
+              echo "The job $JOB_NAME got no runner, but run $newest with the macOS part is newer than run $RUN_NUMBER. Nothing to do."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$MAX_ATTEMPT" ]; then
+              echo "::warning title=Mac runner retry::The job $JOB_NAME got no runner in $attempt attempts. No new try."
+              exit 0
+            fi
+            echo "::notice title=Mac runner retry::The job $JOB_NAME of attempt $attempt got no runner. It starts again."
+            if [ "${DRY_RUN:-}" = 1 ]; then
+              echo "DRY_RUN: POST repos/$REPO/actions/jobs/$job_id/rerun"
+              exit 0
+            fi
+            gh api -X POST "repos/$REPO/actions/jobs/$job_id/rerun"
+            # Wait until GitHub has the new attempt, so that the loop does not read the old attempt again.
+            for _ in $(seq 1 30); do
+              [ "$(run_field .run_attempt)" -gt "$attempt" ] && break
+              sleep 10
+            done
+          done

@@ -169,15 +169,31 @@ p { margin: 0 0 1em; }
 /* ---- Buttons ---- */
 .btn {
   display: inline-flex; align-items: center; gap: 10px;
-  padding: 14px 26px; border-radius: 999px;
+  min-height: 56px; padding: 13px 26px; border-radius: 999px;
   font-weight: 600; text-decoration: none; border: 1px solid transparent;
 }
+/* The text of a button is in a <span>. The browser centers the capital letters, not the line, so that the text
+   aligns with the icon in each font. A browser without text-box centers the line. */
+.btn > span { text-box: trim-both cap alphabetic; }
 .btn-primary { background: var(--lime); color: var(--on-lime); }
 .btn-primary:hover { background: var(--lime-hover); color: var(--on-lime); }
 .btn-secondary { background: rgba(255, 255, 255, 0.05); color: var(--fg-strong); border-color: var(--line-2); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 .btn-secondary:hover { background: rgba(255, 255, 255, 0.1); color: var(--fg-strong); }
 .btn svg { width: 20px; height: 20px; flex: none; }
+/* The Microsoft Store button: the Store icon and two lines of text. It is as high as the button next to it. */
+.download-card .actions { align-items: stretch; }
+.btn-store { padding-top: 6px; padding-bottom: 6px; line-height: 1.2; }
+.btn-store img { width: 30px; height: 30px; flex: none; }
+.btn-store > span { text-box: normal; }
+.btn-store small, .btn-store strong { display: block; white-space: nowrap; }
+.btn-store small { font-size: 0.75rem; font-weight: 500; color: var(--fg-2); }
+.btn-store strong { font-weight: 600; }
 .btn-note { display: block; margin-top: 10px; font-size: 0.875rem; color: var(--fg-2); }
+/* On a phone, the buttons of a download card have the same width, and each text has one line on usual phones. */
+@media (max-width: 560px) {
+  .download-card .actions { flex-direction: column; align-items: stretch; }
+  .download-card .btn { justify-content: center; padding-left: 12px; padding-right: 12px; font-size: 1rem; }
+}
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 
 /* ---- Sections of the home page ---- */

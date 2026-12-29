@@ -32,5 +32,8 @@
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "Para Windows 10 e 11, 64 bits. O arquivo de instalação tem cerca de TODO MB. Versão 2.1.0, lançada em TODO.",
   "What's new": "O que há de novo",
   "Faster detection": "Detecção mais rápida",
-  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "Opcional: uma placa de vídeo. Uma integrada também pode funcionar. Sem ela, a detecção roda no processador e leva mais tempo."
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "Opcional: uma placa de vídeo. Uma integrada também pode funcionar. Sem ela, a detecção roda no processador e leva mais tempo.",
+  "Microsoft Store": "Microsoft Store",
+  "The Microsoft Store installs the app for you. With the setup file, do these steps:": "A Microsoft Store instala o app para você. Com o arquivo de instalação, siga estes passos:",
+  "Download from the": "Baixe na"
 }

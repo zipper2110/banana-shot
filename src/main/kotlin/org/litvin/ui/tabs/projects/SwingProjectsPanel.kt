@@ -35,6 +35,7 @@ import java.awt.CardLayout
 import java.awt.Component
 import java.awt.Container
 import java.awt.Dimension
+import java.awt.Graphics
 import java.awt.Rectangle
 import java.io.File
 import javax.swing.BorderFactory
@@ -47,6 +48,7 @@ import javax.swing.JScrollPane
 import javax.swing.ScrollPaneConstants
 import javax.swing.Scrollable
 import org.litvin.i18n.tr
+import kotlin.math.ceil
 
 /**
  * Passive Swing view for the Projects tab.
@@ -73,11 +75,7 @@ class SwingProjectsPanel(
     private val listCards = CardLayout()
     private val listArea = JPanel(listCards).apply { isOpaque = false }
     private val emptyListSlot = JPanel(BorderLayout()).apply { isOpaque = false }
-    private val hint = JLabel(tr("projects.list.hint")).apply {
-        name = "projects-list-hint"
-        font = ProjectsUi.font(12f)
-        foreground = Palette.FG_3
-    }
+    private val hint = HintLabel(tr("projects.list.hint")).apply { name = "projects-list-hint" }
     private val paginationBar = ProjectsPaginationBar(
         onPrevious = { presenter.onIntent(ProjectsIntent.GoToPage(lastState.currentPage - 1)) },
         onNext = { presenter.onIntent(ProjectsIntent.GoToPage(lastState.currentPage + 1)) },
@@ -219,6 +217,7 @@ class SwingProjectsPanel(
             add(title)
             add(Box.createHorizontalStrut(10))
             add(hint)
+            add(Box.createHorizontalStrut(14))
             add(Box.createHorizontalGlue())
             add(paginationBar)
             add(Box.createVerticalStrut(30))
@@ -229,6 +228,7 @@ class SwingProjectsPanel(
                     foreground = Palette.FG_3
                     // A few pixels more than the measured text, so that the last letter is never cut.
                     preferredSize = Dimension(preferredSize.width + 4, preferredSize.height)
+                    minimumSize = preferredSize
                     maximumSize = preferredSize
                 })
                 add(Box.createHorizontalStrut(8))
@@ -419,6 +419,41 @@ class SwingProjectsPanel(
     private fun refresh(container: Container) {
         container.revalidate()
         container.repaint()
+    }
+
+    /**
+     * The hint next to the title of the list. It is the only part of the head that can be narrower than its text: a long
+     * language in a narrow window shows it on two lines. Thus the page buttons and the themes are never cut. When two
+     * lines are not sufficient, the hint does not show: the tooltip of the Open button tells the same.
+     */
+    private class HintLabel(text: String) : JLabel(text) {
+        init {
+            font = ProjectsUi.font(12f)
+            foreground = Palette.FG_3
+        }
+
+        override fun getPreferredSize() = Dimension(ceil(ProjectsUi.textWidth(text, font)).toInt() + 2, LINE * 2)
+        override fun getMaximumSize() = preferredSize
+        override fun getMinimumSize() = Dimension(minOf(MIN_WIDTH, preferredSize.width), LINE * 2)
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = ProjectsUi.smooth(g)
+            try {
+                val lines = ProjectsUi.wrapWords(text, font, width.toFloat())
+                if (lines.size > 2) return
+                val top = (height - lines.size * LINE) / 2f
+                lines.forEachIndexed { index, line ->
+                    ProjectsUi.drawText(g2, line, font, foreground, 0f, top + index * LINE, LINE.toFloat())
+                }
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        private companion object {
+            const val LINE = 16
+            const val MIN_WIDTH = 80
+        }
     }
 
     /** The rows of the table, one under the other. The rows are as wide as the viewport. */

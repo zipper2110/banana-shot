@@ -101,14 +101,16 @@ See `distribution/windows/README.md`, "Code signing".
 
 - [ ] `<revision>` in `pom.xml` is the version of the new release with
       `-SNAPSHOT` (for example `1.4.0-SNAPSHOT`).
-- [ ] CI passed on `master` with this version. Then `VersionPolicyFileTest`
-      has checked that no rule in `release/version-policy.json` stops the new
+- [ ] A full run by hand of "Full tests" on the release commit is green,
+      with all parts (Windows unit tests, Windows UI flows with the hotkey
+      suite, and macOS): `gh workflow run ci.yml --ref master -f ref=<commit>`.
+      A job that did not run is not green. Then `VersionPolicyFileTest` has
+      checked that no rule in `release/version-policy.json` stops the new
       version.
 - [ ] `mvn -B test` passes.
 - [ ] `mvn -B -Pui-flow verify` passes with JDK 25.
-- [ ] The hotkey suite passes (B-88, Level 3 of `check-levels.md`):
-      `gh workflow run ui-flow-qps.yml --ref master` (about 7 min with all
-      UI flow tests). The run must be green.
+- [ ] The hotkey suite passes (B-88, Level 3 of `check-levels.md`). It is a
+      part of the job `windows-ui-flow` of the full run above.
 - [ ] Fit check: the Detect tab pages fit in all 11 languages at 1280x700
       and 1366x728 (100 %) and at 1536x824 (125 %), with
       `WizardScaleSnapshotMain`, `ReviewOptionBSnapshotMain` and
@@ -306,8 +308,7 @@ Do this section when the release has macOS files: the repository variable
       `/download/mac/` (`assets/download.js`). The button downloads
       `BananaShot-win-Setup.exe` or `BananaShot-osx-Setup.pkg` of the new
       release.
-- [ ] Microsoft Store (only when the app is in the Store,
-      `docs/marketing/microsoft-store/README.md`): in Partner Center, start
+- [ ] Microsoft Store (`docs/marketing/microsoft-store/README.md`): in Partner Center, start
       an update submission. Set the package URL to
       `https://banana-shot-editor.app/store/<version>/BananaShot-win-Setup.exe`
       (not the GitHub address: the Store refuses a redirect), write "What's

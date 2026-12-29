@@ -324,26 +324,64 @@ internal class RoughReview(
     }
     private val model = DefaultListModel<Item>()
     private val list: JList<Item> = object : JList<Item>(model) {
+        /**
+         * One mouse gesture does one thing (the user, 2026-12-28: "Not a point" also selected the point that came under
+         * the mouse). A press on a button of a card or on a star runs its action, and the list can change at once. The
+         * rest of that gesture (the drags, the release, the click) then goes to no row: a drag of 1 px would else
+         * select the row that is now under the pointer. [actionPress]: the last first press ran an action, so the next
+         * presses of the same multi-click (a double click, from the click count of the system) also do nothing.
+         */
+        private var swallow = false
+        private var actionPress = false
+
         // A press on a button of a gap row or on the star of a point row runs its action, and does not select the row.
         override fun processMouseEvent(event: MouseEvent) {
-            if (event.id == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(event)) {
-                starAt(event.x, event.y)?.let { id ->
-                    event.consume()
-                    toggleFavorite(id)
-                    return
-                }
-                gapActionAt(event.x, event.y)?.let { (item, action) ->
-                    event.consume()
-                    when (item) {
-                        is GapItem -> runGapAction(item.gap, action)
-                        is LabelRowItem -> runLabelAction(item.row, action)
-                        is RemovedItem -> runRemovedAction(item.row, action)
-                        else -> Unit
+            when (event.id) {
+                MouseEvent.MOUSE_PRESSED -> {
+                    swallow = event.clickCount > 1 && actionPress
+                    if (swallow) {
+                        event.consume()
+                        return
                     }
+                    actionPress = false
+                    if (SwingUtilities.isLeftMouseButton(event) && runPressAction(event)) {
+                        event.consume()
+                        actionPress = true
+                        swallow = true
+                        return
+                    }
+                }
+                MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED -> if (swallow) {
+                    event.consume()
                     return
                 }
             }
             super.processMouseEvent(event)
+        }
+
+        override fun processMouseMotionEvent(event: MouseEvent) {
+            // The hover (a move) works always. A drag of a swallowed gesture selects no row.
+            if (event.id == MouseEvent.MOUSE_DRAGGED && swallow) {
+                event.consume()
+                return
+            }
+            super.processMouseMotionEvent(event)
+        }
+
+        /** Runs the action of the star or of the card button at the press, and tells if there was one. */
+        private fun runPressAction(event: MouseEvent): Boolean {
+            starAt(event.x, event.y)?.let { id ->
+                toggleFavorite(id)
+                return true
+            }
+            val (item, action) = gapActionAt(event.x, event.y) ?: return false
+            when (item) {
+                is GapItem -> runGapAction(item.gap, action)
+                is LabelRowItem -> runLabelAction(item.row, action)
+                is RemovedItem -> runRemovedAction(item.row, action)
+                else -> Unit
+            }
+            return true
         }
 
         override fun getToolTipText(event: MouseEvent): String? = gapActionAt(event.x, event.y)?.let { (item, action) ->
@@ -2705,6 +2743,8 @@ internal class RoughReview(
         fun startOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.start * 1000) } ?: point.startMs.toLong()
         fun endOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.end * 1000) } ?: point.endMs.toLong()
         val firstGapStart = ((runRowsMs.minOfOrNull { it.first } ?: 0L) - WarningCandidates.FIRST_GAP_MS).coerceAtLeast(0L)
+        // The match range of the run, not the trim of now: no possible point is outside it ([WarningCandidates.inRange])
+        val rangeMs = WarningCandidates.rangeMsOf(newestRun?.second?.range)
         fun row(id: String, stretch: WarningCandidates.Stretch) = DeclinedPoint(
             pointId = id, pointStartMs = stretch.startMs.toInt(), pointEndMs = stretch.endMs.toInt(),
             rallyStart = stretch.startMs / 1000.0, rallyEnd = stretch.endMs / 1000.0, rallyProb = stretch.peak,
@@ -2713,14 +2753,14 @@ internal class RoughReview(
         fun overlaps(startMs: Long, endMs: Long, rows: List<DeclinedPoint>) = rows.any { startMs < it.pointEndMs && it.pointStartMs < endMs }
         val warning = points.withIndex().filter { it.value.id in serveWarned }.mapNotNull { (index, warned) ->
             val gapStart = points.getOrNull(index - 1)?.let(::endOf) ?: firstGapStart
-            val stretch = WarningCandidates.candidate(curve, gapStart, startOf(warned), taken) ?: return@mapNotNull null
+            val stretch = WarningCandidates.candidate(curve, gapStart, startOf(warned), taken, rangeMs) ?: return@mapNotNull null
             if (overlaps(stretch.startMs, stretch.endMs, decided)) return@mapNotNull null
             row("cand:${warned.id}", stretch)
         }
         // R1 (the user, 2026-12-20): the curve candidates of all gaps, also with no serve warning: the gap before the
         // first point, the gaps between the points, and the gap after the last point. A warning candidate goes first;
         // a curve candidate that overlaps it or a decided record does not show.
-        val gaps = WarningCandidates.gaps(points.map { startOf(it) to endOf(it) }, firstGapStart, curve)
+        val gaps = WarningCandidates.gaps(points.map { startOf(it) to endOf(it) }, firstGapStart, curve, rangeMs)
         val blocked = (warning + decided).map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
         val curveRows = WarningCandidates.notBlocked(WarningCandidates.curveCandidates(curve, gaps, taken), blocked)
             .map { row(WarningCandidates.CURVE_ID + it.startMs, it) }
@@ -2730,14 +2770,17 @@ internal class RoughReview(
         val joinedRows = curveRows.map { r ->
             val find = DeepFinds.joined(finds, r.pointStartMs.toLong(), r.pointEndMs.toLong()) ?: return@map r
             val start = minOf(r.pointStartMs, Math.round(DeepFinds.pointStart(find.toss) * 1000).toInt().coerceAtLeast(0))
+                .coerceAtLeast(rangeMs?.first?.toInt() ?: 0)
             r.copy(pointStartMs = start, rallyStart = start / 1000.0, source = DeclinedPoint.SOURCE_CURVE_DEEP,
                 serverNear = find.serverNear.takeIf { find.serveSure == true }, serveSide = find.serveSide.takeIf { find.serveSure == true })
         }
         val deepBlocked = runRowsMs + points.flatMap { listOf(it.startMs.toLong()..it.endMs.toLong(), startOf(it)..endOf(it)) } +
             (warning + curveRows + decided).map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
         val own = finds.filter { f -> curveRows.none { DeepFinds.joined(listOf(f), it.pointStartMs.toLong(), it.pointEndMs.toLong()) != null } }
-        val deepRows = DeepFinds.candidates(own, deepBlocked).map { c ->
-            row(c.id, WarningCandidates.Stretch(c.startMs, c.endMs, 0.0)).copy(
+        // A find of the deep search outside the match range of the run makes no row; a row at an edge is cut at it
+        val deepRows = DeepFinds.candidates(own, deepBlocked).mapNotNull { c ->
+            val (startMs, endMs) = WarningCandidates.inRange(listOf(c.startMs to c.endMs), rangeMs).singleOrNull() ?: return@mapNotNull null
+            row(c.id, WarningCandidates.Stretch(startMs, endMs, 0.0)).copy(
                 rallyProb = null,
                 source = DeclinedPoint.SOURCE_DEEP,
                 serverNear = c.find.serverNear.takeIf { c.find.serveSure == true },

@@ -543,8 +543,10 @@ internal class CommentRow(
             UiKit.drawText(g2, title, titleFont, color, x, lineTop, lineHeight)
             x += UiKit.textWidth(title, titleFont) + 8
             val metaFont = UiKit.font(11.5f)
-            val meta = UiKit.ellipsize("${Timecode.format(comment.startMs)} · ${formatSeconds(comment.durationMs)}", metaFont, textRight - x)
-            UiKit.drawText(g2, meta, metaFont, Palette.FG_3, x, lineTop, lineHeight)
+            // The buttons take room on hover. Then the row shows the time without the duration, or no time: not a cut time.
+            val time = Timecode.format(comment.startMs)
+            val meta = listOf("$time · ${formatSeconds(comment.durationMs)}", time).firstOrNull { UiKit.textWidth(it, metaFont) <= textRight - x }
+            if (meta != null) UiKit.drawText(g2, meta, metaFont, Palette.FG_3, x, lineTop, lineHeight)
 
             // Line 2: the comment text on one line.
             val textFont = UiKit.font(12.5f)
@@ -560,6 +562,8 @@ internal class CommentRow(
  * One instant replay under the row of its point (B-50): the replay icon, "Replay 1", the speed, the zoom, and the time
  * that the replay adds. A click opens the replay editor on the replay. Move up, Move down, and Delete
  * show on hover. The replays of a point play in the order of the rows.
+ * When the details do not fit after the time, the row has two lines, and the details are on the second line. When they
+ * do not fit there either, the speed stays on the first line.
  * The row is not a timeline event, so it has no visual index and no selected state.
  */
 internal class ReplayRow(
@@ -576,7 +580,7 @@ internal class ReplayRow(
 
     override val title = tr("replay.editor.tab", "number" to replay.index + 1)
     override val selectable = false
-    override val rowHeight: Int get() = REPLAY_HEIGHT
+    override val rowHeight: Int get() = if (twoLines) TWO_LINES_HEIGHT else REPLAY_HEIGHT
 
     private val icon = UiKit.icon(Material2MZ.SLOW_MOTION_VIDEO, 14, Palette.LIME)
     val upButton = RowIconButton(Material2AL.ARROW_UPWARD, tr("replay.moveEarlier"))
@@ -617,30 +621,58 @@ internal class ReplayRow(
     /** The details as plain text, for example "0.5× · 2×". */
     internal val details: String get() = ReplayDetails.text(detailItems)
 
+    private val textFont = UiKit.font(12f)
+    private val titleFont = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
+    private val added = "+" + formatSeconds(replay.addedMs)
+
+    /**
+     * The right end of the added time. It is the right end of the Length column. A long title, for example
+     * "Wiederholung 1", moves the time to the right, so the title is never cut.
+     */
+    private fun addedRight(columns: TableColumns): Int {
+        val titleRight = columns.start + UiKit.textWidth(title, titleFont)
+        return maxOf(columns.lengthRight, ceil(titleRight + TITLE_GAP + UiKit.textWidth(added, textFont)).toInt())
+    }
+
+    /** True when the details do not fit on the first line of the side column with a scroll bar. */
+    private val twoLines: Boolean = TableColumns(TableColumns.SIDE_COLUMN_WIDTH - SCROLL_BAR).let { columns ->
+        addedRight(columns) + DETAILS_GAP + ReplayDetails.width(detailItems, textFont, Palette.FG_3) > columns.right
+    }
+
+    /** The number of the details on the first line. */
+    private val firstLineDetails: Int = TableColumns(TableColumns.SIDE_COLUMN_WIDTH - SCROLL_BAR).let { columns ->
+        val secondLineFits = columns.start + ReplayDetails.width(detailItems, textFont, Palette.FG_3) <= columns.right
+        if (!twoLines) detailItems.size else if (secondLineFits) 0 else 1
+    }
+
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
             paintRowBackground(g2, null, null)
             val columns = TableColumns(width)
-            val h = height - 1f
+            val top = if (twoLines) LINE_TOP else 0f
+            val h = if (twoLines) LINE_HEIGHT else height - 1f
+            val middle = (top + (h + 1) / 2).toInt()
             // A short line from the point row above to the icon shows that the replay belongs to the point.
             g2.color = Palette.LIME_DIM_LINE
             val lineX = columns.number + 6
-            g2.fillRect(lineX, 0, 1, height / 2)
-            g2.fillRect(lineX, height / 2, 6, 1)
-            icon.paintIcon(this, g2, lineX + 8, (height - icon.iconHeight) / 2)
-            // Start: "Replay 1". Length: the time that the replay adds. After it: the details.
-            val textFont = UiKit.font(12f)
-            val added = "+" + formatSeconds(replay.addedMs)
-            val addedX = columns.lengthRight - UiKit.textWidth(added, textFont)
-            val titleFont = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
-            val shownTitle = UiKit.ellipsize(title, titleFont, addedX - TITLE_GAP - columns.start)
-            UiKit.drawText(g2, shownTitle, titleFont, Palette.LIME, columns.start.toFloat(), 0f, h)
-            UiKit.drawText(g2, added, textFont, Palette.FG_3, addedX, 0f, h)
-            // A replay row has no marks and no star, so the details can use these columns, up to Delete on hover.
-            val metaX = columns.lengthRight + DETAILS_GAP
-            val metaRight = if (hovered) actionsLeft - TableColumns.GAP else columns.right
-            ReplayDetails.paint(g2, detailItems, textFont, Palette.FG_3, metaX, 0f, h, metaRight)
+            g2.fillRect(lineX, 0, 1, middle)
+            g2.fillRect(lineX, middle, 6, 1)
+            icon.paintIcon(this, g2, lineX + 8, middle - icon.iconHeight / 2)
+            // Start: "Replay 1". Length: the time that the replay adds. After it, or on the second line: the details.
+            UiKit.drawText(g2, title, titleFont, Palette.LIME, columns.start.toFloat(), top, h)
+            val addedRight = addedRight(columns)
+            // On hover, a text that has no room before the buttons does not show.
+            val buttonsLeft = listOf(upButton, downButton, deleteButton).firstOrNull { it.isVisible }?.x
+            if (buttonsLeft == null || addedRight <= buttonsLeft) {
+                UiKit.drawText(g2, added, textFont, Palette.FG_3, addedRight - UiKit.textWidth(added, textFont), top, h)
+            }
+            // A replay row has no marks and no star, so the details can use these columns.
+            val detailsRight = if (buttonsLeft != null) buttonsLeft - TableColumns.GAP else columns.right
+            fun details(items: List<ReplayDetail>, x: Int, lineTop: Float) =
+                ReplayDetails.paint(g2, items, textFont, Palette.FG_3, x, lineTop, h, detailsRight, whole = hovered)
+            details(detailItems.take(firstLineDetails), addedRight + DETAILS_GAP, top)
+            details(detailItems.drop(firstLineDetails), columns.start, top + h)
         } finally {
             g2.dispose()
         }
@@ -648,6 +680,14 @@ internal class ReplayRow(
 
     companion object {
         const val REPLAY_HEIGHT = 30
+
+        /** The row with the details on a second line: its height, the top of the first line, and the height of a line. */
+        const val TWO_LINES_HEIGHT = 45
+        private const val LINE_TOP = 5f
+        private const val LINE_HEIGHT = 17f
+
+        /** The width of the scroll bar of the list. */
+        private const val SCROLL_BAR = 10
         private const val TITLE_GAP = 6
         private const val DETAILS_GAP = 12
     }

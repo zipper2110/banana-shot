@@ -3,6 +3,14 @@
 Written on 2026-12-25. The steps come from the Microsoft pages of that day.
 Partner Center can look different.
 
+Status: version 2.0.0 is in the Store (submitted on 2026-12-28, approved by
+2026-12-29): `https://apps.microsoft.com/detail/XPDMLV107D2LJ6`
+
+- The install from the Store works (the author, reported on 2026-12-29).
+- Open: the Store shows the publisher "Captain Jack" (2026-12-29). The
+  license and the signature of the setup file name Dmitrii Litvin. The author
+  decides if the publisher name must change.
+
 Decision: publish the signed setup EXE of the GitHub release, not an MSIX
 package. The app keeps its own update ("Update and restart").
 

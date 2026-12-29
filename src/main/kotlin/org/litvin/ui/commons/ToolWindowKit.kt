@@ -216,8 +216,9 @@ internal open class ToolPage : JPanel(null), Scrollable, HeightForWidth {
 
         /** A section caption in capital letters with an icon: the `h2` element of the Help page. */
         fun caption(text: String, ikon: Ikon): JComponent = object : JLabel(DisplayFormats.upper(text), UiKit.icon(ikon, 15, Palette.FG_3), LEFT) {
+            // At 100 % the painted letters are on whole pixels: the label uses the larger of the two widths.
             override fun getPreferredSize(): Dimension =
-                Dimension(icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4, 18)
+                Dimension(max(super.getPreferredSize().width, icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4), 18)
         }.apply {
             font = UiKit.trackedFont(10.5f, 0.1, UiKit.Weight.BOLD)
             foreground = Palette.FG_3

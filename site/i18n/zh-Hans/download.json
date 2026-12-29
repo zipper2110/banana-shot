@@ -32,5 +32,8 @@
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "适用于 64 位的 Windows 10 和 11。安装文件约 TODO MB。版本 2.1.0，发布于 TODO。",
   "What's new": "新功能",
   "Faster detection": "更快的检测",
-  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "可选：显卡。集成显卡也可能可以用。没有的话，检测在处理器上运行，需要更长时间。"
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "可选：显卡。集成显卡也可能可以用。没有的话，检测在处理器上运行，需要更长时间。",
+  "Microsoft Store": "Microsoft Store",
+  "The Microsoft Store installs the app for you. With the setup file, do these steps:": "Microsoft Store 会为你安装应用。如果使用安装文件，请按以下步骤操作：",
+  "Download from the": "从商店下载"
 }

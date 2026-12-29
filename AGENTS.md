@@ -17,8 +17,9 @@ test descriptions, and messages to other agents.
 
 - Use the check levels in `docs/check-levels.md`.
 - For a task, do only the task check (Level 1): push when the change is
-  ready. GitHub compiles it and runs the regression after the push. Do not
-  wait in the queue of the PC for a compile or a test before the push.
+  ready. GitHub compiles each push ("Build"). The tests run one time each day
+  in "Full tests", or by hand after a risky change (the user, 2026-12-28). Do
+  not wait in the queue of the PC for a compile or a test before the push.
 - Send a test request to the test worker. Correct a failure that it reports
   at once.
 - Before the push, run the related tests only when the change can damage the

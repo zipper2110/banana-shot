@@ -7,6 +7,7 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.AppInfo
 import org.litvin.ui.commons.DetectIcon
 import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.FullTextLabel
 import org.litvin.ui.commons.KeyChip
 import org.litvin.ui.commons.KeyChipStyle
 import org.litvin.ui.commons.LeadRow
@@ -182,7 +183,7 @@ class HelpPanel(
         name = "help-tell-us-row"
         isOpaque = false
         (layout as FlowLayout).alignOnBaseline = true
-        add(JLabel(tr("help.notClear")).apply {
+        add(FullTextLabel(tr("help.notClear")).apply {
             font = UiKit.font(14f)
             foreground = Palette.FG_2
         })

@@ -48,6 +48,8 @@ class ProjectsPaginationBar(
         val labelWidth = maxOf(LABEL_MIN_WIDTH, pageLabel.getFontMetrics(pageLabel.font).stringWidth(pageLabel.text) + 8)
         pageLabel.preferredSize = Dimension(labelWidth, 26)
         pageLabel.maximumSize = pageLabel.preferredSize
+        // A narrow head of the list makes the hint narrower, not this label.
+        pageLabel.minimumSize = pageLabel.preferredSize
         prevButton.isEnabled = canGoPrevious
         nextButton.isEnabled = canGoNext
         this.isVisible = isVisible

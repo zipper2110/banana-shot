@@ -2,6 +2,7 @@ package org.litvin.autodetect
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class WarningCandidatesTest {
@@ -79,5 +80,50 @@ class WarningCandidatesTest {
         val shown = WarningCandidates.notBlocked(all, listOf(19_000L..24_000L, 41_000L..43_000L))
         assertEquals(listOf(WarningCandidates.Stretch(10_000, 14_000, 0.2)), shown)
         assertEquals(all, WarningCandidates.notBlocked(all, listOf(14_000L..20_000L)), "Touching is not an overlap")
+    }
+
+    /**
+     * The Mac check of 2.1.0 (2026-12-29): a match range of 0:00 to 2:35 gave possible points at 2:41 and 3:15, because
+     * the curve of the run also has the margin after the range. The points are 20-40 s and 60-90 s.
+     */
+    private fun rangeCurve(): ResultCurve {
+        val prob = MutableList<Double?>(200) { 0.0 }
+        (2..7).forEach { prob[it] = 0.5 }                                       // 2-8 s: before the first point
+        (95..98).forEach { prob[it] = 0.5 }                                     // 95-99 s: in the range
+        (153..157).forEach { prob[it] = 0.5 }                                   // 153-158 s: across the end of the range
+        (165..174).forEach { prob[it] = 0.5 }                                   // 165-175 s: after the range
+        return ResultCurve(1.0, listOf(CurvePart(0, prob)))
+    }
+
+    private val rangePoints = listOf(20_000L to 40_000L, 60_000L to 90_000L)
+
+    private fun rangeCandidates(rangeMs: LongRange?) =
+        WarningCandidates.curveCandidates(rangeCurve(), WarningCandidates.gaps(rangePoints, 0, rangeCurve(), rangeMs), emptyList())
+            .map { it.startMs to it.endMs }
+
+    @Test
+    fun `with no match range, the possible points of all gaps stay as before`() {
+        assertEquals(listOf(2_000L to 8_000L, 95_000L to 99_000L, 153_000L to 158_000L, 165_000L to 175_000L), rangeCandidates(null))
+        assertNull(WarningCandidates.rangeMsOf(null))
+        assertNull(WarningCandidates.rangeMsOf(listOf(155.0)))
+    }
+
+    @Test
+    fun `at the end of the match range, a possible point is cut, and it goes when it is then too short`() {
+        val rangeMs = assertNotNull(WarningCandidates.rangeMsOf(listOf(0.0, 155.0)))
+        assertEquals(0L..155_000L, rangeMs)
+        // 153-158 s keeps only 2 s: shorter than MIN_LEN_S. 165-175 s is in the margin after the range.
+        assertEquals(listOf(2_000L to 8_000L, 95_000L to 99_000L), rangeCandidates(rangeMs))
+        assertEquals(listOf(2_000L to 8_000L, 95_000L to 99_000L, 153_000L to 156_000L), rangeCandidates(0L..156_000L))
+    }
+
+    @Test
+    fun `at the start of the match range, the gap of the first point and its warning candidate begin at the range`() {
+        // The gap of the first point starts 20 s before the first row: here at 0 s, before the range
+        assertEquals(listOf(95_000L to 99_000L), rangeCandidates(10_000L..155_000L))
+        assertEquals(listOf(5_000L to 8_000L, 95_000L to 99_000L), rangeCandidates(5_000L..155_000L))  // cut: 3 s stay
+        assertNull(WarningCandidates.candidate(rangeCurve(), 0, 20_000, emptyList(), 10_000L..155_000L))
+        assertEquals(WarningCandidates.Stretch(5_000, 8_000, 0.5), WarningCandidates.candidate(rangeCurve(), 0, 20_000, emptyList(), 5_000L..155_000L))
+        assertNull(WarningCandidates.candidate(rangeCurve(), 160_000, 180_000, emptyList(), 0L..155_000L))
     }
 }

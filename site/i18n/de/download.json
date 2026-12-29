@@ -32,5 +32,8 @@
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "Für Windows 10 und 11, 64 Bit. Die Setup-Datei ist etwa TODO MB groß. Version 2.1.0, veröffentlicht am TODO.",
   "What's new": "Was ist neu?",
   "Faster detection": "Schnellere Erkennung",
-  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "Optional: eine Grafikkarte. Eine eingebaute kann auch funktionieren. Ohne sie läuft die Erkennung auf dem Prozessor und dauert länger."
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "Optional: eine Grafikkarte. Eine eingebaute kann auch funktionieren. Ohne sie läuft die Erkennung auf dem Prozessor und dauert länger.",
+  "Microsoft Store": "Microsoft Store",
+  "The Microsoft Store installs the app for you. With the setup file, do these steps:": "Der Microsoft Store installiert die App für dich. Mit der Setup-Datei gehst du so vor:",
+  "Download from the": "Laden im"
 }

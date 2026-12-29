@@ -160,6 +160,60 @@ The work for the paid version is in `backlog-paid.md`.
   day (`e4438723`: no crash; `d434bf71`: 2986 tests, green). Two different
   pipelines crash at the same place, so the cause is probably not in Metal
   alone (not proven).
+- 2026-12-28: the crash blocks the check before the release of 2.1.0. The
+  test worker saw it 4 times on this day (1d2f4fbd, ffe97d41, 737b51ea,
+  ebc2bee9): exit code 134 in `OverrideScoreDialogTest` after 405 tests,
+  so the other classes did not run. Attempt 2 of ffe97d41 passed (3211
+  tests). The stack of run 52282428899 (attempt 1, job 161685746129):
+  SIGSEGV in `objc_retain`, from `_Block_copy` in
+  `+[ThreadUtilities performOnMainThreadWaiting:block:]`, from `OGLSD_Flush`
+  in `OGLRenderQueue.flushBuffer`, thread "Java2D Queue Flusher", 48 s after
+  the start of the JVM. `OGLSD_Flush` gives the layer of the current
+  destination surface to a block for the AppKit thread. The retain of that
+  layer crashes, so the layer was probably already released (not proven).
+- Probable cause (not proven): each test of `OverrideScoreDialogTest` makes
+  an `OverrideScoreDialog`. Its constructor calls `pack()` (a native window
+  with a layer, not shown), and the test disposes it at once. Ten such
+  windows come and go in less than a second. The flusher thread can then
+  flush to the surface of a window whose layer the dispose released. This
+  is a race in the JDK (25.0.5.1), not in the code of the app: the stack has
+  no frame of the app. No JDK bug with this stack was found (searched
+  bugs.openjdk.org: the related Queue Flusher crashes JDK-8146238,
+  JDK-8244818 and JDK-8262750 have other triggers). In the app, a dialog
+  stays on the screen for some seconds before its dispose, so the race is
+  much less probable there. No crash on a real Mac is known.
+- Change (2026-12-28): the job `macos-test` runs
+  `.github/scripts/macos-unit-tests.sh`. After a crash, it runs the classes
+  that did not finish (also the crashed class) in a new JVM, at most 3 tries
+  in all. Each crash gives a warning on the run and a line in the job
+  summary. The step is green only when the last try ends with no crash and
+  no report has a failure or an error. The summary gives the count of the
+  classes and the tests. The Windows job and `pom.xml` do not change. The
+  job also shows the thread list and the events of an hs_err file.
+- Result (2026-12-28): CI run 52351553042 (b8547625, the same app code as
+  96b69e82), job `macos-test` 161920231231, green. Try 1 crashed (exit code
+  134) in `OverrideScoreDialogTest` after 405 tests. Try 2 ran the other
+  classes: 2806 tests, no failure. The summary: 434 classes, 3211 tests, 0
+  failures, 0 errors, 44 skipped, in 2 tries. 405 + 2806 = 3211, the count
+  of ffe97d41. So the job gives a full result also after a crash.
+- The crash data of this job (hs_err_pid2899.log) has the same stack as
+  run 52282428899: `objc_retain` from `OGLSD_Flush`, thread "Java2D Queue
+  Flusher", 46.7 s after the start of the JVM. The thread list: at the
+  crash, "AWT-EventQueue-0" was in native code, and the "AppKit Thread" was
+  blocked. This agrees with the probable cause (the event thread works on
+  a native window while the flusher flushes), but it does not prove it:
+  the hs_err file has no stack of the event thread. The last 20 JVM events
+  are thread starts and ends up to 40.3 s, so they do not show the moment
+  of the crash. The cause stays not known.
+- 2026-12-28: the job `macos-test` of `ci.yml` and the job `ui-flow-macos`
+  of "UI flow on macOS" are now one job `macos` in `ci.yml` ("Full tests",
+  one time each day or by hand, not after each push). It asks for one
+  Mac for each push, not two. The unit tests run first, on the default
+  screen. The UI flows run also when the unit tests fail, with the Metal
+  pipeline and with no new compile. The job summary shows each part. The
+  reason: in the last 90 runs (25 to 28 December), 40 of 204 Mac jobs got
+  no runner. `mac-runner-retry.yml` now starts such a job again (at most 4
+  times, only for the newest run of `master`).
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 
@@ -1560,3 +1614,120 @@ warning).
   statistics off do not count. The groups of a month are final only at its end.
 - The privacy texts of the app and of the site name the marks. The server must
   accept the marks before the release.
+
+### B-104 The switch "Use the GPU" does not stop the GPU video read
+
+- Found in the release check of 2.1.0 (2026-12-28). The switch "Use the GPU"
+  of More options turns off only the GPU of the models. On Windows, the
+  detection still reads the pictures of the video with the GPU (d3d11va,
+  else dxva2, `RoughMedia.HwDecode`). The line "Runs on: the processor (the
+  GPU is turned off)" is then not fully true.
+- A user who turns the GPU off because of driver problems still gets the GPU
+  read. When the GPU read fails, the CPU reads the remaining pictures, and
+  the app uses the CPU read until it closes.
+- Not changed for 2.1.0 (the manager, 2026-12-28): the read runs in a
+  separate ffmpeg process with a CPU fallback, the pictures are byte-equal,
+  and a change also touches the time estimate just before the release.
+- Done when: with the switch off, the video read uses the CPU, and the time
+  on the Start button uses the costs of the CPU read.
+
+### B-105 German texts mix "du" and "Sie"
+
+- Found in the release check of 2.1.0 (2026-12-28). Most German texts use
+  "du". About 12 texts use the formal "Sie", for example
+  `detect.result.step1` to `step3`, `detect.vcheck.slide.*`,
+  `detect.review.gapItem.addTip` and `export.sameAsSource.text`. The mix is
+  older than 2.0.0.
+- Done when: all German texts of the app and of Help use "du".
+- Other languages with two words for one thing (the fit check of 2.1.0,
+  2026-12-28): Spanish "ordenador", "computadora" and "equipo", and "agregar"
+  and "añadir"; Chinese 检查 and 审阅 for the review. In Chinese, a space is
+  missing before the number in "找到了38 个".
+
+### B-106 Faults from the app check of 2.1.0 on a Mac
+
+- Found on 2026-12-28 in the app check of the signed test build on an M1.
+  The Mac was operated in the background, so a fault can look different for
+  a real user. Not corrected for 2.1.0.
+- The hint "New: Detect can find the points in your video for you." stays
+  over the Detect wizard and covers the start of the title of step 3.
+- The total bar of a detection jumped from 35 % to 53 % at the start of the
+  deep search (a clip of 10 min). It did not go back.
+- Export > Advanced shows "Detected GPUs: none".
+- The English UI shows a decimal comma ("0,5 s") when the region of macOS is
+  Russian.
+- Help over a modal dialog: open Help, then Points > Scoreboard settings.
+  Help (`HelpDialog`, modeless, owned by the main window) stays above the
+  modal dialog and covers most of it. Its close button does nothing until
+  the dialog closes, because the modal dialog blocks it. Not corrected: a
+  modal exclusion of Help also changes Windows, and no Mac test is possible
+  now.
+- Done when: each fault is corrected or closed with a reason.
+
+### B-107 Lines to level the picture on the Transform tab
+
+- The author, 2026-12-28: a leveling help for the Transform tab. It draws 4
+  horizontal lines across the picture at different heights, so that the user
+  can level the picture more easily.
+- Today the user turns the picture with the rotation handle or the two
+  rotation sliders, and there is no straight line to compare with.
+- The lines stay horizontal while the picture turns under them. The user
+  compares them with the baselines, the net and the fence.
+- `CropEditorOverlay` draws the crop rectangle and the handles in the player.
+  The lines can use the same overlay.
+- The lines show only in the editor. They are never in the export, the export
+  preview or the thumbnail.
+- Open: when the lines show (a switch, or only while the user changes the
+  rotation). Make some options for the author first.
+- Related: B-99 (the rotation).
+- Done when: the author can level a tilted video with the lines, and the
+  exported video has no lines.
+
+### B-108 The last comment color is the default in all projects
+
+- The author, 2026-12-28: remember the last color of a comment, and use it by
+  default globally, for any project.
+- Today the last color is saved in each project (`commentDefaults` of the
+  project file, `CommentDispatcher`). A new project starts with the standard
+  color again.
+- The last style, size and opacity of a comment are already global
+  (`CommentStyleDefaults`, in the app settings). Save the color there too.
+- A project that already has its own last color: the global color wins,
+  because the author wants one default for any project. Comments that exist
+  never change their color.
+- The comments of a replay use the same default.
+- Done when: the user picks a color in one project, and the next new comment
+  has this color in each other project, also after a restart of the app.
+
+### B-109 The counts above the points list work as filters
+
+- The author, 2026-12-28: on the Points tab, make the number of markers and
+  the number of favorites clickable, so that they work as filters.
+- Today `EventsHeader` shows three counts above the list: markers (flag),
+  favorites (star) and comments. They are only text with an icon.
+- A click on a count shows only these rows in the list. A second click shows
+  all rows again. The active count must look pressed, so that the user knows
+  why rows are missing.
+- The filter changes only what the list shows. It does not change the points,
+  the score, the timeline or the export.
+- Open, for the options for the author: does the count of the comments work
+  the same way; can two filters be on at the same time; what occurs when the
+  user adds a point, or when the current point is not in the filter.
+- Related: B-69 (filter and export by point detail, paid). This item is only
+  a quick view of the list.
+- Done when: a click on the markers or on the favorites shows only these rows,
+  and a second click brings the full list back.
+
+### B-110 The pause icon changes late on a very short video
+
+- Found in the smoke test of 2.1.0 on the Mac (2026-12-29): on the Points tab
+  with a video of 4 s, the video stops at once after a pause, but the button
+  shows the pause icon for about 1 s more. In a video of 10 min it changes at
+  once.
+- The icon waits for the "pause" event of mpv (`MpvSwingMediaPlayerAdapter`).
+  Why this event is late is not known. To find it, log the time of the click
+  and the time of the event.
+- Small correction: `togglePlayPause` shows the new state at once, and the
+  event of mpv confirms it.
+- Done when: the icon changes at once on `ui-smoke.mp4`, on Windows and on
+  the Mac.

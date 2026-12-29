@@ -24,8 +24,8 @@ import org.litvin.ui.commons.Palette
  * the number of points, the favorite points and the row actions. The name and the path share the free width 1 : 1.6.
  * A narrow table hides the size column first and then the duration column, so that the name and the path keep
  * [NAME_MIN] each (B-11 E4-T8). A hidden column has the width 0 and no gap.
- * The sport column, the points column and the actions column fit their texts in the current language, for example
- * "Beach tennis", the Russian column name of the points, and the Open button in Russian.
+ * Each column fits its texts in the current language and font, for example "Beach tennis", the Russian column name of
+ * the points, the Japanese column name of the favorites, and the Open button in Russian.
  */
 internal object ProjectsTableColumns {
     /** The names of the figure columns, in display order. */
@@ -73,9 +73,19 @@ internal object ProjectsTableColumns {
     }
 
     /** The width of the points column: the column name in the current language. The numbers are shorter. */
-    private fun pointsWidth(): Int {
-        val columnName = ProjectsUi.textWidth(DisplayFormats.upper(FIGURE_COLUMNS[2]), headerFont)
-        return maxOf(POINTS_MIN, ceil(columnName).toInt() + 2)
+    private fun pointsWidth(): Int = maxOf(POINTS_MIN, columnNameWidth(FIGURE_COLUMNS[2]))
+
+    private fun columnNameWidth(name: String): Int = ceil(ProjectsUi.textWidth(DisplayFormats.upper(name), headerFont)).toInt() + 2
+
+    /** The width of a column of [FIXED]: its number, or the column name in the current language when it is wider. */
+    private fun fixedWidth(column: Int): Int {
+        val name = when (column) {
+            DURATION -> FIGURE_COLUMNS[0]
+            SIZE -> FIGURE_COLUMNS[1]
+            FAVORITES -> FIGURE_COLUMNS[3]
+            else -> return FIXED.getValue(column)
+        }
+        return maxOf(FIXED.getValue(column), columnNameWidth(name))
     }
 
     /** Makes the Open button of a row. The actions column measures this button. */
@@ -91,19 +101,19 @@ internal object ProjectsTableColumns {
         return maxOf(ACTIONS_MIN, ACTION_ICONS + openButton().preferredSize.width).also { actionsCache = text to it }
     }
 
-    private fun fixedWidth(): Int = FIXED.values.sum() + sportWidth() + pointsWidth() + actionsWidth()
+    private fun fixedWidth(): Int = FIXED.keys.sumOf(::fixedWidth) + sportWidth() + pointsWidth() + actionsWidth()
 
     /** The columns that a narrow table hides, in the order in which it hides them. */
     private val OPTIONAL = listOf(SIZE, DURATION)
 
     /** The smallest width that shows the name and the path with [NAME_MIN] each, without the optional columns. */
     val minimumWidth: Int
-        get() = fixedWidth() - OPTIONAL.sumOf { FIXED.getValue(it) } + NAME_MIN * 2 +
+        get() = fixedWidth() - OPTIONAL.sumOf(::fixedWidth) + NAME_MIN * 2 +
             COLUMN_GAP * (COLUMN_COUNT - 1 - OPTIONAL.size) + SIDE_PADDING * 2
 
     /** The free width for the name and the path when the [hidden] columns are not shown. */
     private fun freeWidth(width: Int, hidden: Set<Int>): Int {
-        val shownFixed = FIXED.filterKeys { it !in hidden }.values.sum()
+        val shownFixed = FIXED.keys.filter { it !in hidden }.sumOf(::fixedWidth)
         return width - SIDE_PADDING * 2 - COLUMN_GAP * (COLUMN_COUNT - 1 - hidden.size) - shownFixed - sportWidth() -
             pointsWidth() - actionsWidth()
     }
@@ -137,7 +147,7 @@ internal object ProjectsTableColumns {
                 SPORT -> sport
                 POINTS -> points
                 ACTIONS -> actions
-                else -> FIXED.getValue(column)
+                else -> fixedWidth(column)
             }
             (x to w).also { x += w + COLUMN_GAP }
         }

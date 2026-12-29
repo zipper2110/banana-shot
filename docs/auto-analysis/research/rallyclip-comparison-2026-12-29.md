@@ -221,3 +221,33 @@ Not proven: that we find more points than he does. No video was run through both
 - His speed on Windows, and on a processor with the present version.
 - How much of the gain of v0.8.1 comes from the marks and how much from the 6 new videos.
 - Pull request 77 and the training scripts outside the repository were not read.
+
+---
+
+# Part 5. What this comparison leads to (manager, 2026-12-29; a list, nothing is started)
+
+This order replaces the order of Part 3. Reason: a look at the present losses. The full runs of 27 December give 13 false
+suggestions in 3 matches (Yana 6, Igor 6, Edvard 1), and at least 2 of them are probably real first-serve faults. All points of
+these 3 matches are found. So on our own videos there is little left to gain, and the largest unknown is other cameras.
+
+| # | Experiment | Hypothesis | Limit | Data and cost | Value |
+|---|---|---|---|---|---|
+| 1 | Matches of other people | The app finds 95 % or more of the points on videos of other cameras | Under 95 % = false | 3 to 5 singles matches, 20 to 30 min of each, marked by hand before the detection runs. No such videos yet. About 1/3 of the video length for the run (19.1 min for 58 min) | Shows if new users get the quality that we see |
+| 2 | Exact ends | A model that ignores the seconds next to a mark, or has own start and end outputs, moves the clip end from 2.9 s to 1.5 s after the last event | More than 7 of 984 points lost, or more than 3 more cuts on the 101 exact points = harmful | Saved inputs. The first half has a ready plan: ws/s3/margins/README.md. One training takes 12 to 17 s | Less trimming in the review |
+| 3 | Serve check model | A small movement model on the finds of the loose arm rule (166 serves, 102 false) keeps 155 or more of the 170 marked serves with 13 or fewer false finds. The app search: 143 and 13 | Under 150 serves, or more than 13 false = false | Saved joints at 10 pictures/s (ws/s5/a_pics). Leave one match out | More serves seen for the same false finds; a safety net for matches where the main model misses points |
+| 4 | Both apps on the same video | RallyClip finds at least 2 points that our clips miss | 0 or 1 = false | One 30 min piece with known misses (Yana). Needs a download of RallyClip and its models: the user's yes. Run it apart, use no code | Shows if full-match movement is worth a build |
+| 5 | Wrong marks in our training data | At least 1 % of about 1,000 marks are wrong | Under 1 % = stop | Saved hits and serve reads | Cleaner training and checks |
+| 6 | Both players in one model run | 10 % or more less time for the joints on a processor, with the same serve reads | Under 10 % = stop | A time test; needs the PC free | Slow computers |
+
+**Not experiments (working rules):**
+- New training marks follow one rule: from the serve contact to the last bounce. The margin for the video is added later.
+- Each result has two lines: our own cameras, and other cameras.
+- New matches of other people stay closed: no training on them and no choice of values with them.
+- Each step of a run reports how often it gave no result. His court mask failed for all videos, and nobody saw it. Our court had
+  a similar fault on 3 of 13 camera views.
+
+**Later, when the court comes back to singles:** his court model as the start of our court search (court-net-check-2026-12-29.md).
+
+**Correction to Part 2 and the lesson in Part 3:** the 37 false clips of 158 on the broadcast match BC02 are from the model r2.
+The next model r3 had 30 false clips, also with 121 of 122 points. r3 and the present r4 learned from another match of the same stream (BC01), so
+BC02 is no clean test of a new camera any more. r4 was not measured on BC02; its saved inputs exist.

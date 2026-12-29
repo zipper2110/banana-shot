@@ -30,6 +30,6 @@
   "The uninstall keeps your projects and settings. They are in the folder <code>%APPDATA%\\BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "アンインストールしても、プロジェクトと設定は <code>%APPDATA%\\BananaShot</code> フォルダーに残ります。これらも削除するには、このフォルダーを削除してください。元の動画とエクスポートした動画は、保存した場所にそのまま残ります。",
   "License": "ライセンス",
   "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "BananaShot のライセンスは <a>Elastic License 2.0</a> です。アプリには FFmpeg、libmpv、Java ランタイムも含まれ、それぞれに独自のライセンスがあります。一覧は、アプリの <code>THIRD-PARTY-NOTICES.txt</code> ファイルと「その他」→「情報」にあります。",
-  "Get it from the Microsoft Store": "Microsoft Store で入手",
+  "Microsoft Store": "Microsoft Store",
   "The Microsoft Store installs the app for you. With the setup file, do these steps:": "Microsoft Store からなら、アプリは自動でインストールされます。セットアップファイルを使う場合は、次の手順で行います。"
 }

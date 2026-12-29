@@ -178,6 +178,11 @@ p { margin: 0 0 1em; }
 .btn-secondary:hover { background: rgba(255, 255, 255, 0.1); color: var(--fg-strong); }
 .btn svg { width: 20px; height: 20px; flex: none; }
 .btn-note { display: block; margin-top: 10px; font-size: 0.875rem; color: var(--fg-2); }
+/* On a phone, the buttons of a download card have the same width, and each text has one line on usual phones. */
+@media (max-width: 560px) {
+  .download-card .actions { flex-direction: column; align-items: stretch; }
+  .download-card .btn { justify-content: center; padding-left: 12px; padding-right: 12px; font-size: 1rem; }
+}
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 
 /* ---- Sections of the home page ---- */

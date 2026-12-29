@@ -325,7 +325,26 @@ direction is by chance. A repair of only the 5 bad points is about 1.5 points in
 - **What it cannot show:** the marked ends are cuts of the user and not exact ends of the rally. So the result is the gain of "ends like the user", not of a perfect last shot.
 - Script: `marked_ends.py`. Time: under 1 min for each match, stop after 2 min.
 
-## 13. The check on Misha (written before the run; waits for the go of the user)
+### Step 1, result (2026-12-30, 30 s of CPU): stop
+
+| Right winners, 343 points | Igor | Edvard | Both | Against the ends of Basic |
+|---|---|---|---|---|
+| The ends of Basic | 167 | 128 | 295 | |
+| **A: the marked ends (decides)** | 167 | 130 | **297** | **+2** (4 better, 2 worse) |
+| B: the marked ends, the last-shot model off | 170 | 130 | 300 | +5 (10 better, 5 worse) |
+| C: as B, time cut -1.5 s | 166 | 127 | 293 | -2 (8 better, 10 worse) |
+
+- **The limit was 5 more. The result is 2 more. So the hypothesis (10 or more) is false, and steps 2 and 3 do not start.** I expected 3 to 8 more.
+- **Meaning:** better clip ends, with the last-shot model of today, do not give clearly better winners. Of the 47 points with a wrong or a missing winner, 4 become right, and 34 stay not right in all forms. So most of these errors have another cause than the clip end. Which cause: not known, not looked at.
+- **Limits of this answer:** A is not the largest gain that a new model can reach, because A keeps the model of today. Part 12 calls it "the largest possible gain": this is too strong. On Edvard the run used the model that learned from Edvard, against the rule of part 12. The effect is probably small (not measured).
+- **Gate:** exact. The form with the ends of Basic is equal to the saved form in all rows of both matches.
+- **Side finding (not proven):** the last-shot model does not help here. With the marked ends, the winners are the same or better without it (+3 on both matches, form B against form A). This is inside chance. It can be tested on Yana after the night run (1 min of CPU).
+- **Faults of this run:** the first start on Edvard stopped with an error (no pictures for the shirt colors of clips with new ends). I corrected the script, with no change of the limit. No other agent looked at the setup before the run. A second agent counted the result after it: the same numbers, and the marked ends do reach the winner step.
+- Files: `marked_ends.py`, `marked_ends_igor.json`, `marked_ends_edvard.json`.
+
+## 13. The check on Misha: dropped (the manager, 2026-12-30)
+
+**Not run.** A full advanced run on Yana takes its place (part 14). The way without the video below was ready, but its test did not run and the review of its setup was stopped. It stays here as an option: about 1 min of CPU.
 
 **The video is not on this PC.** `D:\PXL_20261113_1_Misha.mp4` (71.3 GB) is gone. The lab data are left: flights, poses, pictures, sound and picture features, marks. So a full Basic run is not possible now.
 
@@ -354,3 +373,60 @@ Test on the known matches: the curve has a correlation of 0.999 with the real on
 
 **Test of the method, before the go (Igor and Edvard, `misha.py test`):** the made clips with no servers against the real clips of Basic with servers. The method is good enough when, on each match, the right winners differ by 3 or fewer and the winners that are lost or gained
 differ by 3 or fewer. If not, Misha needs the video.
+
+## 14. The first advanced run: a piece, then a full match at night (plan; nothing started; both need the go of the user)
+
+**Which match: Yana (19 December).**
+
+| | Yana (m1220) | Oksana (24 December) |
+|---|---|---|
+| Points with a winner of the user | **157** (P1 86, P2 71) | 112 (P1 62, P2 50) |
+| Match range | 92 min | 58 min |
+| Basic result of 2.1.0 | ready (157 clips) | ready in the app data of the user (112 clips) |
+| Winner chain learned from it | no. The last change of a winner rule is of 14 December, before both matches | no |
+| Basic model (r4) learned from it | no. But the lab used Yana as a test match to choose r4 and to build the search for missed points | no, and the lab never used it for a choice of the points |
+| Truth file, checked | yes, with the server ends | no |
+
+Yana has more points, so chance is smaller, and its truth is checked. Its weak point is only that the clips can be a little too good. Oksana is the better match for a later clean test of the clips.
+
+**Links 1 to 3**
+- **Hypotheses:**
+  1. The advanced run of the app ends with a result on a full match, and keeps all clips, servers and sides of Basic.
+  2. 80 % or more of the winners that it gives are right.
+  3. The limit of S4 works: the winners with a probability under 0.85 are 50 % or less of the winners, and hold 60 % or more of the wrong ones.
+  4. The estimate of the app is not more than 25 % under the real time of a run with an empty folder. Real time = the full-video stages of the piece plus the ball and flights stages of the full range.
+- **Expected (guess for 2 and 3, calculated for 4):** 82 to 90 % right, 3 to 10 points with no winner (Igor 88 %, Edvard 91 %, and the chain was made with matches like these). The group under 0.85: about 45 % of the winners and 60 to 80 % of the wrong ones.
+  Time: see the table. The estimate of the app can be 25 % too low.
+- **Limits:** right winners: 80 % or more = yes, under 75 % = no, between = not decided. The limits count only the 147 points that have their own clip in the Basic result. The other 10 are counted apart (9 are finds of the missed-point search, 2 points share one clip).
+  More than 12 of the 147 with no winner = look for a fault first. Hypothesis 3 is reported as a number: with 15 to 25 wrong winners, chance is about 20 points in 100. With about 150 winners, 5 or 6 points in 100 more or less is chance.
+- **Impact:** "yes" = the first version of Advanced can go to the user for a try. "No" = Advanced stays in the lab, and we look for the cause on the new match.
+- **What it cannot show:** a comparison with the clips of the Python run (this run makes no such clips), serve faults (no marks), other cameras and courts.
+
+**Finding: the time estimate is much too low for a short range.** Media, court and poses always read the full video. Only the ball and the flights use the range. The app uses 103 min for each hour of the range.
+
+| Run (after the Basic part) | Full-video stages | Ball and flights | Sum, one after the other | Estimate of the app |
+|---|---|---|---|---|
+| Piece of Yana, 500 s | 45 min | 15 min | **up to 60 min** | **14 min** |
+| Yana, full range | 45 min | 164 min | up to 210 min | 159 min |
+| Oksana, full range | 49 min | 103 min | up to 152 min | 99 min |
+
+Calculated from the stage rates of `detect_plan.py` (the slower of two old runs). Some stages run beside the ball stage, so the real time can be shorter.
+
+**The order, in one night**
+1. **The piece: Yana, 9:20 to 17:45** (560 to 1065 s), 19 clips of Basic and 19 points (P1 8, P2 11), both ends, 1 find of the missed-point search. Basic about 5 min (guess), then up to 60 min.
+2. **Check of the piece, by script. The night run starts only if all are right:** the run ended with no error and no warning about the winners; `result.json` has `rowsFrom`, `partial` is false, and there is no `recovery`
+   and no "advanced part failed"; all clips of Basic are there with the same times; the import of the result has no error; at least 12 of the 18 points with a clip have the right winner (this finds only a broken run); the stage times are under
+   2 times the table. The piece is no proof of the winners: 19 points are too few.
+3. **The full range, 528 to 6076 s,** in the same work folder. The full-video stages (45 min) are ready from the piece, so about 2 h 45 min are left. If the app does not accept the saved Basic result: 38 min more.
+4. **After it (2 min of CPU):** the winners against the 157 marks, the levels, the limit 0.85, the times.
+
+- **Total: about 3 to 4 h, at most 4 h 30 min** (calculated). The graphics card and most of the processor are busy, so the user cannot use the PC for other heavy work.
+- **Disk:** about 4 to 6 GB on D: (2 GB for each hour of video, E343, and the Basic part). Free now: 91 GB on D:, 40 GB on C:. The run stops under 10 GB.
+- **After a stop:** each stage that ended is kept. The ball stage has parts of 10 min of video, about 15 min of work each, so a stop there loses at most one part. A stop in another stage loses that stage (court 18 min, poses 15 min, flights 10 min). The same command continues. The Basic result is not made again.
+- **Stop rules (the script applies them):** no new `@stage` or `@progress` line for 15 min (the guard writes a line each 30 s, so other lines do not count); a restart of the guard on level 2 or higher (it would run a stage on the CPU or skip the poses); a ball part that takes more than 30 min; less than 10 GB free; an error of the graphics card two times; a STOP file. The total limit is 5 h.
+- **Checks:** after 5 min, then every 20 to 30 min, one line each in the record.
+- **Where:** an own work folder (`ws\s5\advanced\night`), own app data, the classes of `auto-detect` from my checkout. Not the app, the project or the settings of the user. The video is only read. No window.
+- **Still to write (no go needed):** a small start program that uses `AdvancedRunner` as the app does, the check script, and the review of this setup by a second agent.
+- **Weak point: memory.** The PC has 16 GB. The run needs the other programs closed, most of all the browser. It does not start with less than 4 GB free.
+- **The code stays the same** from the piece to the end: a copy of one commit, the same project folder and work name. A change of the code can make the full-video stages run again.
+- **Review of the plan** by a second agent: 4 gaps, all corrected above (the log rule, the limit for "no winner", the test of the estimate, the hidden restart). The start program and the check script need their own review.

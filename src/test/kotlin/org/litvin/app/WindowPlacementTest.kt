@@ -25,6 +25,12 @@ class WindowPlacementTest {
     }
 
     @Test
+    fun `the first window fits on a small screen`() {
+        assertEquals(Rectangle(0, 0, 1200, 680), WindowPlacement.first(WindowSize.DEFAULT, Rectangle(0, 0, 1200, 680)))
+        assertEquals(Rectangle(360, 140, 1200, 800), WindowPlacement.first(WindowSize.DEFAULT, Rectangle(0, 0, 1920, 1080)))
+    }
+
+    @Test
     fun `a window with only a small part of its title bar on the screen moves`() {
         val almostGone = Rectangle(1400, 100, 1000, 700)
         assertEquals(Rectangle(220, 112, 1000, 700), WindowPlacement.onScreen(almostGone, listOf(laptop), laptop))

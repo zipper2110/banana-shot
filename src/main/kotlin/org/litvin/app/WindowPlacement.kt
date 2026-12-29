@@ -39,6 +39,17 @@ internal object WindowPlacement {
         return onScreen(saved, screens, fallback)
     }
 
+    /** The bounds of the window at the first start: [size], made to fit in the middle of [screen]. */
+    fun first(size: WindowSize, screen: Rectangle): Rectangle {
+        val width = size.width.coerceAtMost(screen.width)
+        val height = size.height.coerceAtMost(screen.height)
+        return Rectangle(screen.x + (screen.width - width) / 2, screen.y + (screen.height - height) / 2, width, height)
+    }
+
+    /** The bounds of the window at the first start, on the usable area of the main screen. */
+    fun first(size: WindowSize): Rectangle =
+        first(size, usableBounds(GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration))
+
     /** The bounds of a screen without the menu bar, the Dock, or the taskbar. */
     private fun usableBounds(configuration: java.awt.GraphicsConfiguration): Rectangle {
         val bounds = configuration.bounds

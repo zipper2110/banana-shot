@@ -98,7 +98,10 @@ private object Chips {
 private class WorkflowSteps(private val contentWidth: Int) : JComponent() {
     private val steps = listOf(
         WorkflowStep(tr("projects.workflow.import"), listOf(tr("nav.projects") to UiStyles.folderIcon(13))),
-        WorkflowStep(tr("projects.workflow.mark"), listOf(tr("nav.points") to UiStyles.pointsIcon(13))),
+        WorkflowStep(
+            tr("projects.workflow.mark"),
+            listOf(tr("nav.detect") to UiStyles.detectIcon(13), tr("nav.points") to UiStyles.pointsIcon(13)),
+        ),
         WorkflowStep(tr("projects.workflow.score"), listOf(tr("nav.points") to UiStyles.pointsIcon(13))),
         WorkflowStep(tr("projects.workflow.review"), listOf(tr("nav.stats") to UiStyles.statsIcon(13))),
         WorkflowStep(tr("projects.workflow.export"), listOf(tr("nav.export") to UiStyles.exportIcon(13))),

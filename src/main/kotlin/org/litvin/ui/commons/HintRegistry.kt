@@ -7,6 +7,9 @@ enum class HintId(val key: String) {
     /** The Help button, after the user closes the Overview help at the first start. */
     HELP_BUTTON("help-button"),
 
+    /** The "Point start" button, in a project with no points: how to mark the first point. */
+    POINT_START("point-start"),
+
     /** The first point row of the Points tab: the hover actions of a row. */
     POINT_ROW("point-row"),
 

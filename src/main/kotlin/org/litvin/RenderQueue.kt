@@ -145,6 +145,9 @@ object RenderQueueManager {
     /** The listener of the usage analytics (B-9). It gets only [RenderRunFacts], not the job. */
     @Volatile var runListener: RenderRunListener? = null
 
+    /** Gets the result of each export that ended, for the notice to the user. */
+    @Volatile var endListener: ((RenderRunResult) -> Unit)? = null
+
     /** Keeps the computer awake while an export runs. Null when the app does not stop the sleep (tests). */
     @Volatile private var sleepBlock: org.litvin.export.ExportSleepBlock? = null
 
@@ -198,6 +201,11 @@ object RenderQueueManager {
             runListener?.finished(record.facts, result)
         } catch (failure: Throwable) {
             logger.warn(failure) { "Render run listener failed" }
+        }
+        try {
+            endListener?.invoke(result)
+        } catch (failure: Throwable) {
+            logger.warn(failure) { "Render end listener failed" }
         }
     }
 

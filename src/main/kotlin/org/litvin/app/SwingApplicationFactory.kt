@@ -309,6 +309,13 @@ object SwingApplicationFactory {
             RenderQueueManager.runListener = renderAnalytics
             closeActions += { if (RenderQueueManager.runListener === renderAnalytics) RenderQueueManager.runListener = null }
 
+            // A detection and an export can take long, so the user works in a different app. Tell the user about the end.
+            val finishNotice = FinishNotice.of(frame)
+            val onExportEnd = finishNotice::onExport
+            RenderQueueManager.endListener = onExportEnd
+            closeActions += { if (RenderQueueManager.endListener === onExportEnd) RenderQueueManager.endListener = null }
+            detectSetup?.engine?.listen(finishNotice::onDetect)
+
             val sidebar = JPanel().apply {
                 UiStyles.styleSidebarContainer(this)
                 val labels = listOf("nav.projects", "nav.detect", "nav.points", "nav.stats", "nav.adjust", "nav.thumbnail", "nav.export", "nav.help", "nav.feedback", "nav.more")
@@ -991,8 +998,7 @@ object SwingApplicationFactory {
                 frame.bounds = WindowPlacement.onScreen(java.awt.Rectangle(savedX, savedY, savedW, savedH))
                 frame.extendedState = savedState
             } else {
-                frame.setSize(WindowSize.DEFAULT.width, WindowSize.DEFAULT.height)
-                frame.setLocationRelativeTo(null)
+                frame.bounds = WindowPlacement.first(WindowSize.DEFAULT)
             }
 
             // The app saves the window at close, so the next start opens it at the same place and size. A maximized

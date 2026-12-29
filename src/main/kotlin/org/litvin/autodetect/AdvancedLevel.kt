@@ -10,8 +10,11 @@ interface AdvancedLevel {
     /** Why Advanced cannot run for [video] in a match of [format] (singles or doubles; null: not chosen), or null when it can. */
     fun off(video: DetectVideo, format: String?): AdvancedOff?
 
-    /** The seconds of the Advanced part (Basic not included) for [seconds] of video. */
-    fun addedSeconds(seconds: Double): Double
+    /**
+     * The seconds of the Advanced part (Basic not included) for a video of [videoSeconds] with a match range of
+     * [rangeSeconds]: some stages read the full video, the ball stage reads only the range.
+     */
+    fun addedSeconds(videoSeconds: Double, rangeSeconds: Double): Double
 
     /** True when a Basic result of [projectDir] is ready for [video], [settings] and [rangeMs]: Advanced then adds only its part. */
     fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean

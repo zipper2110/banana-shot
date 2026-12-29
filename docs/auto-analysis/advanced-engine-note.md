@@ -314,3 +314,13 @@ direction is by chance. A repair of only the 5 bad points is about 1.5 points in
 - **Truth:** the marks. Igor stays out of the fit. Edvard counts only with the model that did not learn it.
 - **Weak point:** 10 changed points are few. A difference of 1 to 3 points is noise. So a third match (Misha) is necessary before a choice between step 2 and step 3.
 - **Value:** middle. It is not necessary for the first advanced run of the app. Step 1 is cheap and can stop the idea, so it goes first.
+
+### Step 1, before the run (go of the manager, 2026-12-30)
+
+- **What changes:** only the end of each clip of Basic. It becomes the end of its mark. A clip with no mark keeps its end. The match of clips and marks comes from the ends of Basic, so it is the same in all forms.
+- **The form that decides (A):** the marked ends, with the last-shot model as it is today. Under 5 more right winners on the 343 points = stop. The hypothesis is 10 or more.
+- **Side numbers:** B = the marked ends with the last-shot model off. C = B with the time cut of -1.5 s, which the lab uses for marked ends. They do not decide.
+- **Expected (guess):** 3 to 8 more. Reason: the marked end gave 5 points in 100 before the last-shot model existed (E21b), and this model already repaired a part.
+- **Gate:** the form with the ends of Basic must be equal to the saved form, row by row.
+- **What it cannot show:** the marked ends are cuts of the user and not exact ends of the rally. So the result is the gain of "ends like the user", not of a perfect last shot.
+- Script: `marked_ends.py`. Time: under 1 min for each match, stop after 2 min.

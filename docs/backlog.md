@@ -1717,3 +1717,17 @@ warning).
   a quick view of the list.
 - Done when: a click on the markers or on the favorites shows only these rows,
   and a second click brings the full list back.
+
+### B-110 The pause icon changes late on a very short video
+
+- Found in the smoke test of 2.1.0 on the Mac (2026-12-29): on the Points tab
+  with a video of 4 s, the video stops at once after a pause, but the button
+  shows the pause icon for about 1 s more. In a video of 10 min it changes at
+  once.
+- The icon waits for the "pause" event of mpv (`MpvSwingMediaPlayerAdapter`).
+  Why this event is late is not known. To find it, log the time of the click
+  and the time of the event.
+- Small correction: `togglePlayPause` shows the new state at once, and the
+  event of mpv confirms it.
+- Done when: the icon changes at once on `ui-smoke.mp4`, on Windows and on
+  the Mac.

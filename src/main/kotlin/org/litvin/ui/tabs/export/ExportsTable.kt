@@ -12,6 +12,7 @@ import org.litvin.export.ExportCardInfo
 import org.litvin.export.ExportFailureAdvice
 import org.litvin.export.RenderFormatting
 import org.litvin.export.RenderService
+import org.litvin.export.description.VideoDescriptionTexts
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.ShowInFolder
 import org.litvin.ui.commons.UserDialogService
@@ -61,6 +62,7 @@ internal class ExportsTable(
     private val renderService: RenderService,
     private val repository: CompletedRendersRepository,
     private val dialogs: UserDialogService,
+    private val copyToClipboard: (String) -> Unit,
     onCancelActive: () -> Unit,
 ) : JPanel(BorderLayout()) {
     private var activeOutputPath: String? = null
@@ -240,6 +242,8 @@ internal class ExportsTable(
                 ),
                 time = valueCell(finished?.let(DisplayFormats::time) ?: DASH, finished?.let(DisplayFormats::date)),
                 actions = actions(
+                    // An export of an older version has no description.
+                    *listOfNotNull(item.description?.let { copyDescriptionButton(it, "$prefix-copy-description") }).toTypedArray(),
                     IconButton(Material2AL.FOLDER_OPEN, OPEN_FOLDER).apply {
                         name = "$prefix-open-folder"
                         addActionListener { openFolder(item.outputPath, this@ExportsTable, dialogs) }
@@ -248,6 +252,19 @@ internal class ExportsTable(
             )
         }
     }
+
+    /** Copies the description of a video. The button shows a check mark for a short time after a copy. */
+    private fun copyDescriptionButton(description: VideoDescriptionTexts, componentName: String) =
+        CopyDescriptionButton(description, componentName) { text ->
+            try {
+                copyToClipboard(text)
+                true
+            } catch (t: Throwable) {
+                // Another program can lock the clipboard.
+                dialogs.showError(this, ErrorTexts.of(t), tr("export.copyDescription.error"))
+                false
+            }
+        }
 
     /** The active export. The table updates this row for each progress step, so it keeps its components. */
     private inner class ActiveRow(onOpenFolder: () -> Unit, onCancel: () -> Unit) : DataRow() {

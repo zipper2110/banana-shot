@@ -4,6 +4,7 @@ import org.litvin.ExportPreset
 import org.litvin.OverlaySpan
 import org.litvin.RenderJob
 import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.export.description.VideoDescription
 import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
@@ -417,7 +418,7 @@ object ExportPlanner {
                 null
             },
             watermarkCorner = watermarkCorner,
-        )
+        ).let { it.copy(description = VideoDescription.of(it, request.edl, request.score, request.sourceDurationMs)) }
 
         return ExportRenderPlan(
             job = job,

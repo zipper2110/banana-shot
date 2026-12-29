@@ -14,7 +14,7 @@ class DetectFeedLabTest {
     private val dir = File("project")
 
     @Test
-    fun `the lab file shows the lab tools by default, and labTools false gives the release view`() {
+    fun `the lab file gives the release view by default, and labTools true shows the lab tools`() {
         val root = Files.createTempDirectory("detect-lab").toFile()
         try {
             val python = File(root, "python.exe").apply { writeText("") }
@@ -25,9 +25,9 @@ class DetectFeedLabTest {
                 return DetectLab.load(root)
             }
             val lab = lab("")!!
-            assertTrue(lab.labTools)
-            assertFalse(lab.roughOnly)
-            assertTrue(lab(""", "labTools": false""")!!.roughOnly)
+            assertFalse(lab.labTools)
+            assertTrue(lab.roughOnly)
+            assertFalse(lab(""", "labTools": true""")!!.roughOnly)
         } finally {
             root.deleteRecursively()
         }

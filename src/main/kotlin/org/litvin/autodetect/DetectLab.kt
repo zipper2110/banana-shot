@@ -11,17 +11,17 @@ import java.io.File
  * - [script]: the path of `detect.py`.
  * - [workRoot]: the folder for the work files of the runs. They are large (the keyframes of a match are some GB).
  * - [environment]: more environment variables for the process, for example `HF_HOME`.
- * - [labTools] (A194, the user, 2026-12-12): the lab switch. True (the default): the wizard and the review show the
- *   levels, Precise, the players and score step, the identify step, the Expert tab and the other lab tools. False: the
- *   view of the first release ([DetectLab.roughOnly]): Basic Rough only (the rally boundaries, no winners). A lab PC
- *   sets `"labTools": false` in the file to see the release view.
+ * - [labTools] (A194, the user, 2026-12-12): the lab switch. True: the wizard and the review show the levels, Precise,
+ *   the players and score step, the identify step, the Expert card and the other lab tools. False (the default since
+ *   2026-12-30, the manager): the release view ([DetectLab.roughOnly]), the view of a paid user. A lab PC sets
+ *   `"labTools": true` in the file to see the lab tools.
  */
 data class DetectLab(
     val python: String = "",
     val script: String = "",
     val workRoot: String = "",
     val environment: Map<String, String> = emptyMap(),
-    val labTools: Boolean = true,
+    val labTools: Boolean = false,
 ) {
     /** A194: true for the view of the first release (Basic Rough only); see [labTools]. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore

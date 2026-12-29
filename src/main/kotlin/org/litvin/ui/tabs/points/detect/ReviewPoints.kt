@@ -1,7 +1,10 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkPreview
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 
 /**
@@ -15,15 +18,81 @@ internal interface ReviewPoints {
     /** All clips of the project, in time order. */
     fun points(): List<PointV1>
 
+    /** A197 F5: the match range of the project (its trim) in ms, or null for the whole video. Label mode uses only it. */
+    val matchRangeMs: LongRange?
+        get() = null
+
     fun winnerOf(pointId: String): Outcome
 
-    /** Moves the start and the end of the clip. Returns false when the project does not accept the new times. */
+    /**
+     * A197: the outcome that the user set for the clip (P1, P2, or [Outcome.NONE] for "No winner"), or null when the
+     * clip has none. A Rough run sets none.
+     */
+    fun winnerSet(pointId: String): Outcome? = null
+
+    /**
+     * A197 item 17 (the user, 2026-12-13): the controls of the point bar of the Points tab for the review (the serve
+     * button, the winner buttons with Q, W, E, and Override score), the same part as in the lab review. Null when no
+     * project is open: the review then shows no markup. [onScoreChanged] runs after each change of the score, for
+     * example after Override score, so that the review shows the new score at once.
+     */
+    fun markup(onScoreChanged: () -> Unit): ReviewMarkup? = null
+
+    /** The review window closed: [markup] does not show any more. */
+    fun markupClosed(markup: ReviewMarkup) {}
+
+    /** The serve button or S: the other player serves the clip, as S in the Points tab. The next points follow. */
+    fun switchServer(pointId: String) {}
+
+    /** The star of a row or A: the clip becomes a favorite or stops being one, as in the Points tab. */
+    fun toggleFavorite(pointId: String) {}
+
+    /**
+     * A197 window check: [player] (1 or 2) serves the clip, as the user answers the first-server question. The result
+     * does not depend on the server that the score gives now (none before the first server mark). The next points follow.
+     */
+    fun setServer(pointId: String, player: Int) {}
+
+    /**
+     * A197 item 19 (the user, 2026-12-13): the game ends and the set ends of the project score ([ReviewGameMarks.of]), by
+     * clip id: the user's winners, servers and overrides, as in the Points tab. Not the detection.
+     */
+    fun gameMarks(): Map<String, ReviewGameMarks.Mark> = emptyMap()
+
+    /** A197 item 19: the server (1 or 2) of the clip in the project score, or null when the score has no server. */
+    fun serverOf(pointId: String): Int? = null
+
+    /** The manager (2026-12-18): true when the project score has a server mark (the user said who serves at a point). */
+    fun hasServerMark(): Boolean = false
+
+    /** A197 item 20: the game of each clip in the project score, and its point in a tie-break ([ReviewGameMarks.places]). */
+    fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
+
+    /** A197 item 23: the serve side of the clip in the project score ([PointsScoring.serveSideOf]), or null. */
+    fun serveSideOf(pointId: String): ServeSide? = null
+
+    /**
+     * A197 item 12 (the user, 2026-12-13): the scoreboard at [timeMs], with the scene and the style of the scoreboard of
+     * the Points tab, so the score follows the winners. Null when no board shows at that time.
+     */
+    fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /** The watermark of the Points tab (B-101). Null for a host with no project video. */
+    val watermark: WatermarkPreview? get() = null
+
+    /**
+     * Moves the start and the end of the clip. Returns false when the project does not accept the new times. The clip
+     * can go over another clip (the user, 2026-12-17).
+     */
     fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean
 
     fun deletePoint(pointId: String)
 
     /** Deletes an automatic clip that the user declined (a false rally), and records it for the lab. */
     fun declinePoint(pointId: String) = deletePoint(pointId)
+
+    /** A197 item 31: deletes the automatic clip with a delete reason of label mode ("fault" or "other"). */
+    fun declinePoint(pointId: String, reason: String?) = declinePoint(pointId)
 
     /** Puts back a deleted clip with its id, its mark and [winner] (Undo). False when the project does not accept it. */
     fun restorePoint(point: PointV1, winner: Outcome): Boolean = false

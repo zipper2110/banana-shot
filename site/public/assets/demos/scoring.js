@@ -4,13 +4,15 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   var PLAYERS = D.PLAYERS;
   var POINT_ORDER = ["0", "15", "30", "40", "AD"];
   // The scoreboard styles that the animation shows, one after the other.
   var STYLES = [
-    { accent: "#c8ec46", title: "CLUB LEAGUE", theme: "" },
-    { accent: "#1d4ed8", title: "SUMMER CUP", theme: "light" },
-    { accent: "#ffb547", title: "CLUB FINAL", theme: "band" }
+    { accent: "#c8ec46", title: tr("CLUB LEAGUE"), theme: "" },
+    { accent: "#1d4ed8", title: tr("SUMMER CUP"), theme: "light" },
+    { accent: "#ffb547", title: tr("CLUB FINAL"), theme: "band" }
   ];
   var TOTAL = 74;
   var FIRST = 31; // The number of the point that the animation scores first.
@@ -19,8 +21,8 @@
   // The two points that the animation scores: the start, the length, the label, and the score after the point.
   // "game" means that the player wins the game.
   var NEW_POINTS = [
-    { start: 2638, length: 17, winner: 0, label: "Point to J. Park", rally: [0, ["40", "15"]] },
-    { start: 2671, length: 22, winner: 0, label: "Game to J. Park", rally: [0, "game"] }
+    { start: 2638, length: 17, winner: 0, label: tr("Point to {player}", { player: PLAYERS[0].name }), rally: [0, ["40", "15"]] },
+    { start: 2671, length: 22, winner: 0, label: tr("Game to {player}", { player: PLAYERS[0].name }), rally: [0, "game"] }
   ];
   var START = { sets: [6, 4], games: [4, 2], points: ["30", "15"] };
 
@@ -78,11 +80,12 @@
           var row = rows[i];
           var games = row.querySelector(".sb-games"), pts = row.querySelector(".sb-pts");
           var ptsText = pts.querySelector("span");
+          var points = score.points[i] === "GAME" ? tr("GAME") : score.points[i];
           row.querySelector(".sb-set").textContent = score.sets[i];
           if (animate && games.textContent !== String(score.games[i])) flash(games);
-          if (animate && ptsText.textContent !== score.points[i]) flash(ptsText);
+          if (animate && ptsText.textContent !== points) flash(ptsText);
           games.textContent = score.games[i];
-          ptsText.textContent = score.points[i];
+          ptsText.textContent = points;
           pts.classList.toggle("word", score.points[i].length > 2);
           row.classList.toggle("lead", i === lead);
         }
@@ -112,7 +115,7 @@
   function timeline() {
     var html = '<div class="ui-tl"><div class="ui-ruler">';
     for (var r = T0 + 60; r < T1; r += 120) html += '<span style="left:' + x(r) + 'px">' + Math.floor(r / 60) + ":" + pad(r % 60) + "</span>";
-    html += '</div><span class="ui-gut" style="top:47px">MARKS</span><span class="ui-gut" style="top:84px">VIDEO</span><div class="ui-marks">';
+    html += '</div>' + D.gutter(tr("MARKS"), tr("VIDEO")) + '<div class="ui-marks">';
     EARLIER.map(function (p) { return [p[1], p[2]]; }).concat(NEW_POINTS.map(function (p) { return [p.start, p.length]; })).forEach(function (m) {
       html += '<div class="ui-mk" style="left:' + x(m[0]) + "px;width:" + (x(m[0] + m[1]) - x(m[0])) + 'px"></div>';
     });
@@ -128,7 +131,7 @@
       '<div class="ui-side">' +
         D.pointHead(FIRST, TOTAL, false) +
         D.listHead(TOTAL, 9, 6) +
-        '<div class="ui-thead"><span>#</span><span>Start</span><span style="text-align:right">Length</span><span></span></div>' +
+        D.rowsHead() +
         '<div class="ui-rows"></div>' +
         D.pointsFoot() +
       '</div>' +
@@ -155,7 +158,7 @@
       var row = document.createElement("div");
       row.className = "ui-row won ui-num sel" + (isNew ? " new" : "");
       row.style.setProperty("--w", PLAYERS[winner].color);
-      row.innerHTML = '<span class="n">' + n + "</span><span>" + short(start) + '</span><span class="len">' + length + ' s</span><span class="star"></span>';
+      row.innerHTML = '<span class="n">' + n + "</span><span>" + short(start) + '</span><span class="len">' + D.seconds(length) + '</span><span class="star"></span>';
       rows.appendChild(row);
     }
 
@@ -246,7 +249,7 @@
       ui.camera("wide");
       await ui.sleep(700);
       await ui.press(styleButton);
-      ui.label("palette", "Your style");
+      ui.label("palette", tr("Your style"));
       board.style(STYLES[1]);
       setPosition(overlay, "tl");
       await ui.sleep(1300);

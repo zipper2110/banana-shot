@@ -6,8 +6,10 @@ import org.litvin.SwingMainApp
 import org.litvin.media.MediaScreen
 import org.litvin.ui.UiStyles
 import org.litvin.ui.commons.AppIcon
+import org.litvin.ui.commons.SharedPlayhead
 import org.litvin.ui.commons.AppTheme
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.HintBalloon
 import org.litvin.ui.commons.HintController
 import org.litvin.ui.commons.HintId
 import org.litvin.ui.commons.MessageDialog
@@ -75,6 +77,7 @@ import org.litvin.ui.commons.MessageButton
 import org.litvin.ui.commons.UiButton
 import org.litvin.i18n.AppLanguage
 import org.litvin.i18n.LanguageSettings
+import org.litvin.shared.util.AttendedClock
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.Locale
 import org.litvin.ui.privacy.KeepStatisticsRequest
@@ -82,6 +85,7 @@ import org.litvin.ui.privacy.PrivacyLinkOpener
 import org.litvin.ui.privacy.PrivacyPage
 import java.awt.BorderLayout
 import java.awt.CardLayout
+import java.awt.Component
 import java.awt.Desktop
 import java.awt.Dimension
 import java.awt.EventQueue
@@ -109,6 +113,7 @@ object SwingApplicationFactory {
     private val logger = KotlinLogging.logger {}
     private const val CARD_PROJECTS = "projects"
     private const val CARD_POINTS = "points"
+    private const val CARD_DETECT = "detect"
     private const val CARD_EXPORT = "export"
     private const val CARD_STATS = "stats"
     private const val CARD_SHARE = "share"
@@ -116,6 +121,14 @@ object SwingApplicationFactory {
     private const val CARD_TEST = "test"
     private const val SIDEBAR_BUTTON_GAP = 6
     private const val SIDEBAR_GROUP_GAP = 28
+
+    /**
+     * A199 (S2): a gap of the sidebar. It has [gap] px, but a low window (1280x700 or 1366x728: the Detect button
+     * made the sidebar about 744 px high) can make it as small as 2 px, so that Help and More stay in the window.
+     * BoxLayout makes the gaps and the buttons ([UiStyles.SidebarButton] minimum height) smaller together.
+     */
+    private fun sidebarGap(gap: Int): Box.Filler =
+        Box.Filler(Dimension(0, minOf(gap, 2)), Dimension(0, gap), Dimension(0, gap))
     private val HELP_BUTTON_HINT get() = tr("nav.help.hint", "key" to AppShortcuts.helpKey)
 
     /**
@@ -124,16 +137,19 @@ object SwingApplicationFactory {
      */
     private const val CONTACT_EMAIL = "contact@banana-shot-editor.app"
 
+    /** The facts of the system that a report has (the feedback form and the rating request). */
+    private fun feedbackSystem() = FeedbackSystemInfo.current(
+        AppInfo.version,
+        appLanguage = appLanguage().key,
+        osLanguage = osLanguage().key,
+    )
+
     /** The feedback form. The send and the read of the log run on their own executor. */
     private fun feedbackPresenter(services: AppServices) = DefaultFeedbackPresenter(
         sender = services.feedbackSender,
         readLog = FeedbackLog(services.paths.logs)::read,
         preferences = FeedbackPreferences(services.preferences.node(PreferencesProvider.APPLICATION)),
-        system = FeedbackSystemInfo.current(
-            AppInfo.version,
-            appLanguage = appLanguage().key,
-            osLanguage = osLanguage().key,
-        ),
+        system = feedbackSystem(),
         contactEmail = CONTACT_EMAIL,
         copyToClipboard = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
         openMail = { uri -> runCatching { Desktop.getDesktop().mail(uri) }.isSuccess },
@@ -258,7 +274,26 @@ object SwingApplicationFactory {
             val reportVideoProblem: (String, String) -> Unit = ::reportProblem
             VideoErrorPanel.onReportProblem = reportVideoProblem
             closeActions += { if (VideoErrorPanel.onReportProblem === reportVideoProblem) VideoErrorPanel.onReportProblem = null }
-            val helpDialog = lazy { HelpDialog(frame, onTellUs = { feedback.open(FeedbackRequest(FeedbackTopic.QUESTION)) }) }
+            // The intro video of the Detect tab (the author, 2026-12-19): the first open of the tab and Help > Detect.
+            // The video and its subtitles go to the temporary folder, because mpv plays files.
+            fun openDetectIntro(onClosed: () -> Unit = {}) {
+                val dir = services.paths.temporary.resolve("detect-intro")
+                val video = org.litvin.ui.intro.DetectIntroMedia.video(dir)
+                org.litvin.ui.intro.DetectIntroDialog(
+                    frame,
+                    video?.let { services.mediaPlayers.create(MediaScreen.INTRO) },
+                    video,
+                    org.litvin.ui.intro.DetectIntroMedia.subtitles(dir, appLanguage().key),
+                    org.litvin.ui.intro.DetectIntroMedia.still(),
+                ).apply {
+                    addWindowListener(object : java.awt.event.WindowAdapter() {
+                        override fun windowClosed(e: java.awt.event.WindowEvent?) = onClosed()
+                    })
+                }.isVisible = true
+            }
+            val helpDialog = lazy {
+                HelpDialog(frame, onTellUs = { feedback.open(FeedbackRequest(FeedbackTopic.QUESTION)) }, onDetectIntro = { openDetectIntro() })
+            }
             fun showHelp(page: HelpPage, tab: HelpPage? = page) = helpDialog.value.open(page, tab)
 
             // Only a PC with the lab has the detection: the file autodetect.json in the app data folder.
@@ -276,18 +311,28 @@ object SwingApplicationFactory {
 
             val sidebar = JPanel().apply {
                 UiStyles.styleSidebarContainer(this)
-                val labels = listOf("nav.projects", "nav.points", "nav.stats", "nav.adjust", "nav.thumbnail", "nav.export", "nav.help", "nav.feedback", "nav.more")
+                val labels = listOf("nav.projects", "nav.detect", "nav.points", "nav.stats", "nav.adjust", "nav.thumbnail", "nav.export", "nav.help", "nav.feedback", "nav.more")
                 preferredSize = Dimension(UiStyles.sidebarWidth(labels.map { tr(it) }), 0)
                 foreground = Palette.FG
             }
 
             lateinit var btnProjects: UiStyles.SidebarButton
             lateinit var btnPoints: UiStyles.SidebarButton
+            // S6 (the user, 2026-12-15): the Detect tab, above Points, when the app has the release detection
+            var btnDetect: UiStyles.SidebarButton? = null
+            // The gap between Detect and Points. It goes with the Detect button.
+            var detectGap: Component? = null
             lateinit var btnAdjustVideo: UiStyles.SidebarButton
             lateinit var btnStats: UiStyles.SidebarButton
             lateinit var btnExport: UiStyles.SidebarButton
             lateinit var btnShare: UiStyles.SidebarButton
             var btnTest: UiStyles.SidebarButton? = null
+            lateinit var btnMore: UiStyles.SidebarButton
+
+            // The run lock (the user, 2026-12-17): only Detect, Help and Feedback work while a detection runs
+            val runLock = RunLock(CARD_DETECT) {
+                listOfNotNull(btnProjects, btnPoints, btnStats, btnAdjustVideo, btnShare, btnExport, btnMore, btnTest)
+            }
 
             // True while the app clicks a sidebar button. The analytics count only the clicks of the user (B-9).
             var navigatingInCode = false
@@ -305,15 +350,18 @@ object SwingApplicationFactory {
             val groupVideo = UiStyles.SidebarGroup(tr("nav.group.video")).apply { name = "nav-group-video" }
             val projectGroups = listOf(groupMatch, groupVideo)
 
-            fun addItem(button: UiStyles.SidebarButton, container: JPanel = sidebar) {
+            /** Adds [button] to [container], and gives the gap above it (null for the first item). */
+            fun addItem(button: UiStyles.SidebarButton, container: JPanel = sidebar): Component? {
                 button.alignmentX = 0f
                 button.maximumSize = Dimension(Int.MAX_VALUE, maxOf(64, button.preferredSize.height))
-                if (container.componentCount > 0) container.add(Box.createRigidArea(Dimension(0, SIDEBAR_BUTTON_GAP)))
+                val gap = if (container.componentCount > 0) sidebarGap(SIDEBAR_BUTTON_GAP) else null
+                gap?.let(container::add)
                 container.add(button)
+                return gap
             }
 
             fun addGroup(group: JPanel) {
-                sidebar.add(Box.createRigidArea(Dimension(0, SIDEBAR_GROUP_GAP)))
+                sidebar.add(sidebarGap(SIDEBAR_GROUP_GAP))
                 sidebar.add(group)
             }
 
@@ -341,11 +389,51 @@ object SwingApplicationFactory {
             recordSettings()
             themeSettings.onChange(::recordSettings)
             val hints = HintController(PreferencesHintRegistry(applicationPreferences))
+            closeActions += hints::close
+            // The intro video at the first start of 2.0 (the author, 2026-12-19): after the statistics question, before
+            // the "What's new" popup. Its own preference: "Show all hints again" does not reset it.
+            val startupIntro = org.litvin.ui.intro.StartupIntro(org.litvin.ui.intro.PreferencesIntroMemory(applicationPreferences), hints) { onClosed ->
+                openDetectIntro(onClosed)
+            }
+            // Release 2.0.0 (the author, 2026-12-19): the rating request after the first detection review, once. It
+            // does not open during a detection run, and it sends through the feedback form.
+            val feedbackPreferences = FeedbackPreferences(applicationPreferences)
+            val ratingPrompt = org.litvin.ui.feedback.RatingPrompt(
+                org.litvin.ui.feedback.PreferencesRatingMemory(applicationPreferences),
+                hints,
+                canShow = { frame.isShowing && detectSetup?.engine?.state !is org.litvin.autodetect.DetectState.Running },
+            ) {
+                org.litvin.ui.feedback.RatingDialog(frame, CONTACT_EMAIL, feedbackSystem().summary, feedbackPreferences.email) { message, email ->
+                    feedback.sendNow(FeedbackRequest(FeedbackTopic.OTHER, message = message), email)
+                }.isVisible = true
+            }
+            // B-87 (the author, 2026-12-23): the window after a poor detection. It waits as the rating request does, and
+            // it sends through the feedback form, with no log. The rating request does not open for a run that showed it.
+            // The author, 2026-12-27: also after the second failed detection in a row, and from "Send a report" of the
+            // failed page. There the error and the end of the detection log go with the report.
+            val poorPrompt = org.litvin.ui.feedback.PoorDetectionPrompt(
+                org.litvin.ui.feedback.PreferencesPoorDetectionMemory(applicationPreferences),
+                hints,
+                owner = { frame.rootPane },
+                canShow = { frame.isShowing && detectSetup?.engine?.state !is org.litvin.autodetect.DetectState.Running },
+                open = { facts, showStop, done ->
+                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, feedbackPreferences.email, showStop, { feedback.dataText(it.request(), it.email) }, done).isVisible = true
+                },
+                send = { report ->
+                    // The card of the failed page says thank you only when the server has the report
+                    feedback.sendNow(report.request(), report.email) { org.litvin.ui.tabs.points.detect.PoorDetectionAsk.sent(report.source) }
+                },
+            )
+            org.litvin.ui.tabs.points.detect.PoorDetectionAsk.open = poorPrompt::ask
+            org.litvin.ui.tabs.points.detect.PoorDetectionAsk.report = poorPrompt::report
+            detectSetup?.engine?.listen(org.litvin.ui.feedback.DetectFailureWatch(poorPrompt)::onState)
             val commentStyles = PreferencesCommentStyleDefaults(applicationPreferences)
             val scoreboardPreferences = services.preferences.node(PreferencesProvider.SCOREBOARD)
             // The default scoring mode of new projects (B-68). The Points tab and More > Settings share it.
             val scoringModeDefaults = PreferencesScoringModeDefaults(scoreboardPreferences)
 
+            // The user, 2026-12-16: the Points tab and the Colors & Transform tab show the same video position
+            val sharedPlayhead = SharedPlayhead()
             val pointsPanel = SwingPointsPanel(
                 services.mediaPlayers.create(MediaScreen.POINTS),
                 services.adjustments,
@@ -362,26 +450,29 @@ object SwingApplicationFactory {
                 replayPlayers = { services.mediaPlayers.create(MediaScreen.REPLAY_EDITOR) },
                 modeDefaults = scoringModeDefaults,
                 detect = detectSetup,
-                detectPreviewNotice = org.litvin.ui.tabs.points.detect.PreferencesDetectPreviewNotice(scoreboardPreferences, services.dialogs) { message ->
-                    feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
-                },
+                openFeedback = { message -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message)) },
+                onDetectReviewEnded = { looked -> ratingPrompt.reviewEnded(looked, frame.rootPane) },
+                sharedPlayhead = sharedPlayhead,
             )
             closeActions += pointsPanel::close
 
             val adjustVideoPanel = SwingAdjustVideoPanel(
                 services.mediaPlayers.create(MediaScreen.ADJUST_VIDEO),
                 DefaultAdjustVideoPresenter(services.adjustments, analytics),
+                sharedPlayhead,
             )
             closeActions += adjustVideoPanel::close
 
+            // The Points tab selects the point and shows its start, paused.
+            val openPoint: (String) -> Unit = { pointId ->
+                clickInCode(btnPoints)
+                pointsPanel.selectPoint(pointId)
+            }
             val statsPanel = SwingStatsPanel(
                 services.dialogs,
                 // The Points tab scores the points.
                 onOpenPoints = { clickInCode(btnPoints) },
-                onOpenPoint = { pointId ->
-                    clickInCode(btnPoints)
-                    pointsPanel.selectPoint(pointId)
-                },
+                onOpenPoint = openPoint,
             )
 
             val exportSettings = ExportSettingsPreferences(services.preferences.node(PreferencesProvider.EXPORT))
@@ -402,6 +493,7 @@ object SwingApplicationFactory {
                 services.encoderCapabilities,
                 hints,
                 previewPlayers = { services.mediaPlayers.create(MediaScreen.EXPORT_PREVIEW) },
+                onOpenPoint = openPoint,
             )
             closeActions += exportPanel::close
 
@@ -436,6 +528,7 @@ object SwingApplicationFactory {
             fun currentHelpPage(): HelpPage = when (currentCard) {
                 CARD_PROJECTS -> HelpPage.PROJECTS
                 CARD_POINTS -> HelpPage.POINTS
+                CARD_DETECT -> HelpPage.DETECT
                 // The help has a page for each sub-tab of Colors & Transform.
                 CARD_ADJUST_VIDEO -> if (adjustVideoPanel.section == AdjustSection.TRANSFORM) HelpPage.CROP else HelpPage.COLORS
                 CARD_STATS -> HelpPage.STATISTICS
@@ -447,6 +540,7 @@ object SwingApplicationFactory {
             fun analyticsTab(card: String): AnalyticsEvent.Tab? = when (card) {
                 CARD_PROJECTS -> AnalyticsEvent.Tab.PROJECTS
                 CARD_POINTS -> AnalyticsEvent.Tab.POINTS
+                // The Detect tab is an experiment (S6): the analytics do not count it yet
                 // Colors & Transform reports its open sub-tab with the keys of the older Colors and Transform tabs.
                 CARD_ADJUST_VIDEO -> DefaultAdjustVideoPresenter.analyticsTab(adjustVideoPanel.section)
                 CARD_STATS -> AnalyticsEvent.Tab.STATS
@@ -455,8 +549,44 @@ object SwingApplicationFactory {
                 else -> null
             }
 
+            /**
+             * The manager (2026-12-18): "New: Detect can find the points" at Detect in the sidebar, at the first project
+             * open after the update, on the tab that opens (most often Points). It can cover the left edge of the video
+             * until the user closes it. It goes before the other hints. A click on Detect closes it: the user found
+             * the tab.
+             */
+            fun detectNewHint(card: String, byUser: Boolean) {
+                val button = btnDetect ?: return
+                if (byUser && card == CARD_DETECT) {
+                    hints.dismiss(HintId.DETECT_NEW)
+                    return
+                }
+                if (!projectOpen || card == CARD_PROJECTS) return
+                // The detection is only for tennis (the author, 2026-12-27): no hint in a project of another sport
+                if (!pointsPanel.canDetect) {
+                    hints.hide(HintId.DETECT_NEW)
+                    return
+                }
+                EventQueue.invokeLater {
+                    if (currentCard == card && button.isShowing) {
+                        hints.show(HintId.DETECT_NEW, button, tr("detect.hint.new"), HintBalloon.Placement.RIGHT, first = true)
+                    }
+                }
+            }
+
+            /**
+             * Shows the Detect button when [tabs] (the tabs of the project show) and the open project has the Detect tab:
+             * a tennis project, or a project of another sport with an added detection.
+             */
+            fun showDetectButton(tabs: Boolean) {
+                val shows = tabs && pointsPanel.showsDetectTab
+                btnDetect?.isVisible = shows
+                detectGap?.isVisible = shows
+            }
+
             /** Shows [card]. [byUser] is true only for a click of the user on a sidebar button. */
             fun goTo(card: String, byUser: Boolean = false) {
+                if (!runLock.allows(card, currentCard)) return
                 if (card == currentCard) {
                     // A click on the open Projects tab reloads the list, for example to show a project
                     // that was added after the list loaded. Other tabs stay as they are, because a
@@ -467,6 +597,7 @@ object SwingApplicationFactory {
                 when (currentCard) {
                     CARD_PROJECTS -> projectsPanel.onDeactivated()
                     CARD_POINTS -> pointsPanel.onDeactivated()
+                    CARD_DETECT -> pointsPanel.detectTab?.deactivated()
                     CARD_ADJUST_VIDEO -> adjustVideoPanel.onDeactivated()
                     CARD_SHARE -> sharePanel.onDeactivated()
                     CARD_TEST -> testPanel?.onDeactivated()
@@ -475,6 +606,7 @@ object SwingApplicationFactory {
                 when (card) {
                     CARD_PROJECTS -> projectsPanel.onActivated()
                     CARD_POINTS -> pointsPanel.onActivated()
+                    CARD_DETECT -> pointsPanel.detectTab?.activated()
                     CARD_ADJUST_VIDEO -> adjustVideoPanel.onActivated()
                     CARD_STATS -> statsPanel.onActivated()
                     CARD_EXPORT -> exportPanel.onActivated()
@@ -483,13 +615,17 @@ object SwingApplicationFactory {
                 }
                 btnProjects.active = card == CARD_PROJECTS
                 btnPoints.active = card == CARD_POINTS
+                btnDetect?.active = card == CARD_DETECT
                 btnAdjustVideo.active = card == CARD_ADJUST_VIDEO
                 btnStats.active = card == CARD_STATS
                 btnExport.active = card == CARD_EXPORT
                 btnShare.active = card == CARD_SHARE
                 btnTest?.active = card == CARD_TEST
                 currentCard = card
+                // B-88: the focus goes from the sidebar button to the page, so that the keys of the page work
+                org.litvin.ui.commons.PageFocus.afterOpen { cards.components.firstOrNull { it.isVisible } as? JComponent }
                 analytics.record(AnalyticsEvent.TabShown(analyticsTab(card), byUser))
+                detectNewHint(card, byUser)
             }
 
             val projectsPresenter = DefaultProjectsPresenter(
@@ -504,11 +640,13 @@ object SwingApplicationFactory {
                 services.dialogs,
                 themeSettings = themeSettings,
                 offerDetection = { pointsPanel.hasDetection },
+                hints = hints,
             ).apply {
                 // B-49: the warning about different video formats opens the feedback form with the formats.
                 onRequestFormatSupport = { text -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = text)) }
                 onProjectOpened = { path ->
                     projectOpen = true
+                    sharedPlayhead.reset()
                     pointsPanel.setProjectManifest(path)
                     adjustVideoPanel.setProjectManifest(path)
                     statsPanel.setProjectManifest(path)
@@ -516,6 +654,7 @@ object SwingApplicationFactory {
                     sharePanel.setProjectManifest(path)
                     testPanel?.setProjectManifest(path)
                     btnPoints.isVisible = true
+                    showDetectButton(true)
                     btnAdjustVideo.isVisible = true
                     btnStats.isVisible = true
                     btnShare.isVisible = true
@@ -523,11 +662,20 @@ object SwingApplicationFactory {
                     projectGroups.forEach { it.isVisible = true }
                     sidebar.revalidate()
                     sidebar.repaint()
-                    showTitle(tr("tab.points"))
-                    goTo(CARD_POINTS)
+                    // The author, 2026-12-18: a detection review that is not complete opens the Detect tab (step 0,
+                    // "Continue review"); the dialog of the Points tab shows when the user goes to that tab
+                    if (btnDetect != null && pointsPanel.opensOnDetect) {
+                        showTitle(tr("tab.detect"))
+                        goTo(CARD_DETECT)
+                    } else {
+                        showTitle(tr("tab.points"))
+                        goTo(CARD_POINTS)
+                    }
                 }
                 // A150: "Create and detect points" in the New project window: the wizard opens on the Points tab.
                 onStartDetection = { pointsPanel.startDetection() }
+                // The run lock: no New project window and no other project while a detection runs
+                openLocked = { runLock.on }
                 onCurrentProjectNameChanged = { name ->
                     projectName = name
                     updateTitle()
@@ -536,6 +684,7 @@ object SwingApplicationFactory {
 
             cards.add(projectsPanel, CARD_PROJECTS)
             cards.add(pointsPanel, CARD_POINTS)
+            pointsPanel.detectTab?.let { tab -> cards.add(tab, CARD_DETECT) }
             cards.add(adjustVideoPanel, CARD_ADJUST_VIDEO)
             cards.add(statsPanel, CARD_STATS)
             cards.add(exportPanel, CARD_EXPORT)
@@ -548,11 +697,33 @@ object SwingApplicationFactory {
             }.apply { name = "nav-projects" }
             addItem(btnProjects)
             addGroup(groupMatch)
+            pointsPanel.detectTab?.let { tab ->
+                val button = UiStyles.sidebarButton(tr("nav.detect"), UiStyles.detectIcon()) {
+                    showTitle(tr("tab.detect"))
+                    goTo(CARD_DETECT, byUser = !navigatingInCode)
+                }.apply { name = "nav-detect" }
+                btnDetect = button
+                addItem(button, groupMatch)
+                // "Detect points" of the Points tab and "Create and detect points" show this tab
+                pointsPanel.onShowDetect = { clickInCode(button) }
+                tab.onReviewDone = { clickInCode(btnPoints) }
+                // The window title names the step of the tab ("Detect points — Players"), only while the tab shows
+                tab.onCaption = { caption -> if (tab.active) showTitle(caption) }
+                // The sidebar button shows the progress of a run on all tabs
+                tab.onRun = { part, text ->
+                    button.progress = part
+                    button.toolTipText = text
+                    runLock.set(part != null)
+                }
+                // "Open Export" next to a start button that waits for the exports
+                tab.onOpenExport = { clickInCode(btnExport) }
+            }
             btnPoints = UiStyles.sidebarButton(tr("nav.points"), UiStyles.pointsIcon()) {
                 showTitle(tr("tab.points"))
                 goTo(CARD_POINTS, byUser = !navigatingInCode)
             }.apply { name = "nav-points" }
-            addItem(btnPoints, groupMatch)
+            val pointsGap = addItem(btnPoints, groupMatch)
+            if (btnDetect != null) detectGap = pointsGap
             btnStats = UiStyles.sidebarButton(tr("nav.stats"), UiStyles.statsIcon()) {
                 showTitle(tr("tab.statistics"))
                 goTo(CARD_STATS, byUser = !navigatingInCode)
@@ -571,7 +742,7 @@ object SwingApplicationFactory {
             }.apply { name = "nav-share" }
             addItem(btnShare, groupVideo)
             // addItem adds the usual button gap before Export. Together they make the same gap as between the groups.
-            sidebar.add(Box.createRigidArea(Dimension(0, SIDEBAR_GROUP_GAP - SIDEBAR_BUTTON_GAP)))
+            sidebar.add(sidebarGap(SIDEBAR_GROUP_GAP - SIDEBAR_BUTTON_GAP))
             btnExport = UiStyles.sidebarButton(tr("nav.export"), UiStyles.exportIcon()) {
                 showTitle(tr("tab.export"))
                 goTo(CARD_EXPORT, byUser = !navigatingInCode)
@@ -581,6 +752,8 @@ object SwingApplicationFactory {
             // The badge shows the number of running and queued exports.
             fun showExportCount(count: Int) {
                 btnExport.badgeCount = count
+                // The user (2026-12-17): no detection starts while an export runs or waits in the queue
+                pointsPanel.detectTab?.exportsBusy = count > 0
                 btnExport.accessibleContext.accessibleDescription =
                     if (count > 0) tr("nav.export.count", "count" to count) else null
             }
@@ -617,9 +790,9 @@ object SwingApplicationFactory {
                 alignmentX = 0f
                 maximumSize = Dimension(Int.MAX_VALUE, 64)
             })
-            sidebar.add(Box.createRigidArea(Dimension(0, 6)))
+            sidebar.add(sidebarGap(SIDEBAR_BUTTON_GAP))
             sidebar.add(btnHelp)
-            sidebar.add(Box.createRigidArea(Dimension(0, 6)))
+            sidebar.add(sidebarGap(SIDEBAR_BUTTON_GAP))
             val moreDialog = lazy {
                 val privacyPage = if (analyticsController != null && analyticsConfig != null && services.analyticsPreferences != null) {
                     // Each time the user turns the statistics off, the app author asks to keep them on.
@@ -682,16 +855,18 @@ object SwingApplicationFactory {
                     ),
                 )
             }
-            sidebar.add(UiStyles.sidebarButton(tr("nav.more"), UiStyles.moreIcon()) {
+            btnMore = UiStyles.sidebarButton(tr("nav.more"), UiStyles.moreIcon()) {
                 moreDialog.value.open()
             }.apply {
                 name = "nav-more"
                 toolTipText = tr("nav.more.tooltip")
                 alignmentX = 0f
                 maximumSize = Dimension(Int.MAX_VALUE, 64)
-            })
+            }
+            sidebar.add(btnMore)
 
             btnPoints.isVisible = false
+            showDetectButton(false)
             btnAdjustVideo.isVisible = false
             btnStats.isVisible = false
             btnShare.isVisible = false
@@ -703,6 +878,7 @@ object SwingApplicationFactory {
                 val projectTabs = !expired && projectOpen
                 btnProjects.isVisible = !expired
                 btnPoints.isVisible = projectTabs
+                showDetectButton(projectTabs)
                 btnAdjustVideo.isVisible = projectTabs
                 btnStats.isVisible = projectTabs
                 btnShare.isVisible = projectTabs
@@ -771,9 +947,17 @@ object SwingApplicationFactory {
                     background = Executor { task -> Thread(task, "bananashot-whats-new").apply { isDaemon = true }.start() },
                 ),
                 outsideApplications = MacIntegration.isMac() && oldAppCopy.isOutsideApplications,
+                // Without a shown window the intro never starts, so the popup must not wait for it
+                beforeWhatsNew = if (show) startupIntro::afterIntro else { action -> action() },
             )
             closeActions += expiryUi::close
             exportPanel.onNewExportRefused = services.expiry::showExpiredDialog
+            // "Go to review" of the check before an export: the Detect tab with the detection review (the Points tab
+            // shows the Detect tab). With no Detect tab, the Points tab opens the review window.
+            exportPanel.onGoToReview = {
+                if (!pointsPanel.showsDetectTab) clickInCode(btnPoints)
+                pointsPanel.openReviewFromOutside()
+            }
             exportPanel.onReportProblem = ::reportProblem
             handle.reportProblem = ::reportProblem
 
@@ -851,12 +1035,14 @@ object SwingApplicationFactory {
             // Cmd+Q, the About item of the app menu, and the Dock icon on macOS (B-13).
             MacIntegration.install(
                 mainWindow = frame,
-                openAbout = { moreDialog.value.open(AboutPage.ID) },
+                openAbout = { if (!runLock.on) moreDialog.value.open(AboutPage.ID) },
                 dockIcon = { AppIcon.windowImages().maxByOrNull { it.getWidth(null) } },
                 openHelp = ::openContextHelp,
             )
 
-            // Active time (B-9): the main window or one of its dialogs is the active window.
+            // Active time (B-9): the main window or one of its dialogs is the active window, and somebody uses the app.
+            val attendedClockFeed = AttendedClockFeed()
+            closeActions += attendedClockFeed::close
             val focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
             var appActive = false
             val activeWindowListener = PropertyChangeListener {
@@ -864,6 +1050,8 @@ object SwingApplicationFactory {
                 val active = window != null && generateSequence(window) { it.owner }.any { it === frame }
                 if (active != appActive) {
                     appActive = active
+                    // A return to the app is an activity, also with the keyboard of the system (Alt+Tab).
+                    if (active) AttendedClock.app.input()
                     analytics.record(AnalyticsEvent.WindowActive(active))
                 }
             }
@@ -890,11 +1078,12 @@ object SwingApplicationFactory {
             if (show && analyticsController != null && analyticsConfig != null && services.analyticsPreferences?.resolve()?.needsChoice == true) {
                 askConsent = true
                 EventQueue.invokeLater {
-                    AnalyticsConsentDialog.show(frame, analyticsController, analyticsConfig.privacyUrl, onClosed = { showFirstLaunchOverview() })
+                    AnalyticsConsentDialog.show(frame, analyticsController, analyticsConfig.privacyUrl, onClosed = {
+                        startupIntro.start(frame.rootPane) { showFirstLaunchOverview() }
+                    })
                 }
             }
 
-            if (show && !askConsent) showFirstLaunchOverview()
             if (show && MacIntegration.isMac()) {
                 EventQueue.invokeLater { OldAppCopyNotice.offer(frame, oldAppCopy, OldAppCopy.bundleOf(System.getProperty("jpackage.app-path"))?.parentFile) }
             }
@@ -902,6 +1091,9 @@ object SwingApplicationFactory {
                 SystemLanguageNotice(languageSettings, languageSetting, languageNoticeDialogs(frame))
                     .start(SwingMainApp.languageResolution, firstStart) { task -> EventQueue.invokeLater(task) }
             }
+            // The intro at the first start of 2.0, then the Overview help of a first start. It goes after the other
+            // dialogs of the start that the event queue already has, and whenFree waits until they close.
+            if (show && !askConsent) EventQueue.invokeLater { startupIntro.start(frame.rootPane) { showFirstLaunchOverview() } }
 
             return handle
         } catch (failure: Throwable) {

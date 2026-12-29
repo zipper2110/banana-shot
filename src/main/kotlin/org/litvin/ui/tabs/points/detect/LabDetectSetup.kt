@@ -27,7 +27,7 @@ internal class LabDetectSetup(val runner: DetectRunner) : DetectSetup {
         PointsReviewLab(points, dispatcher, scoring, projectDir, { roughOnly }, prefs)
 
     /** The release wizard on the lab runner. Internal for tests. */
-    internal fun roughWizard(owner: Component, host: DetectHost) = rough.wizard(owner, host)
+    internal fun roughWizard(host: DetectHost) = rough.wizard(host)
 }
 
 /** The lab setup for [DetectSetups]: found by its class name, so that no release file refers to it. */

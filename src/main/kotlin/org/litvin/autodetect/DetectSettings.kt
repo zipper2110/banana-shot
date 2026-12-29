@@ -23,6 +23,19 @@ import java.io.File
  * - [addWinners]: the import gives a point the detected winner.
  * - [advancedFaults]: the import adds a serve fault clip for a first-serve fault candidate in the advanced scoring
  *   mode (A84, the user, 2026-12-08). On by default; the wizard has no switch (A149).
+ * - [format] (A197 item 32): [FORMAT_SINGLES], [FORMAT_DOUBLES], or null (not known: the runner uses singles). The
+ *   release wizard sets it only from the choice of the user on the players step ([MatchFormatChoice]; the user,
+ *   2026-12-14: not from the names). The Rough runner finds the server and the serve side with it.
+ * - [court] (A197 item 32): the 4 corners of the service boxes in the picture (where the service lines meet the singles
+ *   side lines; always in the picture, also with a low doubles camera), [x, y] in pixels of the picture scaled to
+ *   1920 px wide: near left, near right, far right, far left. Optional: the Rough runner finds the court in the
+ *   video by itself (E472); a given court is only its start court. The app gives none.
+ * - [deepSearch] (B-83, the user, 2026-12-22): the run looks for missed points between the rows (the deep search
+ *   stage, "Look for missed points" in "More options"). It finds about 1 more point in 100, but it almost doubles the
+ *   run time with no GPU. A file without the key (of before) reads [NEW_USER_DEEP_SEARCH].
+ * - [detectGpu] (B-85, the user, 2026-12-22): the detection may use the GPU ("Use the GPU" in "More options"). The app
+ *   gives it to [org.litvin.autodetect.rough.OrtSelector.allowGpu], which reads it at each model open, so a change works
+ *   at the next run. A file without the key reads [NEW_USER_DETECT_GPU].
  */
 data class DetectSettings(
     val ballPass: Boolean = true,
@@ -32,6 +45,10 @@ data class DetectSettings(
     val advancedFaults: Boolean = true,
     val level: DetectLevel? = null,
     val mode: DetectMode? = null,
+    val format: String? = null,
+    val court: List<List<Double>>? = null,
+    val deepSearch: Boolean = NEW_USER_DEEP_SEARCH,
+    val detectGpu: Boolean = NEW_USER_DETECT_GPU,
 ) {
     /** The level of the run: [level], or for a settings file of before the level of [ballPass]. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
@@ -57,9 +74,14 @@ data class DetectSettings(
     companion object {
         const val FILE_NAME = "autodetect-settings.json"
 
+        const val FORMAT_SINGLES = "singles"
+        const val FORMAT_DOUBLES = "doubles"
+
         /**
-         * A149: the rally probability that starts a rally, for each run. The lab default (pipeline.py, detect.py);
-         * there is no "fewer rallies" choice.
+         * A149: the value of "threshold" in the result.json "settings" of a run. The value is only a record: the app does
+         * not read it. Only the lab detect.py reads "threshold" (its RUN_DEFAULTS, also 0.5). The app Rough rows start at
+         * [org.litvin.autodetect.rough.RoughRows.HI] (0.35), and they have their own limits. There is no "fewer rallies"
+         * choice.
          */
         const val RUN_THRESHOLD = 0.5
 
@@ -81,16 +103,36 @@ data class DetectSettings(
         /** The longest clip time before and after a rally: the drop-downs of the wizard go to 6 s (A147, A149). */
         const val MAX_PAD_MS = 6_000
 
+        /**
+         * The clip times of a user with no saved settings (the user, 2026-12-22): 0.5 s before and 0 s after the rally.
+         * Only the wizard uses them ([DetectPrefs.loadSettings]). The defaults of the class stay 0, so a file without
+         * the keys (an old run, result or import record) still reads 0.
+         */
+        const val NEW_USER_PAD_BEFORE_MS = 500
+        const val NEW_USER_PAD_AFTER_MS = 0
+
+        /**
+         * B-83 (the user, 2026-12-22): "Look for missed points" of a new user and of a file of before: on, for everyone,
+         * also with no usable GPU ("On for everyone"). It is also the recommended value that the wizard shows.
+         */
+        const val NEW_USER_DEEP_SEARCH = true
+
+        /** B-85 (the user, 2026-12-22): "Use the GPU" of a new user and of a file of before: on. Also the recommended value. */
+        const val NEW_USER_DETECT_GPU = true
+
         /** The settings that the user used last, or the defaults. */
-        fun load(appDataRoot: File): DetectSettings {
+        fun load(appDataRoot: File): DetectSettings = loadSaved(appDataRoot) ?: DetectSettings()
+
+        /** The settings that the user used last, or null when there is no settings file or it cannot be read. */
+        fun loadSaved(appDataRoot: File): DetectSettings? {
             val file = File(appDataRoot, FILE_NAME)
-            if (!file.isFile) return DetectSettings()
-            return runCatching { DetectJson.mapper.readValue(file, DetectSettings::class.java).normalized() }
-                .getOrDefault(DetectSettings())
+            if (!file.isFile) return null
+            return runCatching { DetectJson.mapper.readValue(file, DetectSettings::class.java).normalized() }.getOrNull()
         }
 
         fun save(appDataRoot: File, settings: DetectSettings) {
-            JsonFileIO.writeAtomically(DetectJson.mapper, File(appDataRoot, FILE_NAME).absolutePath, settings.normalized())
+            // A197 item 32: the format and the court are of one project, so the file of the app does not keep them
+            JsonFileIO.writeAtomically(DetectJson.mapper, File(appDataRoot, FILE_NAME).absolutePath, settings.normalized().copy(format = null, court = null))
         }
     }
 }

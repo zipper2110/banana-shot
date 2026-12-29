@@ -79,6 +79,9 @@ object ScoreboardFonts {
             .deriveFont((assSize / metrics.lineHeightPerEm).toFloat())
     }
 
+    /** The libass size of a drawn label with the em size [emSize], in the pixels of the frame. The opposite of [awtFont]. */
+    fun assSize(family: String, bold: Boolean, emSize: Double): Double = metrics(family, bold).lineHeightPerEm * emSize
+
     /** The part of the line box above the baseline, 0.0 to 1.0. */
     fun ascentShare(family: String, bold: Boolean): Double = metrics(family, bold).ascentShare
 

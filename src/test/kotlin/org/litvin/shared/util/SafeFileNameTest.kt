@@ -60,4 +60,21 @@ class SafeFileNameTest {
     fun givesOneNameForTheTwoFormsOfALetterWithAnAccent() {
         assertEquals("Café", SafeFileName.of("Café", "x"))
     }
+
+    @Test
+    fun `a long name is cut between two words`() {
+        assertEquals("Anna vs Maria", SafeFileName.shortened("Anna vs Maria", 13))
+        assertEquals("Anna vs", SafeFileName.shortened("Anna vs Maria", 12))
+        assertEquals("Anna vs", SafeFileName.shortened("Anna vs - Maria", 10))
+        assertEquals("Anna", SafeFileName.shortened("Anna Maria", 4))
+    }
+
+    @Test
+    fun `a long word is cut between two letters`() {
+        assertEquals("abcdefgh", SafeFileName.shortened("abcdefghijkl", 8))
+        assertEquals("a bcdefg", SafeFileName.shortened("a bcdefghijkl", 8))
+        // The tennis ball is two characters of the text.
+        assertEquals("abc", SafeFileName.shortened("abc\uD83C\uDFBEdef", 4))
+        assertEquals("abc\uD83C\uDFBE", SafeFileName.shortened("abc\uD83C\uDFBEdef", 5))
+    }
 }

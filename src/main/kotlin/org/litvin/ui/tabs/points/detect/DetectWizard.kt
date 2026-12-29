@@ -31,6 +31,12 @@ import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.commons.heightAtWidth
+import org.litvin.ui.tabs.points.detect.lab.Column
+import org.litvin.ui.tabs.points.detect.lab.PageAndActions
+import org.litvin.ui.tabs.points.detect.lab.ProgressView
+import org.litvin.ui.tabs.points.detect.lab.WizardLayout
+import org.litvin.ui.tabs.points.detect.lab.WizardPages
+import org.litvin.ui.tabs.points.detect.lab.WizardTexts
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.BasicStroke
 import java.awt.BorderLayout
@@ -1191,7 +1197,7 @@ internal class DetectWizard(
         val running = state is DetectState.Running
         status.text = when {
             state is DetectState.Running && !mine(state) -> WizardTexts.otherProject(state.projectDir.name)
-            state is DetectState.Running -> DetectTexts.running(state)
+            state is DetectState.Running -> DetectTexts.running(state, DetectProgress.of(state).leftSeconds)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
             else -> host.projectDir?.let(DetectImport::latestResult)

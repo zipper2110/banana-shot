@@ -1,0 +1,20 @@
+{
+  "How to contact the author of BananaShot: send a message with the form, send feedback from the app, or write an email. How to report a problem.": "Como contactar o autor do BananaShot: envie uma mensagem pelo formulário, envie feedback pela app ou escreva um e-mail. Como informar um problema.",
+  "Contact BananaShot": "Contacto do BananaShot",
+  "Send a problem, an idea, or a question. Each message goes to the author of BananaShot. Many answers are already in the <a>FAQ</a>.": "Envie um problema, uma ideia ou uma pergunta. Cada mensagem chega ao autor do BananaShot. Muitas respostas já estão nas <a>FAQ</a>.",
+  "The author can reply only if you give an address. The reply comes from <span>contact [at] banana-shot-editor.app</span>.": "O autor só pode responder se indicar um endereço. A resposta vem de <span>contact [at] banana-shot-editor.app</span>.",
+  "From the app": "Pela app",
+  "Click the <strong>Feedback</strong> button in the sidebar of the app. Select a topic, write your message, and click <strong2>Send</strong2>. Error messages also have a <strong3>Report this problem</strong3> button.": "Clique no botão <strong>Feedback</strong> na barra lateral da app. Selecione um assunto, escreva a sua mensagem e clique em <strong2>Enviar</strong2>. As mensagens de erro também têm um botão <strong3>Informar este problema</strong3>.",
+  "The form in the app can attach the log files. For a problem, this is the best way. Give your email address in the form if you want a reply.": "O formulário da app pode anexar os ficheiros de registo. Para um problema, esta é a melhor forma. Indique o seu e-mail no formulário se quiser uma resposta.",
+  "Tell what you did, what happened, and what you expected.": "Conte o que fez, o que aconteceu e o que esperava.",
+  "Add the app version and the version of the operating system. The app shows its version in More → Contact.": "Adicione a versão da app e a versão do sistema operativo. A app mostra a sua versão em Mais → Contacto.",
+  "If you can, attach the log files. This is optional, but the logs help to find the cause of the problem.": "Se puder, anexe os ficheiros de registo. É opcional, mas eles ajudam a encontrar a causa do problema.",
+  "How to find the log files": "Como encontrar os ficheiros de registo",
+  "Operating system": "Sistema operativo",
+  "In the app, open <strong>More</strong> → <strong2>Contact</strong2>.": "Na app, abra <strong>Mais</strong> → <strong2>Contacto</strong2>.",
+  "Click <strong>Open log folder</strong>. Or press <kbd>Win</kbd>+<kbd2>R</kbd2>, type <code>%APPDATA%\\BananaShot\\logs</code>, and press <kbd3>Enter</kbd3>.": "Clique em <strong>Abrir a pasta de registos</strong>. Ou prima <kbd>Win</kbd>+<kbd2>R</kbd2>, escreva <code>%APPDATA%\\BananaShot\\logs</code> e prima <kbd3>Enter</kbd3>.",
+  "Attach the files from this folder to your email.": "Anexe os ficheiros desta pasta ao seu e-mail.",
+  "Click <strong>Open log folder</strong>. Or in the Finder, select <strong2>Go</strong2> → <strong3>Go to Folder</strong3>, type <code>~/Library/Application Support/BananaShot/logs</code>, and press <kbd>Return</kbd>.": "Clique em <strong>Abrir a pasta de registos</strong>. Ou, no Finder, selecione <strong2>Ir</strong2> → <strong3>Ir para a pasta</strong3>, escreva <code>~/Library/Application Support/BananaShot/logs</code> e prima <kbd>Return</kbd>.",
+  "The log files contain the names and folders of your videos and projects. They do not contain your videos. Open the files to see all the data before you send them.": "Os ficheiros de registo contêm os nomes e as pastas dos seus vídeos e projetos. Não contêm os seus vídeos. Abra os ficheiros para ver todos os dados antes de os enviar.",
+  "The <a>privacy notice</a> tells what a feedback report contains and how long the data stays. To ask for a copy or a deletion of your data, write to the address above.": "O <a>aviso de privacidade</a> (em inglês) diz o que contém um relatório de feedback e durante quanto tempo os dados ficam guardados. Para pedir uma cópia ou a eliminação dos seus dados, escreva para o endereço acima."
+}

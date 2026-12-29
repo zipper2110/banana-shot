@@ -14,7 +14,7 @@ sealed class AnalyticsEvent {
      */
     data class TabShown(val tab: Tab?, val byUser: Boolean) : AnalyticsEvent()
 
-    /** The main window became the active window, or stopped being it. Only active time counts in `active_s`. */
+    /** The main window became the active window, or stopped being it. `active_s` counts only while it is active. */
     data class WindowActive(val active: Boolean) : AnalyticsEvent()
 
     data object UncaughtError : AnalyticsEvent()
@@ -47,34 +47,173 @@ sealed class AnalyticsEvent {
     data class ExportFinished(val encoder: Encoder, val outcome: ExportOutcome) : AnalyticsEvent()
 
     /**
-     * A196: a detection run started. [hardware] is the class of the computer. [length] is the length of video that the
-     * run detects (the match range, or the full video), or null when the app does not know it.
+     * A196: a detection run started. [length] is the length of video that the run detects (the match range, or the full
+     * video), or null when the app does not know it. The detection runs on the CPU on all computers, so the event has no
+     * hardware class (the author, 2026-12-18).
      */
-    data class DetectStarted(val hardware: Hardware, val length: DetectLength?) : AnalyticsEvent()
+    data class DetectStarted(val length: DetectLength?) : AnalyticsEvent()
 
     /** A196: a started detection run ended. */
-    data class DetectFinished(val hardware: Hardware, val outcome: DetectOutcome) : AnalyticsEvent()
+    data class DetectFinished(val outcome: DetectOutcome) : AnalyticsEvent()
+
+    /**
+     * The user finished the review of a detection run (the rule is in the review, `RoughReview`). Each percent is
+     * 100 × part ÷ whole of the exact counts ([ReviewAccuracy.percent]), or null when the whole is 0. Only the buckets
+     * of the percents go out, never the counts.
+     * - [keptPercent]: the detected points that the user kept, of the detected points.
+     * - [servePercent]: the sure serve reads that agree with the score, of the sure serve reads ("the serve read agrees
+     *   with the score", not "the read is the true server").
+     * - [backPercent]: the points brought back from the removed rows or the gap rows, of the final points.
+     * - [addedPercent]: the points that the user added by hand, of the final points.
+     * - [boundsPercent]: the kept points with a start or end moved by more than 1 s, of the kept points.
+     * - [activeSeconds]: detection steps (extended): the active seconds of all opens of the review, or null.
+     */
+    data class DetectReviewDone(
+        val sport: Sport,
+        val doubles: Boolean,
+        val keptPercent: Double?,
+        val servePercent: Double?,
+        val backPercent: Double?,
+        val addedPercent: Double?,
+        val boundsPercent: Double?,
+        val activeSeconds: Long? = null,
+    ) : AnalyticsEvent() {
+        companion object {
+            /**
+             * The event from the exact counts of the review. The percents come from [ReviewAccuracy.percent] here, so a
+             * feature package needs only this facade (`AnalyticsDependencyTest`).
+             */
+            fun fromCounts(
+                sport: Sport,
+                doubles: Boolean,
+                detected: Int,
+                kept: Int,
+                serveReads: Int,
+                serveMatched: Int,
+                final: Int,
+                back: Int,
+                added: Int,
+                moved: Int,
+                activeSeconds: Long? = null,
+            ) = DetectReviewDone(
+                sport = sport,
+                doubles = doubles,
+                keptPercent = ReviewAccuracy.percent(kept, detected),
+                servePercent = ReviewAccuracy.percent(serveMatched, serveReads),
+                backPercent = ReviewAccuracy.percent(back, final),
+                addedPercent = ReviewAccuracy.percent(added, final),
+                boundsPercent = ReviewAccuracy.percent(moved, kept),
+                activeSeconds = activeSeconds,
+            )
+        }
+    }
+
+    /**
+     * Detection steps (the author, 2026-12-18; `docs/analytics/design.md`, "Detection steps"): the wizard step that
+     * shows on the screen now, or null when no wizard step shows (the review shows, or the Detect tab does not show).
+     * [left] is true when the user goes to another tab: the step that showed counts as left. The app close also leaves
+     * the step; [EnabledAnalytics] handles it.
+     */
+    data class DetectWizardStep(val step: DetectStep?, val left: Boolean = false) : AnalyticsEvent()
+
+    /** Detection steps: the user clicked Back on [step]. */
+    data class DetectWizardBack(val step: DetectStep) : AnalyticsEvent()
+
+    /** Detection steps: a run starts; [level] is the worst level of the computer check of the wizard. */
+    data class DetectRunCheck(val level: DetectCheckLevel) : AnalyticsEvent()
+
+    /** Detection steps: the action on the Result page. */
+    data class DetectResultAction(val action: DetectResultChoice) : AnalyticsEvent()
+
+    /**
+     * Detection steps: the review opened ([shown] true), or it closed. The review closes when the user goes to another
+     * tab, and opens again on the return.
+     */
+    data class DetectReviewShown(val shown: Boolean) : AnalyticsEvent()
+
+    /** Detection steps: an action of the user in the review. */
+    data class DetectReviewAction(val action: DetectReviewAct) : AnalyticsEvent()
+
+    /** Detection steps: the review shows a warning of [kind] at a point (once for each point and kind in an open). */
+    data class DetectReviewWarning(val kind: DetectReviewWarn) : AnalyticsEvent()
+
+    /** Detection steps: the first-server question of the review: answered, or skipped. */
+    data class DetectReviewServer(val answered: Boolean) : AnalyticsEvent()
+
+    /**
+     * Detection steps: a review that is not finished closed (another tab, or the project or the app closed).
+     * [lookedPercent] is 100 × looked-at points ÷ detected points, or null with no detected points.
+     */
+    data class DetectReviewLeft(val lookedPercent: Double?) : AnalyticsEvent()
+
+    /** Detection steps: the steps of the wizard (`RoughWizard.Step`). */
+    enum class DetectStep(internal val key: String) {
+        EARLIER("earlier"), NOTICE("notice"), RANGE("range"), PLAYERS("setup"), PROGRESS("progress"),
+        RESULT("result"), FAILED("failed"), NO_POINTS("no_points"),
+    }
+
+    /** Detection steps: the computer check at the run start: OK, below the minimum, or not known (no check yet). */
+    enum class DetectCheckLevel(internal val key: String) { OK("ok"), BAD("bad"), UNKNOWN("unknown") }
+
+    /** Detection steps: the actions of the Result page. */
+    enum class DetectResultChoice(internal val key: String) { REVIEW("review"), AGAIN("again") }
+
+    /** Detection steps: the review actions. */
+    enum class DetectReviewAct(internal val key: String) {
+        ACCEPT("accept"), MOVED("moved"), DELETED("deleted"), ADDED("added"),
+        RESTORED_DECLINED("restored_declined"), RESTORED_RULE("restored_rule"), RESTORED_GAP("restored_gap"),
+        GAP_CLOSED("gap_closed"), DISMISSED("dismissed"),
+    }
+
+    /** Detection steps: the warnings of the review (`ReviewGameMarks.ServeProblem`, and the ends changed). */
+    enum class DetectReviewWarn(internal val key: String) { SIDE("side"), END("end"), ENDS_CHANGED("ends_changed") }
+
+    /** Detection steps: the passes of a run (the keys of `stageSeconds` in result.json). */
+    enum class DetectPass(internal val key: String) {
+        MEDIA("media"), AUDIO("audio"), IMAGE("image"), RALLIES("rallies"), SERVE("serve");
+
+        companion object {
+            fun ofKey(key: String): DetectPass? = entries.firstOrNull { it.key == key }
+        }
+    }
+
+    /** Detection steps: the warnings of a run (result.json "warnings"). */
+    enum class DetectRunWarning(internal val key: String) {
+        NO_SOUND("no_sound"), NO_COURT("no_court"), FEW_COURTS("few_courts"), SERVE_FAILED("serve_failed"),
+    }
+
+    /**
+     * Detection steps: the facts of a completed run from its result.json. Only counts go out, never a name or a time in
+     * the video. [passSeconds]: the run time of each pass. [rows]: the rows. [courtRows] and [courtFound]: the rows that
+     * the serve step checked and those with a court found, or null when the result does not tell it. [sureRows]: the
+     * rows with a sure serve. [formatMismatch]: the format that the people show is not the chosen one. [resumed]: the run
+     * continued after a stop. [files]: the number of video files.
+     */
+    data class DetectRunFacts(
+        val passSeconds: Map<DetectPass, Double> = emptyMap(),
+        val rows: Int = 0,
+        val courtRows: Int? = null,
+        val courtFound: Int? = null,
+        val sureRows: Int = 0,
+        val warnings: Set<DetectRunWarning> = emptySet(),
+        val formatMismatch: Boolean = false,
+        val resumed: Boolean = false,
+        val files: Int = 1,
+    )
 
     sealed interface DetectOutcome {
         /**
          * [runMs] is the run time. [videoS] is the length of video that the run detected. [rallies] is the number of
-         * rallies that the run found, or null when the app could not read the result. [cpuFallback] is true when the
-         * run moved stages to the CPU after a fault of the GPU.
+         * rallies that the run found, or null when the app could not read the result. [facts]: the facts of the
+         * detection steps, or null when the app could not read the result.
          */
-        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?, val cpuFallback: Boolean) : DetectOutcome
-        data class Failed(val reason: DetectFailReason) : DetectOutcome
+        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?, val facts: DetectRunFacts? = null) : DetectOutcome
+        /** B-87: [kind] is the kind of the error, and [step] the step of the run in which it came (null: a step with no key). */
+        data class Failed(val reason: DetectFailReason, val kind: DetectErrorKind? = null, val step: DetectErrorStep? = null) : DetectOutcome
         /** The user stopped the run. */
         data object Cancelled : DetectOutcome
         /** The run was active when the app closed. */
         data object Interrupted : DetectOutcome
-    }
-
-    /** A196: the class of the computer for the detection. Only the class, never the name of the GPU. */
-    enum class Hardware(internal val key: String) {
-        /** An NVIDIA GPU with CUDA, or an Apple chip. */
-        GPU("gpu"),
-        /** No GPU that the detection can use. */
-        CPU("cpu"),
     }
 
     enum class DetectFailReason(internal val key: String) {
@@ -83,6 +222,33 @@ sealed class AnalyticsEvent {
         /** The detection script reported an error. The app never sends the text of the error. */
         SCRIPT("script"),
         OTHER("other"),
+    }
+
+    /**
+     * B-87 (the author, 2026-12-27): the kind of the error of a failed detection run, from the codes of `DetectErrors`.
+     * A closed list: the app never sends the text of the error, a file name or a path.
+     */
+    enum class DetectErrorKind(internal val key: String) {
+        CPP_RUNTIME("cpp_runtime"),
+        ORT_LOAD("ort_load"),
+        TOOL_START("tool_start"),
+        /** An App Control policy of Windows blocked ffmpeg or ffprobe. */
+        TOOL_BLOCKED("tool_blocked"),
+        BAD_VIDEO("bad_video"),
+        NO_PICTURES("no_pictures"),
+        NO_SOUND("no_sound"),
+        NO_MODELS("no_models"),
+        WORK_FOLDER("work_folder"),
+        MEMORY("memory"),
+        DISK("disk"),
+        /** The match range is outside the video or too short. */
+        RANGE("range"),
+        OTHER("other"),
+    }
+
+    /** B-87: the step in which a detection run failed. [START]: before the first step. */
+    enum class DetectErrorStep(internal val key: String) {
+        START("start"), MEDIA("media"), AUDIO("audio"), IMAGE("image"), RALLIES("rallies"), SERVE("serve"), DEEP("deep")
     }
 
     /** A196: the length of video that a detection run detects. */

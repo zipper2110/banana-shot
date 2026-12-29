@@ -58,6 +58,19 @@ class SampleAspectTest {
     }
 
     @Test
+    fun `the probe of the source size applies the rotation tag`() {
+        fun turned(output: String) = ExportResolutionProbe.parseTurned(output)?.let { Triple(it.resolution.width, it.resolution.height, it.quarterTurns) }
+
+        assertEquals(Triple(3840, 2160, 0), turned("3840,2160,1:1"))
+        assertEquals(Triple(3840, 2160, 2), turned("3840,2160,N/A,-180"))
+        // ffprobe gives -90 for a picture that the player turns 90 degrees clockwise
+        assertEquals(Triple(2160, 3840, 1), turned("3840,2160,N/A,-90"))
+        assertEquals(Triple(2160, 3840, 3), turned("3840,2160,N/A,90"))
+        // The pixels turn too: 40:33 is wide, and 33:40 is high
+        assertEquals(SampleAspect(33, 40), ExportResolutionProbe.parse("720,486,40:33,90")?.sampleAspect)
+    }
+
+    @Test
     fun `a smaller resolution keeps the pixel shape of the source`() {
         val source = ExportResolution("1080p", 1440, 1080, SampleAspect(4, 3))
         val choice720 = ExportVideoOptions.resolutionChoices(source).first { it.title == "720p" }

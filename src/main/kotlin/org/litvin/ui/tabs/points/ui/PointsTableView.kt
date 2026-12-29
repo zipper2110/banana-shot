@@ -12,6 +12,7 @@ import org.litvin.ui.tabs.points.PointEventDto
 import org.litvin.ui.tabs.points.PointsActions
 import org.litvin.ui.tabs.points.PointsViewState
 import org.litvin.ui.tabs.points.TimelineEventDto
+import org.litvin.ui.tabs.points.detect.ReviewGameMarks
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
@@ -37,6 +38,9 @@ import org.litvin.i18n.tr
  * A click on a row selects it and seeks to its start. The pending point is not a row; [PointStartButton] shows it.
  * Each instant replay is a lower sub-row right under its point (B-50). A replay row is not a timeline event: it has no
  * visual index, and a click on it opens the replay editor.
+ * The user (2026-12-15, "Game rows on the Points tab"): a [GameRow] comes after the last point of each game (after the
+ * replay rows of the point), as in the review window. It is not a timeline event either: the selection, the keys and a
+ * click skip it. [scoreChanged] builds the rows again when a new winner or score changes the game ends.
  */
 class PointsTableView(
     private val actions: PointsActions,
@@ -59,6 +63,16 @@ class PointsTableView(
 
     /** The pack number, the pack position, and the label of a point row in advanced mode (B-68), or null. */
     internal var pointRowInfo: (pointId: String) -> PointRowInfo? = { null }
+
+    /** The game ends and the set ends of the score, by the id of the last point of the game. */
+    internal var gameMarks: () -> Map<String, ReviewGameMarks.Mark> = { emptyMap() }
+
+    /** The name and the color of side 1 or 2, for the game rows. */
+    internal var sideName: (Int) -> String = { "" }
+    internal var sideColor: (Int) -> java.awt.Color = { Palette.FG }
+
+    /** The game marks of the last rebuild. */
+    private var shownMarks: Map<String, ReviewGameMarks.Mark> = emptyMap()
     private var lastState: PointsViewState? = null
     private var hoveredRow: TableRow? = null
 
@@ -83,6 +97,7 @@ class PointsTableView(
     private val clickListener = ClickListener { event ->
         if (!SwingUtilities.isLeftMouseButton(event)) return@ClickListener
         val row = event.component as? TableRow ?: return@ClickListener
+        if (row is GameRow) return@ClickListener
         if (row is ReplayRow) {
             row.open()
             return@ClickListener
@@ -118,6 +133,15 @@ class PointsTableView(
 
         rebuild(state, ordered)
         newIndex?.let { index -> SwingUtilities.invokeLater { scrollToVisualIndex(index) } }
+    }
+
+    /**
+     * The score changed (a winner, an override, the rules or the names). New game ends build the rows again; else the
+     * rows only paint again (the winner strips, the marks and the names).
+     */
+    fun scoreChanged() {
+        val state = lastState
+        if (state != null && gameMarks() != shownMarks) rebuild(state, orderedEvents(state)) else repaint()
     }
 
     fun updateSelection(selectedIndex: Int) {
@@ -166,9 +190,10 @@ class PointsTableView(
     private fun packGapBefore(index: Int): Int {
         if (index == 0) return 0
         val row = rows[index]
-        if (row is ReplayRow) return 0
+        // A game row stays under the last point of its game, as a replay row does.
+        if (row is ReplayRow || row is GameRow) return 0
         if (row.packPosition == PackPosition.FIRST) return TableRow.PACK_GAP
-        val previous = rows.subList(0, index).lastOrNull { it !is ReplayRow } ?: return 0
+        val previous = rows.subList(0, index).lastOrNull { it !is ReplayRow && it !is GameRow } ?: return 0
         return if (previous.packPosition == PackPosition.LAST) TableRow.PACK_GAP else 0
     }
 
@@ -190,10 +215,18 @@ class PointsTableView(
 
     internal fun rowCount(): Int = rows.size
 
+    /** The texts of the game rows, in list order. For the tests. */
+    internal fun gameRowTexts(): List<String> = rows.filterIsInstance<GameRow>().map { it.title }
+
+    /** The titles of the point rows and the game rows ("#3", "Game · Dima 1–0"), in list order. For the tests. */
+    internal fun pointAndGameTitles(): List<String> = rows.filter { it is PointRow || it is GameRow }.map { it.title }
+
     private fun rebuild(state: PointsViewState, ordered: List<TimelineEventDto>) {
         rowsPanel.removeAll()
         rows.clear()
         hoveredRow = null
+        val marks = gameMarks()
+        shownMarks = marks
 
         var pointNumber = 0
         ordered.forEachIndexed { visualIndex, event ->
@@ -241,6 +274,9 @@ class PointsTableView(
                         ),
                         selected = false,
                     )
+                }
+                marks[point.id]?.let { mark ->
+                    add(GameRow(point.id, mark, point.endMs ?: point.startMs, { side -> sideName(side) }, { side -> sideColor(side) }), selected = false)
                 }
             }
         }

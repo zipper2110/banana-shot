@@ -19,6 +19,17 @@ import kotlin.test.assertTrue
 
 class DetectImportTest {
     private var next = 0
+
+    /** The gap items are off in the release ([GapItems.enabled]); the tests of their code turn them on. */
+    @org.junit.jupiter.api.BeforeEach
+    fun gapItemsOn() {
+        GapItems.enabled = true
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    fun gapItemsOff() {
+        GapItems.enabled = false
+    }
     private val ids: () -> String = { "id${next++}" }
 
     private fun rally(start: Double, end: Double, winner: String? = "P1", confidence: Double? = 0.9, fault: Double? = null, kind: String = "rally") =
@@ -86,7 +97,9 @@ class DetectImportTest {
     fun `winners off gives clips with no winner`() {
         val plan = DetectImport.plan(result(rally(10.0, 20.0)), emptyList(), advanced = false, DetectSettings(addWinners = false), ids)
 
-        assertEquals(Outcome.NONE, plan.outcomes.values.single())
+        // A197 window check: no outcome is written for a clip with no winner; the score reads it as NONE
+        assertEquals(emptyMap(), plan.outcomes)
+        assertEquals(1, plan.points.size)
     }
 
     @Test
@@ -177,7 +190,7 @@ class DetectImportTest {
         val detected = result(rally(10.0, 20.0, "P1"), rally(30.0, 40.0, "P2"), rally(50.0, 60.0, winner = null, confidence = null))
         val plan = DetectImport.plan(detected, emptyList(), advanced = false, DetectSettings(), ids, swapped = true)
 
-        assertEquals(listOf(Outcome.P2, Outcome.P1, Outcome.NONE), plan.points.map { plan.outcomes[it.id] })
+        assertEquals(listOf(Outcome.P2, Outcome.P1, null), plan.points.map { plan.outcomes[it.id] })
     }
 
     @Test
@@ -459,5 +472,177 @@ class DetectImportTest {
         assertEquals(DetectMode.PRECISE to true, DetectSettings(level = DetectLevel.BASIC, mode = DetectMode.PRECISE).normalized().let { it.mode to it.ballPass })
         assertEquals(DetectMode.PRECISE, DetectSettings(level = DetectLevel.MEDIUM, mode = DetectMode.ROUGH).normalized().mode)
         assertEquals(DetectMode.ROUGH, DetectSettings(ballPass = false).effectiveMode)        // a settings file of before
+    }
+
+    // ---- A197 item 32: the server end and side of the Rough runner, and its removed rows ----
+
+    private fun roughResult(vararg rallies: DetectedRally, removed: List<RemovedRow> = emptyList()) = DetectResult(
+        videoSeconds = 600, rallies = rallies.toList(), removedRows = removed,
+        settings = mapOf("level" to "basic", "mode" to "rough", "ballPass" to false),
+    )
+
+    @Test
+    fun `a Rough result keeps the server end and the serve side of each row, and its clips stay upgradable`() {
+        val row = DetectedRally(start = 10.0, end = 20.0, prob = 0.9, serverNear = true, serveSide = "ad", serveSure = true)
+        val read = DetectImport.importRallies(roughResult(row)).single()
+        assertEquals(Triple(true, "ad", true), Triple(read.serverNear, read.serveSide, read.serveSure))
+        // The server end alone does not give a server player (the release has no near player)
+        assertNull(DetectImport.serverPlayer(read, swapped = false))
+        val point = PointV1(id = "p", startMs = 10_000, endMs = 20_000, auto = org.litvin.points.AutoMarkV1(AutoKind.RALLY))
+        val detection = PointDetection(read, swapped = false, level = DetectLevel.BASIC)
+        assertEquals(setOf("p"), DetectImport.upgradableClips(listOf(point), ScoreV1(), mapOf("p" to detection)))
+        // A Medium row with the server end is not a rallies-only row
+        assertEquals(emptySet(), DetectImport.upgradableClips(listOf(point), ScoreV1(), mapOf("p" to detection.copy(level = DetectLevel.MEDIUM))))
+    }
+
+    @Test
+    fun `a removed row becomes a declined clip between the clips, and not over a clip, out of the range, or twice`() {
+        val removed = listOf(
+            RemovedRow(start = 22.0, end = 27.0, prob = 0.6, reason = "fault", next = 1),       // between the two rallies
+            RemovedRow(start = 9.0, end = 12.0, prob = 0.5, reason = "fault", next = 0),        // over the first rally
+            RemovedRow(start = 500.0, end = 505.0, prob = 0.5, reason = "fault"),               // out of the range
+        )
+        val result = roughResult(DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0), removed = removed)
+        val settings = DetectSettings(padBeforeMs = 2_000, padAfterMs = 2_000)
+        val plan = DetectImport.plan(result, emptyList(), advanced = false, settings, ids, rangeMs = 0L..400_000L)
+        // The rallies are 8-22 s and 28-42 s; the removed row gets 22-28 s (its padding stops at the clips)
+        assertEquals(listOf(8_000 to 22_000, 28_000 to 42_000), plan.points.map { it.startMs to it.endMs })
+        val clip = plan.removed.single()
+        assertEquals(22_000 to 28_000, clip.pointStartMs to clip.pointEndMs)
+        assertEquals(Triple("fault", DeclinedPoint.REMOVED_BY_RULE, true), Triple(clip.reason, clip.removedBy, clip.openRemoved))
+        assertEquals(Triple(22.0, 27.0, 0.6), Triple(clip.rallyStart, clip.rallyEnd, clip.rallyProb))
+        assertEquals(listOf(ImportRow(0, pointId = clip.pointId)), plan.removedRows)
+        // A second import: the declined clip is there, so no second record
+        val again = DetectImport.plan(result, plan.points, advanced = false, settings, ids, rangeMs = 0L..400_000L, declined = plan.removed)
+        assertEquals(emptyList(), again.removed)
+    }
+
+    @Test
+    fun `the gap items come from the rows of the run, inside the range, and a second import adds none at an item`() {
+        // Inner gaps 10, 10, 10 and 70 s (median 10 s): the 70 s gap is an item; the start edge (10 s) is not; the end
+        // edge goes to the range end (160-300 s)
+        val rallies = listOf(10 to 20, 30 to 40, 50 to 60, 70 to 80, 150 to 160).map { (a, b) -> DetectedRally(start = a.toDouble(), end = b.toDouble()) }
+        val fault = RemovedRow(start = 100.0, end = 105.0, prob = 0.6, reason = "fault", next = 4)
+        val result = roughResult(*rallies.toTypedArray(), removed = listOf(fault))
+        val plan = DetectImport.plan(result, emptyList(), advanced = false, DetectSettings(), ids, rangeMs = 0L..300_000L)
+        assertEquals(listOf(80_000 to 150_000, 160_000 to 300_000), plan.gapItems.map { it.pointStartMs to it.pointEndMs })
+        plan.gapItems.forEach { item ->
+            assertEquals(Triple(DeclinedPoint.REASON_GAP, DeclinedPoint.REMOVED_BY_RULE, true), Triple(item.reason, item.removedBy, item.openRemoved))
+            assertTrue(item.gapItem)
+        }
+        // A second import: no new item at an item; a gap item does not block the fault row in its gap
+        val again = DetectImport.plan(result, plan.points, advanced = false, DetectSettings(), ids, rangeMs = 0L..300_000L, declined = plan.gapItems)
+        assertEquals(emptyList(), again.gapItems)
+        assertEquals(listOf(100_000), again.removed.map { (it.rallyStart!! * 1000).toInt() })
+    }
+
+    @Test
+    fun `a gap item does not cross a file boundary, and the edges of each file are gaps`() {
+        // File 1: 0-100 s with rows 10-20, 30-40, 50-60 (median 10 s); file 2: 100-300 s with the row 200-210
+        val result = roughResult(
+            DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0),
+            DetectedRally(start = 50.0, end = 60.0), DetectedRally(start = 200.0, end = 210.0),
+        ).copy(videoSeconds = 300, parts = listOf(ResultPart("a.mp4", 0L, 100_000L), ResultPart("b.mp4", 100_000L, 200_000L)))
+        val plan = DetectImport.plan(result, emptyList(), advanced = false, DetectSettings(), ids)
+        assertEquals(
+            listOf(60_000 to 100_000, 100_000 to 200_000, 210_000 to 300_000),
+            plan.gapItems.map { it.pointStartMs to it.pointEndMs },
+        )
+    }
+
+    @Test
+    fun `apply records the removed rows as declined clips, and a clip that the user brings back has its row`() {
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val file = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, "result-1.json")
+            DetectJson.mapper.writeValue(file, roughResult(
+                DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0),
+                removed = listOf(RemovedRow(start = 22.0, end = 27.0, prob = 0.6, reason = "fault", next = 1)),
+            ))
+
+            DetectImport.apply(dir, file, DetectSettings())
+
+            val declined = DetectDeclined.read(dir).single { !it.gapItem }
+            val record = File(dir, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("import-") }!!.single()
+            assertEquals("result-1.json" to record.name, declined.resultFile to declined.importFile)
+            assertTrue(declined.openRemoved)
+            assertEquals(2, EdlIO.readForProjectDir(dir.absolutePath).points.size)       // not a point of the project
+            val detection = DetectImport.detectionsOfRecords(dir).getValue(declined.pointId)
+            assertEquals(22.0 to 27.0, detection.rally.start to detection.rally.end)
+            // The gap item of the run (40-600 s), and the rule in the record
+            val gap = DetectDeclined.read(dir).single { it.gapItem }
+            assertEquals(Triple(40_000, 600_000, "result-1.json"), Triple(gap.pointStartMs, gap.pointEndMs, gap.resultFile))
+            assertTrue(DetectImport.hasGapItems(dir))
+            DetectImport.apply(dir, file, DetectSettings())                               // a second import adds nothing
+            assertEquals(2, DetectDeclined.read(dir).size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `with the gap items off, the import makes no gap record and no gap rule, and the fault rows stay`() {
+        GapItems.enabled = false
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val file = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, "result-1.json")
+            DetectJson.mapper.writeValue(file, roughResult(
+                DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0),
+                removed = listOf(RemovedRow(start = 22.0, end = 27.0, prob = 0.6, reason = "fault", next = 1)),
+            ))
+            val plan = DetectImport.apply(dir, file, DetectSettings())
+            assertEquals(emptyList(), plan.gapItems)
+            assertEquals(listOf(22_000), DetectDeclined.read(dir).map { it.pointStartMs })   // the fault row only
+            assertTrue(DetectDeclined.read(dir).none { it.gapItem })
+            assertTrue(!DetectImport.hasGapItems(dir))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the settings file of the app does not keep the match format, and an old file with a format still loads`() {
+        val root = Files.createTempDirectory("detect-format").toFile()
+        try {
+            DetectSettings.save(root, DetectSettings(format = "doubles", court = listOf(listOf(1.0, 2.0))))
+            assertEquals(null to null, DetectSettings.load(root).let { it.format to it.court })
+            // An old file with a format loads; the wizard does not use that format (only the choice of the players step)
+            File(root, DetectSettings.FILE_NAME).writeText("""{"padBeforeMs":1000,"format":"doubles"}""")
+            assertEquals(1000, DetectSettings.load(root).padBeforeMs)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the singles or doubles choice is saved in the project, and a project of before has none`() {
+        val dir = Files.createTempDirectory("format-choice").toFile()
+        try {
+            assertNull(MatchFormatChoice.read(dir))                                         // a project of before: the user picks
+            MatchFormatChoice.write(dir, DetectSettings.FORMAT_DOUBLES)
+            assertEquals("doubles", MatchFormatChoice.read(dir))
+            MatchFormatChoice.write(dir, DetectSettings.FORMAT_SINGLES)
+            assertEquals("singles", MatchFormatChoice.read(dir))
+            File(File(dir, DetectImport.FOLDER), MatchFormatChoice.FILE_NAME).writeText("""{"format":"mixed"}""")
+            assertNull(MatchFormatChoice.read(dir))                                         // not a known format
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the result file has the match format of the run, and a mismatch is a seen format that is not the chosen one`() {
+        val json = """{"version":2,"rallies":[],"format":{"chosen":"singles","seen":"doubles","share":0.8,"rows":40}}"""
+        val format = assertNotNull(DetectJson.mapper.readValue(json, DetectResult::class.java).format)
+        assertEquals(ResultFormat("singles", "doubles", 0.8, 40), format)
+        assertTrue(format.mismatch)
+        assertTrue(!format.copy(seen = "singles").mismatch)
+        assertTrue(!format.copy(seen = null).mismatch)
+        assertNull(DetectJson.mapper.readValue("""{"version":2,"rallies":[]}""", DetectResult::class.java).format)
+        // A short run: fewer than 10 checked rows, so the runner does not know the format (seen null)
+        val short = """{"version":2,"rallies":[],"format":{"chosen":"doubles","seen":null,"share":0.5,"rows":4}}"""
+        val unknown = assertNotNull(DetectJson.mapper.readValue(short, DetectResult::class.java).format)
+        assertEquals(ResultFormat("doubles", null, 0.5, 4), unknown)
+        assertTrue(!unknown.mismatch)
     }
 }

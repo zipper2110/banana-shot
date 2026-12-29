@@ -18,9 +18,11 @@
     </licenses>
 
     <properties>
-        <revision>1.6.1-SNAPSHOT</revision>
+        <revision>2.1.1-SNAPSHOT</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <kotlin.code.style>official</kotlin.code.style>
+        <!-- More options for the JVM of the unit tests. The macOS CI job sets -Dsun.java2d.metal=false (B-64). -->
+        <surefire.extraArgLine></surefire.extraArgLine>
         <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>
         <maven.compiler.release>17</maven.compiler.release>
         <app.mainClass>org.litvin.SwingMainApp</app.mainClass>
@@ -86,10 +88,14 @@
                 <version>2.22.2</version>
                 <configuration>
                     <!-- The tests use fixed English formats, also on a PC with other regional formats (B-11). -->
-                    <argLine>-Duser.language=en -Duser.country=US -Duser.language.format=en -Duser.country.format=US</argLine>
+                    <argLine>-Duser.language=en -Duser.country=US -Duser.language.format=en -Duser.country.format=US ${surefire.extraArgLine}</argLine>
                     <systemPropertyVariables>
                         <!-- BuildInfoTest compares BuildInfo.VERSION with this value. -->
                         <bananashot.test.projectVersion>${project.version}</bananashot.test.projectVersion>
+                        <!-- No unit test uses the GPU of the computer (OrtSelector.app()). All test classes share one JVM:
+                             a test that opens the real Detect tab found the GPU of a Mac, and the time estimates of the
+                             later tests changed. -->
+                        <bananashot.ortDevice>cpu</bananashot.ortDevice>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
@@ -248,7 +254,44 @@
 
     <profiles>
         <profile>
+            <!-- The build and the app need JDK 25 (README). With an older JDK the build stops here with a clear
+                 message. JDK 22 has an old msvcp140.dll (14.36): with it, ONNX Runtime stops the JVM in the detection
+                 (the access violation in msvcp140.dll). The antrun plugin and Ant are already in the build (the
+                 distribution profile), so this check needs no new download. -->
+            <id>require-jdk-25</id>
+            <activation>
+                <jdk>(,25)</jdk>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>require-jdk-25</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <fail message="BananaShot needs JDK 25. Maven runs on Java ${java.version} (${java.home}). Set JAVA_HOME to a JDK 25 folder, then run Maven again."/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
             <id>ui-flow</id>
+            <properties>
+                <!-- True: only the hotkey suite runs (B-88). -->
+                <uiflow.hotkeysOnly>false</uiflow.hotkeysOnly>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
@@ -265,6 +308,11 @@
                                     <includes>
                                         <include>**/*UiFlowIT.*</include>
                                     </includes>
+                                    <!-- The hotkey suite runs in its own fork with its own time limit (B-88). -->
+                                    <excludes>
+                                        <exclude>**/Hotkeys*UiFlowIT.*</exclude>
+                                    </excludes>
+                                    <skipITs>${uiflow.hotkeysOnly}</skipITs>
                                     <forkCount>1</forkCount>
                                     <reuseForks>true</reuseForks>
                                     <parallel>none</parallel>
@@ -273,6 +321,29 @@
                                          it at 180 s in most runs (B-64). The job limit of 45 min still stops
                                          a fork that does not end. -->
                                     <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
+                                    <systemPropertyVariables>
+                                        <bananashot.uiFlow>true</bananashot.uiFlow>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <!-- B-88: all hotkeys on all screens, with real keys in the real window.
+                                     The goal is less than 10 minutes. Run it alone with
+                                     -Duiflow.hotkeysOnly=true. -->
+                                <id>ui-flow-hotkeys</id>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/Hotkeys*UiFlowIT.*</include>
+                                    </includes>
+                                    <forkCount>1</forkCount>
+                                    <reuseForks>true</reuseForks>
+                                    <parallel>none</parallel>
+                                    <forkedProcessTimeoutInSeconds>900</forkedProcessTimeoutInSeconds>
+                                    <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-hotkeys.xml</summaryFile>
                                     <systemPropertyVariables>
                                         <bananashot.uiFlow>true</bananashot.uiFlow>
                                     </systemPropertyVariables>

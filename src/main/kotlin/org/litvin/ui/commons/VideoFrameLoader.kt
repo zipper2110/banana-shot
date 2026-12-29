@@ -10,6 +10,7 @@ import org.litvin.adjustments.ColorTimeline
 import org.litvin.adjustments.GeometryTimeline
 import org.litvin.export.ExportResolution
 import org.litvin.export.ExportResolutionProbe
+import org.litvin.export.TurnedSource
 import org.litvin.export.SourceToneRangeProbe
 import org.litvin.media.SourceVideo
 import org.litvin.media.mpv.MpvFrameReader
@@ -137,14 +138,17 @@ class VideoFrameLoader(
         private val running = ConcurrentHashMap<Thread, Process>()
 
         /** ffprobe opens the whole file, which takes time for a long video. So the app probes each source only once. */
-        private val sourceSizes = ConcurrentHashMap<String, Optional<ExportResolution>>()
+        private val sourceSizes = ConcurrentHashMap<String, Optional<TurnedSource>>()
         private val toneRanges = ConcurrentHashMap<String, ToneRange>()
 
-        private fun sourceSize(adjustments: AdjustmentsV1, sourcePath: String, width: Int): ExportResolution? {
+        private fun sourceSize(adjustments: AdjustmentsV1, sourcePath: String, width: Int): ExportResolution? =
+            turnedSource(adjustments, sourcePath, width)?.resolution
+
+        private fun turnedSource(adjustments: AdjustmentsV1, sourcePath: String, width: Int): TurnedSource? {
             // The crop needs the source size, as in the export. Probe it only when the project has a crop or a rotation.
             if (!GeometryTimeline.hasGeometry(adjustments, width, width * 9 / 16)) return null
             return sourceSizes.getOrPut(sourcePath) {
-                Optional.ofNullable(ExportResolutionProbe.probe(sourcePath, ApplicationLayout.current().ffprobeExecutable))
+                Optional.ofNullable(ExportResolutionProbe.probeTurned(sourcePath, ApplicationLayout.current().ffprobeExecutable))
             }.orElse(null)
         }
 
@@ -164,17 +168,19 @@ class VideoFrameLoader(
 
         private fun extractWithMpv(reader: MpvFrameReader, request: VideoFrameRequest): BufferedImage? {
             if (!SourceVideo.of(request.sourcePath).filesExist()) return null
-            val sourceSize = sourceSize(request.adjustments, request.sourcePath, request.width)
+            val source = turnedSource(request.adjustments, request.sourcePath, request.width)
             val filters = FFmpegCommandBuilder.stillFrameFilters(
                 atMs = request.atMs,
                 width = request.width,
                 adjustments = request.adjustments,
-                sourceWidth = sourceSize?.width,
-                sourceHeight = sourceSize?.height,
+                sourceWidth = source?.resolution?.width,
+                sourceHeight = source?.resolution?.height,
                 toneRange = toneRange(request.adjustments, request.sourcePath),
                 lgpl = true,
             )
-            return reader.read(request.sourcePath, FFmpegCommandBuilder.stillFrameSeekMs(request.atMs), filters)
+            return reader.read(
+                request.sourcePath, FFmpegCommandBuilder.stillFrameSeekMs(request.atMs), filters, source?.quarterTurns ?: 0,
+            )
         }
 
         private fun extractWithFfmpeg(request: VideoFrameRequest): BufferedImage? {
@@ -277,12 +283,31 @@ class VideoFrameLoader(
                 val size = ByteBuffer.wrap(header, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
                 if (size < BMP_HEADER) throw IOException("Wrong BMP size: $size")
                 val file = header.copyOf(size)
-                data.readFully(file, BMP_HEADER, size - BMP_HEADER)
+                readParts(data, file, BMP_HEADER, size - BMP_HEADER)
                 images += ImageIO.read(ByteArrayInputStream(file)) ?: throw IOException("Cannot read a BMP image")
             }
         }
 
         private const val BMP_HEADER = 14
+
+        /**
+         * The most bytes that one read call of the ffmpeg pipe asks for, as in RoughMedia.READ_LIMIT. Measured there
+         * (2026-12-24, Java read of an ffmpeg pipe, 1920x1080 rgb24, same bytes): 141 ms for each picture with the full
+         * length in one call, 19 to 23 ms with 64 KB. The probable cost: the JDK takes a native buffer of the asked length
+         * for each read call. A BufferedInputStream sends a read that is larger than its buffer directly to the pipe, so
+         * one DataInputStream.readFully of a 2.8 MB preview BMP was such a read.
+         */
+        internal const val READ_LIMIT = 1 shl 16
+
+        /** Reads [len] bytes into [buf] from [off], at most [READ_LIMIT] bytes for each read call. An early end throws. */
+        internal fun readParts(input: InputStream, buf: ByteArray, off: Int, len: Int) {
+            var done = 0
+            while (done < len) {
+                val n = input.read(buf, off + done, minOf(len - done, READ_LIMIT))
+                if (n < 0) throw java.io.EOFException("a BMP image ends early ($done of $len bytes)")
+                done += n
+            }
+        }
         private const val TIMEOUT_SECONDS = 30L
     }
 }

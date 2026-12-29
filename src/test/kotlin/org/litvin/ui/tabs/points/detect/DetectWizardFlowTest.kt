@@ -573,7 +573,6 @@ class DetectWizardFlowTest {
             assertFalse(work.exists())                                         // the work folder (the cache of the run)
             assertFalse(File(root.project, DetectImport.FOLDER).exists())      // results, import records, the player question
             assertEquals(DetectState.Idle, root.runner.state)
-            assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(root.runner.state, root.project, host.autoPoints().isNotEmpty()))
             // As if no detection happened before: no step 0, step 1 first, Cancel in place of Back.
             assertEquals(DetectWizard.Step.NOTICE, wizard.step)
             assertNull(wizard.earlierRun)

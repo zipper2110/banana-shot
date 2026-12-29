@@ -22,6 +22,8 @@ import org.litvin.i18n.DisplayFormats
  * A label that shows its text on as many lines as necessary.
  * [wrapWidth] is the width for the preferred size, because the start panel has a fixed width.
  * The label paints the lines for its real width.
+ * [words]: a name, which breaks only between words ([ProjectsUi.wrapWords]). A word that is cut with "…" shows the full
+ * text in the tooltip.
  */
 internal class WrapLabel(
     text: String,
@@ -29,16 +31,25 @@ internal class WrapLabel(
     private val color: Color,
     private val wrapWidth: Int,
     private val lineFactor: Float = 1.4f,
+    private val words: Boolean = false,
 ) : JLabel(text) {
     init {
         font = textFont
         foreground = color
         alignmentX = Component.LEFT_ALIGNMENT
+        if (words) javax.swing.ToolTipManager.sharedInstance().registerComponent(this)
     }
 
     private fun lineHeight() = ProjectsUi.lineHeight(textFont, lineFactor)
 
-    private fun lines(width: Int) = ProjectsUi.wrap(text.orEmpty(), textFont, width.toFloat())
+    internal fun lines(width: Int) =
+        if (words) ProjectsUi.wrapWords(text.orEmpty(), textFont, width.toFloat()) else ProjectsUi.wrap(text.orEmpty(), textFont, width.toFloat())
+
+    /** True when a word of the text does not fit in a line, so that a line ends with "…". */
+    internal val cut: Boolean
+        get() = words && lines(if (width > 0) width else wrapWidth).joinToString(" ").count { it == '…' } > text.orEmpty().count { it == '…' }
+
+    override fun getToolTipText(event: java.awt.event.MouseEvent?): String? = if (cut) text else super.getToolTipText(event)
 
     override fun getPreferredSize(): Dimension =
         Dimension(wrapWidth, ceil(lines(wrapWidth).size * lineHeight()).toInt())
@@ -111,6 +122,7 @@ internal class CurrentProjectCard(
                 Palette.FG,
                 innerWidth - tag.preferredSize.width - 8,
                 1.3f,
+                words = true,
             ).apply { name = "projects-current-name" }
             add(shifted(JPanel(BorderLayout(8, 0)).apply {
                 isOpaque = false

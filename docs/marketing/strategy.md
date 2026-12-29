@@ -28,7 +28,10 @@ real numbers from the cockpit when you have them.
 
 ### What helps adoption
 
-- It is free, with no account, no ads, and no watermark.
+- It is free, with no account and no ads. From 2.1.0, a video with points
+  that the automatic detection found has a small watermark (B-101). It
+  helps more people find the app. The user can turn it off at any time, for
+  free.
 - It solves one clear problem: a 2-hour recording becomes a 30-minute video
   with a score.
 - The competitors are mostly phone apps with AI and a subscription.
@@ -65,6 +68,107 @@ real numbers from the cockpit when you have them.
   test it.
 - Measured on 2026-10-08: a 50 GB 4K 60fps file opens in about 1 second.
   The home page and the FAQ say this now.
+
+### Edit on the computer, not on the phone (the author, 2026-12-20)
+
+Two more advantages of editing a match on a computer:
+
+1. **Long jobs do not slow down, and they do not drain a battery.** On a
+   phone, the processing of a full match takes a long time. When you lock
+   the screen, the job continues more slowly in the background, so it
+   takes even longer. It also drains the phone battery. On a computer, the
+   job runs at full speed while you do other work.
+2. **A large screen shows each point clearly.** A phone screen is small,
+   so it is hard to see what happens on the court. A fault or a let is
+   easy to miss on a phone. On a computer screen, you can see each point
+   and check each call.
+
+- Use these points as general facts about phones and computers. Do not
+  say that a specific app is slow or drains the battery before you test
+  it.
+- Illustration idea (the author, 2026-12-20): a generic phone editor
+  screen, made from a real rally-cut app screen but with no app name, no
+  logo, and no real match footage. It shows how small the video is on a
+  phone. Measured on that real screen (2026-12-20): the video takes about
+  21 % of the screen (825 x 463 of 899 x 2000 px). The far player is about
+  70 px tall on a 2000 px screen, which is about 5 mm on a 6-inch phone.
+  The lists, tabs and buttons take the rest of the screen.
+- The author's own test (2026-12-20): one phone rally-cut app played the
+  author's 4K 60fps match with some lag. This is one test on one phone.
+  Do not name the app or say this in public as a fact about it.
+- Decision (the author, 2026-12-20): first make a guide on the site that
+  compares when to edit on the phone and when on the computer. The
+  illustration waits. The guide is fair to the phone. The author's points:
+  - **Use the phone** when you are on the go and do not have your
+    computer with you. Then it is the phone or nothing.
+  - **Use the computer** when the phone is not powerful. The conversion
+    and the detection can take a long time on some phones.
+  - **Use the computer** when you record with an action camera or another
+    device that is not a phone. That device cannot run the app, or cannot
+    run it smoothly.
+  - **Use the computer** when the phone has little free space. You move
+    the files to the computer to free the phone. Then the video is
+    already on the computer, so you edit it there.
+  - **Use the computer** for fast edits with the keyboard and the mouse.
+    BananaShot has full hotkey support. You can make most edits with the
+    keys, so you do not move to the mouse or look for a button in the UI.
+    The guide shows this with BananaShot as the example. Before the guide
+    is public, check the hotkey list in the app, so that the text claims
+    only the edits that have a key.
+  - **Use the phone** to share one point with friends right after the
+    match (agreed by the author, 2026-12-20).
+  - **For the full match, the phone is not faster.** The author's own
+    test on one phone app (2026-12-20): the conversion of the 4K match to
+    1080p took about 1 hour. The rally detection took about 1 more hour.
+    Then the review and the checks were manual work in a small phone UI.
+    This is slower than on the computer, because of the small screen.
+    Do not name the app. In the guide, say only that a full match can
+    take hours on a phone before the review starts, as one test on one
+    phone.
+  - **Use the computer, and your phone stays free** (agreed by the
+    author, 2026-12-20). While the computer does the long job, you use
+    the phone for work and for other things. The edit puts no limit on
+    your normal life.
+  - **A tablet is a hybrid** (agreed by the author, 2026-12-20). It sits
+    between the phone and the computer, and it is not always the best of
+    both. It has a bigger screen, and some tablets have a keyboard and a
+    mouse. But you must copy the files to the tablet first, and that
+    takes time. Its storage is often not large, so a full archive of your
+    matches is hard to keep there. Write this as a fair view, not as a
+    fixed rule: tablets are different.
+  - **Use the phone** when you do not have a computer at all (the author,
+    2026-12-20). In many countries and families, there is no computer.
+    So the phone cases are: no computer, on the go, and one point to
+    share now.
+  - **The big screen point is about the ball and the lines** (the author,
+    2026-12-20), not the far player: we mostly watch the ball. On a phone,
+    the ball and the lines are hard to see, so it is hard to tell if a
+    ball is in or out, or where the ball is. Say "see clearly", not "see
+    each call".
+  - **Moving through a long video is hard on a phone** (the author's
+    experience, 2026-12-20). A match video is long, and the author has not
+    seen a phone UI that lets you move freely through the video and jump
+    between rallies. On a computer you can do this with the timeline and
+    the keys. Do not say that no phone app can do this.
+  - **The goal of the guide** (the author, 2026-12-20). The reader looks
+    at the alternatives and has not decided. At the end, the reader is
+    informed and sees the strong sides of editing on the computer
+    clearly, so the reader can make an informed choice. Each part of the
+    guide must help this goal.
+  - **Use the phone** also when you do not want to move the video to the
+    computer (the author, 2026-12-20).
+  - **Hotkeys, not a key list** (the author, 2026-12-20). Say that the
+    hotkeys make the edits fast. Do not list each hotkey: a reader who
+    does not use the app yet gets no use from the list.
+  - **Screen space** (the author, 2026-12-20). A laptop screen or a
+    monitor gives you a lot of screen space, so you do not strain to see
+    each detail. Show this with an illustration: simple layouts of a
+    14-inch laptop, a 24-inch monitor, a normal phone, a large phone (and
+    a tablet), each with the video diagonal in cm and inches, the
+    percentage of the screen that the video covers, and the size of the
+    ball in mm and in pixels.
+  - **Not in the guide** (the author, 2026-12-20): many matches, all your
+    matches in one place (an archive), and the upload of the full match.
 
 ### What blocks adoption
 
@@ -121,6 +225,47 @@ real scoreboard. Free, on your PC, and no AI to fix."
   to "why must I mark the points myself?".
 - Do not use "manual" alone. It sounds slow. Use "you decide each cut, with
   one key".
+
+### Automatic help, with the user in control (the author, 2026-12-17)
+
+The author's view of smart features. Use it for all texts about the
+automatic detection: the site, the app, the guides and the posts.
+
+- No smart feature is 100 % right, and none will be. A smart feature makes
+  judgments, and a judgment is sometimes wrong. A tricky video or a special
+  case can make it fail.
+- So a good app is "simple at its core": a base that the user can see,
+  understand, check and adjust, and that does what the user says. The
+  smart part sits on top of this base.
+- The smart part saves time and effort. That is its value. But the user can
+  always correct it, and the user can skip it completely and do the work
+  with the simple base.
+- Do not trust a smart result without a check. Our users want correct and
+  complete rallies and a correct score; most of them do not accept missing
+  rallies or a wrong score. A short check is a small price for the time
+  that the automatic part saves. The app makes this check as easy as
+  possible: the results are visible and easy to adjust.
+- Words: call it "automatic detection", "auto detection" or "rally
+  detection". Do not present it as "AI". The word "AI" can appear in a few
+  places (for example a FAQ answer or a search-facing sentence) to help
+  people who search with that word, but it is not the name of the feature.
+- Message to the visitor: you are in control. You can use the automatic
+  detection to save time, check its result quickly, fix what it got wrong,
+  or not use it at all.
+- The detection makes our position stronger, not weaker (the author,
+  2026-12-17). The old message ("no AI to fix") was fully true without the
+  detection, and its base stays true: the same simple, controlled app is
+  still there, and it goes nowhere. Now the user can choose the way: the
+  old, fully controlled way, or the new automatic way, with the tools to
+  see, check and adjust each result. The user can opt out at any time.
+  This is the right way to have automatic help: it is easy to fix, and it
+  is not required. Present this choice as a strength, and keep the first
+  vision: the user is in control, each cut is where the user wants it, and
+  the score is correct.
+- Texts to change before the detection ships: the pitch above ("no AI to
+  fix") and the home page section "No AI involved" (it says that the app
+  runs no AI model). Rewrite them in the spirit of the item above; do not
+  drop the message, extend it.
 
 ## 4. User groups (portraits)
 
@@ -339,6 +484,9 @@ to the first 10.
 
 ### Tactic 4: one honest Reddit post on r/10s
 
+- Stopped (the author, 2026-12-22): the author asked the r/10s moderators,
+  and they do not allow posts about the app. Do not make the post below on
+  r/10s, and do not hide the app in another type of post.
 - Before the post: take part in r/10s for 1 to 2 weeks. Answer questions
   about recording and gear.
 - The post: your story, one 30-second clip or a link to your match video,
@@ -471,6 +619,8 @@ Tactics 1 and 2 alone can give 5 users in one or two weeks.
       phone", "How to cut the dead time from a match video".
 - [ ] Add the app to AlternativeTo, the Microsoft Store, winget, and 2 or 3
       software catalogs. AlternativeTo: submitted on 2026-10-18 (`seo.md`).
+      Microsoft Store: in the Store since 2026-12-29
+      (`microsoft-store/README.md`).
 - [ ] Open the social accounts of B-34 (YouTube and Instagram first) when
       you can answer messages there.
 - [ ] Post a "Show HN" with the technical story.

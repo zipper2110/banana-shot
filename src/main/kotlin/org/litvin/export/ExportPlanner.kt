@@ -4,12 +4,14 @@ import org.litvin.ExportPreset
 import org.litvin.OverlaySpan
 import org.litvin.RenderJob
 import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
 import org.litvin.CommentOverlaySpan
 import org.litvin.points.CommentV1
 import org.litvin.points.EdlIO
 import org.litvin.points.EdlV1
+import org.litvin.points.PointOverlaps
 import org.litvin.points.PointV1
 import org.litvin.projects.ProjectManifestV1
 import org.litvin.scoring.ScoreV1
@@ -39,9 +41,14 @@ data class ExportPointSummary(
     val favoriteCount: Int,
     val totalMs: Long,
     val favoriteTotalMs: Long,
-    /** Points that an "Only points" export keeps: no empty or overlapping points. */
+    /** Points that an "Only points" export keeps: no empty points. */
     val validPointCount: Int = pointCount,
     val validTotalMs: Long = totalMs,
+    /**
+     * The user (2026-12-17): the pairs of point numbers (1-based, in start order of the valid points) that overlap. The
+     * export keeps both points of a pair, so the video shows the shared part two times.
+     */
+    val overlaps: List<Pair<Int, Int>> = emptyList(),
 )
 
 data class ExportReadiness(
@@ -94,21 +101,19 @@ data class ExportRenderPlanRequest(
     val includeServeClips: Boolean = false,
     /** The point filter of a paid export (B-69). Only a project in advanced mode uses it. */
     val pointFilter: PointFilter = PointFilter.NONE,
+    /** Writes each point to its own file in the folder [outputPath] (B-91). Only an export of points uses it. */
+    val separateVideos: Boolean = false,
 )
 
 object ExportPlanner {
+    /**
+     * The points with video, in start order. The user (2026-12-17): two points that overlap both stay, and each clip is
+     * complete. Before, the export skipped the later point with no word. The Export tab tells about the overlaps
+     * ([ExportPointSummary.overlaps]).
+     */
     fun validateEdl(raw: EdlV1?): List<PointV1> {
         if (raw == null) return emptyList()
-        val points = raw.points.sortedBy { it.startMs }
-        val keeps = ArrayList<PointV1>()
-        var lastEnd = -1
-        for (point in points) {
-            if (point.startMs >= point.endMs) continue
-            if (lastEnd >= 0 && point.startMs < lastEnd) continue
-            keeps += point
-            lastEnd = point.endMs
-        }
-        return keeps
+        return raw.points.filter { it.startMs < it.endMs }.sortedWith(compareBy({ it.startMs }, { it.endMs }))
     }
 
     /**
@@ -136,6 +141,7 @@ object ExportPlanner {
             favoriteTotalMs = validFavorites.sumOf { (it.endMs - it.startMs).toLong() },
             validPointCount = validPoints.size,
             validTotalMs = validPoints.sumOf { (it.endMs - it.startMs).toLong() },
+            overlaps = PointOverlaps.pairs(validPoints).map { (a, b) -> a + 1 to b + 1 },
         )
     }
 
@@ -221,6 +227,10 @@ object ExportPlanner {
         }
     }
 
+    /** The extension of an output file of [preset], without a period. */
+    fun outputExtension(preset: ExportPreset): String =
+        preset.container?.format?.lowercase()?.removePrefix(".") ?: "mp4"
+
     fun ensureExtension(file: File, defaultExtNoDot: String = "mp4"): File {
         val safeName = file.name.trim().trimEnd('.')
         if (safeName.isEmpty()) return File(file.parentFile, "export.$defaultExtNoDot")
@@ -297,6 +307,7 @@ object ExportPlanner {
             clips = ExportClips.of(request.edl, request.score, request.includeServeClips, request.pointFilter),
         )
         val effectiveIdleTrim = effectiveIdleTrim(request.idleTrim, keptPoints)
+        val separate = request.separateVideos && effectiveIdleTrim
         // Only a full video export uses the trim of the video (B-62). Its overlays move back by the trim start.
         val trim = if (effectiveIdleTrim) null else ExportTrim.of(request.adjustments, request.sourceDurationMs)
         val overlayTimeline = if (request.includeScoreboard) {
@@ -317,6 +328,7 @@ object ExportPlanner {
                 keptPoints = keptPoints,
                 idleTrim = effectiveIdleTrim,
             ).let { spans -> trim?.comments(spans) ?: spans }
+                .let { spans -> if (separate) SeparateVideos.commentsInsidePoints(spans, keptPoints) else spans }
         } else {
             emptyList()
         }
@@ -352,6 +364,21 @@ object ExportPlanner {
             outputDurationMs?.let { ExportVideoOptions.estimatedBytes(bitrateK, it) }
         }
 
+        val exportedPoints = if (effectiveIdleTrim) keptPoints else allValidPoints
+        val watermarkCorner = if (request.score.scoreboard.showWatermark && WatermarkPlace.hasDetectedPoint(exportedPoints, trim)) {
+            WatermarkPlace.corner(
+                boards = overlayTimeline,
+                settings = request.score.scoreboard,
+                comments = commentOverlayTimeline,
+                hasReplayBadge = replays.any { !it.badgeText.isNullOrBlank() },
+                videoMs = videoDurationMs,
+                width = request.resolution.displayWidth,
+                height = request.resolution.height,
+            )
+        } else {
+            null
+        }
+
         val job = RenderJob(
             projectId = request.manifest?.id,
             projectName = request.manifest?.name,
@@ -379,6 +406,17 @@ object ExportPlanner {
             adjustments = request.adjustments,
             videoLanguage = request.videoLanguage.code,
             replays = replays,
+            separateVideos = if (separate) {
+                SeparateVideos.of(
+                    projectName = request.manifest?.name ?: File(request.sourcePath).nameWithoutExtension,
+                    extension = outputExtension(request.preset),
+                    allValidPoints = allValidPoints,
+                    keptPoints = keptPoints,
+                )
+            } else {
+                null
+            },
+            watermarkCorner = watermarkCorner,
         )
 
         return ExportRenderPlan(

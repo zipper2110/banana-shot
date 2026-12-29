@@ -151,7 +151,7 @@ class PointsScoringServeTest {
     }
 
     @Test
-    fun `a point that wins a table tennis game shows the GAME badge`() {
+    fun `a point that wins a table tennis game gives a game row and no badge`() {
         // Game to 11: P1 wins 11 points in a row.
         val points = (1..11).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 2_000) }
         val tt = ScoreV1(
@@ -161,9 +161,12 @@ class PointsScoringServeTest {
         )
         withScoring(tt, points) { _, scoring, _, _, _ ->
             assertNull(scoring.pointMarks("p10")?.milestone)
-            val marks = scoring.pointMarks("p11")!!
-            assertEquals("GAME", marks.milestone)
-            assertTrue(marks.milestoneIsSet, "a table tennis game has the outline badge of a set")
+            assertNull(scoring.pointMarks("p11")?.milestone)                    // the game row shows the end of the game
+            // The engine stores a table tennis game as a set: the Points tab shows it as a game row with the points
+            val mark = scoring.listGameMarks().getValue("p11")
+            assertEquals(org.litvin.ui.tabs.points.detect.ReviewGameMarks.Mark(1, 11, 0), mark)
+            assertEquals(setOf("p11"), scoring.listGameMarks().keys)
+            assertEquals("Game · Dima 11–0", org.litvin.ui.tabs.points.ui.GameRowPaint.text(mark, "Dima"))
         }
     }
 

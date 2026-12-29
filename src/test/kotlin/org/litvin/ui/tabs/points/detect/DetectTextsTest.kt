@@ -23,6 +23,30 @@ class DetectTextsTest {
         DisplayFormats.formatLocale = locale
     }
 
+    /** The progress text of a run: the tooltip of the Detect button in the sidebar (before: the Points tab bar). */
+    @Test
+    fun `the run text has the percent`() {
+        I18n.install(Messages.english())
+        assertEquals("Detecting points · 0 %", DetectTexts.runButton(0.0))
+        assertEquals("Detecting points · 37 %", DetectTexts.runButton(0.379))
+        assertEquals("Detecting points · 100 %", DetectTexts.runButton(1.2))
+        assertEquals("Detect points", DetectTexts.DETECT)
+    }
+
+    @Test
+    fun `the few-courts warning of the runner gets the catalog text with the counts`() {
+        val warning = "${org.litvin.autodetect.rough.OnnxRoughRunner.FEW_COURTS_WARNING} 5 of 49"
+        I18n.install(Messages.english())
+        assertEquals(
+            "The court was found on only 5 of 49 points of this doubles match. Most points have no server and no serve side.",
+            DetectTexts.warning(warning),
+        )
+        I18n.install(Messages.of(AppLanguage.RUSSIAN))
+        assertTrue(DetectTexts.warning(warning).startsWith("Корт найден только в 5 из 49 розыгрышей"))
+        // a start with no counts stays the text of the runner
+        assertEquals(org.litvin.autodetect.rough.OnnxRoughRunner.FEW_COURTS_WARNING, DetectTexts.warning(org.litvin.autodetect.rough.OnnxRoughRunner.FEW_COURTS_WARNING))
+    }
+
     @Test
     fun `the dialog shows all warnings, not only the first one`() {
         val warnings = listOf("No refined court model.", "The shot chain failed on 2 rallies.")

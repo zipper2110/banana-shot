@@ -4,6 +4,8 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   // The timeline shows 10 minutes of the match: 0:36:00 to 0:46:00. 824 px for 600 s.
   var T0 = 2160, T1 = 2760, TRACK_W = 824;
   // [start, end, favorite]. WINNERS has the index of the player who won each point.
@@ -25,14 +27,14 @@
     var rows = POINTS.map(function (p, i) {
       var last = i === POINTS.length - 1;
       return '<div class="ui-row won ui-num' + (last ? " sel" : "") + '" style="--w:' + D.PLAYERS[WINNERS[i]].color + '"><span class="n">' + (FIRST_NUMBER + i) + "</span><span>" + short(p[0]) +
-        '</span><span class="len">' + (p[1] - p[0]) + ' s</span><span class="star">' + (p[2] ? "★" : "") + "</span></div>";
+        '</span><span class="len">' + D.seconds(p[1] - p[0]) + '</span><span class="star">' + (p[2] ? "★" : "") + "</span></div>";
     }).join("");
     var players = [["J. Park", "6", "3", "40"], ["M. Silva", "4", "2", "15"]];
 
     var ui = D.stage(demo,
       D.nav(1) +
       '<div class="ui-video"><img src="/assets/frames/hero.webp" alt="">' +
-        '<div class="sb pos-tl"><div class="sb-title"><i></i><span>CLUB LEAGUE</span></div>' +
+        '<div class="sb pos-tl"><div class="sb-title"><i></i><span>' + tr("CLUB LEAGUE") + "</span></div>" +
         players.map(function (p, i) {
           return '<div class="sb-row' + (i === 0 ? " lead" : "") + '"><span class="sb-name"><b style="background:' + D.PLAYERS[i].color + '"></b>' + p[0].toUpperCase() +
             '</span><span class="sb-set">' + p[1] + '</span><span class="sb-games">' + p[2] + '</span><span class="sb-pts"><span>' + p[3] + "</span></span></div>";
@@ -44,13 +46,13 @@
       '<div class="ui-side">' +
         D.pointHead(FIRST_NUMBER + POINTS.length - 1, 74, false) +
         D.listHead(74, 9, 6) +
-        '<div class="ui-thead"><span>#</span><span>Start</span><span style="text-align:right">Length</span><span></span></div>' +
+        D.rowsHead() +
         '<div class="ui-rows">' + rows + "</div>" +
         D.pointsFoot() +
       "</div>" +
       '<div class="ui-tl">' +
         '<div class="ui-ruler">' + ruler + "</div>" +
-        '<span class="ui-gut" style="top:47px">MARKS</span><span class="ui-gut" style="top:84px">VIDEO</span>' +
+        D.gutter(tr("MARKS"), tr("VIDEO")) +
         '<div class="ui-marks">' + marks + '</div><div class="ui-vtrack"></div>' +
         '<div class="ui-ph" style="left:' + (76 + x(NOW)) + 'px"></div>' +
       "</div>",

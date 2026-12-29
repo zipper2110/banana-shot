@@ -8,6 +8,7 @@ import org.litvin.ui.commons.ThemeSwitch
 import org.litvin.ui.commons.SwingUserDialogService
 import org.litvin.ui.commons.UserDialogService
 import org.litvin.ui.commons.applyDarkScrollbar
+import org.litvin.media.SourceFormats
 import org.litvin.ui.tabs.projects.components.DeleteProjectDialog
 import org.litvin.ui.tabs.projects.components.NewProjectDialog
 import org.litvin.ui.tabs.projects.components.NewProjectEditor
@@ -34,6 +35,7 @@ import java.awt.CardLayout
 import java.awt.Component
 import java.awt.Container
 import java.awt.Dimension
+import java.awt.Graphics
 import java.awt.Rectangle
 import java.io.File
 import javax.swing.BorderFactory
@@ -46,6 +48,7 @@ import javax.swing.JScrollPane
 import javax.swing.ScrollPaneConstants
 import javax.swing.Scrollable
 import org.litvin.i18n.tr
+import kotlin.math.ceil
 
 /**
  * Passive Swing view for the Projects tab.
@@ -64,17 +67,15 @@ class SwingProjectsPanel(
     private val videosViewer: ProjectVideosViewer = ProjectVideosDialog,
     /** A150: true when this PC has the automatic detection: the New project window offers "Create and detect points". */
     private val offerDetection: () -> Boolean = { false },
+    /** The one-time hints (the New project window has one). */
+    private val hints: org.litvin.ui.commons.HintController = org.litvin.ui.commons.HintController.NONE,
 ) : JPanel(BorderLayout()), ProjectsView {
-    private val startPanel = StartPanel(onImportNewMatch = { presenter.onIntent(ProjectsIntent.ImportNewMatch) })
+    private val startPanel = StartPanel(onImportNewMatch = { if (!openLocked()) presenter.onIntent(ProjectsIntent.ImportNewMatch) })
     private val rows = RowsPanel()
     private val listCards = CardLayout()
     private val listArea = JPanel(listCards).apply { isOpaque = false }
     private val emptyListSlot = JPanel(BorderLayout()).apply { isOpaque = false }
-    private val hint = JLabel(tr("projects.list.hint")).apply {
-        name = "projects-list-hint"
-        font = ProjectsUi.font(12f)
-        foreground = Palette.FG_3
-    }
+    private val hint = HintLabel(tr("projects.list.hint")).apply { name = "projects-list-hint" }
     private val paginationBar = ProjectsPaginationBar(
         onPrevious = { presenter.onIntent(ProjectsIntent.GoToPage(lastState.currentPage - 1)) },
         onNext = { presenter.onIntent(ProjectsIntent.GoToPage(lastState.currentPage + 1)) },
@@ -83,6 +84,12 @@ class SwingProjectsPanel(
     private var shownCurrentProject: ProjectCardState? = null
 
     var onProjectOpened: ((String) -> Unit)? = null
+
+    /**
+     * True while the app opens no other project (the run lock: a detection runs). Then the New project window and the
+     * open of a project do nothing.
+     */
+    var openLocked: () -> Boolean = { false }
 
     /** A150: after [onProjectOpened] of a project that the user created with "Create and detect points". */
     var onStartDetection: (() -> Unit)? = null
@@ -161,6 +168,7 @@ class SwingProjectsPanel(
                             parent = dialog,
                         )
                     },
+                    hints = hints,
                 )?.let { request ->
                     presenter.onIntent(
                         ProjectsIntent.CreateProject(
@@ -209,6 +217,7 @@ class SwingProjectsPanel(
             add(title)
             add(Box.createHorizontalStrut(10))
             add(hint)
+            add(Box.createHorizontalStrut(14))
             add(Box.createHorizontalGlue())
             add(paginationBar)
             add(Box.createVerticalStrut(30))
@@ -219,6 +228,7 @@ class SwingProjectsPanel(
                     foreground = Palette.FG_3
                     // A few pixels more than the measured text, so that the last letter is never cut.
                     preferredSize = Dimension(preferredSize.width + 4, preferredSize.height)
+                    minimumSize = preferredSize
                     maximumSize = preferredSize
                 })
                 add(Box.createHorizontalStrut(8))
@@ -304,7 +314,7 @@ class SwingProjectsPanel(
             isCurrent = isCurrent(project),
             onRename = { renameProject(project) },
             onDelete = { deleteProject(project) },
-            onOpen = { presenter.onIntent(ProjectsIntent.OpenProject(project.path)) },
+            onOpen = { if (!openLocked()) presenter.onIntent(ProjectsIntent.OpenProject(project.path)) },
             onShowVideos = { showVideos(project) },
         )
     }
@@ -344,7 +354,11 @@ class SwingProjectsPanel(
      */
     private fun showFormatWarning(effect: ProjectsViewEffect.ShowFormatWarning) {
         val requestSupport = onRequestFormatSupport
-        val message = tr("projects.formats.text", "project" to effect.projectName)
+        val message = tr(
+            "projects.formats.text",
+            "project" to effect.projectName,
+            "differences" to effect.differences.joinToString("\n", transform = ::formatDifferenceText),
+        )
         if (requestSupport == null) {
             dialogs.showWarning(this, message, tr("projects.formats.title"))
             return
@@ -357,6 +371,23 @@ class SwingProjectsPanel(
             cancelLabel = tr("common.close"),
         )
         if (send) requestSupport(tr("projects.formats.report", "formats" to effect.report))
+    }
+
+    /** One line of the format warning (B-100), for example "Picture size: 1920×1080 (A.MP4), 3840×2160 (the other files)". */
+    private fun formatDifferenceText(difference: SourceFormats.Difference): String {
+        val property = when (difference.property) {
+            SourceFormats.Property.SIZE -> tr("projects.formats.size")
+            SourceFormats.Property.PIXEL_SHAPE -> tr("projects.formats.pixelShape")
+            SourceFormats.Property.ROTATION -> tr("projects.formats.rotation")
+            SourceFormats.Property.PIXEL_FORMAT -> tr("projects.formats.pixelFormat")
+            SourceFormats.Property.CODEC -> tr("projects.formats.codec")
+        }
+        val values = difference.values.joinToString(", ") { value ->
+            val names = value.fileNames.take(MAX_WARNING_NAMES).joinToString(", ") +
+                if (value.fileNames.size > MAX_WARNING_NAMES) ", …" else ""
+            tr("projects.formats.value", "value" to value.text, "files" to if (value.most) tr("projects.formats.others") else names)
+        }
+        return tr("projects.formats.difference", "property" to property, "values" to values)
     }
 
     private fun chooseSourceVideos(
@@ -390,6 +421,41 @@ class SwingProjectsPanel(
         container.repaint()
     }
 
+    /**
+     * The hint next to the title of the list. It is the only part of the head that can be narrower than its text: a long
+     * language in a narrow window shows it on two lines. Thus the page buttons and the themes are never cut. When two
+     * lines are not sufficient, the hint does not show: the tooltip of the Open button tells the same.
+     */
+    private class HintLabel(text: String) : JLabel(text) {
+        init {
+            font = ProjectsUi.font(12f)
+            foreground = Palette.FG_3
+        }
+
+        override fun getPreferredSize() = Dimension(ceil(ProjectsUi.textWidth(text, font)).toInt() + 2, LINE * 2)
+        override fun getMaximumSize() = preferredSize
+        override fun getMinimumSize() = Dimension(minOf(MIN_WIDTH, preferredSize.width), LINE * 2)
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = ProjectsUi.smooth(g)
+            try {
+                val lines = ProjectsUi.wrapWords(text, font, width.toFloat())
+                if (lines.size > 2) return
+                val top = (height - lines.size * LINE) / 2f
+                lines.forEachIndexed { index, line ->
+                    ProjectsUi.drawText(g2, line, font, foreground, 0f, top + index * LINE, LINE.toFloat())
+                }
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        private companion object {
+            const val LINE = 16
+            const val MIN_WIDTH = 80
+        }
+    }
+
     /** The rows of the table, one under the other. The rows are as wide as the viewport. */
     private class RowsPanel : JPanel(), Scrollable {
         init {
@@ -405,6 +471,8 @@ class SwingProjectsPanel(
     }
 
     private companion object {
+        /** The most file names for one value in the format warning. */
+        const val MAX_WARNING_NAMES = 3
         const val CARD_TABLE = "table"
         const val CARD_EMPTY = "empty"
     }

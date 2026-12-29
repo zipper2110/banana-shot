@@ -21,9 +21,20 @@ internal data class TextRun(val text: String, val font: Font, val color: Color)
  */
 internal open class WrapText(
     runs: List<TextRun>,
-    private val lineFactor: Float = 1.5f,
+    lineFactor: Float = 1.5f,
     var wrapWidth: Int = 360,
 ) : JComponent(), HeightForWidth {
+    /**
+     * The line height as a factor of the largest font size. A change does not revalidate: a parent that sets it while
+     * it lays out (the density of a card) lays out again itself.
+     */
+    var lineFactor: Float = lineFactor
+        set(value) {
+            if (field == value) return
+            field = value
+            repaint()
+        }
+
     constructor(text: String, font: Font, color: Color, lineFactor: Float = 1.5f, wrapWidth: Int = 360) :
         this(listOf(TextRun(text, font, color)), lineFactor, wrapWidth)
 
@@ -38,6 +49,9 @@ internal open class WrapText(
         }
 
     private var pieces = split(runs)
+
+    /** True: each line is in the middle of the width (text-align: center). */
+    var centered = false
 
     /** The plain text, for tests and the accessibility name. */
     open val text: String get() = runs.joinToString("") { it.text }
@@ -119,7 +133,7 @@ internal open class WrapText(
         val g2 = UiKit.smooth(g)
         try {
             lines(width).forEachIndexed { index, line ->
-                var x = 0f
+                var x = if (centered) (width - UiKit.textWidth(line.joinToString("") { it.text }.trimEnd(), line.firstOrNull()?.run?.font ?: font)) / 2f else 0f
                 line.forEach { piece ->
                     UiKit.drawText(g2, piece.text, piece.run.font, piece.run.color, x, index * lineHeight, lineHeight)
                     x += piece.width

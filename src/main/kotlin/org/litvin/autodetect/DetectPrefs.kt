@@ -11,8 +11,12 @@ import java.io.File
 class DetectPrefs(private val appDataRoot: File) {
     private val logger = KotlinLogging.logger {}
 
-    /** The settings that the user used last. */
-    fun loadSettings(): DetectSettings = DetectSettings.load(appDataRoot)
+    /**
+     * The settings that the user used last. With no saved settings: the defaults with the clip times of a new user
+     * ([DetectSettings.NEW_USER_PAD_BEFORE_MS], [DetectSettings.NEW_USER_PAD_AFTER_MS]). A saved value stays, also 0.
+     */
+    fun loadSettings(): DetectSettings = DetectSettings.loadSaved(appDataRoot)
+        ?: DetectSettings(padBeforeMs = DetectSettings.NEW_USER_PAD_BEFORE_MS, padAfterMs = DetectSettings.NEW_USER_PAD_AFTER_MS)
 
     fun saveSettings(settings: DetectSettings) {
         runCatching { DetectSettings.save(appDataRoot, settings) }.onFailure { logger.warn(it) { "Detection settings not saved" } }

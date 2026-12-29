@@ -72,7 +72,8 @@ JAVA_FEATURE="$(sed -n 's/^JAVA_VERSION="\([0-9]*\).*/\1/p' "$HOME_DIR/release")
 [[ -n "$JAVA_FEATURE" ]] || fail "The runtime release file has no valid JAVA_VERSION."
 MODULES="$("$JAVA" --list-modules | sed 's/@.*//')"
 # java.net.http: the request of the rules file. On macOS, the KeychainStore is in java.base.
-for module in java.base java.net.http java.desktop; do
+# java.management and jdk.management: the RAM of the Detect computer check (SystemFacts).
+for module in java.base java.net.http java.desktop java.management jdk.management; do
   grep -qx "$module" <<<"$MODULES" || fail "The bundled runtime (JDK $JAVA_FEATURE) has no module $module."
 done
 if grep -qx "jdk.crypto.mscapi" <<<"$MODULES"; then
@@ -87,6 +88,8 @@ for option in "jna.nounpack=true" 'jna.boot.library.path=$APPDIR/../natives/maco
   'flatlaf.nativeLibraryPath=$APPDIR/../natives/macos-arm64/java'; do
   grep -qxF "java-options=-D$option" "$CFG" || fail "The launcher has no option -D$option."
 done
+grep -qxF "java-options=--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED" "$CFG" \
+  || fail "The launcher has no option --add-exports for com.apple.eawt.event (the trackpad pinch zoom)."
 FEEDBACK="$(property bananashot.feedback.endpoint)"
 if [[ -n "$FEEDBACK" ]]; then
   [[ "$FEEDBACK" =~ ^https://[^/@?#[:space:]]+(/[^?#[:space:]]*)?/v1/feedback$ ]] \
@@ -94,7 +97,7 @@ if [[ -n "$FEEDBACK" ]]; then
 elif ! $ALLOW_NO_FEEDBACK; then
   fail "The app bundle has no feedback endpoint. Give --feedback-endpoint to build-app-image.sh."
 fi
-EXPECTED_NOTICE_VERSION="3"
+EXPECTED_NOTICE_VERSION="4"
 ANALYTICS_ENDPOINT="$(property bananashot.analytics.endpoint)"
 ANALYTICS_PRIVACY_URL="$(property bananashot.analytics.privacyUrl)"
 ANALYTICS_NOTICE="$(property bananashot.analytics.noticeVersion)"
@@ -124,11 +127,18 @@ done
 # --- Native files and JAR files ----------------------------------------------------------------
 NATIVES="$CONTENTS/natives/macos-arm64"
 for path in mpv/libmpv.dylib mpv/libmpv.2.dylib mpv/libMoltenVK.dylib ffmpeg/bin/ffmpeg ffmpeg/bin/ffprobe \
-  java/libjnidispatch.jnilib java/libflatlaf-macos-arm64.dylib models/dinov2_s14_252x448.onnx \
-  models/rally_basedelta.json onnxruntime/libonnxruntime.dylib onnxruntime/libonnxruntime4j_jni.dylib \
-  onnxruntime/ThirdPartyNotices.txt; do
+  java/libjnidispatch.jnilib java/libflatlaf-macos-arm64.dylib onnxruntime/libonnxruntime.dylib \
+  onnxruntime/libonnxruntime4j_jni.dylib onnxruntime/ThirdPartyNotices.txt; do
   [[ -e "$NATIVES/$path" ]] || fail "The native file is missing: $NATIVES/$path"
 done
+# The model files of the Rough level and of the serve step: each file of roughModels in native-dependencies.json.
+MODELS_MANIFEST="$ROOT/distribution/macos/native-dependencies.json"
+models=0
+while name="$(plutil -extract "roughModels.files.$models.name" raw -o - "$MODELS_MANIFEST" 2>/dev/null)"; do
+  [[ -e "$NATIVES/models/$name" ]] || fail "The model file is missing: $NATIVES/models/$name"
+  models=$((models + 1))
+done
+[[ "$models" -gt 0 ]] || fail "The manifest has no roughModels files: $MODELS_MANIFEST"
 for jar in "$CONTENTS/app"/*.jar; do
   # A variable, not a pipe: with pipefail, "unzip | grep -q" fails when grep stops early, and the check then misses
   # the file.

@@ -4,6 +4,7 @@ import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.ColorTimeline
+import org.litvin.adjustments.TrimRange
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.relativeSeekDeltaMs
@@ -15,6 +16,7 @@ import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.MessageKind
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SIDE_PANEL_WIDTH
+import org.litvin.ui.commons.SharedPlayhead
 import org.litvin.ui.commons.HeaderTabs
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.tabs.adjustments.presenter.AdjustSection
@@ -46,6 +48,8 @@ import org.litvin.i18n.tr
  * sub-tabs. It shows the change points of the open sub-tab, because each sub-tab has its own change points (B-47).
  * The trim has no change points, so the Trim sub-tab hides the card. On the Trim sub-tab, the [TrimTimeline] under
  * the video replaces the seek bar: it shows the whole source with drag handles for the trim and the points (B-62).
+ * With a trim, the seek bar of the Colors and Transform sub-tabs shows only the trimmed part, as the Points timeline
+ * does (the user, 2026-12-28). The seeks stay in it, and the playhead moves into it when such a sub-tab opens.
  *
  * On the Colors sub-tab, the video shows the result. While the user holds the left mouse button on the video,
  * the preview shows the original colors. On the Transform sub-tab, the player shows the rotated full frame, and
@@ -56,6 +60,8 @@ import org.litvin.i18n.tr
 class SwingAdjustVideoPanel(
     private val player: SwingMediaPlayer,
     private val presenter: AdjustVideoPresenter = DefaultAdjustVideoPresenter(),
+    /** The last video position of the project, which this tab shares with the Points tab. All sub-tabs use one player. */
+    private val sharedPlayhead: SharedPlayhead = SharedPlayhead(),
 ) : JPanel(BorderLayout()), AdjustVideoView, AutoCloseable {
     private val closed = AtomicBoolean(false)
     private var pendingMediaFile: File? = null
@@ -230,8 +236,13 @@ class SwingAdjustVideoPanel(
 
     fun onActivated() {
         presenter.onActivated()
+        reportDuration()
         ensurePlayerLoaded()
         player.activatePreview("adjust video activated")
+        // The user, 2026-12-16: the video shows the frame of the last position of the Points tab, paused
+        sharedPlayhead.position?.let(::showPosition)
+        // The trim can change in the detection wizard while this tab is closed.
+        moveIntoWindow()
         // The nav button keeps the focus after the tab switch and takes Space. The video must have the focus.
         EventQueue.invokeLater { player.component.requestFocusInWindow() }
     }
@@ -239,6 +250,8 @@ class SwingAdjustVideoPanel(
     fun onDeactivated() {
         setShowingOriginal(false)
         player.pause()
+        // The Points tab shows this position (the user, 2026-12-16). A player with no video has no position.
+        if (player.totalDurationMs() > 0L) sharedPlayhead.leave(player.currentTimeMs())
         player.deactivatePreview("adjust video deactivated")
         presenter.onDeactivated()
     }
@@ -268,6 +281,7 @@ class SwingAdjustVideoPanel(
         editor.render(editing)
         applyPreview()
         changePointsCard.render(state.changePoints)
+        renderWindow()
         playbackBar.setMarkers(state.changePointTimes)
         renderTrim()
         reportVideoSize()
@@ -300,6 +314,20 @@ class SwingAdjustVideoPanel(
         }
     }
 
+    /**
+     * Seeks to [ms] in the source video, and moves the playhead of the bars there. On the Colors and Transform
+     * sub-tabs with a trim, the time is in the trim.
+     */
+    private fun showPosition(ms: Long) {
+        val duration = player.totalDurationMs()
+        val target = if (duration > 0L) insideWindow(ms) else SharedPlayhead.clamp(ms, 0L, null)
+        if (target == player.currentTimeMs()) return
+        player.seek(target)
+        trimTimeline.setPlayhead(target)
+        if (duration > 0) playbackBar.setTime(target, duration)
+        presenter.onIntent(AdjustVideoIntent.PlayheadMoved(target))
+    }
+
     /** Shows the controls of [section]. The Transform sub-tab shows the full frame with the crop editor. */
     private fun showSection(section: AdjustSection) {
         if (section == shownSection) return
@@ -317,6 +345,49 @@ class SwingAdjustVideoPanel(
         rightPanel.revalidate()
         leftPanel.revalidate()
         renderTrim()
+        renderWindow()
+        // After this render: the seek tells the presenter the new playhead, and the presenter renders again.
+        if (!trim) EventQueue.invokeLater(::moveIntoWindow)
+    }
+
+    /**
+     * The part of the video that the seek bar shows: the trim on the Colors and Transform sub-tabs, or null for the
+     * full video (the Trim sub-tab, no trim, or a length that the player does not know yet).
+     */
+    private fun barWindow(): TrimRange? {
+        if (section == AdjustSection.TRIM || !TrimRange.isSet(state.adjustments)) return null
+        val duration = player.totalDurationMs()
+        return if (duration > 0L) TrimRange.of(state.adjustments, duration) else null
+    }
+
+    private fun renderWindow() {
+        playbackBar.setWindow(barWindow()?.let { it.startMs..it.endMs })
+    }
+
+    /** The time nearest to [ms] that the seek bar shows, and before the end of the video. */
+    private fun insideWindow(ms: Long): Long {
+        val duration = player.totalDurationMs()
+        if (duration <= 0L) return ms.coerceAtLeast(0L)
+        val inWindow = barWindow()?.nearest(ms) ?: ms
+        return inWindow.coerceIn(0L, duration - 1)
+    }
+
+    /** Seeks into the trim when the playhead is outside it: before the trim to the start, after it to the end. */
+    private fun moveIntoWindow() {
+        if (closed.get() || barWindow() == null) return
+        val now = player.currentTimeMs()
+        val target = insideWindow(now)
+        if (target == now) return
+        player.seek(target)
+        trimTimeline.setPlayhead(target)
+        playbackBar.setTime(target, player.totalDurationMs())
+        presenter.onIntent(AdjustVideoIntent.PlayheadMoved(target))
+    }
+
+    /** Tells the presenter the length of the video, when the player knows it. */
+    private fun reportDuration() {
+        val duration = player.totalDurationMs()
+        if (duration > 0L) presenter.onIntent(AdjustVideoIntent.VideoDurationKnown(duration))
     }
 
     /**
@@ -419,6 +490,10 @@ class SwingAdjustVideoPanel(
                 updatePlayPauseUi()
                 reportVideoSize()
                 renderTrim()
+                reportDuration()
+                renderWindow()
+                // A new video starts at 0. With a trim, the playhead goes to the trim start, as on the Points tab.
+                moveIntoWindow()
             }
         }
     }
@@ -456,12 +531,11 @@ class SwingAdjustVideoPanel(
         player.component.requestFocusInWindow()
     }
 
-    /** Seeks [deltaMs] from the playhead, as the seek buttons of the Points tab do. */
+    /** Seeks [deltaMs] from the playhead, as the seek buttons of the Points tab do. The seek stays in the trim. */
     private fun nudge(deltaMs: Long) {
         val playing = player.status() == PlayerStatus.PLAYING
         val duration = player.totalDurationMs()
-        var target = maxOf(0L, player.currentTimeMs() + relativeSeekDeltaMs(deltaMs, playing))
-        if (duration > 0) target = target.coerceAtMost(duration - 1)
+        val target = insideWindow(maxOf(0L, player.currentTimeMs() + relativeSeekDeltaMs(deltaMs, playing)))
         player.seek(target)
         if (duration > 0) playbackBar.setTime(target, duration)
     }

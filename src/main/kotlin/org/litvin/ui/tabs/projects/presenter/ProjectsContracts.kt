@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.projects.presenter
 
+import org.litvin.media.SourceFormats
 import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.Sport
 import org.litvin.i18n.tr
@@ -126,10 +127,15 @@ sealed class ProjectsViewEffect {
     data class ProjectOpened(val manifestPath: String, val startDetection: Boolean = false) : ProjectsViewEffect()
 
     /**
-     * The video files of the new project have different formats (B-49). The app does not support this yet.
+     * The video files of the new project have different formats (B-49). The app does not support the [differences] yet.
      * [report] has the format of each file, for a feedback report.
      */
-    data class ShowFormatWarning(val projectName: String, val report: String) : ProjectsViewEffect()
+    data class ShowFormatWarning(
+        val projectName: String,
+        val report: String,
+        val differences: List<SourceFormats.Difference> = emptyList(),
+    ) : ProjectsViewEffect()
+
     /** A message box. [warning] is true for an action that the app cannot do now, when nothing failed. */
     data class ShowError(val title: String, val message: String, val warning: Boolean = false) : ProjectsViewEffect()
 }

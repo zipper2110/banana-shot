@@ -28,6 +28,8 @@ internal class MpvCore(
     private val handle: Pointer = run {
         // mpv_create returns null when LC_NUMERIC is not "C" (B-13).
         CNumericLocale.ensure()
+        // On macOS, mpv puts its own icon into the Dock unless MPVBUNDLE is "true".
+        MpvMacDockIcon.ensure()
         lib.mpv_create()
     } ?: error("mpv_create returned null (LC_NUMERIC=${CNumericLocale.current()})")
     private val lock = ReentrantReadWriteLock()

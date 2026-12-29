@@ -64,6 +64,14 @@ data class ImportPlan(
     val detectedServers: Map<String, Int> = emptyMap(),
     /** The clips of the project that this import filled with the data of their rally (A159), with the new auto mark. */
     val updated: List<PointV1> = emptyList(),
+    /**
+     * A197 item 32: the rows that a rule of the run removed ([DetectResult.removedRows]), as declined clips that the
+     * user can bring back in the review. [removedRows] has the index of each in [DetectResult.removedRows].
+     */
+    val removed: List<DeclinedPoint> = emptyList(),
+    val removedRows: List<ImportRow> = emptyList(),
+    /** The gap items of the run ([GapItems]), as records that the review shows. A second import adds none at an item. */
+    val gapItems: List<DeclinedPoint> = emptyList(),
 ) {
     /** The count of the new clips that give a point or a rally (not the fault clips, not the [updated] clips). */
     val rallyCount: Int get() = rows.count { it.pointId != null && !it.updated }
@@ -93,6 +101,16 @@ data class ImportRecord(
      * Null in an old record and for a result with one look: then [swapped] is for all rallies.
      */
     val lookSwaps: List<Boolean>? = null,
+    /**
+     * A197 item 32: the removed rows of the result ([DetectResult.removedRows]) that the import recorded as declined
+     * clips. [ImportRow.rally] is the index in [DetectResult.removedRows].
+     */
+    val removed: List<ImportRow> = emptyList(),
+    /**
+     * The rule of the gap items ([GapItems.RULE]) when this import made them, or null in an old record. With it, the
+     * review shows the gap items of the run in the place of the gap rows that it computes from the points of now.
+     */
+    val gapRule: String? = null,
 ) {
     /** True when player 1 of the detection is player 2 of the project in [rally]. */
     fun swappedOf(rally: DetectedRally): Boolean = DetectImport.swappedOf(rally, swapped, lookSwaps)
@@ -136,6 +154,43 @@ object DetectImport {
         return if (other) ImportProblem.OtherVideo(File(result.video).name) else null
     }
 
+    /**
+     * A197 item 29: [check] for the video of a run: one file as [check], or the files of a match of several files. A
+     * result of several files must have the identity of the same files in the same order ([DetectVideo.identity]).
+     */
+    fun checkVideo(result: DetectResult, video: DetectVideo?): ImportProblem? {
+        if (video == null || !video.isJoined) return check(result, video?.single)
+        check(result, null)?.let { return it }
+        val id = runCatching { video.identity() }.getOrNull() ?: return null
+        return if (result.videoId != id) ImportProblem.OtherVideo(File(result.video).name) else null
+    }
+
+    /**
+     * A197 item 29: a point never spans two files of a match of several files. Each rally that crosses the start of a
+     * file of [parts] is cut there; a piece shorter than [MIN_PIECE_S] goes. No parts: no change. The runner cuts its
+     * rows already; this is the same rule for any result.
+     */
+    fun splitAtParts(rallies: List<DetectedRally>, parts: List<ResultPart>): List<DetectedRally> {
+        if (parts.size < 2) return rallies
+        val cuts = parts.drop(1).map { it.offsetMs / 1000.0 }
+        return rallies.flatMap { rally ->
+            val inside = cuts.filter { it > rally.start && it < rally.end }
+            if (inside.isEmpty()) return@flatMap listOf(rally)
+            val bounds = listOf(rally.start) + inside + rally.end
+            bounds.zipWithNext().filter { (a, b) -> b - a >= MIN_PIECE_S }.map { (a, b) -> rally.copy(start = a, end = b) }
+        }
+    }
+
+    /** A197 item 29: the timeline ms [startMs, endMs) of the file of [parts] that has [timeMs]; the full time with no parts. */
+    internal fun partBounds(parts: List<ResultPart>, timeMs: Long): Pair<Long, Long> {
+        if (parts.size < 2) return 0L to Long.MAX_VALUE
+        val part = parts.lastOrNull { it.offsetMs <= timeMs } ?: parts.first()
+        return part.offsetMs to part.offsetMs + part.durationMs
+    }
+
+    /** A197 item 29: a piece of a rally cut at a file boundary that is shorter than this (seconds) goes. */
+    const val MIN_PIECE_S = 1.0
+
     /** The kind of the detection data of a fault clip ([faultDetection]). */
     const val FAULT_KIND = "fault"
 
@@ -167,6 +222,7 @@ object DetectImport {
         rangeMs: LongRange? = null,
         lookSwaps: List<Boolean>? = null,
         upgradable: Set<String> = emptySet(),
+        declined: List<DeclinedPoint> = emptyList(),
     ): ImportPlan {
         val s = settings.normalized()
         val videoEndMs = if (result.videoSeconds > 0) result.videoSeconds * 1000L else Long.MAX_VALUE
@@ -194,10 +250,15 @@ object DetectImport {
         order.forEachIndexed { k, (index, rally) ->
             val swap = swappedOf(rally, swapped, lookSwaps)
             // The limits of this rally: the middle of the gap to its neighbors.
-            val lower = if (k == 0) 0L else maxOf(0L, (minOf(rawEnd[k - 1], rawStart[k]) + rawStart[k]) / 2)
-            val upper = if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2)
+            // A197 item 29: the padding stays in the file of the rally (a point never spans two files)
+            val (partStart, partEnd) = partBounds(result.parts, rawStart[k])
+            val lower = maxOf(partStart, if (k == 0) 0L else maxOf(0L, (minOf(rawEnd[k - 1], rawStart[k]) + rawStart[k]) / 2))
+            val upper = minOf(partEnd, if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2))
+            // The 10 ms grid must not move a point out of its file (a file starts at any ms): one step back in.
             val start = Timecode.roundTo10ms((rawStart[k] - s.padBeforeMs).coerceIn(lower, maxOf(lower, rawEnd[k])))
+                .let { if (it < partStart) it + 10 else it }
             val end = Timecode.roundTo10ms((rawEnd[k] + s.padAfterMs).coerceIn(rawStart[k], minOf(upper, videoEndMs)))
+                .let { if (it > partEnd) it - 10 else it }
             val fill = if (rangeMs != null && (rawStart[k] < rangeMs.first || rawEnd[k] > rangeMs.last)) null else openClip(rawStart[k], rawEnd[k])
             val from = fill?.startMs ?: maxOf(start, lastEnd)
 
@@ -228,7 +289,10 @@ object DetectImport {
                     val faultId = faultClip()
                     val mark = fill.auto!!.copy(winnerPercent = percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swap))
                     updated += fill.copy(auto = mark)
-                    outcomes[fill.id] = winner
+                    // A197 window check: no outcome for a clip with no winner (outcomeOf gives NONE). Thus the score
+                    // keeps "not set" apart from the "No point" of the user, which the release review needs to know
+                    // the games (the serve check of item 32 counted the clips of the run as decided).
+                    if (winner != Outcome.NONE) outcomes[fill.id] = winner
                     serverPlayer(rally, swap)?.let { servers[fill.id] = it }
                     rows += ImportRow(index, pointId = fill.id, faultPointId = faultId, updated = true)
                     lastEnd = maxOf(lastEnd, fill.endMs)
@@ -243,14 +307,106 @@ object DetectImport {
                         id = id, startMs = from, endMs = end,
                         auto = AutoMarkV1(kind, percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swap)),
                     )
-                    outcomes[id] = winner
+                    if (winner != Outcome.NONE) outcomes[id] = winner
                     serverPlayer(rally, swap)?.let { servers[id] = it }
                     rows += ImportRow(index, pointId = id, faultPointId = faultId)
                     lastEnd = end
                 }
             }
         }
-        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated)
+        val (removed, removedRows) = removedClips(result, existing + points, declined.filterNot { it.gapItem || it.candidate }, s, rangeMs, videoEndMs, newId)
+        val rallies = rawStart.indices.map { rawStart[it]..rawEnd[it] }
+        val gaps = if (GapItems.enabled) gapItems(result, rallies, declined, rangeMs, videoEndMs, newId) else emptyList()
+        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated, removed, removedRows, gaps)
+    }
+
+    /**
+     * The gap items ([GapItems]) of the rows [rallies] of [result] (ms, the rows of the run before the user deletes
+     * one). The spans are the files of the run (one span: the video), cut to [rangeMs]. An item at a gap item of
+     * [declined] (a second import) gives no record, so the state of the user stays.
+     */
+    private fun gapItems(
+        result: DetectResult,
+        rallies: List<LongRange>,
+        declined: List<DeclinedPoint>,
+        rangeMs: LongRange?,
+        videoEndMs: Long,
+        newId: () -> String,
+    ): List<DeclinedPoint> {
+        val end = if (videoEndMs != Long.MAX_VALUE) videoEndMs else rallies.maxOfOrNull { it.last } ?: 0L
+        val files = if (result.parts.size >= 2) result.parts.map { it.offsetMs..it.offsetMs + it.durationMs } else listOf(0L..end)
+        val spans = files.mapNotNull { file ->
+            val start = maxOf(file.first, rangeMs?.first ?: file.first)
+            val stop = minOf(file.last, rangeMs?.last ?: file.last)
+            if (stop > start) start..stop else null
+        }
+        val old = declined.filter { it.gapItem }
+        return GapItems.items(rallies, spans)
+            .filter { gap -> old.none { gap.first < it.pointEndMs && it.pointStartMs < gap.last } }
+            .map { gap ->
+                DeclinedPoint(
+                    pointId = newId(), pointStartMs = gap.first.toInt(), pointEndMs = gap.last.toInt(),
+                    reason = DeclinedPoint.REASON_GAP, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+                )
+            }
+    }
+
+    /** The newest import record of the project in [projectDir] and its result, or null. */
+    fun newestRun(projectDir: File): Pair<ImportRecord, DetectResult>? = runCatching {
+        val folder = File(projectDir, FOLDER)
+        val file = folder.listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
+            ?.maxByOrNull { it.name } ?: return null
+        val record = DetectJson.mapper.readValue(file, ImportRecord::class.java)
+        record to DetectResult.read(File(folder, record.resultFile))
+    }.getOrNull()
+
+    /** True when an import of the project in [projectDir] made the gap items of its run ([ImportRecord.gapRule]). */
+    fun hasGapItems(projectDir: File): Boolean = runCatching {
+        File(projectDir, FOLDER).listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
+            ?.any { DetectJson.mapper.readValue(it, ImportRecord::class.java).gapRule != null } == true
+    }.getOrDefault(false)
+
+    /**
+     * A197 item 32: the clips of the rows that a rule of the run removed ([DetectResult.removedRows]), as declined clips
+     * ([DeclinedPoint.REMOVED_BY_RULE]). Each gets the clip times of the settings, between the clips of [clips] and in
+     * its file. A row outside [rangeMs], a row with no room, or a row at a declined clip of [declined] (a second
+     * import) gives no clip.
+     */
+    private fun removedClips(
+        result: DetectResult,
+        clips: List<PointV1>,
+        declined: List<DeclinedPoint>,
+        s: DetectSettings,
+        rangeMs: LongRange?,
+        videoEndMs: Long,
+        newId: () -> String,
+    ): Pair<List<DeclinedPoint>, List<ImportRow>> {
+        val taken = clips.map { it.startMs.toLong() to it.endMs.toLong() }.toMutableList()
+        val removed = ArrayList<DeclinedPoint>()
+        val rows = ArrayList<ImportRow>()
+        result.removedRows.forEachIndexed { index, row ->
+            val rawStart = (row.start * 1000).roundToLong()
+            val rawEnd = (row.end * 1000).roundToLong()
+            if (rangeMs != null && (rawStart < rangeMs.first || rawEnd > rangeMs.last)) return@forEachIndexed
+            if (declined.any { rawStart < it.pointEndMs && it.pointStartMs < rawEnd }) return@forEachIndexed
+            val (partStart, partEnd) = partBounds(result.parts, rawStart)
+            val lower = maxOf(partStart, taken.filter { it.second <= rawStart }.maxOfOrNull { it.second } ?: 0L)
+            val upper = minOf(partEnd, videoEndMs, taken.filter { it.first >= rawEnd }.minOfOrNull { it.first } ?: Long.MAX_VALUE)
+            val start = Timecode.roundTo10ms((rawStart - s.padBeforeMs).coerceIn(lower, maxOf(lower, rawEnd)))
+                .let { if (it < lower) it + 10 else it }
+            val end = Timecode.roundTo10ms((rawEnd + s.padAfterMs).coerceIn(rawStart, maxOf(rawStart, upper)))
+                .let { if (it > upper) it - 10 else it }
+            if (end - start < MIN_CLIP_MS || taken.any { start < it.second && it.first < end }) return@forEachIndexed
+            val id = newId()
+            taken.add(start.toLong() to end.toLong())
+            removed += DeclinedPoint(
+                pointId = id, pointStartMs = start.toInt(), pointEndMs = end.toInt(), kind = AutoKind.RALLY.name,
+                rallyStart = row.start, rallyEnd = row.end, rallyProb = row.prob,
+                reason = row.reason ?: DeclinedPoint.REASON_FAULT, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+            )
+            rows += ImportRow(index, pointId = id)
+        }
+        return removed to rows
     }
 
     /**
@@ -263,7 +419,9 @@ object DetectImport {
             val auto = point.auto
             val rally = detections[point.id]?.rally
             auto != null && auto.kind != AutoKind.FAULT && !auto.checked && score.outcomeOf(point.id) == Outcome.NONE &&
-                rally != null && rally.winner == null && rally.server == null && rally.serverNear == null &&
+                rally != null && rally.winner == null && rally.server == null &&
+                // A197 item 32: a Rough row has the server end, but no winner and no near player
+                (rally.serverNear == null || detections[point.id]?.level == DetectLevel.BASIC) &&
                 rally.p1Near == null && rally.chain == null
         }.map { it.id }.toSet()
 
@@ -320,9 +478,9 @@ object DetectImport {
         val upgradable = upgradableClips(edl.points, score, detectionsOfRecords(projectDir))
         val plan = plan(
             result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs, lookSwaps = lookSwaps,
-            upgradable = upgradable,
+            upgradable = upgradable, declined = DetectDeclined.read(projectDir),
         )
-        if (plan.points.isEmpty() && plan.updated.isEmpty()) return plan
+        if (plan.points.isEmpty() && plan.updated.isEmpty() && plan.removed.isEmpty() && plan.gapItems.isEmpty()) return plan
         val filled = plan.updated.associateBy { it.id }
         val points = (edl.points.map { filled[it.id] ?: it } + plan.points).sortedWith(compareBy({ it.startMs }, { it.endMs }))
         EdlIO.writeForProjectDir(dir, edl.copy(points = points))
@@ -332,10 +490,15 @@ object DetectImport {
         val stamp = LocalDateTime.now().format(STAMP)
         val record = ImportRecord(
             stamp, resultFile.name, settings.normalized(), plan.rows, swapped, rangeMs?.first, rangeMs?.last,
-            existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps,
+            existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps, removed = plan.removedRows,
+            gapRule = GapItems.RULE.takeIf { GapItems.enabled },
         )
         val folder = File(projectDir, FOLDER).apply { mkdirs() }
-        JsonFileIO.writeAtomically(DetectJson.mapper, File(folder, "import-$stamp.json").absolutePath, record)
+        val recordName = "import-$stamp.json"
+        JsonFileIO.writeAtomically(DetectJson.mapper, File(folder, recordName).absolutePath, record)
+        if (plan.removed.isNotEmpty() || plan.gapItems.isNotEmpty()) {
+            DetectDeclined.addAll(projectDir, (plan.removed + plan.gapItems).map { it.copy(resultFile = resultFile.name, importFile = recordName) })
+        }
         return plan
     }
 
@@ -347,7 +510,16 @@ object DetectImport {
      */
     fun importRallies(result: DetectResult): List<DetectedRally> =
         if (DetectLevel.ofResult(result.settings) != DetectLevel.BASIC) result.rallies
-        else result.rallies.map { DetectedRally(start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint) }
+        else splitAtParts(
+            // A197 item 32: the Rough runner gives the server end and the serve side of each row
+            result.rallies.map {
+                DetectedRally(
+                    start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint,
+                    serverNear = it.serverNear, serveSide = it.serveSide, serveSure = it.serveSure,
+                )
+            },
+            result.parts,
+        )
 
     /** True when player 1 of the detection is player 2 of the project in [rally]: the swap of its look, else [swapped]. */
     fun swappedOf(rally: DetectedRally, swapped: Boolean, lookSwaps: List<Boolean>?): Boolean =
@@ -401,10 +573,25 @@ object DetectImport {
                         faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swappedOf(rally), record.resultFile, file.name, level) }
                     }
                 }
+                // A197 item 32: a removed row that the user brought back
+                record.removed.forEach { row ->
+                    val id = row.pointId ?: return@forEach
+                    val removed = result.removedRows.getOrNull(row.rally) ?: return@forEach
+                    val rally = DetectedRally(start = removed.start, end = removed.end, prob = removed.prob)
+                    found[id] = PointDetection(rally, record.swapped, record.resultFile, file.name, level)
+                }
             }
         }
+        found.putAll(deepDetections(DetectDeclined.read(projectDir)))
         return found
     }
+
+    /**
+     * B-83: the detected rows of the points that the user made from sure finds of the deep search ([DeclinedPoint.deepDetection]),
+     * by point id. The serve check of the review uses their server end and serve side as those of a row.
+     */
+    fun deepDetections(records: List<DeclinedPoint>): Map<String, PointDetection> =
+        records.mapNotNull { r -> r.deepDetection()?.let { rally -> r.addedId!! to PointDetection(rally, swapped = false, level = DetectLevel.BASIC) } }.toMap()
 
     /** The newest result file of the project, or null when the project has none. */
     fun latestResult(projectDir: File): File? =

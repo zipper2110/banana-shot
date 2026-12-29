@@ -31,7 +31,7 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28">BananaShot</a>
     <nav class="nav" aria-label="Main">
-      <a href="/">Home</a>
+      <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
       <a href="/faq/">FAQ</a>
@@ -88,7 +88,7 @@
       <div class="sent" id="feedback-sent" hidden tabindex="-1">
         <h3>Message sent</h3>
         <p id="feedback-sent-text"></p>
-        <button type="button" class="btn btn-secondary" id="feedback-new">Send another message</button>
+        <button type="button" class="btn btn-secondary" id="feedback-new"><span>Send another message</span></button>
       </div>
       <noscript><p>The form needs JavaScript. Write an email to the address below.</p></noscript>
     </div>
@@ -112,7 +112,7 @@
     </ul>
     <!-- os-switch.js selects Mac for a Mac visitor. Without JavaScript, Windows stays selected. -->
     <details class="disclosure" id="logs">
-      <summary>How to find the log files<span class="disclosure-toggle" aria-hidden="true"></span></summary>
+      <summary>How to find the log files<span class="disclosure-toggle" data-show="Show" data-hide="Hide" aria-hidden="true"></span></summary>
       <div class="disclosure-body os-switch">
         <fieldset class="os-switch-pick">
           <legend class="visually-hidden">Operating system</legend>
@@ -145,6 +145,7 @@
     <p>&copy; 2026 Dmitrii Litvin. BananaShot</p>
     <nav aria-label="Footer">
       <a href="/">Home</a>
+      <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
       <a href="/faq/">FAQ</a>
@@ -153,7 +154,6 @@
       <a href="/changelog/">Changelog</a>
       <a href="/privacy/">Privacy</a>
       <a href="/contact/">Contact</a>
-      <a href="https://github.com/zipper2110/banana-shot">Source code</a>
     </nav>
   </div>
 </footer>

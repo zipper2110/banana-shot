@@ -1,0 +1,20 @@
+{
+  "A highlights video shows only the best points of a tennis match, with the score. How to pick the points, keep the score correct, and export the video.": "精華影片只播放網球比賽中最好的回合，並帶有比分。如何挑選回合、保持比分正確，並匯出影片。",
+  "A highlights video shows only the best points of a match. How to pick them and keep the score correct.": "精華影片只播放比賽中最好的回合。如何挑選回合，並保持比分正確。",
+  "A highlights video shows only the best points of a match. Go through the match once, mark the best points as favorites, and export only the favorites. With a scoreboard on the video, viewers can follow the match even when most points are cut.": "精華影片只播放比賽中最好的回合。把比賽看過一遍，把最好的回合加入收藏，然後只匯出收藏。影片上有記分板，就算剪掉了大部分回合，觀眾還是能看懂比賽。",
+  "What makes good highlights": "好的精華有什麼特點",
+  "<strong>Few points.</strong> Pick fewer points than you think. Long rallies, big serves on important points, and the last point of each set work well.": "<strong>回合要少。</strong>挑的回合要比你想的更少。長回合、關鍵分上的強力發球，以及每盤的最後一分，效果都很好。",
+  "<strong>The real score.</strong> Viewers like to know what was at stake. Score every point of the match, not only the favorites. Then the scoreboard shows the real score at each highlight.": "<strong>真實的比分。</strong>觀眾喜歡知道這一分有多重要。為比賽的每個回合計分，不要只為收藏計分。這樣記分板在每段精華中都會顯示真實的比分。",
+  "<strong>Some context.</strong> A short summary after each set and the match statistics at the end tell the story of the points that you cut.": "<strong>一點背景。</strong>每盤結束後的簡短總結和結尾的比賽統計，可以交代你剪掉的那些回合。",
+  "<strong>Mark and score the points.</strong> Open your recording. Mark the start of each point, and click the player who won it at the end. See <a>how to cut the dead time</a> for the details.": "<strong>標記回合並計分。</strong>開啟你的錄影。標記每個回合的開始，並在結束時點選贏得這一分的球員。詳情請參閱<a>如何剪掉空檔</a>。",
+  "<strong>Mark the favorites.</strong> In the list of points, mark the best ones as favorites. Favorites show in yellow on the timeline.": "<strong>標記收藏。</strong>在回合清單中，把最好的回合加入收藏。收藏會在時間軸上以黃色顯示。",
+  "<strong>Export only the favorites.</strong> On the Export tab, select <strong2>Only favorites</strong2>. The card shows how long the video will be and how many points it has.": "<strong>只匯出收藏。</strong>在匯出分頁中選取<strong2>僅收藏</strong2>。卡片會顯示影片有多長，以及有多少個回合。",
+  "<strong>Add the context.</strong> Select <strong2>Scoreboard</strong2>. You can also add <strong3>Set summaries</strong3> after each set and a <strong4>Statistics card</strong4> at the end of the video.": "<strong>加上背景。</strong>選取<strong2>記分板</strong2>。你也可以在每盤結束後加上<strong3>盤總結</strong3>，並在影片結尾加上<strong4>統計卡片</strong4>。",
+  "<strong>Make a thumbnail.</strong> For YouTube, the Thumbnail tab can make a picture from a frame of a favorite point, with large words like \"Best points\" and the names of the players.": "<strong>製作縮圖。</strong>如果要放上 YouTube，縮圖分頁可以用收藏回合中的一格畫面製作圖片，配上「最佳回合」這樣的大字和球員名稱。",
+  "An example": "範例",
+  "Here are highlights of one of my own singles matches, made with the app: <a>singles highlights on YouTube</a> (opens in a new tab).": "這是我自己一場單打比賽的精華，用這個應用程式製作：<a>YouTube 上的單打精華</a>（在新分頁中開啟）。",
+  "You can export the full match, only the points, and only the favorites from the same project. Make the highlights for your friends and the full video for your coach.": "你可以從同一個專案匯出整場比賽、只有回合的影片，以及只有收藏的影片。精華給朋友看，完整影片給教練看。",
+  "BananaShot keeps the points in match order and has no transitions. If you want a reel with transitions and your own intro card, see <a>BananaShot vs Rallytics</a>.": "BananaShot 會保持回合在比賽中的順序，而且沒有轉場。如果你想要有轉場和自己的片頭卡片的短片，請參閱 <a>BananaShot 和 Rallytics 的比較</a>。",
+  "Mark the favorites the first time you go through the match. It's easier than to look for them again later.": "第一次看比賽時就標記收藏。這比之後再回頭找更輕鬆。",
+  "If you post on YouTube, put the highlights and the full match in the same playlist.": "如果你在 YouTube 上發布影片，請把精華和整場比賽放在同一個播放清單中。"
+}

@@ -13,6 +13,9 @@ enum class HintId(val key: String) {
     /** The Scoring settings button, after the automatic Scoring settings dialog. */
     SCORE_SETTINGS("score-settings"),
 
+    /** The zoom buttons of the Points timeline: the zoom with the buttons, the wheel, the touchpad, and the keys. */
+    TIMELINE_ZOOM("timeline-zoom"),
+
     /** The Next button of the Points tab: the R and Shift+R keys. */
     SCORING_KEYS("scoring-keys"),
 
@@ -30,6 +33,42 @@ enum class HintId(val key: String) {
 
     /** A toast (TT-17): an end key (Q, W, E, or an ending key) with no pending point and no active clip does nothing. */
     END_WITHOUT_START("end-without-start"),
+
+    // The hints of the detection (the author, 2026-12-18). The author, 2026-12-19: the first review hint is two hints.
+    // REVIEW_ACCEPT shows only after the user closed REVIEW_PLAY, and the other review hints only after REVIEW_ACCEPT.
+
+    /** The review, at its first open: the panel under the video (play, fix the start or end, the winner). */
+    REVIEW_PLAY("review-play"),
+
+    /** The review, after REVIEW_PLAY: "Accept, next" (R accepts the point and goes to the next one). */
+    REVIEW_ACCEPT("review-accept"),
+
+    /** The review: the first "Possible point" row. */
+    REVIEW_CANDIDATE("review-candidate"),
+
+    /** The review: the first "Removed point" row (a fault serve that the run removed). */
+    REVIEW_REMOVED("review-removed"),
+
+    /** The review: the first "Long gap" row. */
+    REVIEW_GAP("review-gap"),
+
+    /** The review: the first point row with a warning (it does not match the score). */
+    REVIEW_WARNING("review-warning"),
+
+    /** The review: all points are accepted, but other rows are still open. At the count. */
+    REVIEW_ROWS_LEFT("review-rows-left"),
+
+    /** The review in a small window: "Hide the list" makes the video bigger. */
+    REVIEW_HIDE_LIST("review-hide-list"),
+
+    /** The Points tab after a review, when points have no winner: the winner buttons. */
+    POINTS_NO_WINNER("points-no-winner"),
+
+    /** The first open of a project after the update: Detect in the sidebar is new. */
+    DETECT_NEW("detect-new"),
+
+    /** The New project panel: "Create and detect points" also finds the points. */
+    NEW_PROJECT_DETECT("new-project-detect"),
 }
 
 /** Keeps which hints the user closed. A closed hint never shows again until [resetAll]. */

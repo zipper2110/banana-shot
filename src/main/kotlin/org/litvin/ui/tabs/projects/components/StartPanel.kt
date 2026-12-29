@@ -31,7 +31,7 @@ internal class StartPanel(onImportNewMatch: () -> Unit) : JPanel(BorderLayout())
         isOpaque = false
         alignmentX = Component.LEFT_ALIGNMENT
     }
-    private val newProject = NewProjectBlock(CONTENT_WIDTH, onImportNewMatch)
+    private val newProject = NewProjectBlock(TEXT_WIDTH, onImportNewMatch)
 
     val importButton: JButton get() = newProject.importButton
 
@@ -58,7 +58,7 @@ internal class StartPanel(onImportNewMatch: () -> Unit) : JPanel(BorderLayout())
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
                 border = BorderFactory.createEmptyBorder(BLOCK_GAP, 0, 0, 0)
-                add(SaveNote(CONTENT_WIDTH), BorderLayout.SOUTH)
+                add(SaveNote(TEXT_WIDTH), BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
         }
         add(JScrollPane(content).apply {
@@ -74,7 +74,7 @@ internal class StartPanel(onImportNewMatch: () -> Unit) : JPanel(BorderLayout())
     /** Shows the current project, or the "No open project" card for a null [name]. [videoPaths] are in play order. */
     fun showCurrentProject(name: String?, videoPaths: List<String>, onRename: (() -> Unit)?, onShowVideos: () -> Unit = {}) {
         currentSlot.removeAll()
-        currentSlot.add(CurrentProjectCard(name, videoPaths, CONTENT_WIDTH, onRename, onShowVideos), BorderLayout.CENTER)
+        currentSlot.add(CurrentProjectCard(name, videoPaths, TEXT_WIDTH, onRename, onShowVideos), BorderLayout.CENTER)
         currentSlot.revalidate()
         currentSlot.repaint()
     }
@@ -107,6 +107,12 @@ internal class StartPanel(onImportNewMatch: () -> Unit) : JPanel(BorderLayout())
 
         /** The width inside the 20 px side padding. */
         const val CONTENT_WIDTH = PANEL_WIDTH - 40
+
+        /**
+         * The width for the texts of the blocks. In a low window, the scroll bar takes 10 px of [CONTENT_WIDTH]. Thus the
+         * lines of a text and the height of its block are correct with and without the scroll bar.
+         */
+        private const val TEXT_WIDTH = CONTENT_WIDTH - 10
         private const val BLOCK_GAP = 22
     }
 }

@@ -34,6 +34,7 @@ import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.math.min
 import kotlin.math.roundToInt
+import org.litvin.ui.tabs.points.detect.lab.ReviewGapAction
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -200,7 +201,7 @@ class ReviewIphoneSnapshotTest {
                 val name = if (advanced) "review-iphone-markup-advanced" else "review-iphone-markup-basic"
                 shot(host, frames, board, folder!!, name, FAULT_ID, faultTimeMs) { window ->
                     val clip = host.list.first { it.id == FAULT_ID }
-                    assertTrue(window.markup.isServeFault(clip))
+                    assertTrue(host.isServeFault(clip))
                     assertEquals(advanced, window.markup.controls.endingsRow.isVisible)
                 }
             } finally {

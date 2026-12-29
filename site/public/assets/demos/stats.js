@@ -3,14 +3,16 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   var PLAYERS = D.PLAYERS;
   var ROWS = [
-    { group: "SERVE", label: "Points won on serve", match: [38, 29], set1: [20, 15], inVideo: true },
-    { label: "Service games won", match: [9, 7], set1: [5, 4], inVideo: true },
-    { group: "RETURN", label: "Points won on return", match: [31, 27], set1: [16, 12], inVideo: false },
-    { label: "Break points won", match: [3, 1], set1: [2, 1], inVideo: true },
-    { group: "POINT LENGTH", label: "Short points won", match: [21, 17], set1: [11, 9], inVideo: true },
-    { label: "Long points won", match: [12, 14], set1: [6, 8], inVideo: false }
+    { group: tr("SERVE"), label: tr("Points won on serve"), match: [38, 29], set1: [20, 15], inVideo: true },
+    { label: tr("Service games won"), match: [9, 7], set1: [5, 4], inVideo: true },
+    { group: tr("RETURN"), label: tr("Points won on return"), match: [31, 27], set1: [16, 12], inVideo: false },
+    { label: tr("Break points won"), match: [3, 1], set1: [2, 1], inVideo: true },
+    { group: tr("POINT LENGTH"), label: tr("Short points won"), match: [21, 17], set1: [11, 9], inVideo: true },
+    { label: tr("Long points won"), match: [12, 14], set1: [6, 8], inVideo: false }
   ];
   // The winner of each point of the match, for the momentum chart: 1 is J. Park, 2 is M. Silva.
   // M. Silva leads first, then J. Park comes back.
@@ -59,21 +61,21 @@
       '<div class="st-left">' +
         '<div class="st-thead">' +
           '<div class="p1"><b style="background:' + PLAYERS[0].color + '"></b>' + PLAYERS[0].name + '</div>' +
-          '<div class="mid">Statistic</div>' +
+          '<div class="mid">' + tr("Statistic") + '</div>' +
           '<div class="p2">' + PLAYERS[1].name + '<b style="background:' + PLAYERS[1].color + '"></b></div>' +
-          '<div class="st-lane">In video</div>' +
+          '<div class="st-lane">' + tr("In video") + '</div>' +
         '</div>' +
-        '<div class="st-scope"><span class="sel">Match</span><span>Set 1 · 6-4</span><span>Set 2 · 4-2</span></div>' +
-        '<div class="st-mo"><div class="st-mo-main"><b>Momentum</b>' + chartSvg(360, 78, id) + '</div>' +
+        '<div class="st-scope"><span class="sel">' + tr("Match") + "</span><span>" + tr("Set {number}", { number: 1 }) + " · 6-4</span><span>" + tr("Set {number}", { number: 2 }) + " · 4-2</span></div>" +
+        '<div class="st-mo"><div class="st-mo-main"><b>' + tr("Momentum") + '</b>' + chartSvg(360, 78, id) + '</div>' +
           '<div class="st-lane"><span class="ui-check st-mo-check">' + CHECK + "</span></div></div>" +
         table +
       '</div>' +
       '<div class="st-col">' +
-        '<h4>In the video</h4><div class="st-sub"></div>' +
+        '<h4>' + tr("In the video") + '</h4><div class="st-sub"></div>' +
         '<div class="st-prev"><img class="ui-photo" src="/assets/frames/stats.webp" loading="lazy" alt=""><div class="st-pcard"></div></div>' +
-        '<div class="st-pager"><span class="ui-btn">‹ Previous page</span><span class="st-page"></span><span class="ui-btn">Next page ›</span></div>' +
-        '<div class="st-field"><div><span>Card transparency</span><b>20 %</b></div><div class="ui-slider" style="--v:0.25"><i></i><b></b></div></div>' +
-        '<div class="st-help">The card shows at the end of the exported video. A summary card can show after each set.</div>' +
+        '<div class="st-pager"><span class="ui-btn">‹ ' + tr("Previous page") + '</span><span class="st-page"></span><span class="ui-btn">' + tr("Next page") + ' ›</span></div>' +
+        '<div class="st-field"><div><span>' + tr("Card transparency") + '</span><b>20 %</b></div><div class="ui-slider" style="--v:0.25"><i></i><b></b></div></div>' +
+        '<div class="st-help">' + tr("The card shows at the end of the exported video. A summary card can show after each set.") + "</div>" +
       '</div>',
       views);
 
@@ -117,7 +119,7 @@
         while (last < ROWS.length && !ROWS[last].group) last++;
         var count = 0;
         for (var r = first; r < last; r++) if (state.inVideo[r]) count++;
-        el.textContent = count + " of " + (last - first);
+        el.textContent = tr("{count} of {total}", { count: count, total: last - first });
       });
     }
 
@@ -139,12 +141,12 @@
         rows += '<div class="st-prow' + (i === newRow ? " new" : "") + '"><b class="' + (v[0] > v[1] ? "lead" : "") + '">' + v[0] + "</b><span>" + row.label +
           '</span><b class="' + (v[1] > v[0] ? "lead" : "") + '">' + v[1] + "</b></div>";
       });
-      var title = kind === "set" ? "SET 1 · 6-4" : kind === "momentum" ? "MOMENTUM" : "MATCH STATISTICS";
+      var title = kind === "set" ? D.upper(tr("Set {number}", { number: 1 })) + " · 6-4" : kind === "momentum" ? D.upper(tr("Momentum")) : tr("MATCH STATISTICS");
       card.innerHTML = '<div class="st-ptitle">' + title + "</div>" +
         '<div class="st-phead"><span>' + PLAYERS[0].name.toUpperCase() + "</span><span>" + PLAYERS[1].name.toUpperCase() + "</span></div>" +
         (kind === "momentum" ? '<div class="st-pchart">' + chartSvg(226, 90, id + "p") + "</div>" : rows);
-      sub.textContent = "Statistics card · " + count + " rows" + (state.momentum ? " and the momentum chart" : "");
-      pageText.textContent = "Page " + (kind === "momentum" ? 2 : 1) + " of " + pageCount();
+      sub.textContent = state.momentum ? tr("Statistics card · {count} rows and the momentum chart", { count: count }) : tr("Statistics card · {count} rows", { count: count });
+      pageText.textContent = tr("Page {page} of {count}", { page: kind === "momentum" ? 2 : 1, count: pageCount() });
     }
 
     // Changes the page of the card with a short fade.
@@ -194,25 +196,25 @@
       st.setInVideo(RETURN_ROW, true);
       st.rowEls[RETURN_ROW].classList.add("new");
       st.renderCard("stats", RETURN_ROW);
-      ui.label("check", "Add to the video");
+      ui.label("check", tr("Add to the video"));
       await ui.sleep(1400);
       // The momentum chart is a second page of the card.
       await ui.press(st.moCheck);
       st.setMomentum(true);
       st.renderCard("stats");
-      ui.label("chart", "Add the momentum chart");
+      ui.label("chart", tr("Add the momentum chart"));
       await ui.sleep(1300);
       ui.hideLabel();
       // Closer on the card: its pages.
       ui.camera("preview");
       await ui.sleep(700);
-      ui.label("film", "Statistics card at the end");
+      ui.label("film", tr("Statistics card at the end"));
       await ui.sleep(1500);
       await st.flipCard("momentum");
-      ui.label("chart", "Momentum chart");
+      ui.label("chart", tr("Momentum chart"));
       await ui.sleep(1600);
       await st.flipCard("set");
-      ui.label("flag", "Summary after each set");
+      ui.label("flag", tr("Summary after each set"));
       await ui.sleep(1900);
       ui.hideLabel();
       ui.camera("wide");

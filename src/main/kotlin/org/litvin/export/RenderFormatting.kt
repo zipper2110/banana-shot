@@ -32,10 +32,12 @@ object RenderFormatting {
         pointCount: Int?,
         includeScoreboard: Boolean,
         includeComments: Boolean,
+        separateVideos: Boolean = false,
     ): String {
         val points = pointCount?.takeIf { idleTrim }?.let { " (${tr("export.points", "count" to it)})" }.orEmpty()
-        return listOf(
+        return listOfNotNull(
             formatCutMode(idleTrim, favoriteOnly) + points,
+            if (separateVideos) tr("export.separate.content") else null,
             tr("export.summary.scoreboard", "state" to onOff(includeScoreboard)),
             tr("export.summary.comments", "state" to onOff(includeComments)),
         ).joinToString(SEPARATOR)

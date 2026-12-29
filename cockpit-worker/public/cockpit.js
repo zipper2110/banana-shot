@@ -31,7 +31,6 @@
     export_res_720: '720p', export_res_1080: '1080p', export_res_1440: '1440p', export_res_2160: '2160p (4K)', export_res_other: 'Other',
   };
   // A196: the detection runs.
-  const HARDWARE = { gpu: 'GPU', cpu: 'CPU only' };
   const DETECT_FAILS = {
     detect_fail_no_message: 'No message (the watchdog stopped it)', detect_fail_script: 'Error of the detection script',
     detect_fail_other: 'Other',
@@ -69,9 +68,13 @@
   function loadView() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-      return { days: [1, 7, 30, 90].includes(saved.days) ? saved.days : 30, dev: saved.dev === true };
+      const groups = saved.groups && typeof saved.groups === 'object' ? saved.groups : {};
+      return {
+        days: [1, 7, 30, 90].includes(saved.days) ? saved.days : 30, dev: saved.dev === true,
+        shortSessions: saved.shortSessions === true, longSessions: saved.longSessions === true, longHours: saved.longHours === true, groups,
+      };
     } catch {
-      return { days: 30, dev: false };
+      return { days: 30, dev: false, shortSessions: false, longSessions: false, longHours: false, groups: {} };
     }
   }
 
@@ -82,10 +85,6 @@
   function isoDate(time) { return new Date(time).toISOString().slice(0, 10); }
 
   function todayUtc() { return isoDate(Date.now()); }
-
-  function longDate(time) {
-    return new Date(time).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  }
 
   /** Sets the last day of the period. A day from today on means today. */
   function setLastDay(date) {
@@ -121,6 +120,8 @@
     return `${Math.round(hours / 24)} days ago`;
   }
 
+  function monthName(date) { return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }); }
+  function monthTitle(date) { return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
   function weekTitle(date) { return `Week of ${shortDate(date)}`; }
 
   function sourceError(container, error) {
@@ -181,20 +182,26 @@
   // ---------- Loading ----------
 
   async function load() {
-    const button = $('refresh');
-    button.disabled = true;
-    $('updated').textContent = 'Loading…';
+    // Only the first load has a text: later the old numbers stay until the new ones come.
+    if (!latest) $('updated').textContent = 'Loading…';
     try {
       const response = await fetch(api(`/api/summary?days=${view.days}${lastDay ? `&end=${lastDay}` : ''}${view.dev ? '&dev=1' : ''}`), { cache: 'no-store' });
       if (!response.ok) throw new Error(`The server returned ${response.status}.`);
       latest = await response.json();
       render(latest);
+      // The small lines of the tiles come in the next frame. After that, the scroll works as usual.
+      requestAnimationFrame(() => requestAnimationFrame(endFirstLoad));
     } catch (error) {
+      endFirstLoad();
+      // No numbers: the empty tiles must not look like a load that continues.
+      if (!latest) $('kpis').replaceChildren();
+      $('updated').hidden = false;
       $('updated').textContent = `Could not load the numbers: ${error.message}`;
-    } finally {
-      button.disabled = false;
     }
   }
+
+  /** The styles of the first load (cockpit.css) stop. */
+  function endFirstLoad() { document.documentElement.classList.remove('first-load'); }
 
   function syncControls() {
     for (const button of document.querySelectorAll('[data-days]')) {
@@ -204,6 +211,9 @@
       button.setAttribute('aria-pressed', String(button.dataset.topic === topicFilter));
     }
     $('dev').checked = view.dev;
+    $('short-sessions').checked = view.shortSessions;
+    $('long-sessions').checked = view.longSessions;
+    $('long-hours').checked = view.longHours;
     const today = todayUtc();
     $('last-day').max = today;
     $('last-day').value = lastDay || today;
@@ -215,17 +225,12 @@
 
   function render(data) {
     window.Charts.hideTooltip();
-    const { days, start, end } = data.period;
-    const toToday = isoDate(end - DAY) === isoDate(data.generatedAt);
-    let scope;
-    if (toToday) scope = days === 1 ? 'Today from 00:00 UTC, compared with yesterday' : `Last ${days} days (UTC), compared with the ${days} days before`;
-    else if (days === 1) scope = `${longDate(start)} (UTC), compared with the day before`;
-    else scope = `${days} days from ${longDate(start)} to ${longDate(end - DAY)} (UTC), compared with the ${days} days before`;
-    $('updated').textContent = `${scope}. Updated ${dateTime(data.generatedAt)}.`
-      + (data.includeDev ? ' Development builds included.' : '');
+    // The controls name the period, and the footer names the time of the numbers.
+    $('updated').hidden = true;
+    // With one day, the cards show numbers (charts.js) and their titles have no "per day".
+    document.body.classList.toggle('one-day-period', data.period.days === 1);
     renderAlerts(data);
     renderKpis(data);
-    renderFunnel(data);
     renderUsers(data);
     renderDownloads(data);
     renderSite(data);
@@ -233,6 +238,8 @@
     renderFeatures(data);
     renderExports(data);
     renderDetection(data);
+    renderAccuracy(data);
+    renderDetectSteps(data);
     renderErrors(data);
     renderFeedback(data);
     renderSources(data);
@@ -289,9 +296,8 @@
       if (errors > 0) add('warning', '!', plural(errors, 'Worker exception', 'Worker exceptions'), 'in this period. See "Errors" → Workers.');
     }
 
-    if (!alerts.some(alert => alert.level !== 'info')) add('good', '✓', 'Nothing needs attention.', '');
-
-    const order = { critical: 0, warning: 1, info: 2, good: 3 };
+    // No alert: the page shows no box (the author, 2026-12-24).
+    const order = { critical: 0, warning: 1, info: 2 };
     alerts.sort((a, b) => order[a.level] - order[b.level]);
     $('alerts').replaceChildren(...alerts.map(alert => {
       const box = h('div', `alert ${alert.level}`);
@@ -330,6 +336,7 @@
       delta.textContent = options.hint || '';
     }
     tile.appendChild(delta);
+    if (options.note) tile.appendChild(h('div', 'note', options.note));
     // One day has one point: no line to show.
     if (spark && spark.length > 1) {
       const box = h('div', 'spark');
@@ -348,13 +355,19 @@
     const downloads = data.downloads.ok ? data.downloads.data : null;
     tiles.push(kpiTile('Setup downloads', downloads && downloads.trackingSince ? downloads.total.setup : null,
       downloads ? downloads.total.prevSetup : null, downloads ? downloads.daily.map(day => day.setup) : null,
-      { naText: 'No history yet', naHint: 'Starts with the first snapshot.', color: 2 }));
+      { naText: 'No history yet', naHint: 'Starts with the first snapshot.', color: 2,
+        note: downloads && downloads.total.update ? `and ${format(downloads.total.update)} app updates` : '' }));
 
     const app = data.app.ok ? data.app.data : null;
     tiles.push(kpiTile('New installs', app ? app.totals.first_sessions : null, app ? app.prevTotals.first_sessions : null,
       app ? app.daily.map(day => day.first_sessions) : null, { color: 3 }));
     tiles.push(kpiTile('Sessions', app ? app.totals.sessions : null, app ? app.prevTotals.sessions : null,
       app ? app.daily.map(day => day.sessions) : null));
+
+    // The detection runs of all sessions: the started runs, with the finished and the failed runs below.
+    tiles.push(kpiTile('Detection runs', app ? app.totals.detects_started : null, app ? app.prevTotals.detects_started : null,
+      app ? app.daily.map(day => day.detects_started) : null,
+      { color: 5, note: app ? `${format(app.totals.detects_completed)} finished, ${format(app.totals.detects_failed)} failed` : '' }));
 
     const crashFree = totals => totals.sessions ? 1 - totals.unclean_exits / totals.sessions : null;
     tiles.push(kpiTile('Crash-free sessions', app ? crashFree(app.totals) : null, app ? crashFree(app.prevTotals) : null, null,
@@ -366,42 +379,12 @@
     $('kpis').replaceChildren(...tiles);
   }
 
-  function renderFunnel(data) {
-    const site = data.site.ok ? data.site.data : null;
-    const downloadPage = site ? site.pages.find(page => page.name === '/download/' || page.name === '/download') : null;
-    const steps = [
-      { name: 'Site visits', note: 'Own counter', value: site ? site.totals.visits : null },
-      { name: 'Download page views', note: 'Own counter, /download/', value: site ? (downloadPage ? downloadPage.pageViews : 0) : null },
-      { name: 'Setup downloads', note: 'GitHub, with updates', value: data.downloads.ok && data.downloads.data.trackingSince ? data.downloads.data.total.setup : null },
-      { name: 'First app starts', note: 'Analytics, session 1', value: data.app.ok ? data.app.data.totals.first_sessions : null },
-      { name: 'Returning sessions', note: 'Analytics, session 2+', value: data.app.ok ? data.app.data.totals.sessions - data.app.data.totals.first_sessions : null },
-    ];
-    const max = Math.max(1, ...steps.map(step => step.value || 0));
-    const first = steps.find(step => step.value);
-    $('funnel').replaceChildren(...steps.map((step, index) => {
-      const row = h('div', 'funnel-step');
-      const name = h('div', 'name', step.name);
-      name.appendChild(h('small', '', step.note));
-      const track = h('div', 'track');
-      if (step.value) {
-        const fill = h('div', 'fill');
-        fill.style.width = `${Math.max(0.5, 100 * step.value / max)}%`;
-        track.appendChild(fill);
-      }
-      const num = h('div', 'num', step.value === null ? 'n/a' : format(step.value));
-      // A step from another source can be larger than the first step. A percent over 100 means nothing there.
-      if (step.value !== null && index > 0 && first && first !== step && step.value <= first.value) num.appendChild(h('small', '', `${percent(step.value, first.value, 1)} of ${first.name.toLowerCase()}`));
-      row.append(name, track, num);
-      return row;
-    }));
-  }
-
   /**
-   * The user base. The statistics have no install ID: the first sessions give the installs, and the other session
-   * numbers give sessions, not users.
+   * The user base. The statistics have no install ID: the first sessions give the installs, and the marks of the first
+   * use in a week or a month give the users (since version 2.1.0). The other session numbers give sessions, not users.
    */
   function renderUsers(data) {
-    if (!data.users.ok) return failAll(['users-stats'], data.users.error);
+    if (!data.users.ok) return failAll(['users-stats', 'users-weekly', 'users-monthly', 'users-regularity'], data.users.error);
     const users = data.users.data;
     const total = users.total;
     $('users-note').textContent = users.since
@@ -415,19 +398,71 @@
     };
     stats.append(stat('Installs', total.session_n_1, 'main'), stat('Sessions', total.sessions, 'main'));
     $('users-stats').replaceChildren(stats);
+
+    const series = [{ key: 'users', label: 'Users', color: 3 }];
+    const nullLabel = users.usersSince ? 'Not counted yet' : 'No user count yet: it starts with version 2.1.0';
+    window.Charts.columns($('users-weekly'), { data: users.weekly, series, nullLabel, formatTitle: weekTitle, label: 'Users per week' });
+    window.Charts.columns($('users-monthly'), { data: users.monthly, series, nullLabel, formatTitle: monthTitle, formatX: monthName, label: 'Users per month' });
+    const latest = (list, name) => list[list.length - 1].users === null ? '' : `${name}: ${plural(list[list.length - 1].users, 'user', 'users')}. `;
+    const rule = 'A user is an install with 1 minute of active time.';
+    const start = users.usersSince ? ` Counted since ${shortDate(users.usersSince)}.` : '';
+    $('users-weekly-note').textContent = `${latest(users.weekly, 'Last week shown')}${rule} Monday to Sunday (UTC).${start}`;
+    $('users-monthly-note').textContent = `${latest(users.monthly, 'Last month shown')}${rule} Calendar months (UTC).${start}`;
+    renderRegularity(users);
+  }
+
+  /** B-103: the four groups of the days with use. The names and the day ranges are the decision of the user. */
+  const REGULARITY_SERIES = [
+    { key: 'randoms', label: 'Randoms', color: 5, days: '1 day' },
+    { key: 'occasionals', label: 'Occasionals', color: 4, days: '2-3 days' },
+    { key: 'regulars', label: 'Regulars', color: 1, days: '4-7 days' },
+    { key: 'ultras', label: 'Ultras', color: 3, days: '8+ days' },
+  ];
+
+  /**
+   * One stacked column for each month. A month that goes on is not complete: its users can still move to a higher group.
+   * The note gives the count and the share of each group for the last month with numbers.
+   */
+  function renderRegularity(users) {
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const open = item => !item.complete || item.date.slice(0, 7) === thisMonth;
+    const series = REGULARITY_SERIES.map(({ key, label, color }) => ({ key, label, color }));
+    const title = date => {
+      const item = users.regularity.find(month => month.date === date);
+      return `${monthTitle(date)}${item && open(item) ? ' (not complete)' : ''}`;
+    };
+    const nullLabel = users.usersSince ? 'Not counted yet' : 'No count yet: it starts with version 2.1.0';
+    window.Charts.columns($('users-regularity'), {
+      data: users.regularity, series, nullLabel, share: true, formatTitle: title, formatX: monthName, label: 'Users per month by days with use',
+    });
+    $('users-regularity-help').textContent = `Days with use in a calendar month (UTC): ${REGULARITY_SERIES.map(s => `${s.label} ${s.days}`).join(', ')}. `
+      + 'A day counts with 1 minute of active time.';
+    const last = [...users.regularity].reverse().find(item => item.randoms !== null);
+    if (!last) {
+      $('users-regularity-note').textContent = users.usersSince ? '' : 'The numbers start with version 2.1.0.';
+      return;
+    }
+    const sum = REGULARITY_SERIES.reduce((all, s) => all + last[s.key], 0);
+    const parts = REGULARITY_SERIES.map(s => `${s.label} ${format(last[s.key])} (${percent(last[s.key], sum)})`).join(', ');
+    const state = open(last) ? ' (not complete: the groups can still grow)' : '';
+    $('users-regularity-note').textContent = `${monthTitle(last.date)}${state}: ${parts}. Counted since ${shortDate(users.usersSince)}.`;
   }
 
   function renderDownloads(data) {
-    if (!data.downloads.ok) return failAll(['downloads-daily', 'downloads-weekly', 'releases'], data.downloads.error);
+    if (!data.downloads.ok) return failAll(['downloads-daily', 'downloads-weekly', 'busy-hours', 'releases'], data.downloads.error);
     const downloads = data.downloads.data;
     $('downloads-note').textContent = downloads.trackingSince
       ? `History since ${shortDate(downloads.trackingSince)}. The first snapshot day is the base line.`
       : 'The history starts with the first snapshot.';
-    const series = [{ key: 'setup', label: 'Setup', color: 2 }];
-    window.Charts.columns($('downloads-daily'), { data: downloads.daily, series, nullLabel: 'No snapshot yet', gapLabel: 'No snapshot on this day: the next day has its downloads', label: 'Setup downloads per day' });
-    window.Charts.columns($('downloads-weekly'), { data: downloads.weekly, series, nullLabel: 'No snapshot yet', formatTitle: weekTitle, label: 'Setup downloads per week' });
-    table($('releases'), ['Release', 'Published', 'Setup downloads', 'Other files'], downloads.releases.map(release => [
-      release.tag, release.publishedAt ? release.publishedAt.slice(0, 10) : 'not published', format(release.setup), format(release.other),
+    const series = [{ key: 'setup', label: 'Setup', color: 2 }, { key: 'update', label: 'App update', color: 4 }];
+    window.Charts.columns($('downloads-daily'), { data: downloads.daily, series, nullLabel: 'No snapshot yet', gapLabel: 'No snapshot on this day: the next day has its downloads', label: 'Installer downloads per day' });
+    window.Charts.columns($('downloads-weekly'), { data: downloads.weekly, series, nullLabel: 'No snapshot yet', formatTitle: weekTitle, label: 'Installer downloads per week' });
+    table($('busy-hours'), ['Hour', 'Setup downloads', 'App updates'], downloads.busyHours.map(item => [
+      new Date(item.hour).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), format(item.setup), format(item.update),
+    ]));
+    if (!downloads.busyHours.length) empty($('busy-hours'), 'No hour with 4 or more installer downloads.');
+    table($('releases'), ['Release', 'Published', 'Setup downloads', 'App updates', 'Other files'], downloads.releases.map(release => [
+      release.tag, release.publishedAt ? release.publishedAt.slice(0, 10) : 'not published', format(release.setup), format(release.update), format(release.other),
     ]));
     if (!downloads.releases.length) empty($('releases'), 'No app release on GitHub yet.');
   }
@@ -547,14 +582,46 @@
     return sports.length ? sports.map(sport => names[sport] || sport).join(' + ') : 'No project';
   }
 
+  const SESSION_SERIES = [{ key: 'first_sessions', label: 'First sessions', color: 3 }, { key: 'returning', label: 'Returning sessions', color: 1 }];
+
+  function withReturning(rows) { return rows.map(row => ({ ...row, returning: row.sessions - row.first_sessions })); }
+
+  /** The number of complete weeks: the trend uses only these weeks. */
+  function completeWeeks(data) {
+    const complete = Math.min(data.period.end, data.generatedAt);
+    return data.app.data.weekly.filter(week => Date.parse(week.date) + 7 * DAY <= complete).length;
+  }
+
+  /** The sessions with less than 1 minute or more than 4 hours of active time count only when their checkbox is on. */
+  function renderWeeklySessions(data) {
+    if (!data.app.ok) return;
+    const shortOut = view.shortSessions ? 0 : 1, longOut = view.longSessions ? 0 : 1;
+    const weekly = data.app.data.weekly.map(week => ({
+      ...week,
+      sessions: week.sessions - shortOut * week.short_sessions - longOut * week.long_sessions,
+      first_sessions: week.first_sessions - shortOut * week.short_first_sessions - longOut * week.long_first_sessions,
+    }));
+    window.Charts.columns($('usage-weekly'), {
+      data: withReturning(weekly), series: SESSION_SERIES, trendEnd: completeWeeks(data), formatTitle: weekTitle, label: 'Sessions per week',
+    });
+  }
+
+  /** The time of the sessions with more than 4 hours of active time counts only when the checkbox of the chart is on. */
+  function renderWeeklyHours(data) {
+    if (!data.app.ok) return;
+    window.Charts.columns($('usage-hours-weekly'), {
+      data: data.app.data.weekly.map(week => ({ date: week.date, hours: (week.active_s - (view.longHours ? 0 : week.long_active_s)) / 3600 })),
+      series: [{ key: 'hours', label: 'Active hours', color: 1 }], trendEnd: completeWeeks(data), formatTitle: weekTitle, label: 'Active hours per week',
+    });
+  }
+
   function renderUsage(data) {
-    const ids = ['usage-daily', 'usage-weekly', 'usage-length', 'usage-number', 'usage-os', 'versions', ...ATTRIBUTE_IDS, ...LANGUAGE_IDS];
+    const ids = ['usage-daily', 'usage-weekly', 'usage-hours-weekly', 'usage-length', 'usage-number', 'usage-os', 'versions', ...ATTRIBUTE_IDS, ...LANGUAGE_IDS];
     if (!data.app.ok) return failAll(ids, data.app.error);
     const app = data.app.data;
-    const withReturning = rows => rows.map(row => ({ ...row, returning: row.sessions - row.first_sessions }));
-    const series = [{ key: 'first_sessions', label: 'First sessions', color: 3 }, { key: 'returning', label: 'Returning sessions', color: 1 }];
-    window.Charts.columns($('usage-daily'), { data: withReturning(app.daily), series, label: 'Sessions per day' });
-    window.Charts.columns($('usage-weekly'), { data: withReturning(app.weekly), series, formatTitle: weekTitle, label: 'Sessions per week' });
+    window.Charts.columns($('usage-daily'), { data: withReturning(app.daily), series: SESSION_SERIES, label: 'Sessions per day' });
+    renderWeeklySessions(data);
+    renderWeeklyHours(data);
 
     const shape = app.sessionShape;
     const total = shape.sessions || 0;
@@ -656,9 +723,9 @@
     ranked($('export-res'), list(RESOLUTIONS, 'c1'), { emptyText: 'No exports in this period.' });
   }
 
-  /** A196: the detection runs: the hardware table, the results, the failure reasons, and the video lengths. */
+  /** A196: the detection runs: the run table, the results, the failure reasons, and the video lengths. */
   function renderDetection(data) {
-    const ids = ['detects-daily', 'detect-hardware', 'detect-results', 'detect-fails', 'detect-lengths'];
+    const ids = ['detects-daily', 'detect-runs', 'detect-results', 'detect-fails', 'detect-lengths'];
     if (!data.app.ok) return failAll(ids, data.app.error);
     const app = data.app.data;
     window.Charts.columns($('detects-daily'), {
@@ -672,25 +739,132 @@
     });
     const counters = counterMap(app);
     const total = key => (counters.get(key) || { total: 0 }).total;
-    const used = (app.detection || []).filter(row => row.started > 0);
-    table($('detect-hardware'), ['Hardware', 'Started', 'Failed', 'Stopped', 'Success', 'Speed'], used.map(row => [
-      HARDWARE[row.hardware] || row.hardware, format(row.started),
-      { text: format(row.failed), bad: row.failed > 0 }, format(row.cancelled + row.interrupted),
-      percent(row.completed, row.started), row.speed === null ? '–' : `${row.speed}×`,
-    ]));
-    if (!used.length) empty($('detect-hardware'), 'No detection runs in this period.');
-    const completed = (app.detection || []).reduce((sum, row) => sum + row.completed, 0);
+    const runs = app.detection || { started: 0, completed: 0, failed: 0, cancelled: 0, interrupted: 0, speed: null };
+    table($('detect-runs'), ['Started', 'Failed', 'Stopped', 'Success', 'Speed'], runs.started > 0 ? [[
+      format(runs.started), { text: format(runs.failed), bad: runs.failed > 0 }, format(runs.cancelled + runs.interrupted),
+      percent(runs.completed, runs.started), runs.speed === null ? '–' : `${runs.speed}×`,
+    ]] : []);
+    if (!(runs.started > 0)) empty($('detect-runs'), 'No detection runs in this period.');
+    const completed = runs.completed;
     const rallies = total('detect_rallies');
     ranked($('detect-results'), [
       { name: 'Completed runs', value: completed, cls: 'c3' },
       { name: 'Rallies found', value: rallies, label: `${format(rallies)} · ${completed ? Math.round(rallies / completed) : 0} per run`, cls: 'c1' },
       { name: 'Runs with no rally', value: total('detect_found_none'), cls: 'crit' },
-      { name: 'Runs that moved stages to the CPU', value: total('detect_cpu_fallback'), cls: 'c4' },
     ], { keepZero: true, emptyText: 'No detection runs in this period.' });
     const list = (labels, cls) => Object.entries(labels).map(([key, name]) => ({ name, value: total(key), cls }))
       .sort((a, b) => b.value - a.value);
     ranked($('detect-fails'), list(DETECT_FAILS, 'crit'), { emptyText: 'No failed detection runs.' });
     ranked($('detect-lengths'), list(DETECT_LENGTHS, 'c1'), { emptyText: 'No detection runs in this period.' });
+  }
+
+  /**
+   * A198: the accuracy of the finished detection reviews. The Worker gives only groups of at least 5 sessions: the
+   * bars are in the order of the ranges, and a merged bar names its full range.
+   */
+  function renderAccuracy(data) {
+    const measures = ['kept', 'serve', 'back', 'added', 'bounds'];
+    const ids = ['acc-done', 'acc-means', ...measures.map(measure => `acc-${measure}`)];
+    if (!data.app.ok) return failAll(ids, data.app.error);
+    const accuracy = data.app.data.accuracy;
+    const none = 'Fewer than 5 sessions with a finished review in this period.';
+    if (!accuracy || !accuracy.sessions) {
+      for (const id of ids) empty($(id), none);
+      return;
+    }
+    const sports = { ...ATTRIBUTE_NAMES.sport, other: 'Other sports', all: 'All sports' };
+    const formats = { singles: 'Singles', doubles: 'Doubles', all: 'All formats' };
+    table($('acc-done'), ['Sport', 'Format', 'Reviews', 'Sessions'], [
+      ...accuracy.done.map(cell => [sports[cell.sport] || cell.sport, formats[cell.format] || cell.format, format(cell.reviews), format(cell.sessions)]),
+      ['All sports', 'All formats', format(accuracy.reviews), format(accuracy.sessions)],
+    ]);
+    const mean = value => value === null || value === undefined ? '–' : `${value}%`;
+    table($('acc-means'), ['Sport', 'Sessions', 'Kept', 'Serve', 'Back', 'Added', 'Moved'], accuracy.means.map(row => [
+      sports[row.sport] || row.sport, format(row.sessions), ...measures.map(measure => mean(row.means[measure])),
+    ]));
+    for (const { measure, bars } of accuracy.measures) {
+      const reviews = bars.reduce((sum, bar) => sum + bar.reviews, 0);
+      ranked($(`acc-${measure}`), bars.map(bar => ({
+        name: bar.label, value: bar.reviews, label: `${format(bar.reviews)} · ${percent(bar.reviews, reviews)}`, cls: 'c1',
+      })), { emptyText: none });
+    }
+  }
+
+  /**
+   * Detection steps (the author, 2026-12-18): the wizard funnel, the pass times, the run and review counts, and the
+   * range bars (at least 5 sessions each), from the extended sessions.
+   */
+  function renderDetectSteps(data) {
+    const ids = ['steps-wizard', 'steps-passes', 'steps-check', 'steps-warnings', 'steps-result', 'steps-court', 'steps-sure',
+      'steps-rows', 'steps-review', 'steps-review-warnings', 'steps-review-time', 'steps-left'];
+    if (!data.app.ok) return failAll(ids, data.app.error);
+    const steps = data.app.data.detectSteps;
+    if (!steps) {
+      for (const id of ids) empty($(id));
+      return;
+    }
+    const names = {
+      earlier: 'Earlier run', notice: 'Notice', range: 'Match range', setup: 'Players and settings', progress: 'Progress',
+      result: 'Result', failed: 'Failed', no_points: 'No points',
+    };
+    const rows = steps.wizard.filter(row => row.opened > 0 || row.left > 0);
+    table($('steps-wizard'), ['Step', 'Opened', 'Left', 'Back', 'Time'], rows.map(row => [
+      names[row.step] || row.step, format(row.opened), { text: format(row.left), bad: row.left > 0 },
+      format(row.back), row.meanS === null ? '–' : `${row.meanS} s`,
+    ]));
+    if (!rows.length) empty($('steps-wizard'), 'No wizard steps in this period.');
+    const passes = { media: 'Media', audio: 'Sound', image: 'Pictures', rallies: 'Rallies', serve: 'Serve' };
+    ranked($('steps-passes'), Object.entries(passes).map(([key, name]) => {
+      const value = steps.passSecondsPerHour[key];
+      return { name, value: value || 0, label: value === null ? '–' : `${format(value)} s`, cls: 'c1' };
+    }), { emptyText: 'No completed runs in this period.' });
+    const levels = { ok: 'OK', bad: 'Below the minimum', unknown: 'Not known (the check did not end)' };
+    ranked($('steps-check'), Object.entries(levels).map(([key, name]) => ({
+      name, value: steps.checkLevels[key] || 0, cls: key === 'bad' ? 'crit' : 'c1',
+    })), { emptyText: 'No run starts in this period.' });
+    const per100 = value => steps.completed ? Math.round(100 * value / steps.completed) : 0;
+    const warnings = {
+      no_sound: 'A file with no sound', no_court: 'No court found', few_courts: 'Court at few rows', serve_failed: 'Serve step failed',
+    };
+    ranked($('steps-warnings'), [
+      ...Object.entries(warnings).map(([key, name]) => ({ name, value: per100(steps.run.warnings[key] || 0), cls: 'crit' })),
+      { name: 'Other format seen', value: per100(steps.run.formatMismatch), cls: 'crit' },
+      { name: 'Continued after a stop', value: per100(steps.run.resumed), cls: 'c1' },
+      { name: 'Several video files', value: per100(steps.run.partsMulti), cls: 'c1' },
+    ], { emptyText: 'No completed runs in this period.' });
+    ranked($('steps-result'), [
+      { name: 'Opened the review', value: steps.result.review, cls: 'c3' },
+      { name: 'Started again', value: steps.result.again, cls: 'c1' },
+      { name: 'Left the Result page', value: steps.result.left, cls: 'crit' },
+    ], { emptyText: 'No Result pages in this period.' });
+    const bars = (id, list, emptyText) => {
+      const all = list.reduce((sum, bar) => sum + bar.reviews, 0);
+      ranked($(id), list.map(bar => ({ name: bar.label, value: bar.reviews, label: `${format(bar.reviews)} · ${percent(bar.reviews, all)}`, cls: 'c1' })),
+        { emptyText });
+    };
+    const few = 'Fewer than 5 sessions in this period.';
+    bars('steps-court', steps.ranges.court || [], few);
+    bars('steps-sure', steps.ranges.sure || [], few);
+    bars('steps-rows', steps.ranges.rowsPerHour || [], few);
+    bars('steps-review-time', steps.ranges.reviewMinutes || [], few);
+    bars('steps-left', steps.ranges.left || [], few);
+    const opened = steps.review.opened;
+    const perReview = value => opened ? (value / opened).toFixed(1) : '–';
+    const actions = {
+      accept: 'Accepted', moved: 'Start or end moved', deleted: 'Deleted', added: 'Added by hand',
+      restored_declined: 'Possible point added', restored_rule: 'Removed point brought back', restored_gap: 'Added at a gap row',
+      gap_closed: 'Row to check closed', dismissed: 'Warning dismissed',
+    };
+    ranked($('steps-review'), Object.entries(actions).map(([key, name]) => {
+      const value = steps.review.actions[key] || 0;
+      return { name, value, label: `${format(value)} · ${perReview(value)} per review`, cls: 'c1' };
+    }), { emptyText: 'No reviews in this period.' });
+    const reviewWarnings = { side: 'Serve side', end: 'Server end', ends_changed: 'Ends changed' };
+    ranked($('steps-review-warnings'), [
+      ...Object.entries(reviewWarnings).map(([key, name]) => ({ name, value: steps.review.warnings[key] || 0, cls: 'crit' })),
+      { name: 'First server answered', value: steps.review.serverAnswered, cls: 'c3' },
+      { name: 'First server skipped', value: steps.review.serverSkipped, cls: 'c1' },
+    ], { emptyText: 'No reviews in this period.' });
   }
 
   /** B-67: the crash keys (`crash_<kind>`, `crash_lib_<library>`, `crash_at_<activity>`) as three ranked lists. */
@@ -789,7 +963,7 @@
   }
 
   function renderSources(data) {
-    const items = [];
+    const items = [`Numbers of ${dateTime(data.generatedAt)}. The days are UTC days.${data.includeDev ? ' Development builds included.' : ''}`];
     if (data.downloads.ok) {
       const downloads = data.downloads.data;
       const snapshot = downloads.lastSnapshot;
@@ -829,11 +1003,33 @@
       renderReports();
     });
   }
+  // The groups: closed at first, only the user base is open (index.html). The browser keeps what the user opened. A
+  // chart in a closed group has no width: the ResizeObserver of charts.js draws it again when the group opens.
+  for (const group of document.querySelectorAll('details.group')) {
+    if (typeof view.groups[group.id] === 'boolean') group.open = view.groups[group.id];
+    group.addEventListener('toggle', () => {
+      view.groups[group.id] = group.open;
+      saveView();
+    });
+  }
   $('dev').addEventListener('change', event => {
     view.dev = event.target.checked;
     saveView();
     load();
   });
+  // The checkboxes of the week charts: the numbers are already here, so no new load is necessary.
+  for (const [id, key, draw] of [
+    ['short-sessions', 'shortSessions', renderWeeklySessions],
+    ['long-sessions', 'longSessions', renderWeeklySessions],
+    ['long-hours', 'longHours', renderWeeklyHours],
+  ]) {
+    $(id).addEventListener('change', event => {
+      view[key] = event.target.checked;
+      saveView();
+      window.Charts.hideTooltip();
+      if (latest) draw(latest);
+    });
+  }
   $('earlier').addEventListener('click', () => stepPeriod(-1));
   $('later').addEventListener('click', () => stepPeriod(1));
   $('to-today').addEventListener('click', () => setLastDay(null));
@@ -841,7 +1037,6 @@
     // An empty or partly typed date has no value: keep the period.
     if (event.target.value) setLastDay(event.target.value);
   });
-  $('refresh').addEventListener('click', load);
   $('snapshot').addEventListener('click', async () => {
     const button = $('snapshot');
     button.disabled = true;

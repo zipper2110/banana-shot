@@ -36,7 +36,9 @@ internal object UiKit {
         when (weight) {
             Weight.REGULAR -> UiFonts.withFallback(family, Font.PLAIN, size)
             Weight.BOLD -> UiFonts.withFallback(family, Font.BOLD, size)
-            Weight.SEMIBOLD -> UiFonts.semiboldFamily?.let { UiFonts.withFallback(it, Font.PLAIN, size) }
+            // A plain Font: the fallback font of StyleContext measures the semibold letters, but it paints the
+            // regular letters of the family ("Segoe UI"). The semibold family has the letters of the app language.
+            Weight.SEMIBOLD -> UiFonts.semiboldFamily?.let { Font(it, Font.PLAIN, 1).deriveFont(size) }
                 ?: UiFonts.withFallback(family, Font.BOLD, size)
         }
     }

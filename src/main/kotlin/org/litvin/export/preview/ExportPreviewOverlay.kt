@@ -10,6 +10,7 @@ import org.litvin.export.comments.CommentClock
 import org.litvin.export.comments.CommentMotion
 import org.litvin.export.scoreboard.BoardPlacement
 import org.litvin.export.scoreboard.ScoreboardAss
+import org.litvin.export.watermark.WatermarkAss
 import org.litvin.i18n.I18n
 import org.litvin.points.CommentAnimation
 import org.litvin.stats.StatsCard
@@ -39,19 +40,20 @@ sealed interface PreviewOverlay {
 object ExportPreviewOverlay {
     /**
      * The ASS events of [overlay] in the video area [area], in drawing order. The texts of the scoreboard use the video
-     * language of [job].
+     * language of [job]. [watermark] is the openness of the watermark at this moment ([ExportPreviewTimeline.watermarkAt]),
+     * or null when the video has no watermark.
      */
-    fun events(job: RenderJob, overlay: PreviewOverlay, area: Rectangle2D.Double): List<String> =
+    fun events(job: RenderJob, overlay: PreviewOverlay, area: Rectangle2D.Double, watermark: Double? = null): List<String> =
         I18n.inVideo(job.videoTextLanguage) {
             when (overlay) {
-                is PreviewOverlay.Video -> videoEvents(job, overlay.overlayMs, area)
-                is PreviewOverlay.Replay -> replayEvents(overlay, area)
+                is PreviewOverlay.Video -> videoEvents(job, overlay.overlayMs, area, watermark)
+                is PreviewOverlay.Replay -> watermarkEvents(job, area, watermark) + replayEvents(overlay, area)
                 is PreviewOverlay.Card -> cardEvents(overlay, area)
                 PreviewOverlay.None -> emptyList()
             }
         }
 
-    private fun videoEvents(job: RenderJob, overlayMs: Long, area: Rectangle2D.Double): List<String> {
+    private fun videoEvents(job: RenderJob, overlayMs: Long, area: Rectangle2D.Double, watermark: Double?): List<String> {
         val board = if (job.includeScoreboard) {
             job.overlayTimeline.filter { overlayMs >= it.startMs && overlayMs < it.endMs }.flatMap { span ->
                 val fade = fadeTag(span, overlayMs)
@@ -62,7 +64,13 @@ object ExportPreviewOverlay {
             emptyList()
         }
         val comments = if (job.includeComments) commentEvents(job.commentOverlayTimeline, overlayMs, area) else emptyList()
-        return board + comments
+        return board + watermarkEvents(job, area, watermark) + comments
+    }
+
+    private fun watermarkEvents(job: RenderJob, area: Rectangle2D.Double, openness: Double?): List<String> {
+        val corner = job.watermarkCorner ?: return emptyList()
+        if (openness == null) return emptyList()
+        return WatermarkAss.events(corner, openness, openness, area.x, area.y, area.width, area.height)
     }
 
     private fun replayEvents(overlay: PreviewOverlay.Replay, area: Rectangle2D.Double): List<String> {

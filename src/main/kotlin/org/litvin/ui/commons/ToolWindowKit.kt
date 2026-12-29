@@ -32,7 +32,14 @@ import kotlin.math.min
  */
 
 /** One entry of a [ToolNav]. [caption] starts a group with a caption above this entry. */
-internal data class ToolNavItem<T>(val id: T, val title: String, val icon: Ikon, val caption: String? = null)
+internal data class ToolNavItem<T>(
+    val id: T,
+    val title: String,
+    val icon: Ikon,
+    val caption: String? = null,
+    /** A drawn icon at the size and in the color, in place of [icon] (the Detect page: [DetectIcon]). */
+    val painted: ((size: Int, color: java.awt.Color) -> javax.swing.Icon)? = null,
+)
 
 /**
  * The page list of a tool window. A click selects a page and calls [onSelect].
@@ -100,8 +107,8 @@ internal class ToolNav<T>(
     }
 
     private inner class NavButton(private val item: ToolNavItem<T>) : JButton(item.title) {
-        private val iconIdle = UiKit.icon(item.icon, 18, Palette.FG_3)
-        private val iconSelected = UiKit.icon(item.icon, 18, Palette.LIME)
+        private val iconIdle = item.painted?.invoke(18, Palette.FG_3) ?: UiKit.icon(item.icon, 18, Palette.FG_3)
+        private val iconSelected = item.painted?.invoke(18, Palette.LIME) ?: UiKit.icon(item.icon, 18, Palette.LIME)
 
         init {
             name = "$componentName-${item.id.toString().lowercase()}"
@@ -209,8 +216,9 @@ internal open class ToolPage : JPanel(null), Scrollable, HeightForWidth {
 
         /** A section caption in capital letters with an icon: the `h2` element of the Help page. */
         fun caption(text: String, ikon: Ikon): JComponent = object : JLabel(DisplayFormats.upper(text), UiKit.icon(ikon, 15, Palette.FG_3), LEFT) {
+            // At 100 % the painted letters are on whole pixels: the label uses the larger of the two widths.
             override fun getPreferredSize(): Dimension =
-                Dimension(icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4, 18)
+                Dimension(max(super.getPreferredSize().width, icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4), 18)
         }.apply {
             font = UiKit.trackedFont(10.5f, 0.1, UiKit.Weight.BOLD)
             foreground = Palette.FG_3

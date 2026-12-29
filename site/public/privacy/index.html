@@ -35,7 +35,7 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28">BananaShot</a>
     <nav class="nav" aria-label="Main">
-      <a href="/">Home</a>
+      <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
       <a href="/faq/">FAQ</a>
@@ -62,11 +62,11 @@
 
     <!-- ====== Usage statistics: notice version 4. Increase the version when a new type of data is collected. ====== -->
     <h2 id="analytics">Usage statistics</h2>
-    <p class="meta">Notice version 4. Effective from: 2026-12-12.</p>
+    <p class="meta">Notice version 4. Effective from: 2026-12-29.</p>
 
     <p>BananaShot sends anonymous usage statistics. There are two levels:</p>
     <ul>
-      <li><a href="#essential"><strong>Essential statistics</strong></a> are on by default. They tell us how many people use the app and the automatic point detection, how often, and which versions. Without them, we cannot know if anyone uses the app at all. You can <a href="#turn-off">turn them off</a> at any time.</li>
+      <li><a href="#essential"><strong>Essential statistics</strong></a> are on by default. They tell us how many people use the app and the automatic point detection, how well the detection works, how often, and which versions. Without them, we cannot know if anyone uses the app at all. You can <a href="#turn-off">turn them off</a> at any time.</li>
       <li><a href="#extended"><strong>Extended statistics</strong></a> are optional. They also tell us which parts of the app people use and how well exports work. The app sends them only if you select "Send extended" at the first start, or turn on "Send extended statistics" in More &rarr; Privacy.</li>
     </ul>
     <p>No level sends your videos, file names, project names, or text that you type. No level identifies you or your computer.</p>
@@ -87,13 +87,16 @@
       <li>These counts:
         <ul>
           <li>A range for the number of sessions on this computer (1, 2 to 5, 6 to 20, or more than 20). Thus we can tell new users from users who come back, without a user ID.</li>
+          <li>Since version 2.1.0: if this is the first session on this computer in the week, or in the month, with at least 1 minute of use. Thus we can count the users of each week and month, without a user ID. The app remembers the last counted week and month only on your computer, and does not send them.</li>
+          <li>Since version 2.1.0: when the number of different days on which you used the app in a month reaches 2, 4, or 8. Thus we can see how many people use the app regularly, without a user ID. The app counts the days only on your computer, and does not send the exact number.</li>
           <li>Errors that the app did not expect. The app sends only the number, not the error.</li>
           <li>If the previous session did not close normally. Then also: the type of the problem (a crash of the app, a crash because of no memory, a frozen window, or not known), the part of the app or the system where the crash happened (for example the video player, the graphics driver, or Java), and what the app did at that time (an export, a video playback, a sleep of the computer, or nothing). Each is a value from a fixed list. The app never sends the text of the crash.</li>
-          <li>The number of runs of the automatic point detection that started, completed, and failed, each for the class of the computer: with a GPU, or on the CPU only. Never the name of the GPU, the video, or the text of an error.</li>
+          <li>The number of runs of the automatic point detection that started, completed, and failed. Never the video or the text of an error.</li>
+          <li>When you finish the review of a detection: the number of finished reviews for each sport, singles or doubles. And for each review, only as ranges (for example 90 to 92%): how many of the detected points you kept, how many points you brought back, added by hand, or moved by more than 1 second, and how often the serve read matched the score. Never the exact numbers, the times of the points, the video, or the project.</li>
         </ul>
       </li>
     </ul>
-    <p>Why the essential statistics are on by default: BananaShot is a small project. These numbers are the only way for us to know if people use the app and if a new version is stable. They are a legitimate interest of the author (GDPR Article 6(1)(f)). The two languages are in the essential statistics because users who do not read English well are the users who need a translation, and they select optional statistics less often. We show a language in our statistics only when at least 5 sessions have it. The number of detection runs is in the essential statistics because the detection is a new feature that runs for a long time on your computer: we must see if it works on the computers of all users, not only of the few who select optional statistics. We keep the essential statistics to the minimum: apart from these run counts, they contain no feature use, and nothing about your videos or projects. You have the right to object (GDPR Article 21): turn them off as described <a href="#turn-off">below</a>.</p>
+    <p>Why the essential statistics are on by default: BananaShot is a small project. These numbers are the only way for us to know if people use the app and if a new version is stable. They are a legitimate interest of the author (GDPR Article 6(1)(f)). The two languages are in the essential statistics because users who do not read English well are the users who need a translation, and they select optional statistics less often. We show a language in our statistics only when at least 5 sessions have it. The number of detection runs is in the essential statistics because the detection is a new feature that runs for a long time on your computer: we must see if it works on the computers of all users, not only of the few who select optional statistics. The accuracy ranges of your finished reviews are there for a similar reason: our test videos can't show all the cameras, courts, and sports that people film, so we need to see how well the detection works on real videos. We show these ranges only in groups of at least 5 sessions. We keep the essential statistics to the minimum: apart from these detection counts, they contain no feature use, and nothing about your videos or projects. You have the right to object (GDPR Article 21): turn them off as described <a href="#turn-off">below</a>.</p>
 
     <h3 id="extended">Extended statistics (optional)</h3>
     <p>If you select the extended statistics, the summary also contains these counts and settings. The extended statistics need the essential statistics.</p>
@@ -106,7 +109,8 @@
       <li>The theme (dark, mid, or light), and if you selected your own accent color (not the color).</li>
       <li>The sports of the projects that you created or opened in the session (tennis, padel, beach tennis, table tennis).</li>
       <li>Exports for each encoder type (software, NVIDIA, AMD, Intel, Apple): started, completed, failed, cancelled, and interrupted at exit. The total export time and the total video length of the completed exports, in seconds. The failures by cause (source missing, output not writable, process start, encoder error, other). The export options in use (scoreboard, comments, stats card, favorites only, idle trim). The output size (720p, 1080p, 1440p, 2160p, or other).</li>
-      <li>Automatic point detection runs for each hardware class (GPU, or CPU only): also cancelled, and interrupted at exit. The total run time and the total detected video length of the completed runs, in seconds. The total number of rallies found, the number of runs that found no rally, and the number of runs that moved work from the GPU to the CPU after a problem. The failures by cause (no message from the detection, a detection error, other). The detected video length as a range (under 15 minutes, 15 to 45, 45 to 90, 90 to 150, or 150 minutes or more). Never the name of the GPU, the video, or the text of an error.</li>
+      <li>Automatic point detection runs: also cancelled, and interrupted at exit. The total run time and the total detected video length of the completed runs, in seconds. The total number of rallies found, and the number of runs that found no rally. The failures by cause (no message from the detection, a detection error, other), by the kind of the error from a fixed list (for example: the video cannot be read, the video has no sound, the disk is full), and by the step of the run that failed. The detected video length as a range (under 15 minutes, 15 to 45, 45 to 90, 90 to 150, or 150 minutes or more). Never the video or the text of an error.</li>
+      <li>The steps of the automatic point detection: how often each step of the detection window opens, goes back, or is left (also when the app closes), and the active seconds on each step. The level of the computer check at the start of a run. For the completed runs: the seconds of each pass of the run, if the run continued after a stop or used more than one video file, and the warnings that the run showed (from a fixed list). Only as ranges: the share of detected points where the run found the court and where it was sure of the serve, and the detected points for each hour of video. On the result page: if you open the review, start again, or leave. In the review: the number of points that you accept, move, delete, add, or bring back, the warnings shown and dismissed, and if you answer the first server question. Only as ranges: the active minutes of a finished review, and how many points you had looked at when you left a review before the end. Never the video, the times in the video, the points, or the text of an error.</li>
     </ul>
     <p>The legal basis of the extended statistics is your consent (GDPR Article 6(1)(a)). You can withdraw it at any time.</p>
 
@@ -143,7 +147,9 @@
       <li>The language of the app and the display language of the operating system, as language codes from the fixed list of the usage statistics. Thus the author can answer in your language. You can write in any language.</li>
       <li>Your email address, only if you give it. The author can reply only to this address. The app keeps it on your computer for the next report. You can delete it in the form.</li>
       <li>The text of the error message, only if you open the form from an error message. You can remove it before you send.</li>
+      <li>If you write to the author after a detection that went badly, the report also has the numbers of that detection: the points found, deleted, added and moved, and the length of the video. It never has the video. It also has your answer about sharing the video with the author.</li>
       <li>The last 2 MB of the log files of the app, only if you select "Attach the log files". The log files contain the names and folders of your videos and projects. They do not contain your videos. After a crash, the log files also contain a part of the crash file of Java: the stack of the crashed thread, the computer model, and the version of the operating system. The app removes the environment variables, the command line, and the memory content from this part. Before you send, "Show the data" shows the exact data that the app sends.</li>
+      <li>After a failed detection, the app can open a message to the author ("The detection failed"). That report contains the error text and the end of the log of that one detection (its steps and the technical error), but not the log files of the app. A switch leaves them out. The app removes the name and the folder of your video, the folder of the project, and your user folder from them. "Show the data" shows the exact data before you send.</li>
     </ul>
     <p>A message from the form on the site contains only the topic, your message, your email address (only if you give it), and a random report ID. It contains no app data, no error text, and no log files. The site does not keep your email address.</p>
 
@@ -171,6 +177,7 @@
     <p>The site counts page views with a small script of its own. For each page view, the script sends the page address and the address of the page that sent you here to our server on Cloudflare (the analytics Worker). The server adds 1 to a daily total for the page, the domain of the site that sent you, the country, and the device type (computer, phone, or tablet). It stores the totals in a Cloudflare D1 database in the EU jurisdiction. The country comes from Cloudflare. The device type comes from the browser identification. The server does not store your IP address, the full browser identification, or the time of day. To limit the number of requests, the server keeps a keyed hash of the address for one hour. The script does not use cookies. It keeps data on your device only when you open a page with <code>?nocount</code> in the address: then it keeps one flag in the storage of your browser, and it stops the count in this browser. The daily totals have no link to a person, so they do not have a deletion date.</p>
     <p>The site also counts the page requests of bots and other programs, for example search engines. For each request of the site, the server checks the browser identification. When it is a bot, the server adds 1 to a daily total for the bot name and the page. For an address that does not exist on the site, it keeps that address. It does not store the requests of people this way.</p>
     <p>The site also counts visits with Cloudflare Web Analytics. It does not use cookies or other storage on your device, and it does not follow you to other sites. It records the page address, the address of the page that sent you here, the browser and the device type, and the country. We see only totals, not single visitors.</p>
+    <p>The site reads the language of your browser on your device. If the site has this language, a bar offers the page in it. The site does not send or count this. When you close the bar or select a language in the language menu, the site keeps one flag in the storage of your browser, so that the bar does not come back. The flag has no ID, and the site does not send it.</p>
     <p>The download button opens a file on GitHub. GitHub then receives your IP address and the standard data of a web request.</p>
     <p>The tutorial video on the home page loads the YouTube player only when you click Play. The player comes from youtube-nocookie.com. Google then receives your IP address and the standard data of a web request, and the privacy policy of YouTube applies to the player. The other video links open YouTube in a new tab.</p>
 
@@ -186,6 +193,7 @@
     <p>&copy; 2026 Dmitrii Litvin. BananaShot</p>
     <nav aria-label="Footer">
       <a href="/">Home</a>
+      <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
       <a href="/faq/">FAQ</a>
@@ -194,7 +202,6 @@
       <a href="/changelog/">Changelog</a>
       <a href="/privacy/">Privacy</a>
       <a href="/contact/">Contact</a>
-      <a href="https://github.com/zipper2110/banana-shot">Source code</a>
     </nav>
   </div>
 </footer>

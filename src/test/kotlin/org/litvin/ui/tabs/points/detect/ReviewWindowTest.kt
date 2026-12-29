@@ -24,6 +24,7 @@ import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import org.litvin.ui.tabs.points.detect.lab.ReviewGapAction
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 

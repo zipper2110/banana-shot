@@ -12,6 +12,7 @@ import org.litvin.scoring.ScoringMode
 enum class HelpPage(private val titleKey: String, private val paid: Boolean = false) {
     OVERVIEW("help.page.overview"),
     PROJECTS("tab.projects"),
+    DETECT("nav.detect"),
     POINTS("tab.points"),
     ADVANCED_SCORING("help.page.advancedScoring", paid = true),
     STATISTICS("tab.statistics"),
@@ -32,9 +33,14 @@ enum class HelpPage(private val titleKey: String, private val paid: Boolean = fa
     }
 }
 
+/**
+ * A row of the shortcut table. [keys] are the texts of the key chips. [shortcut] is null for a key that is not an
+ * [AppShortcut], for example a zoom key of the Points timeline ([timelineZoomKeys]).
+ */
 data class HelpShortcut(
-    val shortcut: AppShortcut,
+    val shortcut: AppShortcut?,
     val action: String,
+    val keys: List<String> = shortcut?.display?.split('+').orEmpty(),
 )
 
 data class HelpContent(
@@ -47,6 +53,30 @@ data class HelpContent(
 )
 
 object HelpCatalog {
+    /**
+     * The keys of the review of the Detect tab that the Points tab does not have (RoughReview.installKeys). The review
+     * binds these key strokes on all systems, also on macOS.
+     */
+    private val REVIEW_ACCEPT = AppShortcuts.NEXT_POINT
+    private val REVIEW_DELETE = AppShortcuts.DELETE
+    private val REVIEW_ADD_AFTER = AppShortcut("N")
+    private val REVIEW_NEXT_GAP = AppShortcut("G")
+    private val REVIEW_START_HERE = AppShortcut("I")
+    private val REVIEW_END_HERE = AppShortcut("O")
+    private val REVIEW_UNDO = AppShortcuts.UNDO
+    private val REVIEW_LATER = AppShortcut("ESCAPE")
+    private val REVIEW_ACCEPT_ENTER = AppShortcut("ENTER")
+
+    private val isMac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+
+    /**
+     * The key chips of a zoom key of the Points timeline (TimelineZoomKeys): Ctrl with [key], or ⌘[key] on macOS, as
+     * the other Mac keys of the Help. The zoom keys are not [AppShortcut]s, because "+" and "-" are punctuation keys
+     * (KeyboardShortcutScanTest). "ctrl 0" gives the name of Ctrl in the app language ("Strg" in German).
+     */
+    internal fun timelineZoomKeys(key: String): List<String> =
+        if (isMac) listOf("\u2318$key") else listOf(AppShortcuts.displayName("ctrl 0").substringBefore('+'), key)
+
     /** The help pages in the app language. The texts are in the help catalog files. */
     val pages: List<HelpContent>
         get() = pages(advanced = ScoringMode.ADVANCED.available)
@@ -133,6 +163,10 @@ object HelpCatalog {
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.colors.shortcut.playPause")),
+                HelpShortcut(AppShortcuts.LEFT, tr("help.adjust.shortcut.left")),
+                HelpShortcut(AppShortcuts.RIGHT, tr("help.adjust.shortcut.right")),
+                HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.points.shortcut.shiftLeft")),
+                HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
                 HelpShortcut(AppShortcuts.HELP, tr("help.colors.shortcut.help")),
             ),
         ),
@@ -158,7 +192,8 @@ object HelpCatalog {
                 tr("help.crop.note.4"),
                 tr("help.crop.note.5"),
                 tr("help.crop.note.6"),
-                tr("help.crop.note.7"),
+                // The keys of the Transform page are also the keys of the Trim sub-tab (TrimEditor.installKeys)
+                tr("help.crop.note.12"),
                 tr("help.crop.note.8"),
                 tr("help.crop.note.9"),
                 tr("help.crop.note.10"),
@@ -166,17 +201,14 @@ object HelpCatalog {
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.crop.shortcut.playPause")),
-                HelpShortcut(AppShortcuts.LEFT, tr("help.crop.shortcut.left")),
-                HelpShortcut(AppShortcuts.RIGHT, tr("help.crop.shortcut.right")),
-                HelpShortcut(AppShortcuts.UP, tr("help.crop.shortcut.up")),
-                HelpShortcut(AppShortcuts.DOWN, tr("help.crop.shortcut.down")),
-                HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.crop.shortcut.shiftLeft")),
-                HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.crop.shortcut.shiftRight")),
-                HelpShortcut(AppShortcuts.SHIFT_UP, tr("help.crop.shortcut.shiftUp")),
-                HelpShortcut(AppShortcuts.SHIFT_DOWN, tr("help.crop.shortcut.shiftDown")),
+                HelpShortcut(AppShortcuts.LEFT, tr("help.adjust.shortcut.left")),
+                HelpShortcut(AppShortcuts.RIGHT, tr("help.adjust.shortcut.right")),
+                HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.points.shortcut.shiftLeft")),
+                HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
                 HelpShortcut(AppShortcuts.HELP, tr("help.crop.shortcut.help")),
             ),
         ),
+        detect(),
         HelpContent(
             page = HelpPage.POINTS,
             summary = tr("help.points.summary"),
@@ -203,6 +235,7 @@ object HelpCatalog {
                 tr("help.points.action.11"),
                 tr("help.points.action.12"),
                 tr("help.points.action.13"),
+                tr(if (isMac) "help.points.action.14.mac" else "help.points.action.14"),
             ),
             goodToKnow = listOf(
                 tr("help.points.note.1"),
@@ -217,7 +250,7 @@ object HelpCatalog {
                 tr("help.points.note.10"),
                 tr("help.points.note.11"),
                 tr("help.points.note.12"),
-                tr("help.points.note.13"),
+                tr("help.points.note.13", "key" to AppShortcuts.DELETE.display),
                 tr("help.points.note.14"),
                 tr("help.points.note.15"),
                 tr("help.points.note.16"),
@@ -226,6 +259,7 @@ object HelpCatalog {
                 tr("help.points.note.19"),
                 tr("help.points.note.20"),
                 tr("help.points.note.22"),
+                tr("help.points.note.23"),
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.points.shortcut.playPause")),
@@ -252,6 +286,9 @@ object HelpCatalog {
                 HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
                 HelpShortcut(AppShortcuts.UP, tr("help.points.shortcut.up")),
                 HelpShortcut(AppShortcuts.DOWN, tr("help.points.shortcut.down")),
+                HelpShortcut(null, tr("help.points.shortcut.zoomIn"), timelineZoomKeys("+")),
+                HelpShortcut(null, tr("help.points.shortcut.zoomOut"), timelineZoomKeys("-")),
+                HelpShortcut(null, tr("help.points.shortcut.zoomFit"), timelineZoomKeys("0")),
                 HelpShortcut(AppShortcuts.HELP, tr("help.points.shortcut.help")),
             ),
         ),
@@ -312,6 +349,7 @@ object HelpCatalog {
                 tr("help.export.workflow.5"),
                 tr("help.export.workflow.6"),
                 tr("help.export.workflow.7"),
+                tr("help.export.workflow.separateVideos"),
             ),
             actions = listOf(
                 tr("help.export.action.1"),
@@ -382,6 +420,77 @@ object HelpCatalog {
      * Advanced scoring (B-68): the ending keys, the decision rules of the ATP and WTA statisticians, and the error kind
      * question. The shortcut texts use the labels of the ending buttons with the default names of the players.
      */
+    /** The page of the Detect tab: the steps of the detection, the review, and the filming tips. */
+    private fun detect() = HelpContent(
+        page = HelpPage.DETECT,
+        summary = tr("help.detect.summary"),
+        workflow = listOf(
+            tr("help.detect.workflow.1"),
+            tr("help.detect.workflow.2"),
+            tr("help.detect.workflow.3"),
+            tr("help.detect.workflow.4"),
+            tr("help.detect.workflow.5"),
+            tr("help.detect.workflow.6"),
+        ),
+        actions = listOf(
+            tr("help.detect.action.1"),
+            tr("help.detect.action.2"),
+            tr("help.detect.action.3", "key" to AppShortcuts.DELETE.display, "undo" to AppShortcuts.UNDO.display),
+            tr("help.detect.action.4"),
+            tr("help.detect.action.5"),
+            tr("help.detect.action.6"),
+            tr("help.detect.action.7"),
+        ),
+        goodToKnow = listOf(
+            tr("help.detect.onlyTennis"),
+            tr("help.detect.note.1"),
+            tr("help.detect.note.2"),
+            tr("help.detect.note.3"),
+            tr("help.detect.note.4"),
+            tr("help.detect.note.5"),
+            tr("help.detect.note.6"),
+            tr("help.detect.note.7"),
+            tr("help.detect.note.8"),
+            tr("help.detect.note.9"),
+            // The keys of the match range step (TrimEditor.installKeys in BeforeDetection)
+            tr(
+                "help.detect.note.10",
+                "play" to AppShortcuts.PLAY_PAUSE.display,
+                "left" to AppShortcuts.LEFT.display,
+                "right" to AppShortcuts.RIGHT.display,
+                "shiftLeft" to AppShortcuts.SHIFT_LEFT.display,
+                "shiftRight" to AppShortcuts.SHIFT_RIGHT.display,
+            ),
+        ),
+        shortcuts = listOf(
+            HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.detect.shortcut.playPause")),
+            HelpShortcut(REVIEW_ACCEPT, tr("help.detect.shortcut.accept")),
+            HelpShortcut(REVIEW_ACCEPT_ENTER, tr("help.detect.shortcut.accept")),
+            HelpShortcut(AppShortcuts.PREVIOUS_POINT, tr("help.detect.shortcut.previous")),
+            HelpShortcut(REVIEW_DELETE, tr("help.detect.shortcut.delete")),
+            HelpShortcut(REVIEW_ADD_AFTER, tr("help.detect.shortcut.addAfter")),
+            HelpShortcut(REVIEW_NEXT_GAP, tr("help.detect.shortcut.nextGap")),
+            HelpShortcut(REVIEW_START_HERE, tr("help.detect.shortcut.startHere")),
+            HelpShortcut(REVIEW_END_HERE, tr("help.detect.shortcut.endHere")),
+            HelpShortcut(AppShortcuts.SCORE_PLAYER_1, tr("help.detect.shortcut.scorePlayer1")),
+            HelpShortcut(AppShortcuts.SCORE_NO_POINT, tr("help.detect.shortcut.scoreNoPoint")),
+            HelpShortcut(AppShortcuts.SCORE_PLAYER_2, tr("help.detect.shortcut.scorePlayer2")),
+            HelpShortcut(AppShortcuts.SWITCH_SERVE, tr("help.detect.shortcut.switchServe")),
+            HelpShortcut(AppShortcuts.TOGGLE_FAVORITE, tr("help.points.shortcut.toggleFavorite")),
+            // The keys of the playback of the review: the same keys and texts as on the Points tab
+            HelpShortcut(AppShortcuts.LEFT, tr("help.points.shortcut.left")),
+            HelpShortcut(AppShortcuts.RIGHT, tr("help.points.shortcut.right")),
+            HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.points.shortcut.shiftLeft")),
+            HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
+            HelpShortcut(AppShortcuts.UP, tr("help.points.shortcut.up")),
+            HelpShortcut(AppShortcuts.DOWN, tr("help.points.shortcut.down")),
+            HelpShortcut(AppShortcuts.TOGGLE_FRAME_STEP, tr("help.points.shortcut.toggleFrameStep")),
+            HelpShortcut(REVIEW_UNDO, tr("help.detect.shortcut.undo")),
+            HelpShortcut(REVIEW_LATER, tr("help.detect.shortcut.later")),
+            HelpShortcut(AppShortcuts.HELP, tr("help.detect.shortcut.help")),
+        ),
+    )
+
     private fun advancedScoring(): HelpContent {
         val player1 = tr("sport.tennis.side", "number" to 1)
         val player2 = tr("sport.tennis.side", "number" to 2)
@@ -411,7 +520,7 @@ object HelpCatalog {
                 tr("help.advanced.note.5"),
                 tr("help.advanced.note.6"),
                 tr("help.advanced.note.7"),
-                tr("help.advanced.note.8"),
+                tr("help.advanced.note.8", "key" to AppShortcuts.DELETE.display),
                 tr("help.advanced.note.9"),
                 tr("help.advanced.note.10"),
             ),

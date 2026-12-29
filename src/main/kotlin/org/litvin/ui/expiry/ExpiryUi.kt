@@ -38,6 +38,11 @@ internal class ExpiryUi(
      * that the update installs the new version in the Applications folder (B-13, step 11).
      */
     private val outsideApplications: Boolean = false,
+    /**
+     * Runs the show of the "What's new" popup. The app gives the intro video of 2.0 the first place (the author,
+     * 2026-12-19): the popup waits until the intro closes. The default shows it at once.
+     */
+    private val beforeWhatsNew: (show: () -> Unit) -> Unit = { it() },
 ) : ExpiryListener, AutoCloseable {
     val bar = ExpiryBar()
 
@@ -204,10 +209,13 @@ internal class ExpiryUi(
             return
         }
         if (!support.seen.isNew(latest.version)) return
-        support.seen.markShown(latest.version)
-        whatsNewUpdate.show(UpdateOptions.of(appVersion, latest))
-        // Modal: this call returns when the popup closes.
-        whatsNewDialog.show(html ?: fallbackHtml(latest), latest.pageUrl)
+        beforeWhatsNew {
+            if (closed || !support.seen.isNew(latest.version)) return@beforeWhatsNew
+            support.seen.markShown(latest.version)
+            whatsNewUpdate.show(UpdateOptions.of(appVersion, latest))
+            // Modal: this call returns when the popup closes.
+            whatsNewDialog.show(html ?: fallbackHtml(latest), latest.pageUrl)
+        }
     }
 
     /** With no page, the popup shows the version and the `notes` of the app language as plain text. */

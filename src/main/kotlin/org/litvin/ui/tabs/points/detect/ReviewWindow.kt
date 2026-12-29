@@ -29,6 +29,8 @@ import org.litvin.ui.commons.UiKit
 import org.litvin.SessionSettings
 import org.litvin.ui.tabs.points.ui.PlaybackBar
 import org.litvin.ui.tabs.points.ui.ScorePlayers
+import org.litvin.ui.tabs.points.detect.lab.ReviewGapAction
+import org.litvin.ui.tabs.points.detect.lab.ReviewGapRows
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
@@ -115,23 +117,11 @@ internal interface ReviewHost : ReviewPoints {
     /** The ids of the clips that end a game in the score. A gap after a game end is a changeover ([ReviewGaps]). */
     fun gameEnds(): Set<String> = emptySet()
 
-    /** The game ends and the set ends of the score, by clip id ([ReviewGameMarks.of]). The list shows them as rows. */
-    fun gameMarks(): Map<String, ReviewGameMarks.Mark> = emptyMap()
-
-    /** The place of each clip in the score: its game, and its point in a tie-break ([ReviewGameMarks.places]). */
-    fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
-
     /** The ids of the clips with a server that the user set by hand (S): the server check takes it as the truth. */
     fun handServers(): Set<String> = emptySet()
 
     /** The ids of the clips after which the user changed the score by hand (a score override). */
     fun scoreOverrides(): Set<String> = emptySet()
-
-    /** The server (1 or 2) of the clip in the score, or null when the score has no server. */
-    fun serverOf(pointId: String): Int? = null
-
-    /** The other player serves the clip, as S in the Points tab. The next points of the game follow. */
-    fun switchServer(pointId: String) {}
 
     /**
      * The server (1 or 2) that the detection saw in the clip: the player at the server end. Null when it is not
@@ -139,12 +129,6 @@ internal interface ReviewHost : ReviewPoints {
      */
     fun detectedServerOf(pointId: String): Int? =
         detectionOf(pointId)?.serverNear?.let { serverNear -> nearPlayerOf(pointId)?.let { if (serverNear) it else 3 - it } }
-
-    /**
-     * The scoreboard at [timeMs] (A82): the scene and the style of the project board, with the score of the points of
-     * the review. Null: no board at that time.
-     */
-    fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
     /** The serve side of the clip that the score gives (A87), or null when the score gives no side. */
     fun scoreServeSideOf(pointId: String): ServeSide? = null
@@ -158,8 +142,13 @@ internal interface ReviewHost : ReviewPoints {
      */
     fun markup(): ReviewMarkup = ReviewMarkup(BasicReviewScoring(this))
 
-    /** The review window closed: [markup] does not show any more. */
-    fun markupClosed(markup: ReviewMarkup) {}
+    /**
+     * True when [point] is a serve fault (manager decision, A85): a fault clip of the detection (the kind FAULT). The
+     * points host also takes a clip with the ending "serve fault" in advanced mode. The release markup has no such check,
+     * so the lab host gives it (back-merge of master, 2026-12-29). [gameMarks], [gamePlaces], [serverOf],
+     * [switchServer], [scoreboardAt] and [markupClosed] come from [ReviewPoints].
+     */
+    fun isServeFault(point: PointV1): Boolean = point.auto?.kind == org.litvin.points.AutoKind.FAULT
 }
 
 /** The scoring of the default markup of [ReviewHost]: basic mode, with the winner of each clip only. */
@@ -1017,7 +1006,7 @@ internal class ReviewWindow(
             val rows = points.mapIndexed { index, point ->
                 Row(
                     index + 1, point, host.winnerOf(point.id), gaps[index],
-                    markup.isServeFault(point), serveChecks.getValue(point.id), host.detectedServerOf(point.id),
+                    host.isServeFault(point), serveChecks.getValue(point.id), host.detectedServerOf(point.id),
                 )
             }
             checks = rows.associate { it.point.id to it.check }
@@ -1095,7 +1084,7 @@ internal class ReviewWindow(
             val number = points.indexOf(it) + 1
             val start = Timecode.format(it.startMs.toLong())
             val length = seconds(it.endMs - it.startMs)
-            if (markup.isServeFault(it)) {
+            if (host.isServeFault(it)) {
                 tr("detect.review.pointTitleFault", "number" to number, "start" to start, "length" to length)
             } else {
                 tr("detect.review.pointTitle", "number" to number, "start" to start, "length" to length)

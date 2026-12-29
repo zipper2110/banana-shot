@@ -1,0 +1,25 @@
+/* Text pages for the author's review of the Rallytics article. Not site pages. */
+body { font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d2126; background: #f6f5f1; margin: 0; }
+main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 8px 0 6px; }
+h2 { font-size: 22px; margin: 32px 0 8px; }
+h3 { font-size: 18px; margin: 22px 0 6px; }
+.meta { color: #5c636b; font-size: 15px; }
+.lead { font-size: 19px; }
+.note { background: #fff7d6; border: 1px solid #e9d68a; border-radius: 8px; padding: 12px 16px; font-size: 15px; }
+.note h2 { font-size: 16px; margin: 0 0 6px; }
+.note ul { margin: 0; padding-left: 20px; }
+.author { background: #fff; border-left: 4px solid #e2b200; padding: 10px 14px; }
+.back { font-size: 15px; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; background: #fff; }
+th, td { border: 1px solid #d9d6cc; padding: 6px 8px; text-align: left; vertical-align: top; }
+thead th { background: #eceae2; }
+td.ours, th.ours { background: #fffbea; }
+.cards { display: grid; gap: 14px; }
+.cards a { display: block; background: #fff; border: 1px solid #d9d6cc; border-radius: 8px; padding: 12px 16px; color: inherit; text-decoration: none; }
+.cards a:hover { border-color: #e2b200; }
+.cards strong { font-size: 18px; }
+.rec { background: #e8f4ea; border: 1px solid #9fcca8; border-radius: 8px; padding: 12px 16px; }
+.old { background: #fbecec; }
+.new { background: #ecf6ee; }
+.cta { background: #fff; border: 1px solid #d9d6cc; border-radius: 8px; padding: 12px 16px; margin-top: 28px; }

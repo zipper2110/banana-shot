@@ -32,7 +32,7 @@
         "name": "What does BananaShot do?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "BananaShot makes a short video from a full recording of a tennis match. You mark the start and the end of each point. Then you click the player who won each point. The export keeps only the points and adds a scoreboard. You can also add comments, match statistics, and color corrections."
+          "text": "BananaShot makes a short video from a full recording of a tennis match. You mark the start and the end of each point by hand, or let the auto-detection find the points and you review them. For each point, you pick the winner. The export keeps only the points and adds a scoreboard. You can also add comments, match statistics, and color corrections. The auto-detection is free, and it runs on your computer."
         }
       },
       {
@@ -40,7 +40,7 @@
         "name": "Is BananaShot free?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Now all features are free, and you do not need an account. The pricing page tells about a possible Pro version."
+          "text": "Yes. Now all features are free, and you do not need an account. Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings. The pricing page tells about a possible Pro version."
         }
       },
       {
@@ -56,7 +56,7 @@
         "name": "Can I use a video from any phone or camera?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. You can use a video from any phone (iPhone or Android), any action camera, or any video camera. Any resolution, frame rate, and length works. You don't need a special app or device to record. If your camera splits a match into several files, you can select them all when you make a project. They play as one video."
+          "text": "Yes. You can use a video from any phone (iPhone or Android), any action camera, or any video camera. Any resolution, frame rate, and length works. You don't need a special app or device to record. If your camera splits a match into several files, you can select them all when you make a project. They play as one video. The files can have a different frame rate or sound. They need the same picture size and video format. If a file is different, the app tells you which one."
         }
       },
       {
@@ -64,7 +64,7 @@
         "name": "Does the camera need a special position, light, or zoom?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. You mark the points, so the app doesn't need to see the court in a certain way. Behind the baseline, at the side, or in a corner; indoors or outdoors; zoomed in or wide: any video works. Many AI apps need a set camera position or zoom to find the points. BananaShot doesn't. If the video is too dark or the camera is not level, you can correct the colors, rotate the video, and crop it. For tips on a video that's nice to watch, see how to record a match with a phone."
+          "text": "By hand: any video works, as long as you can see the points in it and mark them. Automatic detection: it works in many conditions. With a weird angle or bad light, the result can be weaker. See how the auto-detection works. If the video is too dark or the camera is not level, you can correct the colors, rotate the video, and crop it. For tips on a video that's nice to watch, see how to record a match with a phone."
         }
       },
       {
@@ -96,7 +96,7 @@
         "name": "Can I use it for padel, table tennis, or other sports?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. You can score padel since version 1.1.0, with advantage, golden point, star point, or Americano. You can score beach tennis since version 1.3.0, with the ITF rules. You can score table tennis since version 1.6.0. Table tennis is experimental, and your feedback helps to make it better. With manual scoring or plain points, you can use the app for other sports that count points. The sports page compares the rules."
+          "text": "Yes. You can score padel since version 1.1.0, with advantage, golden point, star point, or Americano. You can score beach tennis since version 1.3.0, with the ITF rules. You can score table tennis since version 1.6.0. Table tennis is experimental, and your feedback helps to make it better. With manual scoring or plain points, you can use the app for other sports that count points. The automatic detection is only for tennis. For other sports, you mark the points by hand. The sports page compares the rules."
         }
       },
       {
@@ -173,7 +173,7 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28">BananaShot</a>
     <nav class="nav" aria-label="Main">
-      <a href="/">Home</a>
+      <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
       <a href="/faq/" aria-current="page">FAQ</a>
@@ -193,14 +193,14 @@
     <details id="what">
       <summary>What does BananaShot do?</summary>
       <div>
-        <p>BananaShot makes a short video from a full recording of a tennis match. You mark the start and the end of each point. Then you click the player who won each point. The export keeps only the points and adds a scoreboard. You can also add comments, match statistics, and color corrections.</p>
+        <p>BananaShot makes a short video from a full recording of a tennis match. You mark the start and the end of each point by hand, or let the auto-detection find the points and you review them. For each point, you pick the winner. The export keeps only the points and adds a scoreboard. You can also add comments, match statistics, and color corrections. The auto-detection is free, and it runs on your computer.</p>
       </div>
     </details>
 
     <details id="free">
       <summary>Is BananaShot free?</summary>
       <div>
-        <p>Yes. Now all features are free, and you do not need an account. The <a href="/pricing/">pricing page</a> tells about a possible Pro version.</p>
+        <p>Yes. Now all features are free, and you do not need an account. Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings. The <a href="/pricing/">pricing page</a> tells about a possible Pro version.</p>
       </div>
     </details>
 
@@ -215,14 +215,17 @@
     <details id="any-camera">
       <summary>Can I use a video from any phone or camera?</summary>
       <div>
-        <p>Yes. You can use a video from any phone (iPhone or Android), any action camera, or any video camera. Any resolution, frame rate, and length works. You don't need a special app or device to record. If your camera splits a match into several files, you can select them all when you make a project. They play as one video.</p>
+        <p>Yes. You can use a video from any phone (iPhone or Android), any action camera, or any video camera. Any resolution, frame rate, and length works. You don't need a special app or device to record. If your camera splits a match into several files, you can select them all when you make a project. They play as one video. The files can have a different frame rate or sound. They need the same picture size and video format. If a file is different, the app tells you which one.</p>
       </div>
     </details>
 
     <details id="camera-position">
       <summary>Does the camera need a special position, light, or zoom?</summary>
       <div>
-        <p>No. You mark the points, so the app doesn't need to see the court in a certain way. Behind the baseline, at the side, or in a corner; indoors or outdoors; zoomed in or wide: any video works. Many AI apps need a set camera position or zoom to find the points. BananaShot doesn't.</p>
+        <ul>
+          <li><strong>By hand:</strong> any video works, as long as you can see the points in it and mark them.</li>
+          <li><strong>Automatic detection:</strong> it works in many conditions. With a weird angle or bad light, the result can be weaker. See <a href="/features/#detection">how the auto-detection works</a>.</li>
+        </ul>
         <p>If the video is too dark or the camera is not level, you can correct the colors, rotate the video, and crop it. For tips on a video that's nice to watch, see <a href="/guides/record-tennis-match-with-phone/">how to record a match with a phone</a>.</p>
       </div>
     </details>
@@ -251,7 +254,7 @@
     <details id="other-sports">
       <summary>Can I use it for padel, table tennis, or other sports?</summary>
       <div>
-        <p>Yes. You can score padel since version 1.1.0, with advantage, golden point, star point, or Americano. You can score beach tennis since version 1.3.0, with the ITF rules. You can score table tennis since version 1.6.0. Table tennis is experimental, and your feedback helps to make it better. With manual scoring or plain points, you can use the app for other sports that count points. The <a href="/sports/">sports page</a> compares the rules.</p>
+        <p>Yes. You can score padel since version 1.1.0, with advantage, golden point, star point, or Americano. You can score beach tennis since version 1.3.0, with the ITF rules. You can score table tennis since version 1.6.0. Table tennis is experimental, and your feedback helps to make it better. With manual scoring or plain points, you can use the app for other sports that count points. The automatic detection is only for tennis. For other sports, you mark the points by hand. The <a href="/sports/">sports page</a> compares the rules.</p>
       </div>
     </details>
 
@@ -330,6 +333,7 @@
     <p>&copy; 2026 Dmitrii Litvin. BananaShot</p>
     <nav aria-label="Footer">
       <a href="/">Home</a>
+      <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
       <a href="/faq/">FAQ</a>
@@ -338,7 +342,6 @@
       <a href="/changelog/">Changelog</a>
       <a href="/privacy/">Privacy</a>
       <a href="/contact/">Contact</a>
-      <a href="https://github.com/zipper2110/banana-shot">Source code</a>
     </nav>
   </div>
 </footer>

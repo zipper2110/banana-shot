@@ -19,12 +19,13 @@ internal class FakeMediaPlayer(private val durationMs: Long) : SwingMediaPlayer 
     var timeMs = 0L
     var loaded: File? = null
     var closed = false
+    private var playing = false
     override fun load(file: File) { loaded = file }
-    override fun play() = Unit
-    override fun pause() = Unit
+    override fun play() { playing = true }
+    override fun pause() { playing = false }
     override fun seek(ms: Long) { timeMs = ms }
     override fun setRate(rate: Float) = Unit
-    override fun status() = PlayerStatus.PAUSED
+    override fun status() = if (playing) PlayerStatus.PLAYING else PlayerStatus.PAUSED
     override fun currentTimeMs() = timeMs
     override fun totalDurationMs() = durationMs
     override fun isAdjustSupported() = true

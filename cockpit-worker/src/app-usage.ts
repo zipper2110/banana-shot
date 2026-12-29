@@ -1,9 +1,9 @@
+import { type Accuracy, type ReviewRow, accuracyOf } from './accuracy';
+import { type DetectSteps, STEP_RANGE_PATTERNS, detectSteps } from './detect-steps';
 import type { Env } from './env';
 import { type Period, dataStart, dates, parseDate, weekOf, weeks } from './period';
 
 const ENCODERS = ['software', 'nvenc', 'amf', 'qsv', 'videotoolbox'] as const;
-/** A196: the hardware classes of the detection runs. */
-const DETECT_HARDWARE = ['gpu', 'cpu'] as const;
 
 /** Decision 10: never the smoke rows; the development versions only when the page asks for them. */
 export const FILTER = "app_version <> 'synthetic-smoke' AND (? = 1 OR app_version NOT LIKE '%-SNAPSHOT')";
@@ -17,25 +17,25 @@ function sumOfEncoders(prefix: string): string {
   return ENCODERS.map(encoder => counter(`${prefix}${encoder}`)).join(' + ');
 }
 
-/** A196: the sum of a detection key over the hardware classes. */
-function sumOfHardware(prefix: string): string {
-  return DETECT_HARDWARE.map(hardware => counter(`${prefix}${hardware}`)).join(' + ');
-}
-
 const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions,
   SUM(json_extract(counters, '$.session_n_1') IS NOT NULL) AS first_sessions,
+  SUM(active_s < 60) AS short_sessions,
+  SUM(active_s < 60 AND json_extract(counters, '$.session_n_1') IS NOT NULL) AS short_first_sessions,
+  SUM(active_s > 14400) AS long_sessions,
+  SUM(active_s > 14400 AND json_extract(counters, '$.session_n_1') IS NOT NULL) AS long_first_sessions,
   SUM(level = 'extended') AS extended_sessions,
   SUM(active_s) AS active_s,
+  SUM(CASE WHEN active_s > 14400 THEN active_s ELSE 0 END) AS long_active_s,
   SUM(${counter('unclean_exit')}) AS unclean_exits,
   SUM(${counter('uncaught_error')}) AS uncaught_errors,
   SUM(${counter('video_open_failed')}) AS video_open_failed,
   SUM(${sumOfEncoders('export_started_')}) AS exports_started,
   SUM(${sumOfEncoders('export_completed_')}) AS exports_completed,
   SUM(${sumOfEncoders('export_failed_')}) AS exports_failed,
-  SUM(${sumOfHardware('detect_started_')}) AS detects_started,
-  SUM(${sumOfHardware('detect_completed_')}) AS detects_completed,
-  SUM(${sumOfHardware('detect_failed_')}) AS detects_failed
+  SUM(${counter('detect_started')}) AS detects_started,
+  SUM(${counter('detect_completed')}) AS detects_completed,
+  SUM(${counter('detect_failed')}) AS detects_failed
 FROM analytics_session WHERE ${IN_PERIOD} GROUP BY day ORDER BY day`;
 
 const VERSIONS = `SELECT app_version AS version, COUNT(*) AS sessions,
@@ -99,6 +99,22 @@ const LANGUAGES = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions
 FROM analytics_session WHERE ${IN_PERIOD} GROUP BY day, os_language, language`;
 
+/**
+ * A198: the review accuracy keys of all sessions (essential and extended), one row for each key of each session. Only
+ * `accuracyOf` reads these rows: it gives the page groups of at least 5 sessions, and never a session ID.
+ */
+const REVIEWS = `SELECT session_id AS session, c.key AS key, c.value AS value
+FROM analytics_session, json_each(analytics_session.counters) AS c
+WHERE ${IN_PERIOD} AND c.key LIKE 'detect\\_rev\\_%' ESCAPE '\\'`;
+
+/**
+ * Detection steps: the range keys of the extended sessions, one row for each key of each session. Only `detectSteps`
+ * reads these rows: it gives the page bars of at least 5 sessions, and never a session ID.
+ */
+const STEP_RANGE_ROWS = `SELECT session_id AS session, c.key AS key, c.value AS value
+FROM analytics_session, json_each(analytics_session.counters) AS c
+WHERE ${IN_PERIOD} AND level = 'extended' AND (${STEP_RANGE_PATTERNS.map(pattern => `c.key LIKE '${pattern}' ESCAPE '\\'`).join(' OR ')})`;
+
 /** The smallest group of sessions that the cockpit shows for a language (docs/analytics/legitimate-interest.md). */
 export const MIN_LANGUAGE_SESSIONS = 5;
 export const UNKNOWN_LANGUAGE = 'unknown';
@@ -110,6 +126,10 @@ const RETENTION = 'SELECT ran_at, deleted_count, oldest_received_at FROM analyti
 
 interface DailyRow {
   day: string; sessions: number; first_sessions: number; extended_sessions: number; active_s: number;
+  /** The sessions with less than 1 minute of active time. They are also in `sessions` and `first_sessions`. */
+  short_sessions: number; short_first_sessions: number;
+  /** The sessions with more than 4 hours of active time, and their active time. They are also in the numbers above. */
+  long_sessions: number; long_first_sessions: number; long_active_s: number;
   unclean_exits: number; uncaught_errors: number; video_open_failed: number;
   exports_started: number; exports_completed: number; exports_failed: number;
   /** A196: the detection runs of all sessions (essential and extended, schema version 5 and later). */
@@ -133,8 +153,15 @@ export interface AppUsage {
   /** Attribute key and value -> extended sessions. An array value is its JSON text, for example '["padel","tennis"]'. */
   attributes: { key: string; value: string; sessions: number }[];
   encoders: { encoder: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
-  /** A196: the detection runs of each hardware class. Speed: seconds of video for each second of run time. */
-  detection: { hardware: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
+  /**
+   * A196: the detection runs. Speed: seconds of video for each second of run time. No hardware class: the detection
+   * runs on the CPU on all computers (the author, 2026-12-18).
+   */
+  detection: { started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null };
+  /** A198: the accuracy of the finished detection reviews, in groups of at least 5 sessions. */
+  accuracy: Accuracy;
+  /** Detection steps (the author, 2026-12-18): the wizard, the run, the result, and the review, extended sessions. */
+  detectSteps: DetectSteps;
   /** B-11 E2: the language groups of all sessions. Each group has at least 5 sessions. */
   languages: Languages;
   retention: { ranAt: number; deletedCount: number; oldestReceivedAt: number | null } | null;
@@ -155,7 +182,8 @@ export interface Languages {
 }
 
 const ZERO: Totals = {
-  sessions: 0, first_sessions: 0, extended_sessions: 0, active_s: 0, unclean_exits: 0, uncaught_errors: 0,
+  sessions: 0, first_sessions: 0, short_sessions: 0, short_first_sessions: 0, long_sessions: 0, long_first_sessions: 0, long_active_s: 0,
+  extended_sessions: 0, active_s: 0, unclean_exits: 0, uncaught_errors: 0,
   video_open_failed: 0, exports_started: 0, exports_completed: 0, exports_failed: 0,
   detects_started: 0, detects_completed: 0, detects_failed: 0,
 };
@@ -172,7 +200,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
   const after = (time: number) => Math.max(time, floor);
   const from = after(Math.min(period.prevStart, period.weeksStart));
   const start = after(period.start);
-  const [dailyRows, versions, osFamilies, shape, counters, crashes, attributes, languageRows, retention] = await Promise.all([
+  const [dailyRows, versions, osFamilies, shape, counters, crashes, attributes, languageRows, retention, reviews, stepRanges] = await Promise.all([
     db.prepare(DAILY).bind(dev, from, period.end).all<DailyRow>(),
     db.prepare(VERSIONS).bind(dev, start, period.end).all<AppUsage['versions'][number]>(),
     db.prepare(OS_FAMILIES).bind(dev, start, period.end).all<AppUsage['osFamilies'][number]>(),
@@ -182,6 +210,8 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     db.prepare(ATTRIBUTES).bind(dev, start, period.end).all<AppUsage['attributes'][number]>(),
     db.prepare(LANGUAGES).bind(dev, after(Math.min(period.start, period.weeksStart)), period.end).all<LanguageDayRow>(),
     db.prepare(RETENTION).first<{ ran_at: number; deleted_count: number; oldest_received_at: number | null }>(),
+    db.prepare(REVIEWS).bind(dev, start, period.end).all<ReviewRow>(),
+    db.prepare(STEP_RANGE_ROWS).bind(dev, start, period.end).all<ReviewRow>(),
   ]);
 
   const byDay = new Map(dailyRows.results.map(row => [row.day, row]));
@@ -209,6 +239,8 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     attributes: attributes.results,
     encoders: encoderTable(counters.results),
     detection: detectionTable(counters.results),
+    accuracy: accuracyOf(reviews.results),
+    detectSteps: detectSteps(counters.results, stepRanges.results),
     languages: languageTables(languageRows.results, period),
     retention: retention ? { ranAt: retention.ran_at, deletedCount: retention.deleted_count, oldestReceivedAt: retention.oldest_received_at } : null,
   };
@@ -231,22 +263,19 @@ function encoderTable(counters: AppUsage['counters']): AppUsage['encoders'] {
   }).sort((a, b) => b.started - a.started);
 }
 
-/** A196: the detection runs of each hardware class, as the encoder table of the exports. */
+/** A196: the detection runs, as one row of the encoder table of the exports. */
 function detectionTable(counters: AppUsage['counters']): AppUsage['detection'] {
   const total = new Map(counters.map(row => [row.key, row.total]));
   const value = (key: string) => total.get(key) ?? 0;
-  return DETECT_HARDWARE.map(hardware => {
-    const runS = value(`detect_run_s_${hardware}`), videoS = value(`detect_video_s_${hardware}`);
-    return {
-      hardware,
-      started: value(`detect_started_${hardware}`),
-      completed: value(`detect_completed_${hardware}`),
-      failed: value(`detect_failed_${hardware}`),
-      cancelled: value(`detect_cancelled_${hardware}`),
-      interrupted: value(`detect_interrupted_${hardware}`),
-      speed: runS > 0 ? Math.round(100 * videoS / runS) / 100 : null,
-    };
-  }).sort((a, b) => b.started - a.started);
+  const runS = value('detect_run_s'), videoS = value('detect_video_s');
+  return {
+    started: value('detect_started'),
+    completed: value('detect_completed'),
+    failed: value('detect_failed'),
+    cancelled: value('detect_cancelled'),
+    interrupted: value('detect_interrupted'),
+    speed: runS > 0 ? Math.round(100 * videoS / runS) / 100 : null,
+  };
 }
 
 function languageTables(rows: LanguageDayRow[], period: Period): Languages {

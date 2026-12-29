@@ -151,6 +151,33 @@ internal object ProjectsUi {
         return lines.ifEmpty { listOf("") }
     }
 
+    /**
+     * Splits a name [text] into lines that fit in [maxWidth] (the user, 2026-12-18). A line breaks only after a space or
+     * a hyphen ("VARONES-stream-" / "720p 3"), or between Japanese or Chinese characters, and never inside a word. A word
+     * that is longer than a line ends with "…" on its line.
+     */
+    fun wrapWords(text: String, font: Font, maxWidth: Float): List<String> {
+        if (maxWidth <= 0f) return listOf(text)
+        val lines = mutableListOf<String>()
+        var rest = text
+        while (rest.isNotEmpty()) {
+            if (textWidth(rest, font) <= maxWidth) {
+                lines += rest
+                break
+            }
+            var fit = 0
+            while (fit < rest.length && textWidth(rest.substring(0, fit + 1), font) <= maxWidth) fit++
+            val cjkBreaks = LineBreaks.cjkBreaks(rest)
+            fun breaks(at: Int) = rest[at - 1] == ' ' || rest[at - 1] == '-' || at in cjkBreaks
+            val breakAt = (fit downTo 1).firstOrNull(::breaks)
+            val cut = breakAt ?: ((fit + 1 until rest.length).firstOrNull(::breaks) ?: rest.length)
+            val line = rest.substring(0, cut).trimEnd()
+            lines += if (breakAt != null) line else ellipsize(line, font, maxWidth)
+            rest = rest.substring(cut).trimStart()
+        }
+        return lines.ifEmpty { listOf("") }
+    }
+
     /** Line height of the wrapped texts, as `line-height` in the design. */
     fun lineHeight(font: Font, factor: Float): Float = font.size2D * factor
 }

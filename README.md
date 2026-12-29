@@ -82,7 +82,11 @@ A desktop application that helps tennis, padel, beach tennis, and table tennis p
 
 ## Getting started (development)
 ### Prerequisites
-- JDK 25 (the build and the bundled runtime use JDK 25; the bytecode target is 17)
+- JDK 25 (the build and the bundled runtime use JDK 25; the bytecode target is 17).
+  With an older JDK, Maven stops at the start with the message "BananaShot needs
+  JDK 25". Set `JAVA_HOME` to a JDK 25 folder. Do not start the app on an older
+  JDK: JDK 22 has an old `msvcp140.dll`, and the detection cannot use ONNX
+  Runtime with it.
 - Maven 3.9+
 - FFmpeg (ffmpeg/ffprobe) and libmpv. The script below gets the pinned
   versions.
@@ -198,13 +202,15 @@ mvn -DskipTests package
 
 ## Testing UI flows
 
-UI changes should use the narrowest test lane that gives useful confidence. Run
-these commands from the repository root with JDK 25 selected.
+Which checks to run, and when, is in [docs/check-levels.md](docs/check-levels.md):
+a task check after each task, a periodic check, and a full check before a
+release or after a large-scale change. Run these commands from the repository
+root with JDK 25 selected.
 
 | Lane | Command | Use it for |
 | --- | --- | --- |
-| Fast checks | `mvn -B test` | General development and non-UI regressions. |
-| Deterministic Swing flows | `mvn -B -Pui-flow verify` | Every UI-affecting change: import/restart, editing across tabs, scoring, export configuration, and recovery flows. It uses fake media/export services so it is repeatable and fast. |
+| Fast checks | `mvn -B test` | CI runs it after each push. Locally, run only the test classes of the changed code (Level 1). |
+| Deterministic Swing flows | `mvn -B -Pui-flow verify` | Levels 2 and 3: import/restart, editing across tabs, scoring, export configuration, and recovery flows. It uses fake media/export services so it is repeatable and fast. |
 | Packaged Windows smoke | `pwsh -File qa/windows/Run-UiSmoke.ps1 -KeepArtifacts` | Before a release or after changing mpv, FFmpeg, packaging, or native UI integration. It drives the real packaged application against the checked-in sample clip. |
 
 The UI-flow suite creates isolated app data and retains diagnostics under
@@ -229,6 +235,15 @@ mvn compile exec:java
 
 `exec:java` ignores `-Dexec.mainClass`. To start a different main class, use
 `-Dapp.mainClass=<class>`.
+
+On macOS, the trackpad pinch zooms the Points timeline. `exec:java` runs the
+app in the Maven JVM, so give the option for the pinch in `MAVEN_OPTS`:
+
+```bash
+MAVEN_OPTS="--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED" mvn compile exec:java
+```
+
+Without this option, the pinch does nothing. Cmd + wheel still zooms.
 
 ### Scoreboard previews
 
@@ -269,10 +284,11 @@ The pre-release and post-release work is in [docs/backlog.md](docs/backlog.md).
 ### Usage analytics
 - A release build sends anonymous usage statistics at two levels. The
   essential statistics are on by default: app version, OS family, session
-  length, error counts, and a range for the number of sessions. The extended
-  statistics add counts of the tabs and features in use and the export
-  results. The app asks at the first start. In More → Privacy, you can turn
-  the extended statistics on or off, or turn off all statistics. See the
+  length, error counts, a range for the number of sessions, and marks for the
+  first use in a week and in a month. The extended statistics add counts of
+  the tabs and features in use and the export results. The app asks at the
+  first start. In More → Privacy, you can turn the extended statistics on or
+  off, or turn off all statistics. See the
   [privacy notice](https://banana-shot-editor.app/privacy/) (source:
   [site/public/privacy/index.html](site/public/privacy/index.html)) and
   [docs/analytics/design.md](docs/analytics/design.md).

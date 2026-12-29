@@ -1,6 +1,8 @@
+export const HOUR = 3_600_000;
 export const DAY = 86_400_000;
 export const ALLOWED_DAYS = [1, 7, 30, 90] as const;
 export const WEEKS = 12;
+export const MONTHS = 12;
 
 /**
  * The selected period: `days` UTC days that end with the day `lastDay` (included). Without `lastDay`, the period ends
@@ -75,6 +77,13 @@ export function dates(start: number, end: number): string[] {
 /** The Monday dates of the 12 weeks of the weekly charts. */
 export function weeks(period: Period): string[] {
   return Array.from({ length: WEEKS }, (_, index) => isoDate(period.weeksStart + index * 7 * DAY));
+}
+
+/** The last 12 calendar months (UTC) up to the last day of the period, as `YYYY-MM`. */
+export function months(period: Period): string[] {
+  const last = new Date(period.end - DAY);
+  return Array.from({ length: MONTHS }, (_, index) =>
+    isoDate(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() - (MONTHS - 1) + index, 1)).slice(0, 7));
 }
 
 export function weekOf(date: string): string {

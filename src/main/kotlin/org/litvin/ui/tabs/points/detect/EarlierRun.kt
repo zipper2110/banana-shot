@@ -50,16 +50,31 @@ internal data class EarlierRun(
     /** The match range of the last run in ms (its settings file), or null for the full video. */
     val rangeMs: LongRange?,
     /** The first step that is not done (the run continues there), or null when all steps are done. */
-    val nextStage: DetectStage? = DetectStage.entries.firstOrNull { it !in doneStages },
+    val nextStage: DetectStage? = DetectStage.LAB.firstOrNull { it !in doneStages },
     /** A152: the steps that run again although the last run did them, each with the reason code of its plan stage. */
     val runAgain: List<Pair<DetectStage, PlanStage>> = emptyList(),
     /** The script stage that started and did not end in the log (for example "netmask"), or null. */
     val openCode: String? = null,
     /** True when [doneStages] come from a plan of `detect.py --plan`. */
     val fromPlan: Boolean = false,
+    /**
+     * B-83: the choice "Look for missed points" of the run (its settings file), or null for a run of before (with no
+     * key): such a run continues with the deep search.
+     */
+    val deepSearch: Boolean? = null,
 ) {
     /** True when the last run did not end with a result: it can continue from its cache. */
     val unfinished: Boolean get() = !finished
+
+    /** B-83: the run had the deep search step (the step started in the log). */
+    val hadDeep: Boolean get() = DetectStage.DEEP in doneStages || openStage == DetectStage.DEEP
+
+    /**
+     * B-83: the steps of this run show the deep search step: the run had it, or the run is not finished and "Continue the
+     * run" runs it. The deep search has the model files of the serve step, so [serve] (the runner has the serve step) is
+     * also the deep search of the runner.
+     */
+    fun showsDeep(serve: Boolean): Boolean = hadDeep || (serve && !finished && deepSearch != false)
 
     /** True when the last run failed with an error (not a stop). */
     val failed: Boolean get() = !finished && error != null
@@ -177,6 +192,24 @@ internal data class EarlierRun(
                 imported = result != null && imported(projectDir, result),
                 rangeMs = folder?.let { readRange(File(it, "settings.json")) },
                 openCode = openCode,
+                deepSearch = folder?.let { readDeepSearch(File(it, "settings.json")) },
+            )
+        }
+
+        /**
+         * Step 0 of a project that cannot start a run (the author, 2026-12-27: another sport than tennis): [run], or an
+         * empty run when the files of the run are gone, as a finished run. Thus step 0 offers no "Continue the run", and
+         * goes to the review. A finished result that is not in the project keeps its "Add the points".
+         */
+        fun reviewOnly(run: EarlierRun?): EarlierRun {
+            val base = run ?: EarlierRun(
+                work = null, result = null, finished = true, error = null, openStage = null, doneStages = emptyList(),
+                runSeconds = null, rallies = null, partial = false, imported = true, rangeMs = null,
+            )
+            return base.copy(
+                finished = true, error = null, openStage = null, runAgain = emptyList(),
+                runSeconds = base.runSeconds.takeIf { base.finished },
+                imported = base.imported || base.result == null,
             )
         }
 
@@ -186,6 +219,12 @@ internal data class EarlierRun(
                 .mapNotNull { (k, v) -> (v as? Number)?.toDouble()?.let { k to it } }
                 .toMap()
         }.getOrDefault(emptyMap())
+
+        /** B-83: the "deepSearch" choice of a run settings file, or null (no file or no key). */
+        private fun readDeepSearch(file: File): Boolean? = runCatching {
+            if (!file.isFile) return null
+            DetectJson.mapper.readValue<Map<String, Any?>>(file)["deepSearch"] as? Boolean
+        }.getOrNull()
 
         private fun readRange(file: File): LongRange? = runCatching {
             if (!file.isFile) return null

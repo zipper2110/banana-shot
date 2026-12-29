@@ -64,7 +64,7 @@ See `analytics-worker/README.md` and `docs/analytics/b-9-tasks.md`.
       `attributes`).
 - [ ] The deployed Worker knows all counter keys and session attributes
       of this release (`analytics-contract/v1/counter-keys.json` and
-      `attributes.json`) and accepts schema 4. Deploy the Worker before the
+      `attributes.json`) and accepts schema 5. Deploy the Worker before the
       app release, because the Worker refuses a summary with an unknown key,
       attribute, or schema version.
 - [ ] `ANALYTICS_INGESTION_ENABLED` is `true`. The synthetic summary
@@ -73,10 +73,11 @@ See `analytics-worker/README.md` and `docs/analytics/b-9-tasks.md`.
       analytics Worker.
 - [ ] The GitHub variables `ANALYTICS_ENDPOINT` (`https://<host>/v1/session`),
       `ANALYTICS_PRIVACY_URL`, and `ANALYTICS_NOTICE_VERSION` are set.
-      `ANALYTICS_NOTICE_VERSION` is `3` (B-11 E2). It must be equal to the
+      `ANALYTICS_NOTICE_VERSION` is `4` (A196). It must be equal to the
       notice version on the site page, to `AnalyticsSchema.NOTICE_VERSION`,
       and to `$expectedNoticeVersion` in `Build-AppImage.ps1` and
-      `Validate-AppImage.ps1`.
+      `Validate-AppImage.ps1`, and to `EXPECTED_NOTICE_VERSION` in
+      `distribution/macos/build-app-image.sh` and `validate-app-image.sh`.
       `Validate-AppImage.ps1` refuses a build without them.
 
 ## 3b. Code signing
@@ -100,11 +101,22 @@ See `distribution/windows/README.md`, "Code signing".
 
 - [ ] `<revision>` in `pom.xml` is the version of the new release with
       `-SNAPSHOT` (for example `1.4.0-SNAPSHOT`).
-- [ ] CI passed on `master` with this version. Then `VersionPolicyFileTest`
-      has checked that no rule in `release/version-policy.json` stops the new
+- [ ] A full run by hand of "Full tests" on the release commit is green,
+      with all parts (Windows unit tests, Windows UI flows with the hotkey
+      suite, and macOS): `gh workflow run ci.yml --ref master -f ref=<commit>`.
+      A job that did not run is not green. Then `VersionPolicyFileTest` has
+      checked that no rule in `release/version-policy.json` stops the new
       version.
 - [ ] `mvn -B test` passes.
 - [ ] `mvn -B -Pui-flow verify` passes with JDK 25.
+- [ ] The hotkey suite passes (B-88, Level 3 of `check-levels.md`). It is a
+      part of the job `windows-ui-flow` of the full run above.
+- [ ] Fit check: the Detect tab pages fit in all 11 languages at 1280x700
+      and 1366x728 (100 %) and at 1536x824 (125 %), with
+      `WizardScaleSnapshotMain`, `ReviewOptionBSnapshotMain` and
+      `SmallScreenMain` (one JVM for each language). The Help pages fit, with
+      `HelpPageSnapshotMain`. This is Level 3 of `check-levels.md`: do it
+      here and after a large-scale change, not after each UI change.
 
 ## 6. Dry run
 
@@ -224,6 +236,10 @@ Do this section when the release has macOS files: the repository variable
 - [ ] The setup file is `BananaShot-win-Setup.exe`, with no version in the
       name. The stable URL of "Update and restart"
       (`releases/latest/download/BananaShot-win-Setup.exe`) needs this name.
+- [ ] The release has `BananaShot-win-Update.exe` and, with macOS files,
+      `BananaShot-osx-Update.pkg`. Each one has the same size as the setup
+      file of its system. "Update and restart" downloads these copies, so
+      that the cockpit counts an update apart from a new download (B-90).
 - [ ] Publish the draft within 7 days after the workflow built it. Each day as
       a draft is a day less of use for the users, because the build expiry
       starts at the build date. If more than 7 days passed, delete the draft
@@ -242,7 +258,12 @@ Do this section when the release has macOS files: the repository variable
       `site/public/changelog/<version>/whats-new.md` with its images in the
       same folder. Use relative image addresses, for example
       `![Zoom](zoom.png)`. Use PNG, JPEG, or GIF. A wide image gets the
-      width of the popup (about 550 pixels). Also write the extended page
+      width of the popup (about 550 pixels). The window belongs to the
+      OLD app, and apps before 2.1.0 scale a picture with no smoothing. So
+      make both files of each picture with
+      `site/tools/whats-new-picture.py` (`<name>.png` and `<name>@2x.png`),
+      and look at them in the installed old version on a screen at 125 %.
+      Prefer an illustration to a screenshot. Also write the extended page
       about the release on the site. Deploy the site before the next step,
       because the app loads the page when it sees the new `latest`.
 - [ ] Set `latest` in `release/version-policy.json` to the new release, and
@@ -250,9 +271,11 @@ Do this section when the release has macOS files: the repository variable
       - `version`: the new version.
       - `downloadUrl`: `https://github.com/zipper2110/banana-shot/releases/latest`.
       - `installerUrl`:
-        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-win-Setup.exe`.
+        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-win-Update.exe`
+        (from 2.1.0). Open the URL first: it must start a download.
       - `macInstallerUrl` (only with macOS files):
-        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-osx-Setup.pkg`.
+        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-osx-Update.pkg`
+        (from 2.1.0). Open the URL first: it must start a download.
         Builds before the macOS version ignore it.
       - `notes` (optional): a short text about the release. The app shows it
         as plain text. Builds before 1.3.0 show only this text.
@@ -282,12 +305,22 @@ Do this section when the release has macOS files: the repository variable
       `download/mac/index.html`), and the size of the setup file on the
       two Windows pages and of the installer on the Mac page. `/download/`
       and `/download/windows/` have the same `<main>`. Change the `<lastmod>` of these
-      pages and the changelog in `sitemap.xml`.
+      pages and the changelog in `sitemap.xml`. Then translate the new texts
+      (`site/README.md`, "Languages"): `node site/tools/build-site.mjs --check`
+      must list no missing text.
 - [ ] Site: open `https://banana-shot-editor.app/download/` on Windows and on
       a Mac. Windows shows the Windows page there. A Mac opens
       `/download/mac/` (`assets/download.js`). The button downloads
       `BananaShot-win-Setup.exe` or `BananaShot-osx-Setup.pkg` of the new
       release.
+- [ ] Microsoft Store (`docs/marketing/microsoft-store/README.md`): in Partner Center, start
+      an update submission. Set the package URL to
+      `https://banana-shot-editor.app/store/<version>/BananaShot-win-Setup.exe`
+      (not the GitHub address: the Store refuses a redirect), write "What's
+      new" in each language, and submit. Never replace the setup file of a
+      release: the Store does not permit it. Do not skip this
+      step for many releases, because an old Store version stops after 6
+      months.
 - [ ] Set `<revision>` in `pom.xml` to the next version with `-SNAPSHOT`.
 - [ ] "Update and restart" (B-26, check 4). Skip this for the first release.
       Install the previous release, and start it. GitHub can need about 5

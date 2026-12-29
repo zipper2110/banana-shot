@@ -10,6 +10,15 @@ internal interface ComputerCheckSlot {
     val component: JComponent
     val belowMinimum: Boolean
 
+    /** True while the check runs (option B: Next of step 1 waits for the check). */
+    val checking: Boolean get() = false
+
+    /** True when the RAM is below the minimum (option B: the note of step 1 names the memory). */
+    val ramBelow: Boolean get() = belowMinimum
+
+    /** True when the free disk space is less than the run needs (option B: the note of step 1 names the disk). */
+    val diskBelow: Boolean get() = false
+
     /** A159: the estimated seconds of a full run (the level Medium) of the range on this computer, or null. */
     val runSeconds: Double? get() = null
 
@@ -31,11 +40,15 @@ internal interface ComputerCheckSlot {
 internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : ComputerCheckSlot {
     override val component: JComponent get() = panel.component
     override val belowMinimum: Boolean get() = panel.belowMinimum
+    override val checking: Boolean get() = panel.check == null
+    override val ramBelow: Boolean get() = panel.check?.ramBelowMinimum == true
+    override val diskBelow: Boolean get() = panel.check?.diskTooSmall == true
     override val runSeconds: Double? get() = panel.check?.runSeconds
     override val roughSeconds: Double? get() = panel.check?.roughSeconds
     override val noGpu: Boolean
         get() = panel.check?.facts?.gpuKind.let { it == org.litvin.autodetect.GpuKind.OTHER || it == org.litvin.autodetect.GpuKind.NONE }
-    override val className: String? get() = panel.check?.speedClass?.let(ComputerCheckTexts::className)
+    /** A197: the release view rates no speed: no class. */
+    override val className: String? get() = panel.check?.takeIf { !it.roughOnly }?.speedClass?.let(ComputerCheckTexts::className)
     override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
     override fun whenChanged(action: () -> Unit) {
         panel.onResult = { action() }

@@ -21,6 +21,8 @@ import kotlin.math.max
  * Without [onNudge], the bar has no seek buttons. Without the seek row ([seekRowVisible] is false), the bar is
  * one row, and the times show as "0:42:10 / 1:32:40" on the left of the buttons. When the buttons do not fit on the
  * right of the times (a narrow bar, A153), the times go to a second row under the buttons.
+ * With a window ([setWindow]), the seek bar shows only that part of the video, for example the trim, and the end time is
+ * the end of that part. The times stay the times of the source video, as on the Points tab.
  */
 internal class VideoPlaybackBar(
     namePrefix: String,
@@ -76,6 +78,12 @@ internal class VideoPlaybackBar(
     private var updatingFromPlayer = false
     private var markersMs: List<Long> = emptyList()
 
+    /** The part of the video that the seek bar shows, or null for the full video. */
+    private var window: LongRange? = null
+
+    /** The last time of [setTime]: a new window moves the knob to it. */
+    private var shownMs = 0L
+
     init {
         name = barName
         isOpaque = true
@@ -94,7 +102,7 @@ internal class VideoPlaybackBar(
         if (onNudge != null) seekButtons.forEach { button -> button.addActionListener { onNudge(button.deltaMs) } }
         seekSlider.addChangeListener {
             if (updatingFromPlayer || totalMs <= 0) return@addChangeListener
-            val target = (totalMs * seekSlider.value / SEEK_STEPS).coerceIn(0L, totalMs - 1)
+            val target = timeAt(seekSlider.value)
             nowLabel.text = format(target)
             onSeek(target)
         }
@@ -141,9 +149,47 @@ internal class VideoPlaybackBar(
             repaint()
         }
 
+    /**
+     * Shows only [window] of the video on the seek bar (the user, 2026-12-28: the trim on the Colors and Transform
+     * sub-tabs), or the full video for null. A drag and a click seek only in it, and the marks outside it do not show.
+     */
+    fun setWindow(window: LongRange?) {
+        if (this.window == window) return
+        this.window = window
+        totalLabel.toolTipText = tr(if (window == null) "playback.videoLength" else "adjust.trim.end")
+        updateMarkers()
+        setTime(shownMs, totalMs)
+    }
+
+    /** The first time of the seek bar: the window start, or 0. */
+    private fun barStartMs(): Long = window?.first?.coerceIn(0L, max(0L, totalMs - 1)) ?: 0L
+
+    /** The last time of the seek bar: the window end, or the video length. */
+    private fun barEndMs(): Long {
+        val start = barStartMs()
+        return window?.last?.coerceIn(start + 1, max(start + 1, totalMs)) ?: totalMs
+    }
+
+    /** The seek bar value of [ms]. A time outside the bar gives the nearest end. */
+    private fun valueAt(ms: Long): Int {
+        if (totalMs <= 0) return 0
+        val start = barStartMs()
+        val end = barEndMs()
+        return (SEEK_STEPS * ((ms.coerceIn(start, end) - start).toDouble() / (end - start))).toInt()
+    }
+
+    /** The time of the seek bar value [value]: in the bar, and before the end of the video. */
+    private fun timeAt(value: Int): Long {
+        val start = barStartMs()
+        val end = barEndMs()
+        return (start + (end - start) * value / SEEK_STEPS).coerceIn(start, max(start, minOf(end, totalMs - 1)))
+    }
+
     private fun updateMarkers() {
-        fun value(ms: Long) = if (totalMs > 0) (SEEK_STEPS * (ms.coerceIn(0L, totalMs).toDouble() / totalMs)).toInt() else 0
-        val values = if (totalMs > 0) markersMs.map(::value) else emptyList()
+        val start = barStartMs()
+        val end = barEndMs()
+        val shown = if (window == null) markersMs else markersMs.filter { it in start..end }
+        val values = if (totalMs > 0) shown.map(::valueAt) else emptyList()
         if (seekUi.markers == values) return
         seekUi.markers = values
         seekSlider.repaint()
@@ -151,21 +197,19 @@ internal class VideoPlaybackBar(
 
     /** Shows the playhead time and moves the seek bar. It does not call the seek callback. */
     fun setTime(currentMs: Long, totalMs: Long) {
+        shownMs = currentMs
         if (this.totalMs != max(0, totalMs)) {
             this.totalMs = max(0, totalMs)
             updateMarkers()
         }
-        val total = format(this.totalMs)
+        // The time at the right end of the seek bar (the user, 2026-12-28: with a trim it was the video length)
+        val total = format(barEndMs())
         if (totalLabel.text != total) totalLabel.text = total
         // While the user drags the seek bar, the drag controls the time label.
         if (seekSlider.valueIsAdjusting) return
         val now = format(currentMs)
         if (nowLabel.text != now) nowLabel.text = now
-        val value = if (this.totalMs > 0) {
-            (SEEK_STEPS * (currentMs.coerceIn(0L, this.totalMs).toDouble() / this.totalMs)).toInt()
-        } else {
-            0
-        }
+        val value = valueAt(currentMs)
         updatingFromPlayer = true
         try {
             seekSlider.value = value

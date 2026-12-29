@@ -11,7 +11,8 @@ import org.litvin.i18n.tr
 import org.litvin.i18n.DisplayFormats
 
 /**
- * "Speed", the speed list, and the Up and Down key chips. A [compact] control shows the list only.
+ * "Speed", the speed list, and the Up and Down key chips. A [compact] control shows the list only. A [Form.MINI] control
+ * shows the list with no arrow: only the speed ("1×"). A click opens the list in each form.
  * [listName] is the component name of the speed list. Each tab gives its own name, because the names must be unique.
  */
 internal class SpeedControl(listName: String, onSpeedIndex: (Int) -> Unit) : JPanel(null) {
@@ -20,6 +21,12 @@ internal class SpeedControl(listName: String, onSpeedIndex: (Int) -> Unit) : JPa
             super.updateUI()
             // A new UI makes a new arrow button, so the offset is set again after each UI change.
             components.filterIsInstance<FlatArrowButton>().forEach { it.xOffset = ARROW_X_OFFSET }
+        }
+
+        // The mini form gives the arrow no width: the list shows the speed in its full width.
+        override fun doLayout() {
+            super.doLayout()
+            if (form == Form.MINI) components.filterIsInstance<FlatArrowButton>().forEach { it.setBounds(width, 0, 0, height) }
         }
     }.apply {
         name = listName
@@ -36,13 +43,19 @@ internal class SpeedControl(listName: String, onSpeedIndex: (Int) -> Unit) : JPa
     private val captionFont get() = UiKit.font(12f)
     private var updating = false
 
-    var compact = false
+    /** The forms of the control, from the widest to the narrowest. */
+    enum class Form { FULL, COMPACT, MINI }
+
+    var form = Form.FULL
         set(value) {
             if (field == value) return
             field = value
             revalidate()
             repaint()
         }
+
+    /** True when the control shows the list only (no caption and no key chips). */
+    val compact: Boolean get() = form != Form.FULL
 
     init {
         isOpaque = false
@@ -62,22 +75,26 @@ internal class SpeedControl(listName: String, onSpeedIndex: (Int) -> Unit) : JPa
         }
     }
 
-    private fun captionWidth(compact: Boolean = this.compact) =
-        if (compact) 0 else ceil(UiKit.textWidth(CAPTION, captionFont)).toInt() + GAP
-    private fun keysWidth(compact: Boolean = this.compact) =
-        if (compact) 0 else GAP + KEYS.sumOf { KeyChips.width(it) } + KEY_GAP
+    private fun captionWidth(form: Form = this.form) =
+        if (form != Form.FULL) 0 else ceil(UiKit.textWidth(CAPTION, captionFont)).toInt() + GAP
+    private fun keysWidth(form: Form = this.form) =
+        if (form != Form.FULL) 0 else GAP + KEYS.sumOf { KeyChips.width(it) } + KEY_GAP
 
-    /** The preferred width of the full or the [compact] control, for a layout that selects the form that fits. */
-    fun preferredWidth(compact: Boolean) = captionWidth(compact) + COMBO_WIDTH + keysWidth(compact)
+    /** The width of the list: in the mini form, the widest speed and the padding of the list, with no arrow. */
+    private fun comboWidth(form: Form = this.form) =
+        if (form != Form.MINI) COMBO_WIDTH else ceil(LABELS.maxOf { UiKit.textWidth(it, combo.font) }).toInt() + MINI_PADDING
 
-    override fun getPreferredSize() = Dimension(preferredWidth(compact), COMBO_HEIGHT)
+    /** The preferred width of the control in [form], for a layout that selects the form that fits. */
+    fun preferredWidth(form: Form) = captionWidth(form) + comboWidth(form) + keysWidth(form)
+
+    override fun getPreferredSize() = Dimension(preferredWidth(form), COMBO_HEIGHT)
 
     override fun doLayout() {
-        combo.setBounds(captionWidth(), 0, COMBO_WIDTH, COMBO_HEIGHT)
+        combo.setBounds(captionWidth(), 0, comboWidth(), COMBO_HEIGHT)
     }
 
     override fun paintComponent(g: Graphics) {
-        if (compact) return
+        if (form != Form.FULL) return
         val g2 = UiKit.smooth(g)
         try {
             UiKit.drawText(g2, CAPTION, captionFont, Palette.FG_2, 0f, 0f, height.toFloat())
@@ -102,6 +119,9 @@ internal class SpeedControl(listName: String, onSpeedIndex: (Int) -> Unit) : JPa
         const val KEY_GAP = 3
         const val COMBO_WIDTH = 64
         const val COMBO_HEIGHT = 32
+
+        /** The padding of the list (0,6,0,4) and its border, around the speed in the mini form. */
+        const val MINI_PADDING = 14
 
         /** Moves the list arrow 2 px left, away from the right border. */
         const val ARROW_X_OFFSET = -2f

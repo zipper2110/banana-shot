@@ -23,11 +23,13 @@ class RallyNet private constructor(val feats: List<String>, val dim: Int, privat
 
     /**
      * The probability of each second. [parts]: for each name of [feats], the features of each second of the video
-     * (rows of the same count; the picture parts already mapped to seconds), before the standardization.
+     * (rows of the same count; the picture parts already mapped to seconds), before the standardization. [stats]: the
+     * standardization numbers (mean, sd) of each part (S5 range-only read: from the full video); null: from [parts].
      */
-    fun prob(parts: List<Array<FloatArray>>): FloatArray {
+    fun prob(parts: List<Array<FloatArray>>, stats: List<Pair<FloatArray, FloatArray>>? = null): FloatArray {
         require(parts.size == feats.size) { "${feats.size} parts needed, ${parts.size} given" }
-        val std = parts.map { standardize(it) }
+        require(stats == null || stats.size == parts.size) { "${parts.size} standardization numbers needed" }
+        val std = parts.mapIndexed { i, f -> if (stats == null) standardize(f) else standardize(f, stats[i]) }
         val n = std.first().size
         val sum = FloatArray(n)
         for (seed in seeds) {
@@ -171,8 +173,16 @@ class RallyNet private constructor(val feats: List<String>, val dim: Int, privat
         }
 
         /** The numpy per-match standardization: (f - nanmean) / (nanstd + 1e-6) of each column, in float32. */
-        internal fun standardize(f: Array<FloatArray>): Array<FloatArray> {
-            if (f.isEmpty()) return f
+        internal fun standardize(f: Array<FloatArray>): Array<FloatArray> = if (f.isEmpty()) f else standardize(f, stats(f))
+
+        /** The standardization with the numbers [st] (mean, sd) of each column. */
+        internal fun standardize(f: Array<FloatArray>, st: Pair<FloatArray, FloatArray>): Array<FloatArray> {
+            val (mean, sd) = st
+            return Array(f.size) { i -> FloatArray(f[i].size) { c -> (f[i][c] - mean[c]) / (sd[c] + 1e-6f) } }
+        }
+
+        /** The numpy nanmean and nanstd of each column of [f] (float32), the numbers of [standardize]. */
+        fun stats(f: Array<FloatArray>): Pair<FloatArray, FloatArray> {
             val cols = f[0].size
             val sum = FloatArray(cols)
             val cnt = IntArray(cols)
@@ -181,7 +191,7 @@ class RallyNet private constructor(val feats: List<String>, val dim: Int, privat
             val sq = FloatArray(cols)
             for (row in f) for (c in 0 until cols) if (!row[c].isNaN()) { val d = row[c] - mean[c]; sq[c] += d * d }
             val sd = FloatArray(cols) { sqrt(sq[it] / cnt[it]) }
-            return Array(f.size) { i -> FloatArray(cols) { c -> (f[i][c] - mean[c]) / (sd[c] + 1e-6f) } }
+            return mean to sd
         }
     }
 }

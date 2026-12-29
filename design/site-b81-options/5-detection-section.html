@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board 5 · Features page, the automatic detection</title>
+  <link rel="stylesheet" href="../../site/public/assets/site.css">
+  <link rel="stylesheet" href="board.css">
+  <style>
+
+.b5-head { max-width: 760px; margin: 0 auto 28px; text-align: center; }
+.b5-head h3 { font-size: 2rem; letter-spacing: -0.02em; }
+.b5-head .badge { font-size: 0.7rem; }
+.feature-row .still { width: 100%; }
+.b5-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; counter-reset: s; }
+.b5-steps li { counter-increment: s; }
+.b5-steps b { display: block; margin: 14px 0 6px; color: var(--fg-strong); font-size: 1.15rem; }
+.b5-steps b::before { content: counter(s) "  "; color: var(--lime); font-weight: 300; }
+.b5-steps p { color: var(--fg-2); margin: 0; }
+.b5-note { max-width: 860px; margin: 28px auto 0; }
+.b5-wide { max-width: 860px; margin: 0 auto 28px; }
+.b5-qa { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 40px; max-width: 980px; margin: 0 auto; }
+.b5-qa h4 { margin: 0 0 6px; color: var(--fg-strong); font-size: 1.1rem; }
+.b5-qa p { color: var(--fg-2); margin: 0; }
+.b5-cmp { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 24px; align-items: center; }
+.b5-cmp .table-scroll { margin: 0; }
+@media (max-width: 760px) { .b5-steps, .b5-qa, .b5-cmp { grid-template-columns: 1fr; } }
+
+  </style>
+</head>
+<body class="board">
+<!-- B-81 option board (decision 51 in docs/site/b-10-tasks.md). Option 1 is the current version. -->
+<header class="board-head">
+  <h1>Board 5 · Features page, the automatic detection</h1>
+  <p>What it saves, how you check it, when it can fail, and that you can skip it (strategy, section 3). The pictures are stills of the animation.</p>
+  <p class="rule">Option 1 is the current version. The lime frame is the recommendation of the site stream.</p>
+</header>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">Current: row and four tiles</span><span class="opt-note">Text with uses next to the animation, then four tiles: saves, check, can fail, skip.</span></div>
+<div class="feature-row"><div class="feature-text"><h3>Automatic point detection <span class="badge">Preview</span></h3>
+<p>The app can find the rallies of your match and make a point for each one. Then you check the points on one review screen and fix what it got wrong.</p><p>It runs on your computer, and a full match can take a while.</p>
+<p class="uses-title">Good for</p><ul class="uses"><li>A long match, when you'd like the points without marking each one.</li><li>A first pass that you check, in place of marking from zero.</li><li>A match that you start now and check when you have time.</li></ul></div>
+<img class="still" src="img/detect-check.webp" alt=""></div>
+<div class="features four fp-detail"><div class="feature"><h3>What it saves</h3><p>By hand, you go through the whole video and mark each point. The detection does this first pass for you, so you only check its work.</p></div><div class="feature"><h3>How you check it</h3><p>One key accepts a point. You can drag an edge to move its start or end, delete an extra point, or add one it missed. The list shows long gaps between points, so a missing point is easy to find.</p></div>
+<div class="feature"><h3>When it can fail</h3><p>No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound. It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.</p></div><div class="feature"><h3>You can skip it</h3><p>The detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.</p></div></div>
+  </div>
+</section>
+<section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">Three steps</span><span class="opt-note">Find, check, done, each with a picture. One "Good to know" box for the limits and the skip.</span><span class="opt-rec">Recommended: it shows how the detection works in order, and keeps the limits honest in one calm box</span></div>
+<div class="b5-head"><h3>Automatic point detection <span class="badge">Preview</span></h3><p class="muted">The app can find the rallies of your match and make a point for each one. Then you check the points on one review screen and fix what it got wrong.</p></div>
+<ol class="b5-steps">
+<li><img class="still" src="img/detect-find.webp" alt=""><b>The app finds the points</b><p>It runs on your computer and makes a point for each rally. A full match can take a while.</p></li>
+<li><img class="still" src="img/detect-check.webp" alt=""><b>You check each one</b><p>One key accepts a point. A drag moves an edge. Long gaps are in the list, so a missed point is easy to add.</p></li>
+<li><img class="still" src="img/detect-done.webp" alt=""><b>Every point is checked</b><p>The points go to the project, and you go on as usual: score, style, and export.</p></li>
+</ol>
+<div class="note b5-note"><p><strong>Good to know.</strong> No detection is right every time. A moving camera, a part of the court out of the picture, or no sound can make it miss points or add extra ones. It works best for singles tennis, with the camera behind the baseline. And it's optional: you can always mark the points by hand.</p></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">Questions and answers</span><span class="opt-note">A large animation, then four plain questions with answers. Good for search and AI answers.</span></div>
+<div class="b5-head"><h3>Automatic point detection <span class="badge">Preview</span></h3><p class="muted">The app can find the rallies of your match and make a point for each one. Then you check the points on one review screen and fix what it got wrong.</p></div>
+<img class="still b5-wide" src="img/detect-check.webp" alt="">
+<div class="b5-qa">
+<div><h4>What does it save?</h4><p>By hand, you go through the whole video and mark each point. The detection does this first pass for you, so you only check its work.</p></div>
+<div><h4>How do I check it?</h4><p>One key accepts a point. You can drag an edge to move its start or end, delete an extra point, or add one it missed. The list shows long gaps between points, so a missing point is easy to find.</p></div>
+<div><h4>When can it miss?</h4><p>No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound. It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.</p></div>
+<div><h4>Can I skip it?</h4><p>The detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.</p></div>
+</div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">Compared with by hand</span><span class="opt-note">A table: by hand next to automatic, row by row. Makes the choice concrete.</span></div>
+<div class="b5-head"><h3>Automatic point detection <span class="badge">Preview</span></h3><p class="muted">The app can find the rallies of your match and make a point for each one. Then you check the points on one review screen and fix what it got wrong.</p></div>
+<div class="b5-cmp"><div><img class="still" src="img/detect-find.webp" alt=""></div>
+<div class="table-scroll"><table class="compare"><thead><tr><th scope="col"><span class="visually-hidden">Question</span></th><th scope="col">By hand</th><th scope="col" class="ours">Automatic (preview)</th></tr></thead>
+<tbody>
+<tr><th scope="row">What you do</th><td>One key at the start and the end of each point</td><td class="ours">Start it, then check the points it found</td></tr>
+<tr><th scope="row">Your time</th><td>One pass through the whole match</td><td class="ours">A check of each point; the app's run can take a while</td></tr>
+<tr><th scope="row">Videos</th><td>Any camera, any angle</td><td class="ours">Best with a still camera behind the baseline, with sound</td></tr>
+<tr><th scope="row">Mistakes</th><td>Only yours</td><td class="ours">It can miss points or add extra ones; you fix them</td></tr>
+<tr><th scope="row">Control</th><td>Full</td><td class="ours">Full: you accept, move, add, or delete each point</td></tr>
+</tbody></table></div></div>
+<p class="mini">You can use one way for one match and the other for the next.</p>
+  </div>
+</section>
+
+</body>
+</html>

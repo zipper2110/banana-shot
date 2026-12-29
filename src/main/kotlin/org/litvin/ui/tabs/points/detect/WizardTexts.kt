@@ -11,14 +11,12 @@ import org.litvin.i18n.tr
  * all texts are catalog texts ("detect.wiz.*").
  */
 internal object WizardTexts {
-    val TITLE get() = DetectBar.DETECT
-    val SUB get() = tr("detect.wizard.sub")
+    val TITLE get() = DetectTexts.DETECT
 
     val ROW_EARLIER get() = tr("detect.wiz.row.earlier")
     val ROW_NOTICE get() = tr("detect.wiz.row.notice")
     val ROW_RANGE get() = tr("detect.wiz.row.range")
     val ROW_PLAYERS_SCORE get() = tr("detect.wiz.row.playersScore")
-    val ROW_SETTINGS get() = tr("detect.wiz.row.settings")
     val ROW_DETECTION get() = tr("detect.wiz.row.detection")
     val ROW_IDENTIFY get() = tr("detect.wiz.row.identify")
     val ROW_REVIEW get() = tr("detect.wiz.row.review")
@@ -41,7 +39,6 @@ internal object WizardTexts {
     val BACK_TO_REVIEW get() = tr("detect.wiz.review.backTo")
     val EARLIER_STATE get() = tr("detect.wiz.earlier.state")
     val EARLIER_ERROR get() = tr("detect.wiz.earlier.error")
-    val EARLIER_DONE get() = tr("detect.wiz.earlier.done")
     val EARLIER_DETECTED get() = tr("detect.wiz.earlier.detected")
     val EARLIER_ADDED get() = tr("detect.wiz.earlier.added")
     val EARLIER_TIME get() = tr("detect.wiz.earlier.time")
@@ -57,14 +54,48 @@ internal object WizardTexts {
     val STATE_PARTIAL get() = tr("detect.wiz.state.partial")
     val NOTICE_TITLE get() = tr("detect.wiz.notice.title")
     val NOTICE_APPS get() = tr("detect.wiz.notice.apps")
-    val FULL_VIDEO get() = tr("detect.wiz.fullVideo")
-    val FULL_VIDEO_TIP get() = tr("detect.wiz.fullVideo.tip")
+
+    /** A197 item 27: singles work best; doubles can miss more points, mostly short ones (E467). */
+    val NOTICE_DOUBLES get() = tr("detect.wiz.notice.doubles")
+
+    /** The detection is only for tennis (the author, 2026-12-27): the foot of step 0 and the refused start. */
+    val ONLY_TENNIS get() = tr("detect.wiz.onlyTennis")
+
+    /**
+     * The note of step 1 (the user, 2026-12-15: it replaces the popup at the first use) and its feedback link. The user
+     * (2026-12-29): the texts do not say that the detection is a preview or new; the key names stay.
+     */
+    val NOTICE_PREVIEW get() = tr("detect.wiz.notice.preview")
+    val SEND_FEEDBACK get() = tr("detect.preview.feedback")
+
+    /** The start of the feedback text from the note of step 1. */
+    val FEEDBACK_START get() = tr("detect.preview.report")
+
+    /** The card of step 1: the detection runs on this computer (the user, 2026-12-14, "Local detection card (user)"). */
+    val NOTICE_LOCAL_TITLE get() = tr("detect.wiz.notice.local.title")
+    val NOTICE_LOCAL_TEXT get() = tr("detect.wiz.notice.local.text")
     val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
     val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
     val WHAT get() = tr("detect.wiz.what")
-    val CLIPS get() = tr("detect.wiz.clips")
+    val MORE_OPTIONS get() = tr("detect.wiz.options")
     val BEFORE get() = tr("detect.wiz.clips.before")
     val AFTER get() = tr("detect.wiz.clips.after")
+    /** One entry for both clip times in the closed "More options" block. */
+    val BEFORE_AND_AFTER get() = tr("detect.wiz.clips.both")
+    /** B-83: the switch of the deep search in "More options" and its help text. */
+    val DEEP_SEARCH get() = tr("detect.wiz.deep")
+    val DEEP_SEARCH_HELP get() = tr("detect.wiz.deep.help")
+    /** B-85: the switch of the GPU in "More options", its help text, and the words of the "Runs on" line. */
+    val USE_GPU get() = tr("detect.wiz.gpu")
+    val USE_GPU_HELP get() = tr("detect.wiz.gpu.help")
+    val RUNS_ON_CPU get() = tr("detect.wiz.runsOn.cpu")
+    val RUNS_ON_GPU_OFF get() = tr("detect.wiz.runsOn.off")
+
+    /** "Runs on: <device>": the template with [RunsOnLine.MARK] at the device, and the device. */
+    fun runsOn(device: String) = tr("detect.wiz.runsOn", "device" to RunsOnLine.MARK) to device
+
+    /** "Runs on: <device>. This computer has no GPU that the detection can use." */
+    fun runsOnNoGpu(device: String) = tr("detect.wiz.runsOn.noGpu", "device" to RunsOnLine.MARK) to device
     val START get() = tr("detect.wiz.start")
     val NO_RESULT get() = tr("detect.wiz.noResult")
     val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
@@ -76,12 +107,22 @@ internal object WizardTexts {
     val FAILED_TITLE get() = tr("detect.wiz.failed.title")
     val STOPPED_TITLE get() = tr("detect.wiz.stopped.title")
     val WHAT_HAPPENED get() = tr("detect.wiz.failed.whatHappened")
-    val FAILED_STEP get() = tr("detect.wiz.failed.step")
     val STOPPED_STEP get() = tr("detect.wiz.stopped.step")
     val LOG_FILE get() = tr("detect.wiz.failed.logFile")
     val SAVED_NOTE get() = tr("detect.wiz.failed.savedNote")
     val TRY_AGAIN get() = tr("detect.wiz.tryAgain")
     val TRY_AGAIN_TIP get() = tr("detect.wiz.tryAgain.tip")
+    val START_OVER get() = tr("detect.wiz.startOver")
+    val IMPORT_FAILED get() = tr("detect.wiz.importFailed")
+    val IMPORT_NOTE get() = tr("detect.wiz.failed.importNote")
+    val IMPORT_NOTE_OVER get() = tr("detect.wiz.failed.importNoteOver")
+    val START_OVER_TIP get() = tr("detect.wiz.startOver.tip")
+
+    /** The reason why the range step has no Next: the range is shorter than [seconds]. */
+    fun rangeTooShort(seconds: Int) = tr("detect.range.tooShort", "seconds" to seconds)
+
+    /** The note of the failed page when the range of the run is shorter than [seconds]: "Try again" cannot help. */
+    fun rangeTooShortNote(seconds: Int) = tr("detect.wiz.failed.rangeNote", "seconds" to seconds)
     val NO_POINTS_TITLE get() = tr("detect.wiz.noPoints.title")
     val OPEN_REVIEW get() = tr("detect.wiz.openReview")
 
@@ -105,11 +146,22 @@ internal object WizardTexts {
     fun stateStopped(stage: String?) = if (stage == null) tr("detect.wiz.state.notFinished") else tr("detect.wiz.state.stoppedDuring", "stage" to stage)
     fun stateFailed(stage: String?) = if (stage == null) tr("detect.wiz.state.failed") else tr("detect.wiz.state.failedDuring", "stage" to stage)
     fun doneSteps(done: Int, all: Int) = tr("detect.wiz.doneSteps", "done" to done, "all" to all)
+    fun stepsSaved(done: Int, all: Int) = tr("detect.wiz.failed.stepsSaved", "done" to done, "all" to all)
     fun rallies(count: Int) = tr("detect.wiz.rallies", "count" to count)
 
-    /** The close note of the start and run steps (the button name is the text of [DetectBar]). */
-    val NOTICE_CLOSE get() = tr("detect.closeNote", "button" to DetectBar.DETECT)
+    /** The note of the run step: the run lock (the user, 2026-12-17) keeps the other tabs locked while the run goes on. */
+    val NOTICE_CLOSE get() = tr("detect.tab.runNote")
 
+    /** The note of a start button while an export runs or waits (the user, 2026-12-17). */
+    val EXPORTS_BUSY get() = tr("detect.exportsBusy.note")
+    val OPEN_EXPORT get() = tr("detect.exportsBusy.openExport")
+
+    fun beforeAndAfter(beforeMs: Int, afterMs: Int) =
+        tr("detect.wiz.clips.both.value", "before" to seconds(beforeMs / 1000.0), "after" to seconds(afterMs / 1000.0))
+    /** The recommended value of a setting (the value of a new user): "Recommended: 0.5 s". */
+    fun recommended(value: String) = tr("detect.wiz.recommended", "value" to value)
+    /** The value of a switch in "More options": "on" or "off". */
+    fun onOff(on: Boolean) = tr(if (on) "detect.wiz.on" else "detect.wiz.off")
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
     fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
     fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)

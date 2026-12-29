@@ -63,6 +63,32 @@ class UiFlowFixtureBuilder(
         )
     }
 
+    /** A project with 3 points of a detection: the review of 2 points is not complete. */
+    fun detectedProject(name: String = "Detected Match"): UiFlowProject {
+        fun auto(checked: Boolean) = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, checked = checked)
+        // The added result of the run: the Detect tab shows it as the earlier run (step 0)
+        fun rally(start: Double, end: Double) = org.litvin.autodetect.DetectedRally(start = start, end = end, kind = "rally", winner = null, confidence = 0.9, fault = null)
+        val result = org.litvin.autodetect.DetectResult(videoSeconds = 6, rallies = listOf(rally(0.5, 1.5), rally(2.5, 3.5), rally(4.5, 5.5)))
+        return create(
+            name = name,
+            source = sourceVideo,
+            edl = EdlV1(
+                listOf(
+                    PointV1(id = "point-1", startMs = 500, endMs = 1_500, auto = auto(true)),
+                    PointV1(id = "point-2", startMs = 2_500, endMs = 3_500, auto = auto(false)),
+                    PointV1(id = "point-3", startMs = 4_500, endMs = 5_500, auto = auto(false)),
+                ),
+            ),
+            adjustments = AdjustmentsV1(),
+            score = ScoreV1(),
+        ).also { project ->
+            val folder = project.directory.resolve(org.litvin.autodetect.DetectImport.FOLDER).toFile().apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(java.io.File(folder, "result-1.json"), result)
+            org.litvin.autodetect.DetectJson.mapper.writeValue(java.io.File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord("1", "result-1.json", org.litvin.autodetect.DetectSettings(), emptyList()))
+        }
+    }
+
     fun missingSourceProject(name: String = "Missing Source Match"): UiFlowProject = create(
         name = name,
         source = projectsRoot.resolve("missing-source-${sequence.incrementAndGet()}.mp4").absolute(),

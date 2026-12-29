@@ -76,13 +76,24 @@ class UiFlowExpiry(
     val setup: (RecordingRulesFetcher, InMemoryPreferencesProvider) -> Unit = { _, _ -> },
 )
 
+/** The property of the folder of the in-app detection models ([org.litvin.autodetect.rough.OnnxRoughRunner.defaultModelDir]). */
+private const val MODELS_PROPERTY = "bananashot.roughModels"
+
 class SwingUiFlowExtension(
     private val workspaceParent: Path = Path.of("target", "ui-test-workspaces"),
     private val artifactsRoot: Path = Path.of("target", "ui-test-artifacts"),
     private val driverFactory: () -> SwingUiDriver = ::RobotSwingDriver,
     private val media: UiFlowMedia = UiFlowMedia.FAKE,
     private val expiryOptions: UiFlowExpiry = UiFlowExpiry(),
+    /**
+     * True: the app has the Detect tab. The app finds empty model files of the in-app detection (the property
+     * `bananashot.roughModels`), so no run can start, but the tab shows the earlier runs of the projects.
+     */
+    private val detection: Boolean = false,
+    /** The one-time hints that can show in the test. The other hints are closed, because they can cover the controls. */
+    private val hintsShown: Set<HintId> = emptySet(),
 ) : BeforeEachCallback, AfterTestExecutionCallback, AfterEachCallback, ParameterResolver {
+    private var previousModels: String? = null
     private var current: UiFlowContext? = null
     private var testFailure: Throwable? = null
     private var screenshots = UiFlowScreenshots(null)
@@ -104,8 +115,10 @@ class SwingUiFlowExtension(
         val failures = CopyOnWriteArrayList<Throwable>()
         val preferences = InMemoryPreferencesProvider().apply {
             node(PreferencesProvider.APPLICATION).putBoolean("help.overviewShown", true)
+            // The intro video of the first start is a modal window: it would stop the clicks of the tests.
+            node(PreferencesProvider.APPLICATION).putBoolean(org.litvin.ui.intro.PreferencesIntroMemory.KEY, true)
             // The hint balloons can cover the controls that the tests click.
-            HintId.entries.forEach { node(PreferencesProvider.APPLICATION).putBoolean(PreferencesHintRegistry.key(it), true) }
+            (HintId.entries - hintsShown).forEach { node(PreferencesProvider.APPLICATION).putBoolean(PreferencesHintRegistry.key(it), true) }
         }
         installLanguage(preferences)
         // The theme and the fonts of the real app, so the tests and the screenshots show the real look (B-11 E8-T3).
@@ -124,6 +137,13 @@ class SwingUiFlowExtension(
         }
         previousRepaintManager = RepaintManager.currentManager(null as JComponent?)
         RepaintManager.setCurrentManager(CapturingRepaintManager(failures))
+        if (detection) {
+            val models = Files.createDirectories(workspace.resolve("rough-models"))
+            listOf(org.litvin.autodetect.rough.RoughPipeline.DINO_FILE, org.litvin.autodetect.rough.RoughPipeline.RALLY_FILE)
+                .forEach { Files.createFile(models.resolve(it)) }
+            previousModels = System.getProperty(MODELS_PROPERTY)
+            System.setProperty(MODELS_PROPERTY, models.toString())
+        }
 
         try {
             current = createApplicationContext(
@@ -345,7 +365,15 @@ class SwingUiFlowExtension(
         throw AssertionError("Application-owned threads still alive: ${alive.map(Thread::getName)}")
     }
 
+    /** Gives back the property of the model folder after a test with [detection]. */
+    private fun restoreModels() {
+        if (!detection) return
+        previousModels?.let { System.setProperty(MODELS_PROPERTY, it) } ?: System.clearProperty(MODELS_PROPERTY)
+        previousModels = null
+    }
+
     private fun restoreCaptureHooks() {
+        restoreModels()
         previousRepaintManager?.let(RepaintManager::setCurrentManager)
         Thread.setDefaultUncaughtExceptionHandler(previousUncaughtHandler)
         previousRepaintManager = null

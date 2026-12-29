@@ -11,14 +11,33 @@ import org.litvin.media.ReplayView
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
+import kotlin.math.roundToInt
 
-/** Source video facts that the preview shader needs. mpv reports them after the file loads. */
+/**
+ * Source video facts that the preview shader needs. mpv reports them after the file loads.
+ * [width] and [height] are the size of the turned picture, as the user sees it and as the export makes it.
+ * [quarterTurns] is the rotation tag, in clockwise quarter turns from the stored picture to the turned one.
+ */
 internal data class MpvVideoInfo(
     val width: Int,
     val height: Int,
     val colorMatrix: String? = null,
     val colorLevels: String? = null,
-)
+    val quarterTurns: Int = 0,
+) {
+    companion object {
+        /** The facts from the mpv `video-params` values: the size of the stored picture and `rotate`, in clockwise degrees. */
+        fun of(storedWidth: Int, storedHeight: Int, rotate: Int, colorMatrix: String?, colorLevels: String?): MpvVideoInfo {
+            val turns = Math.floorMod((rotate / 90.0).roundToInt(), 4)
+            val sideways = turns % 2 == 1
+            return MpvVideoInfo(
+                width = if (sideways) storedHeight else storedWidth,
+                height = if (sideways) storedWidth else storedHeight,
+                colorMatrix, colorLevels, turns,
+            )
+        }
+    }
+}
 
 /**
  * Maps [AdjustmentsV1] to the `glsl-shader-opts` value of `tr-adjust.hook`.
@@ -97,6 +116,7 @@ internal object MpvShaderParams {
             "tr_zoom_w" to fmt(zoomWidth),
             "tr_dip" to fmt(dip),
             "tr_dip_white" to if (view?.dipWhite == true) "1" else "0",
+            "tr_turn" to (video?.quarterTurns ?: 0).toString(),
         )
         return values.entries.joinToString(",") { "${it.key}=${it.value}" }
     }

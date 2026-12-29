@@ -21,7 +21,6 @@ import org.litvin.projects.FileProjectsRepository
 import org.litvin.ui.commons.FilePicker
 import org.litvin.ui.commons.UserDialogService
 import org.litvin.ui.tabs.points.SwingPointsPanel
-import org.litvin.ui.tabs.points.detect.DetectBar
 import org.litvin.ui.tabs.points.detect.DetectHost
 import org.litvin.ui.tabs.points.detect.DetectSetup
 import org.litvin.ui.tabs.points.detect.DetectSetups
@@ -29,6 +28,7 @@ import org.litvin.ui.tabs.points.detect.ReviewPoints
 import org.litvin.ui.tabs.points.detect.RoughReview
 import org.litvin.ui.tabs.points.detect.RoughSetup
 import org.litvin.ui.tabs.points.detect.RoughWizard
+import org.litvin.ui.tabs.points.detect.window
 import java.awt.Component
 import java.awt.Container
 import java.awt.image.BufferedImage
@@ -111,10 +111,7 @@ object RoughAppRunMain {
         log("setup ${setup?.javaClass?.simpleName}, engine ${setup?.engine?.javaClass?.simpleName}, roughOnly ${setup?.roughOnly}")
         check("the factory picks the release setup with the in-app runner", setup is RoughSetup && setup.engine is OnnxRoughRunner && setup.roughOnly)
         check("the release setup has no lab parts for the Points tab", panel.lazyField<Any?>("detectLab") == null)
-        val bar = onEdt { handle.frame.descendants().filterIsInstance<DetectBar>().singleOrNull() }
-        check("the Points tab has the Detect points button", bar != null && onEdt { bar.descendants().any { it.name == "points-detect" } })
         setup as RoughSetup
-        bar!!
 
         val tabHost = panel.field<DetectHost>("detectHost")
         log("host: project ${tabHost.projectDir?.name}, video ${tabHost.video?.name}, ${tabHost.videoSeconds} s")
@@ -129,16 +126,18 @@ object RoughAppRunMain {
         lateinit var wizard: RoughWizard
         lateinit var frame: JFrame
         edt {
-            wizard = setup.wizard(bar, host)
-            frame = wizard.build().apply { setSize(1200, 800) }
+            wizard = setup.wizard(host)
+            frame = wizard.window().apply { setSize(1200, 800) }
             log("wizard at ${wizard.step}")
             wizard.show(RoughWizard.Step.RANGE)
-            frame.button("detect-full").doClick()
+            frame.button("detect-next").doClick()
+            // The user (2026-12-14): the players step waits for singles or doubles (-Ddetect.format=doubles for doubles)
+            frame.button("detect-format-${if (System.getProperty("detect.format") == "doubles") 1 else 0}").doClick()
         }
         waitFor(20_000) { onEdt { wizard.runSeconds != null } }
         edt {
             log("estimate ${wizard.runSeconds} s")
-            snapshot(frame, snap, "app-1-check-start")
+            snapshot(frame, snap, "app-1-players-and-settings")
             frame.button("detect-start").doClick()
             check("the start goes to the detection step", wizard.step == RoughWizard.Step.PROGRESS)
         }
@@ -146,8 +145,6 @@ object RoughAppRunMain {
         waitFor(3_600_000) { (setup.engine.state as? DetectState.Running)?.let { it.stage?.code == "image" && (it.progress ?: 0.0) >= 0.3 } == true }
         edt {
             snapshot(frame, snap, "app-2-progress")
-            bar.refresh()
-            snapshot(bar, snap, "app-2-bar-running", 520)
             log("progress: ${setup.engine.state}")
         }
         waitFor(3_600_000) { reviews > 0 || setup.engine.state is DetectState.Failed || onEdt { wizard.step == RoughWizard.Step.FAILED || wizard.step == RoughWizard.Step.NO_POINTS } }
@@ -160,9 +157,6 @@ object RoughAppRunMain {
         check("the release points have no winner and no near end", autoPoints.all { it.auto?.winnerPercent == null && it.auto?.nearPlayer == null })
         if (onEdt { frame.isDisplayable }) edt { frame.dispose() }
         edt {
-            bar.refresh()
-            check("the button shows the done look", bar.look == DetectBar.Look.DONE)
-            snapshot(bar, snap, "app-3-bar-done", 520)
             handle.frame.setSize(1400, 900)
             handle.frame.validate()
             snapshot(handle.frame, snap, "app-3-points-tab")
@@ -170,13 +164,12 @@ object RoughAppRunMain {
 
         val points = panel.field<ReviewPoints>("reviewPoints")
         edt {
-            val review = RoughReview(handle.frame, Players.Fake(0.0), video, AdjustmentsV1(), points, null) {}
-            review.setSize(1300, 780)
-            review.addNotify()
-            review.validate()
+            val review = RoughReview(Players.Fake(0.0), video, AdjustmentsV1(), points, null) {}
+            val window = JFrame().apply { contentPane = review; setSize(1300, 780); addNotify(); validate() }
             check("the release review lists the points of the Points tab", points.points().count { it.auto != null } == autoPoints.size)
-            snapshot(review, snap, "app-4-release-review")
-            review.dispose()
+            snapshot(window, snap, "app-4-release-review")
+            review.close()
+            window.dispose()
         }
         log("snapshots in $snap: ${snap.list()?.sorted()}")
         edt { handle.close() }
@@ -243,14 +236,14 @@ object RoughAppRunMain {
         ImageIO.write(image, "png", File(folder, "$name.png"))
     }
 
-    private class Executors : ExecutorProvider {
+    internal class Executors : ExecutorProvider {
         private val executors = mutableListOf<ExecutorService>()
         override fun createExecutor(name: String): ExecutorService = DirectExecutorService().also(executors::add)
         override fun createScheduledExecutor(name: String): ScheduledExecutorService = ScheduledThreadPoolExecutor(1).also(executors::add)
         override fun close() = executors.forEach(ExecutorService::shutdownNow)
     }
 
-    private class DirectExecutorService : AbstractExecutorService() {
+    internal class DirectExecutorService : AbstractExecutorService() {
         private var shutdown = false
         override fun execute(command: Runnable) = command.run()
         override fun shutdown() { shutdown = true }
@@ -261,7 +254,7 @@ object RoughAppRunMain {
     }
 
     /** Media players with no video (no mpv window): the length of the video is [durationMs]. */
-    private class Players(private val durationMs: Double) : MediaPlayerFactory {
+    internal class Players(private val durationMs: Double) : MediaPlayerFactory {
         override fun create(screen: MediaScreen): SwingMediaPlayer = Fake(durationMs)
         override fun close() = Unit
 
@@ -294,7 +287,7 @@ object RoughAppRunMain {
         }
     }
 
-    private object NoOpRenderService : RenderService {
+    internal object NoOpRenderService : RenderService {
         override fun enqueue(job: RenderJob) = Unit
         override fun cancelCurrent() = Unit
         override fun cancelQueued(jobId: String) = false
@@ -302,7 +295,7 @@ object RoughAppRunMain {
         override fun close() = Unit
     }
 
-    private class MemoryPreferences : AbstractPreferences(null, "") {
+    internal class MemoryPreferences : AbstractPreferences(null, "") {
         private val values = mutableMapOf<String, String>()
         override fun putSpi(key: String, value: String) { values[key] = value }
         override fun getSpi(key: String): String? = values[key]
@@ -315,19 +308,19 @@ object RoughAppRunMain {
         override fun flushSpi() = Unit
     }
 
-    private object NoOpFilePicker : FilePicker {
+    internal object NoOpFilePicker : FilePicker {
         override fun chooseSourceVideo(parent: Component?, title: String, initialDirectory: File?, suggestedFile: File?) = null
         override fun chooseExportDestination(parent: Component?, title: String, initialDirectory: File?, suggestedFile: File?) = null
     }
 
     /** No dialog shows: the messages go to the log. A question gets "no". */
-    private object LogDialogs : UserDialogService {
+    internal object LogDialogs : UserDialogService {
         override fun showInfo(parent: Component?, message: String, title: String) = log("dialog info: $title: $message")
         override fun showError(parent: Component?, message: String, title: String) = log("dialog error: $title: $message")
         override fun confirm(parent: Component?, message: String, title: String): Boolean = false.also { log("dialog question: $title: $message") }
     }
 
-    private object NoRenders : CompletedRendersRepository {
+    internal object NoRenders : CompletedRendersRepository {
         override fun loadAll() = emptyList<CompletedRender>()
         override fun append(job: RenderJob) = Unit
         override fun clear() = Unit

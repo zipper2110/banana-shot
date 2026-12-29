@@ -1,15 +1,21 @@
 # The landing site (B-10): static files and a small Worker that reports the HTML requests for the bot counter.
-# Deploy from this folder with `wrangler deploy`. See README.md.
+# Run wrangler from the root of the repository. See README.md.
 name = "bananashot-site"
 main = "worker.js"
 compatibility_date = "2026-09-03"
 
+# Makes dist/ from public/ and i18n/: the English pages and the pages of the other languages. Wrangler runs it before
+# each deploy and at the start of "wrangler dev", and again after a change in these folders.
+[build]
+command = "node site/tools/build-site.mjs"
+watch_dir = ["public", "i18n", "tools"]
+
 [assets]
-directory = "./public"
+directory = "./dist"
 binding = "ASSETS"
 # The Worker sees each request except the files in /assets/. Thus most requests go directly to the files.
 run_worker_first = ["/*", "!/assets/*"]
-# /privacy/ serves public/privacy/index.html, and /privacy redirects to /privacy/.
+# /privacy/ serves dist/privacy/index.html, and /privacy redirects to /privacy/.
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
 

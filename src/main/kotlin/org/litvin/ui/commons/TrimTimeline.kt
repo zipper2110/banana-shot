@@ -27,7 +27,8 @@ import kotlin.math.roundToLong
  *
  * A click on the track seeks the video. A drag of a handle moves that end of the trim and seeks the video with it,
  * so the user sees the frame. While the user drags, [onPreview] gets the time of the handle, so the other controls
- * can show the new trim. The release of the handle calls [onPreview] with null and [onCommit] with the new time.
+ * can show the new trim. The release of the handle calls [onPreview] with null and [onCommit] with the new time. A
+ * click on a handle with no move commits nothing.
  * Component ID: trim-timeline
  */
 internal class TrimTimeline(
@@ -47,6 +48,12 @@ internal class TrimTimeline(
     /** The time of the dragged handle. */
     private var dragMs = 0L
 
+    /** The time of the dragged handle at the press. The release commits only a changed time. */
+    private var pressMs = 0L
+
+    /** True after the first move of a handle drag: then [onPreview] has a value to end. */
+    private var moved = false
+
     /** True while the user drags on the track to seek. */
     private var scrubbing = false
 
@@ -63,8 +70,12 @@ internal class TrimTimeline(
                 if (!SwingUtilities.isLeftMouseButton(e) || durationMs <= 0) return
                 val grab = handleAt(e.x, e.y)
                 if (grab != null) {
+                    // Read the time before [dragging] is set: then timeOf() would give the old [dragMs].
+                    val ms = timeOf(grab)
                     dragging = grab
-                    dragMs = timeOf(grab)
+                    dragMs = ms
+                    pressMs = ms
+                    moved = false
                 } else if (e.y >= trackTop - PILL_GAP) {
                     scrubbing = true
                     seekTo(msAt(e.x))
@@ -75,6 +86,7 @@ internal class TrimTimeline(
                 val end = dragging
                 if (end != null) {
                     dragMs = clampHandle(end, msAt(e.x))
+                    moved = true
                     onSeek(seekTimeOf(end, dragMs))
                     onPreview(end, dragMs)
                     repaint()
@@ -89,10 +101,14 @@ internal class TrimTimeline(
                 scrubbing = false
                 if (end != null) {
                     val ms = dragMs
-                    // The time stays on the handle until the new trim comes back from the presenter.
-                    if (end == TrimEnd.START) startMs = ms else endMs = ms
-                    onPreview(end, null)
-                    onCommit(end, ms)
+                    if (moved) onPreview(end, null)
+                    // A click on a handle with no move, or a drag back to the same time, changes nothing.
+                    if (ms != pressMs) {
+                        // The time stays on the handle until the new trim comes back from the presenter.
+                        if (end == TrimEnd.START) startMs = ms else endMs = ms
+                        onCommit(end, ms)
+                    }
+                    moved = false
                     repaint()
                 }
             }

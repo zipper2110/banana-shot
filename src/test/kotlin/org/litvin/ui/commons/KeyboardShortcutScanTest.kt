@@ -19,13 +19,20 @@ import kotlin.test.assertTrue
  * One exception: Cmd+?, the Help key of macOS, in `MacIntegration.kt`. The Help item of the macOS menu bar shows the
  * character "?", and the key check reads the character "?" (and Shift+/ of a US keyboard), so it works on each
  * layout (B-13).
+ *
+ * A second exception: the zoom keys of the Points timeline in `TimelineZoomKeys.kt`, Ctrl (Cmd) with "+" and "-" on
+ * the main keyboard (VK_EQUALS, VK_PLUS, VK_MINUS). The user asked for these keys by name (2026-12-15). They are key
+ * codes, not typed characters, and Java on Windows gives these key codes for the key that types "+", "=", or "-" on
+ * the active layout.
  */
 class KeyboardShortcutScanTest {
     @Test
     fun `no shortcut in the app binds a typed character, Ctrl+Alt, or a punctuation key`() {
         val sources = File("src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         val problems = sources.flatMap { file ->
-            problems(file.readText(Charsets.UTF_8)).map { "${file.name}: $it" }.filterNot { problem -> problem.startsWith("MacIntegration.kt: line") && MAC_HELP_KEY.any(problem::endsWith) }
+            problems(file.readText(Charsets.UTF_8)).map { "${file.name}: $it" }
+                .filterNot { problem -> problem.startsWith("MacIntegration.kt: line") && MAC_HELP_KEY.any(problem::endsWith) }
+                .filterNot { problem -> problem.startsWith("TimelineZoomKeys.kt: line") && TIMELINE_ZOOM_KEYS.any(problem::endsWith) }
         }
         assertEquals(emptyList<String>(), problems)
     }
@@ -106,6 +113,12 @@ class KeyboardShortcutScanTest {
             ": a typed character (getKeyStroke with a Char)",
             ": a typed character (keyChar)",
             ": a punctuation key (VK_SLASH)",
+        )
+        /** The allowed problems of the timeline zoom keys in `TimelineZoomKeys.kt`. */
+        val TIMELINE_ZOOM_KEYS = listOf(
+            ": a punctuation key (VK_EQUALS)",
+            ": a punctuation key (VK_PLUS)",
+            ": a punctuation key (VK_MINUS)",
         )
         val TYPED_WORDS = Regex("""\b(?:keyChar|getKeyChar|KEY_TYPED|keyTyped)\b""")
         val CTRL_MASK = Regex("""\bCTRL_(?:DOWN_)?MASK\b""")

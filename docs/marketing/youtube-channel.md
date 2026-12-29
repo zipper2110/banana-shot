@@ -121,3 +121,22 @@ Settings > Channel > Basic info > Keywords:
 ```
 tennis, tennis match, tennis video, tennis scoreboard, tennis highlights, full match, tennis video editor, amateur tennis, BananaShot
 ```
+
+## From 2.1.0: the watermark (B-101)
+
+The texts above are the published texts. With the release of 2.1.0, change
+them on YouTube as below. Videos with points that the automatic detection
+found have a small watermark, so "no watermark" is not true any more.
+
+Channel description, the "About the app" list (replace the first line):
+
+```
+- Free, with no account and no ads
+- Videos with automatically found points get a small watermark. It helps more people find the app, and you can turn it off at any time, for free
+```
+
+Doubles video (https://youtu.be/cOuYehEsERM), the last text line:
+
+```
+With BananaShot, you can mark the points or let the app find them, keep score, and export your match with a scoreboard. It's free, with no account. Videos with automatically found points get a small watermark, and you can turn it off for free.
+```

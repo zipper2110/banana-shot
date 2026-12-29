@@ -1,9 +1,13 @@
 package org.litvin.shared.util
 
+import java.text.BreakIterator
+import java.util.Locale
+
 /** Makes a correct Windows file name from a text that the user typed, for example a project name. */
 object SafeFileName {
     // Windows does not permit these characters in a file name.
     private const val INVALID_CHARACTERS = "<>:\"/\\|?*"
+    private const val WORD_SEPARATORS = " .,;-_"
     private val RESERVED_NAMES = setOf("CON", "PRN", "AUX", "NUL") +
         (1..9).map { "COM$it" } + (1..9).map { "LPT$it" }
 
@@ -39,5 +43,17 @@ object SafeFileName {
         // Windows reserves "CON" also with an extension, for example "CON.txt".
         val stem = trimmed.substringBefore('.')
         return if (stem.trimEnd().uppercase() in RESERVED_NAMES) stem + "_" + trimmed.substring(stem.length) else trimmed
+    }
+
+    /**
+     * The start of [name] with a maximum of [maxLength] characters. The cut is between two words when that keeps half
+     * of [maxLength] or more. It is never in the middle of a letter with an accent or of an emoji.
+     */
+    fun shortened(name: String, maxLength: Int): String {
+        if (name.length <= maxLength) return name
+        val letters = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(name) }
+        val cut = letters.preceding(maxLength + 1)
+        val wordEnd = (cut downTo maxLength / 2).firstOrNull { name[it] in WORD_SEPARATORS } ?: cut
+        return name.substring(0, wordEnd).trimEnd { it in WORD_SEPARATORS }.ifEmpty { name.substring(0, cut) }
     }
 }

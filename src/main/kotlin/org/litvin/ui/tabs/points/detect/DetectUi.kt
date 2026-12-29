@@ -1,7 +1,5 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2AL
-import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
@@ -18,40 +16,25 @@ import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ScoreReason
 import org.litvin.shared.util.Timecode
-import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.WrapText
-import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.tabs.points.PointExtraFields
 import org.litvin.ui.tabs.points.ui.ScorePlayers
-import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
-import java.awt.EventQueue
 import java.awt.Graphics
 import java.awt.Image
-import java.awt.Insets
-import java.awt.KeyboardFocusManager
-import java.awt.event.ActionEvent
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.io.File
 import javax.imageio.ImageIO
-import javax.swing.AbstractAction
-import javax.swing.BorderFactory
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
-import javax.swing.JTextField
-import javax.swing.KeyStroke
-import javax.swing.Timer
-import javax.swing.text.JTextComponent
 
 /*
  * The UI of the automatic point detection (docs/auto-analysis/app-integration.md).
@@ -66,8 +49,19 @@ internal interface DetectHost {
     /** The folder of the open project, or null when no project is open. */
     val projectDir: File?
 
+    /** The one-time hints of the app (the author, 2026-12-18). The default shows no hint (tests). */
+    val hints: org.litvin.ui.commons.HintController
+        get() = org.litvin.ui.commons.HintController.NONE
+
     /** The video of the project when it is one file, or null. The detection does not read a match of several files. */
     val video: File?
+
+    /**
+     * A197 item 29: the video of the project for the release runner: one file, or the files of a match of several
+     * files with their places on the project timeline. Null when the project has no video. The default: [video].
+     */
+    val detectVideo: org.litvin.autodetect.DetectVideo?
+        get() = video?.let { org.litvin.autodetect.DetectVideo.of(it) }
 
     /** The length of the video in seconds, or null when the tab does not know it. */
     val videoSeconds: Double?
@@ -80,6 +74,12 @@ internal interface DetectHost {
      * until [RangeVideo.close]. Null when the tab cannot give the video (for example while the review window has it).
      */
     fun openRangeVideo(): RangeVideo?
+
+    /**
+     * The user (2026-12-15): the "Send feedback" link of the preview note on step 1 of the wizard. It opens the
+     * feedback window with [message] as the start of the text. The default does nothing (tests).
+     */
+    fun openFeedback(message: String) = Unit
 
     /**
      * A81: the project trim becomes [range] of a video of [durationMs] (the snap rule of the Adjust tab: an end near
@@ -112,6 +112,17 @@ internal interface DetectHost {
      */
     val playersScore: PlayersScore
         get() = PlayersScore(players.p1Name, players.p2Name, players.p1Color, players.p2Color)
+
+    /** A197 item 32: the sport of the project (the match format of a run comes from it and the names). */
+    val sport: org.litvin.scoring.Sport
+        get() = org.litvin.scoring.Sport.TENNIS
+
+    /**
+     * True when a detection can run on the project (the author, 2026-12-27: only tennis). False: the Detect tab shows only
+     * the review of the detection that the project has ([org.litvin.autodetect.DetectionUse.REVIEW_ONLY]).
+     */
+    val canDetect: Boolean
+        get() = sport.hasDetection
 
     /** A150: the scoring rules of the project: the final score of the "Players and score" step follows them. */
     val matchRules: org.litvin.scoring.MatchRulesV1
@@ -153,6 +164,9 @@ internal object DetectTexts {
         DetectStage.POSE -> tr("detect.step.pose")
         DetectStage.RALLIES -> tr("detect.step.rallies")
         DetectStage.WINNERS -> tr("detect.step.winners")
+        DetectStage.SERVE -> tr("detect.step.serve")
+        // B-83: a temporary name; it must be the name of the setting that the author chooses
+        DetectStage.DEEP -> tr("detect.step.deep")
     }
 
     /**
@@ -161,6 +175,7 @@ internal object DetectTexts {
      * a catalog text. Each other error stays as it is.
      */
     fun error(raw: String): String {
+        org.litvin.autodetect.DetectErrors.text(raw)?.let { return it }
         val words = raw.trim().split(' ')
         if (words.size != 4 || words[0] != "disk") return raw
         val free = words[1].toDoubleOrNull()
@@ -187,10 +202,16 @@ internal object DetectTexts {
      */
     fun runButton(part: Double): String = tr("detect.bar.running", "percent" to (part * 100).toInt().coerceIn(0, 100))
 
-    /** The state of a run in one line, for the bar under the points list. */
-    fun running(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): String {
-        val progress = DetectProgress.of(state, nowMs)
-        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(progress.leftSeconds))
+    /**
+     * "Detect points": the title of the wizard and the button name in its close note. The user (2026-12-11): in the
+     * catalogs, so that a translated close note names the translated button.
+     */
+    val DETECT get() = tr("detect.bar.detect")
+
+    /** The state of a run in one line, for the bar under the points list. [leftSeconds]: the time left to show ([LeftTime]). */
+    fun running(state: DetectState.Running, leftSeconds: Long?): String {
+        val progress = DetectProgress.of(state)
+        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(leftSeconds))
     }
 
     fun step(state: DetectState.Running, progress: DetectProgress): String =
@@ -263,7 +284,29 @@ internal object DetectTexts {
 
     /** All warnings of a result (G13), one on each line, or null when there is none. */
     fun warnings(warnings: List<String>): String? =
-        warnings.takeIf { it.isNotEmpty() }?.joinToString("\n") { if (warnings.size > 1) "• $it" else it }
+        warnings.takeIf { it.isNotEmpty() }?.map(::warning)?.joinToString("\n") { if (warnings.size > 1) "• $it" else it }
+
+    /**
+     * One warning of a result in the app language when the app knows it, else the English text of the runner. A197 item
+     * 29: "no sound in <file>" of the Rough runner (a file of a match of several files with no sound). The serve warnings
+     * of the Rough runner: no court found in a doubles match, the court found at few rows (with the counts), no serve
+     * models.
+     */
+    fun warning(text: String): String = when (text) {
+        org.litvin.autodetect.rough.OnnxRoughRunner.NO_COURT_WARNING -> tr("detect.wiz.noCourt")
+        org.litvin.autodetect.rough.OnnxRoughRunner.NO_SERVE_MODELS_WARNING -> tr("detect.wiz.noServeModels")
+        org.litvin.autodetect.DetectErrors.SERVE_FAILED -> tr("detect.wiz.serveFailed")
+        else -> fewCourts(text) ?: text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
+    }
+
+    /** The few-courts warning of the Rough runner ("<start> 5 of 49") in the app language, or null for another text. */
+    private fun fewCourts(text: String): String? {
+        if (!text.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.FEW_COURTS_WARNING)) return null
+        val (found, rows) = Regex("""(\d+) of (\d+)""").find(text)?.destructured ?: return null
+        return tr("detect.wiz.fewCourts", "found" to found, "rows" to rows)
+    }
+
+
 }
 
 /**
@@ -297,132 +340,6 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
 
     override fun save() {
         if (picked && choice.selected != before) onSave(choice.selected)
-    }
-}
-
-/**
- * The row under the points list: one "Detect points" button (A155, the user, 2026-12-10: no review button and no
- * status line). The button has 3 looks:
- * - [Look.IDLE]: no run, or a stopped or failed run of the project: "Detect points".
- * - [Look.RUNNING]: a run of the project goes on: a progress fill and "Detecting points · 37 %" (A154).
- * - [Look.DONE]: the run of the project is finished, the players are not named yet, or the project has automatic
- *   points: a check icon and "Points detected".
- * A click opens the wizard. The wizard opens at the step of the state: the progress, the player question, or step 0
- * of the earlier run (with its review block, S2).
- * The Points tab calls [refresh] when the clips or the project change.
- */
-internal class DetectBar(
-    /** The detection of the app (A197: the release setup or the lab setup). */
-    private val setup: DetectSetup,
-    private val host: DetectHost,
-    /** A195: the popup at the first use in the release view ([org.litvin.autodetect.DetectLab.roughOnly]). */
-    private val previewNotice: DetectPreviewNotice = DetectPreviewNotice.NONE,
-    private val nowMs: () -> Long = System::currentTimeMillis,
-) : Stack(gap = 6) {
-    internal enum class Look { IDLE, RUNNING, DONE }
-
-    private val button = UiButton(DETECT, Material2AL.INSIGHTS).apply { name = "points-detect" }
-    private val ticker = Timer(1000) { render() }
-    private var unlisten: (() -> Unit)? = null
-
-    /** True when the project has automatic points or a player question that waits (read in [refresh]). */
-    private var detected = false
-
-    /** The look of the button now. */
-    internal var look = Look.IDLE
-        private set
-
-    init {
-        name = "points-detect-bar"
-        isOpaque = true
-        background = Palette.BG
-        border = BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
-            BorderFactory.createEmptyBorder(8, 12, 8, 12),
-        )
-        add(JPanel(BorderLayout(8, 0)).apply {
-            isOpaque = false
-            add(button, BorderLayout.WEST)
-        })
-        button.addActionListener { openWizard() }
-    }
-
-    /**
-     * Opens the detection wizard: the "Detect points" button, and the New project window with the automatic detection
-     * (A147, A150 (1)). One wizard for both starts.
-     */
-    fun openWizard() {
-        // A195: the first use in the release view shows the preview popup first; "Send feedback" opens only the feedback
-        if (setup.roughOnly && previewNotice.showOnce(this)) return
-        setup.openWizard(this, host)
-    }
-
-    override fun addNotify() {
-        super.addNotify()
-        unlisten = setup.engine.listen { EventQueue.invokeLater(::refresh) }
-        refresh()
-    }
-
-    override fun removeNotify() {
-        unlisten?.invoke()
-        unlisten = null
-        ticker.stop()
-        super.removeNotify()
-    }
-
-    /** Reads the facts of the project (automatic points, a player question that waits) and shows the look. */
-    fun refresh() {
-        val dir = host.projectDir
-        detected = dir != null && (host.autoPoints().isNotEmpty() || PendingPlayers.read(dir) != null)
-        render()
-    }
-
-    private fun render() {
-        val state = setup.engine.state
-        if (state is DetectState.Running) ticker.start() else ticker.stop()
-        val next = lookOf(state, host.projectDir, detected)
-        show(next, if (next == Look.RUNNING) DetectProgress.of(state as DetectState.Running, nowMs()).totalPart else null)
-    }
-
-    /** Shows [next]; [part] is the done part of a run for [Look.RUNNING] (A154). */
-    internal fun show(next: Look, part: Double? = null) {
-        look = next
-        button.progress = if (next == Look.RUNNING) part ?: 0.0 else null
-        button.kind = if (next == Look.DONE) UiButton.Kind.LIME_OUTLINE else UiButton.Kind.SECONDARY
-        button.ikon = if (next == Look.DONE) Material2AL.CHECK_CIRCLE else Material2AL.INSIGHTS
-        button.text = when (next) {
-            Look.IDLE -> DETECT
-            Look.RUNNING -> DetectTexts.runButton(part ?: 0.0)
-            Look.DONE -> tr("detect.bar.done")
-        }
-        button.widthText = if (next == Look.RUNNING) DetectTexts.runButton(1.0) else null
-        button.toolTipText = when (next) {
-            Look.IDLE -> null
-            Look.RUNNING -> tr("detect.bar.running.tooltip")
-            Look.DONE -> tr("detect.bar.done.tooltip")
-        }
-    }
-
-    internal companion object {
-        /**
-         * The text of the button (also the title of the wizard and the button name in its close note, [DetectWizard]).
-         * The user (2026-12-11): in the catalogs, so that a translated close note names the translated button.
-         */
-        val DETECT get() = tr("detect.bar.detect")
-
-        /**
-         * The look for the run [state] and the project [dir]. [detected]: the project has automatic points or a player
-         * question that waits. A stopped or failed run of the project shows [Look.IDLE] (A155). A run of another
-         * project does not change the look of this project.
-         */
-        fun lookOf(state: DetectState, dir: File?, detected: Boolean): Look = when {
-            dir == null -> Look.IDLE
-            state is DetectState.Running && state.projectDir == dir -> Look.RUNNING
-            state is DetectState.Failed && state.projectDir == dir -> Look.IDLE
-            state is DetectState.Finished && state.projectDir == dir -> Look.DONE
-            detected -> Look.DONE
-            else -> Look.IDLE
-        }
     }
 }
 

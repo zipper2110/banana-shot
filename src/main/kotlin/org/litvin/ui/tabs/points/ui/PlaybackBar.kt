@@ -16,6 +16,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.PlayButton
+import org.litvin.ui.commons.PlayButtonStyle
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.SeekButton
@@ -29,6 +30,8 @@ import org.litvin.i18n.tr
  * above it.
  * [actions]: other buttons for the right side, in the place of Comment and the replay button (the review window of the
  * automatic points gives "Start here" and "End here", A82). Null: Comment and the replay button.
+ * [low]: the bar of the detection review (the user, 2026-12-18): a play button of about the height of the seek buttons,
+ * no line above the bar, and less space above and below it.
  */
 internal class PlaybackBar(
     onTogglePlay: () -> Unit,
@@ -40,6 +43,7 @@ internal class PlaybackBar(
     /** The replay button at the right end of the bar (B-50 T5). */
     onReplay: () -> Unit = {},
     private val actions: List<UiButton>? = null,
+    low: Boolean = false,
 ) : JPanel() {
 
     /** A seek tooltip, for example "Seek back 5 seconds [Shift+Left]". */
@@ -77,7 +81,7 @@ internal class PlaybackBar(
         SeekButton(seekLabel(1), 1_000, listOf("→"), Feather.CHEVRON_RIGHT, seekTip("points.seekForward.tooltip", 1, tr("key.right")), "points-seek-forward-1s"),
         SeekButton(seekLabel(5), 5_000, listOf("⇧", "→"), Feather.CHEVRONS_RIGHT, seekTip("points.seekForward.tooltip", 5, tr("key.withShift", "key" to tr("key.right"))), "points-seek-forward-5s"),
     )
-    private val playButton = PlayButton().apply { name = "points-play-pause" }
+    private val playButton = PlayButton(if (low) PlayButtonStyle.LOW else PlayButtonStyle.LARGE).apply { name = "points-play-pause" }
     private val transport = JPanel().apply {
         name = "points-video-controls"
         isOpaque = false
@@ -125,10 +129,14 @@ internal class PlaybackBar(
     init {
         isOpaque = true
         background = Palette.OVERLAY
-        border = BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
-            BorderFactory.createEmptyBorder(10, 16, 10, 16),
-        )
+        border = if (low) {
+            BorderFactory.createEmptyBorder(4, 16, 6, 16)
+        } else {
+            BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
+                BorderFactory.createEmptyBorder(10, 16, 10, 16),
+            )
+        }
         layout = BarLayout()
         add(clock)
         add(speed)
@@ -175,7 +183,9 @@ internal class PlaybackBar(
      * the clock, the speed, and Frame step use the space on its left and Comment the space on its right.
      * Frame step is at the right end of the left space, next to the seek buttons.
      * A narrow bar hides the direction icons of the seek buttons first. When the left space is too small,
-     * the speed hides its caption and key chips, then Frame step hides its label, and then the speed hides.
+     * the speed hides its caption and key chips, then Frame step hides its label, then the speed hides the arrow of its
+     * list (the mini form: only "1×"), and then the speed hides. The user (2026-12-18, the review on a Mac): the speed
+     * hid in the review at a usual window size; the mini form keeps it there.
      */
     private inner class BarLayout : LayoutManager {
         override fun addLayoutComponent(name: String?, comp: Component?) = Unit
@@ -185,7 +195,7 @@ internal class PlaybackBar(
         override fun preferredLayoutSize(parent: Container): Dimension {
             val insets = parent.insets
             val content = (listOf(clock, speed, transport, frameStep) + rightButtons).maxOf { it.preferredSize.height }
-            val left = leftWidth(speedCompact = false, frameStepCompact = false)
+            val left = leftWidth(SpeedControl.Form.FULL, frameStepCompact = false)
             val side = max(left, rightWidth())
             return Dimension(insets.left + insets.right + side * 2 + transport.preferredSize.width + GRID_GAP * 2, insets.top + insets.bottom + content)
         }
@@ -201,7 +211,13 @@ internal class PlaybackBar(
                 component.setBounds(x, insets.top + (height - h) / 2, w, h)
             }
             val center = transport.preferredSize.width
-            val centerX = insets.left + (inner - center) / 2
+            val middleX = insets.left + (inner - center) / 2
+            // The user (2026-12-18): the speed must stay. When the mini speed does not fit on the left, the transport
+            // moves right into the space that the right buttons do not need (with no texts).
+            val middleSpace = max(0, middleX - GRID_GAP - insets.left)
+            val rightSpare = parent.width - insets.right - (middleX + center + GRID_GAP) - rightWidth(withText = 0)
+            val shift = (leftWidth(SpeedControl.Form.MINI, frameStepCompact = true) - middleSpace).coerceIn(0, max(0, rightSpare))
+            val centerX = middleX + if (leftWidth(SpeedControl.Form.COMPACT, frameStepCompact = true) > middleSpace) shift else 0
             place(transport, centerX, center)
             val space = max(0, centerX - GRID_GAP - insets.left)
             fitLeftSide(space)
@@ -234,9 +250,15 @@ internal class PlaybackBar(
          * A narrow right side shows the last button without its text first (the replay button), then the one before it
          * (Comment), and so on. The tooltips keep the names. A long translation must not push the buttons out of the
          * bar (B-11 E4-T8).
+         * The [actions] of the review ("Start here" and "End here") are a pair: both show their texts, or both show
+         * only the icon and the key (S6 Mac check, 2026-12-18: "End here" was an icon next to "Start here" with text).
          */
         private fun fitRightSide(space: Int) {
-            val withText = (rightButtons.size downTo 0).firstOrNull { rightWidth(it) <= space } ?: 0
+            val withText = if (actions != null) {
+                if (rightWidth() <= space) rightButtons.size else 0
+            } else {
+                (rightButtons.size downTo 0).firstOrNull { rightWidth(it) <= space } ?: 0
+            }
             rightButtons.forEachIndexed { index, button -> setText(button, if (index < withText) rightText(index) else "") }
         }
 
@@ -246,8 +268,8 @@ internal class PlaybackBar(
         }
 
         /** The width of the clock, the speed, and Frame step in the given forms. */
-        private fun leftWidth(speedCompact: Boolean, frameStepCompact: Boolean) =
-            clock.preferredSize.width + SPEED_GAP + speed.preferredWidth(speedCompact) + SPEED_GAP +
+        private fun leftWidth(speedForm: SpeedControl.Form, frameStepCompact: Boolean) =
+            clock.preferredSize.width + SPEED_GAP + speed.preferredWidth(speedForm) + SPEED_GAP +
                 frameStep.preferredWidth(frameStepCompact)
 
         /**
@@ -255,13 +277,14 @@ internal class PlaybackBar(
          * sizes of the parts, because a visibility change in each layout pass would start a new layout pass.
          */
         private fun fitLeftSide(space: Int) {
-            val (speedCompact, stepCompact, showSpeed) = when {
-                leftWidth(speedCompact = false, frameStepCompact = false) <= space -> Triple(false, false, true)
-                leftWidth(speedCompact = true, frameStepCompact = false) <= space -> Triple(true, false, true)
-                leftWidth(speedCompact = true, frameStepCompact = true) <= space -> Triple(true, true, true)
-                else -> Triple(true, true, false)
+            val (speedForm, stepCompact, showSpeed) = when {
+                leftWidth(SpeedControl.Form.FULL, frameStepCompact = false) <= space -> Triple(SpeedControl.Form.FULL, false, true)
+                leftWidth(SpeedControl.Form.COMPACT, frameStepCompact = false) <= space -> Triple(SpeedControl.Form.COMPACT, false, true)
+                leftWidth(SpeedControl.Form.COMPACT, frameStepCompact = true) <= space -> Triple(SpeedControl.Form.COMPACT, true, true)
+                leftWidth(SpeedControl.Form.MINI, frameStepCompact = true) <= space -> Triple(SpeedControl.Form.MINI, true, true)
+                else -> Triple(SpeedControl.Form.MINI, true, false)
             }
-            speed.compact = speedCompact
+            speed.form = speedForm
             speed.isVisible = showSpeed
             frameStep.compact = stepCompact
         }

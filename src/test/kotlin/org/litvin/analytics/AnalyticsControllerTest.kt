@@ -136,7 +136,7 @@ class AnalyticsControllerTest {
                 AnalyticsPreferences.SessionStart(2, crash),
                 AnalyticsPreferences.SessionStart(3),
             ),
-            starts,
+            starts.map { it.copy(userPeriods = AnalyticsPreferences.UserPeriods.NONE, activeDay = null) },
         )
         assertEquals(listOf(false, true, false), starts.map { it.uncleanExit })
     }

@@ -11,6 +11,9 @@ enum class MediaScreen {
     REPLAY_EDITOR,
     SHARE,
     EXPORT_PREVIEW,
+
+    /** The intro video of the Detect tab. */
+    INTRO,
     TEST,
 }
 

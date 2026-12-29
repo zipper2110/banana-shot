@@ -38,8 +38,8 @@ class DetectFeed {
     var nowMs: () -> Long = System::currentTimeMillis
 
     /** The time of the stages that ended in this run, and their reference time (A148: [DetectState.Running.speedFactor]). */
-    private var endedSeconds = 0.0
-    private var endedReference = 0.0
+    private val endedSeconds = HashMap<DetectStage, Double>()
+    private val endedReference = HashMap<DetectStage, Double>()
 
     /**
      * A152: the start (time, part of the bar of the stage) of the part of the stage that is not in [endedSeconds] yet.
@@ -51,11 +51,81 @@ class DetectFeed {
 
     /** The start of a run: [running] is its first state (no stage yet). */
     fun begin(running: DetectState.Running) {
-        endedSeconds = 0.0
-        endedReference = 0.0
+        endedSeconds.clear()
+        endedReference.clear()
         segmentStartMs = running.stageStartedAtMs
         segmentStartPart = 0.0
         publish(running)
+    }
+
+    /**
+     * B-83: the expected [seconds] of [stage] when the runner knows them better during the run (the deep search from
+     * the real gaps): the weight of the stage becomes [seconds] / the video seconds of the run. No change with no
+     * video seconds.
+     */
+    fun stageSeconds(stage: DetectStage, seconds: Double) {
+        val running = state as? DetectState.Running ?: return
+        val video = running.videoSeconds?.takeIf { it > 0 } ?: return
+        val weights = running.weights ?: return
+        publish(reweighed(running, running.copy(weights = weights + (stage to seconds / video))))
+    }
+
+    /**
+     * [next] is [running] with other weights. A longer later stage makes the done part of the run smaller, so the total bar
+     * would go back (2026-12-28: from 13 to 10 % when the real gaps were 1.5 times the plan). Then the bar goes on from the
+     * part that it shows now ([DetectState.Running.totalFrom]).
+     */
+    private fun reweighed(running: DetectState.Running, next: DetectState.Running): DetectState.Running {
+        val now = nowMs()
+        val shown = DetectProgress.of(running, now).totalPart
+        val plain = next.copy(totalFrom = null)
+        val part = DetectProgress.of(plain, now).totalPart
+        return if (part < shown) plain.copy(totalFrom = DetectState.TotalFrom(part, shown)) else plain
+    }
+
+    /**
+     * B-84: the models of the stage [code] are open, and its work starts now. The first load on a GPU (the compile and the
+     * self-test) took 31 s on a MacBook Air M1; with this time in the measured speed, the time left went from 8 to 59
+     * min. So the clock of the stage speed starts again. The bar keeps its place, and it never goes back. No change when
+     * the stage does not run, or when this run did a part of it already (the done part needs the time before too).
+     */
+    fun loaded(code: String) {
+        val running = state as? DetectState.Running ?: return
+        if (running.stage == null || DetectStage.of(code) != running.stage || running.subStage != null) return
+        if ((running.progress ?: 0.0) > (running.progressAtStart ?: 0.0)) return
+        val now = nowMs()
+        val shown = DetectProgress.of(running, now).stepPart ?: 0.0
+        segmentStartMs = now
+        publish(running.copy(stageStartedAtMs = now, progressAtMs = running.progress?.let { now },
+            floor = maxOf(running.floor, shown).coerceAtMost(MAX_FLOOR)))
+    }
+
+    /**
+     * B-84: the [weights] of the stages after a self-test measured the device ([DetectState.Running.weights]). The stages
+     * after the present one get them. The present stage and the stages before it keep their size in the bars (the bars
+     * never go back). The time left of the present stage uses its new weight ([DetectState.Running.deviceWeight]) until its
+     * own speed is measured. The same weights change nothing.
+     */
+    fun deviceWeights(weights: Map<DetectStage, Double>) {
+        val running = state as? DetectState.Running ?: return
+        val stage = running.stage ?: return
+        val old = running.weights ?: return
+        val next = old.mapValues { (s, w) -> if (s.ordinal > stage.ordinal) weights[s] ?: w else w }
+        if (next == old) return
+        publish(reweighed(running, running.copy(weights = next, deviceWeight = weights[stage].takeIf { stage in old })))
+    }
+
+    /**
+     * The time of the ended stages divided by their reference time, or the present factor when they are too short. Null for
+     * a runner with its own stage times ([DetectState.Running.weights], the in-app runner): they are for this computer, and
+     * the speed of one stage does not tell the speed of the next one. 2026-12-28: the picture stage took 2.1 and 1.45 times
+     * its plan on a second PC, and the later stages did not.
+     */
+    private fun speedFactor(running: DetectState.Running): Double? {
+        if (running.weights != null) return null
+        val reference = endedReference.values.sum()
+        if (reference < MIN_FACTOR_REFERENCE_S) return running.speedFactor
+        return (endedSeconds.values.sum() / reference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)
     }
 
     /** A new plan for the run (A152), while no stage has started yet. */
@@ -177,10 +247,17 @@ class DetectFeed {
     }
 
     /** The run ended; [resultFile] is the copy of its result in the project folder. */
+    /** A197 item 29: the run reads file [number] of [count] now ("file 2 of 3"). No change when no run is active. */
+    fun filePart(number: Int, count: Int) {
+        val running = state as? DetectState.Running ?: return
+        publish(running.copy(fileNumber = number, fileCount = count))
+    }
+
     fun finished(projectDir: File, resultFile: File) = publish(DetectState.Finished(projectDir, resultFile))
 
-    /** The run failed ([message]) or was stopped (null). [logFile]: the log of the run, or null. */
-    fun failed(projectDir: File, message: String?, logFile: File?) = publish(DetectState.Failed(projectDir, message, logFile))
+    /** The run failed ([message]) or was stopped (null). [logFile]: the log of the run, or null. [videos]: its video files. */
+    fun failed(projectDir: File, message: String?, logFile: File?, videos: List<File> = emptyList()) =
+        publish(DetectState.Failed(projectDir, message, logFile, videos))
 
     /** No run (a finished or failed run is forgotten). */
     fun idle() = publish(DetectState.Idle)
@@ -192,24 +269,23 @@ class DetectFeed {
         val from = maxOf(segmentStartMs, running.stageStartedAtMs)
         val share = part - maxOf(segmentStartPart, running.progressAtStart ?: 0.0)
         if (stage != null && reference != null && reference > 0 && share > 0) {
-            endedSeconds += (now - from) / 1000.0
-            endedReference += reference * share
+            endedSeconds.merge(stage, (now - from) / 1000.0, Double::plus)
+            endedReference.merge(stage, reference * share, Double::plus)
         }
         segmentStartMs = now
         segmentStartPart = part
-        return if (endedReference >= MIN_FACTOR_REFERENCE_S) {
-            (endedSeconds / endedReference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)
-        } else {
-            running.speedFactor
-        }
+        return speedFactor(running)
     }
 
-    /** The state at the start of [stage]: the time of the stage that ended goes into the speed factor. */
+    /**
+     * The state at the start of [stage]: the time of the stage that ended goes into the speed factor. The file of the
+     * last stage goes (A197 item 29): the runner gives the file again with [filePart], and a stage over all files has none.
+     */
     private fun nextStage(running: DetectState.Running, stage: DetectStage, now: Long): DetectState.Running {
         val factor = closeSegment(running, now, 1.0)
         segmentStartPart = 0.0
         return running.copy(stage = stage, progress = null, stageStartedAtMs = now, progressAtStart = null, progressAtMs = null,
-            reports = 0, subStage = null, floor = 0.0, speedFactor = factor)
+            reports = 0, subStage = null, floor = 0.0, speedFactor = factor, deviceWeight = null, fileNumber = null, fileCount = null)
     }
 
     /** Sets the state (tests): [notify] false sets it with no call of the listeners. */

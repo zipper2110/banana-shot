@@ -20,7 +20,7 @@ class ExportPlannerTest {
     private val preset = ExportPreset(id = "balanced", label = "Balanced")
 
     @Test
-    fun validateEdlSortsPointsAndSkipsInvalidOrOverlappingIntervals() {
+    fun validateEdlSortsPointsSkipsInvalidAndKeepsOverlappingIntervals() {
         val edl = EdlV1(
             points = listOf(
                 point("late", 2_000, 3_000),
@@ -33,7 +33,9 @@ class ExportPlannerTest {
 
         val valid = ExportPlanner.validateEdl(edl)
 
-        assertEquals(listOf("first", "middle", "late"), valid.map { it.id })
+        // The user (2026-12-17): an overlapping point stays; the export shows the shared part two times
+        assertEquals(listOf("first", "overlap", "middle", "late"), valid.map { it.id })
+        assertEquals(listOf(1 to 2), ExportPlanner.summarize(edl).overlaps)
     }
 
     @Test

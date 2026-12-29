@@ -5,6 +5,7 @@ import org.litvin.autodetect.ComputerProbe
 import org.litvin.autodetect.GpuKind
 import org.litvin.autodetect.MachineFacts
 import org.litvin.autodetect.SpeedClass
+import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
@@ -32,6 +33,10 @@ internal object ComputerCheckTexts {
     val RAM get() = tr("detect.cc.ram")
     val DISK get() = tr("detect.cc.disk")
     val GPU get() = tr("detect.cc.gpu")
+    val CPU get() = tr("detect.cc.cpu")
+
+    /** A197: the class word of the release view when the computer meets the minimum (no rating of the speed). */
+    val MEETS_MINIMUM get() = tr("detect.cc.meetsMinimum")
     val UNKNOWN get() = tr("detect.cc.unknown")
 
     /** The name of the class (catalog: the settings step uses it in a sentence, the user, 2026-12-11). */
@@ -65,6 +70,15 @@ internal object ComputerCheckTexts {
         else -> tr("detect.cc.ramNote.rec", "rec" to gbWhole(ComputerCheck.RECOMMENDED_RAM_GB))
     }
 
+    /** A197: the RAM row of the release view: the available memory now, not the size of the RAM. */
+    fun ramFreeValue(f: MachineFacts) = f.freeRamMb?.let { tr("detect.cc.ramAvailable", "free" to gb(it)) } ?: UNKNOWN
+
+    /** A197: the need of the run (about 1 GB of free memory), and "close other apps" when the memory is low. */
+    fun ramNeedNote(check: ComputerCheck): String {
+        val need = gbWhole(ComputerCheck.RELEASE_RAM_NEED_GB)
+        return if (check.ramLow) tr("detect.cc.ramNote.closeApps", "need" to need) else tr("detect.cc.ramNote.need", "need" to need)
+    }
+
     fun diskValue(check: ComputerCheck): String {
         val free = check.facts.freeDiskMb ?: return UNKNOWN
         val drive = check.facts.diskPath?.let(::drive)   // a Windows drive only
@@ -79,6 +93,11 @@ internal object ComputerCheckTexts {
         GpuKind.OTHER -> tr("detect.cc.gpu.otherValue", "gpu" to f.gpu.toString())
         GpuKind.NONE -> tr("detect.cc.gpu.none")
     }
+
+    /** A197: the CPU row of the release view: the name of the processor, and the threads (no claim about the speed). */
+    fun cpuValue(f: MachineFacts) = f.cpu ?: UNKNOWN
+
+    fun cpuNote(f: MachineFacts) = f.threads?.let { tr("detect.cc.cpuNote.threads", "count" to it) } ?: ""
 
     fun gpuNote(f: MachineFacts) = when (f.gpuKind) {
         GpuKind.NVIDIA -> tr("detect.cc.gpuNote.cuda")
@@ -107,7 +126,13 @@ internal object ComputerCheckTexts {
  * The probe runs once, on a thread of its own (it starts nvidia-smi or sysctl). [onResult] then gets the check on the
  * EDT. [setRangeSeconds] changes the range of the estimate.
  *
- * Component IDs: detect-computer-check, detect-check-class, detect-check-ram, detect-check-disk, detect-check-gpu.
+ * Component IDs: detect-computer-check, detect-check-class, detect-check-ram, detect-check-disk, detect-check-gpu,
+ * detect-check-cpu.
+ *
+ * A197 (the manager, 2026-12-13): the release view ([roughOnly]) runs Rough on the CPU only. It has a CPU row in place
+ * of the GPU row, no rating of the speed (the card says only whether the computer meets the minimum), the available
+ * memory against the need of the run with a warning only (the user, 2026-12-13: no recommended RAM size), and the disk
+ * need of the in-app runner ([ComputerCheck.RELEASE_DISK_MB]).
  */
 internal class ComputerCheckPanel(
     private val workRoot: File?,
@@ -130,19 +155,26 @@ internal class ComputerCheckPanel(
     /** Gets the check on the EDT when the probe ends, and after each [setRangeSeconds]. */
     var onResult: ((ComputerCheck) -> Unit)? = null
 
-    private val classCard = ClassCard().apply { name = "detect-check-class" }
-    private val ram = MeterRow(ComputerCheckTexts.RAM).apply { name = "detect-check-ram" }
-    private val disk = MeterRow(ComputerCheckTexts.DISK).apply { name = "detect-check-disk" }
+    // Option B (the user, 2026-12-16): the release view is one box with the verdict at the top and the facts in columns
+    private val classCard = ClassCard(focus = roughOnly).apply { name = "detect-check-class" }
+    private val ram = MeterRow(ComputerCheckTexts.RAM, focus = roughOnly).apply { name = "detect-check-ram" }
+    private val disk = MeterRow(ComputerCheckTexts.DISK, focus = roughOnly).apply { name = "detect-check-disk" }
     private val gpu = MeterRow(ComputerCheckTexts.GPU).apply { name = "detect-check-gpu" }
+    private val cpu = MeterRow(ComputerCheckTexts.CPU, focus = roughOnly).apply { name = "detect-check-cpu" }
 
-    val component: JComponent = JPanel().apply {
-        name = "detect-computer-check"
-        isOpaque = false
-        layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(classCard)
-        add(ram)
-        add(disk)
-        add(gpu)
+    val component: JComponent = if (roughOnly) {
+        // Option B of the mockups: RAM and disk in 2 columns; the CPU is not in this view (no requirement)
+        FocusCheckBox(classCard, listOf(ram, disk)) { check }.apply { name = "detect-computer-check" }
+    } else {
+        JPanel().apply {
+            name = "detect-computer-check"
+            isOpaque = false
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(classCard)
+            add(ram)
+            add(disk)
+            add(gpu)
+        }
     }
 
     init {
@@ -172,25 +204,43 @@ internal class ComputerCheckPanel(
         check = c
         classCard.check = c
         val f = c.facts
-        val total = f.totalRamMb
-        ram.set(
-            ComputerCheckTexts.ramValue(f), ComputerCheckTexts.ramNote(c),
-            when {
-                total == null -> Level.UNKNOWN
-                c.ramBelowMinimum -> Level.BAD
-                c.ramBelowRecommended -> Level.WARN
-                else -> Level.OK
-            },
-            bar = total?.let {
-                val scale = maxOf(32 * 1024.0, it * 1.1)
-                Bar(it / scale, f.freeRamMb?.let { free -> free / scale },
-                    listOf(ComputerCheck.MIN_RAM_GB * 1024 / scale to "${ComputerCheck.MIN_RAM_GB}", ComputerCheck.RECOMMENDED_RAM_GB * 1024 / scale to "${ComputerCheck.RECOMMENDED_RAM_GB}"))
-            },
-        )
+        if (roughOnly) {
+            // A197: the available memory now and the need of the run; a warning (no block) when it is low. Below the
+            // minimum: the size of the RAM, the free memory and the reason (option B of the mockups).
+            if (c.ramBelowMinimum) {
+                ram.set(ComputerCheckTexts.ramValue(f), ComputerCheckTexts.reasons(c).first(), Level.BAD, bar = null)
+            } else {
+                ram.set(
+                    ComputerCheckTexts.ramFreeValue(f), ComputerCheckTexts.ramNeedNote(c),
+                    when {
+                        f.freeRamMb == null -> Level.UNKNOWN
+                        c.ramLow -> Level.WARN
+                        else -> Level.OK
+                    },
+                    bar = null,
+                )
+            }
+        } else {
+            val total = f.totalRamMb
+            ram.set(
+                ComputerCheckTexts.ramValue(f), ComputerCheckTexts.ramNote(c),
+                when {
+                    total == null -> Level.UNKNOWN
+                    c.ramBelowMinimum -> Level.BAD
+                    c.ramBelowRecommended -> Level.WARN
+                    else -> Level.OK
+                },
+                bar = total?.let {
+                    val scale = maxOf(32 * 1024.0, it * 1.1)
+                    Bar(it / scale, f.freeRamMb?.let { free -> free / scale },
+                        listOf(ComputerCheck.MIN_RAM_GB * 1024 / scale to "${ComputerCheck.MIN_RAM_GB}", ComputerCheck.RECOMMENDED_RAM_GB * 1024 / scale to "${ComputerCheck.RECOMMENDED_RAM_GB}"))
+                },
+            )
+        }
         val need = c.diskNeedMb
         val free = f.freeDiskMb
         disk.set(
-            ComputerCheckTexts.diskValue(c), ComputerCheckTexts.diskNote(c),
+            ComputerCheckTexts.diskValue(c), if (roughOnly && c.diskTooSmall) ComputerCheckTexts.reasons(c).last() else ComputerCheckTexts.diskNote(c),
             when {
                 free == null -> Level.UNKNOWN
                 c.diskTooSmall -> Level.BAD
@@ -198,27 +248,32 @@ internal class ComputerCheckPanel(
             },
             bar = if (free != null && need != null) Bar((need.toDouble() / free).coerceAtMost(1.0), null, emptyList()) else null,
         )
-        gpu.set(
-            ComputerCheckTexts.gpuValue(f), ComputerCheckTexts.gpuNote(f),
-            if (roughOnly) Level.OK else gpuLevel(f),     // A194: Rough runs on the CPU
-            bar = null,
-        )
+        if (roughOnly) {
+            // A197: the in-app Rough runs on the CPU: its name and threads, with no level (no claim about the speed)
+            cpu.set(ComputerCheckTexts.cpuValue(f), ComputerCheckTexts.cpuNote(f), Level.NONE, bar = null)
+        } else {
+            gpu.set(ComputerCheckTexts.gpuValue(f), ComputerCheckTexts.gpuNote(f), gpuLevel(f), bar = null)
+        }
         component.revalidate()
         component.repaint()
         onResult?.invoke(c)
     }
 
-    internal enum class Level { OK, WARN, BAD, UNKNOWN }
+    /** The dot of a row. [NONE]: a row with no requirement (the CPU of the release view) has no dot. */
+    internal enum class Level { OK, WARN, BAD, UNKNOWN, NONE }
 
     /** A bar: [fill] and [inner] (a lighter part from the left, for example the free RAM) are 0 to 1; [ticks] mark limits. */
     internal data class Bar(val fill: Double, val inner: Double?, val ticks: List<Pair<Double, String>>)
 
-    /** The class of the computer: its name and a scale with a mark at the class of the computer (no time, no mode). */
-    internal class ClassCard : JPanel(null) {
+    /**
+     * The class of the computer: its name and a scale with a mark at the class of the computer (no time, no mode).
+     * [focus] (option B, the release view): the head of [FocusCheckBox]: an icon in a circle and the verdict.
+     */
+    internal class ClassCard(private val focus: Boolean = false) : JPanel(null) {
         var check: ComputerCheck? = null
             set(value) {
                 field = value
-                getAccessibleContext().accessibleName = value?.let { ComputerCheckTexts.className(it.speedClass) }
+                getAccessibleContext().accessibleName = value?.let(::word)
                 revalidate()
                 repaint()
             }
@@ -232,19 +287,57 @@ internal class ComputerCheckPanel(
             if (c.belowMinimum) listOf(ComputerCheckTexts.NOT_SUPPORTED) + ComputerCheckTexts.reasons(c) else emptyList()
         } ?: emptyList()
 
-        /** A194: the release view has no scale: each computer that Rough can use is fast for it. */
+        /** A197: the word of the card: the class, or in the release view only whether the computer meets the minimum. */
+        private fun word(c: ComputerCheck): String =
+            if (c.roughOnly && !c.belowMinimum) ComputerCheckTexts.MEETS_MINIMUM else ComputerCheckTexts.className(c.speedClass)
+
+        /** A194: the release view has no scale (A197: and no rating of the speed). */
         private val scaled get() = check?.roughOnly != true
 
-        override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
+        override fun getPreferredSize() = if (focus) {
+            Dimension(WIDTH_PX, FOCUS_DISC)
+        } else {
+            Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
+        }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
-                paintCard(g2)
+                if (focus) paintFocus(g2) else paintCard(g2)
             } finally {
                 g2.dispose()
             }
+        }
+
+        /** The angle of the spinner while the check runs (.pc-box.wait: the icon turns in 1.2 s). */
+        var spin = 0.0
+
+        /**
+         * Option B (.pc-head of the mockups): a 42 px circle in the color of the verdict at 22 %, a filled 26 px icon, and
+         * the verdict (600 17px/1.3). The reasons of "below the minimum" are in the RAM and disk columns.
+         */
+        private fun paintFocus(g2: Graphics2D) {
+            val c = check
+            val tone = focusTone(c)
+            g2.color = Palette.withAlpha(tone, 56)
+            g2.fillOval(0, 0, FOCUS_DISC, FOCUS_DISC)
+            if (c == null) {
+                // progress_activity: an open ring that turns
+                g2.color = tone
+                g2.stroke = BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                val r = 9.0
+                val m = FOCUS_DISC / 2.0
+                g2.draw(java.awt.geom.Arc2D.Double(m - r, m - r, 2 * r, 2 * r, 90.0 - spin, -270.0, java.awt.geom.Arc2D.OPEN))
+            } else {
+                val icon = UiKit.icon(focusIcon(c), 26, tone)
+                icon.paintIcon(this, g2, (FOCUS_DISC - icon.iconWidth) / 2, (FOCUS_DISC - icon.iconHeight) / 2)
+            }
+            val x = (FOCUS_DISC + 14).toFloat()
+            val w = (width - x).coerceAtLeast(1f)
+            val titleFont = UiKit.font(17f, UiKit.Weight.SEMIBOLD)
+            val line = 17f * 1.3f
+            UiKit.drawText(g2, UiKit.ellipsize(focusVerdict(c), titleFont, w), titleFont, Palette.FG, x, (FOCUS_DISC - line) / 2f, line)
         }
 
         private fun paintCard(g2: Graphics2D) {
@@ -257,8 +350,8 @@ internal class ComputerCheckPanel(
                 UiKit.drawText(g2, ComputerCheckTexts.CHECKING, UiKit.font(16f), Palette.FG_2, PAD.toFloat(), 32f, 26f)
                 return
             }
-            val color = classColor(c.speedClass)
-            UiKit.drawText(g2, ComputerCheckTexts.className(c.speedClass), UiKit.font(22f, UiKit.Weight.BOLD), color, PAD.toFloat(), 30f, 30f)
+            val color = if (c.roughOnly && !c.belowMinimum) Palette.FG else classColor(c.speedClass)
+            UiKit.drawText(g2, word(c), UiKit.font(22f, UiKit.Weight.BOLD), color, PAD.toFloat(), 30f, 30f)
             val font = UiKit.font(13.5f)
             lines().forEachIndexed { i, text ->
                 val ink = if (i > 0) Palette.FG_2 else Palette.RED_TEXT
@@ -321,8 +414,11 @@ internal class ComputerCheckPanel(
         }
     }
 
-    /** One row: a status dot, the name, a value line, a note line, and an optional bar. */
-    internal class MeterRow(private val label: String) : JPanel(null) {
+    /**
+     * One row: a status dot, the name, a value line, a note line, and an optional bar. [focus] (option B, the release
+     * view): a column of [FocusCheckBox]: the dot and the name in capitals over the value and the note.
+     */
+    internal class MeterRow(private val label: String, private val focus: Boolean = false) : JPanel(null) {
         private var value = ""
         private var note = ""
         private var level = Level.UNKNOWN
@@ -341,24 +437,76 @@ internal class ComputerCheckPanel(
             repaint()
         }
 
-        override fun getPreferredSize() = Dimension(WIDTH_PX, 56)
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, 56)
+        override fun getPreferredSize() = Dimension(if (focus) WIDTH_PX / 3 else WIDTH_PX, if (focus) FOCUS_ROW else 56)
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+
+        private val dot
+            get() = when (level) {
+                Level.OK -> if (focus) Palette.LIME else Palette.GREEN
+                Level.WARN -> Palette.YELLOW
+                Level.BAD -> Palette.RED
+                Level.UNKNOWN, Level.NONE -> Palette.FG_3
+            }
+
+        /** The start of the moving light on the bar while the check runs (0 to 1). */
+        var shimmer = 0.0
+
+        /**
+         * Option B (.pc-strip > div of the mockups, padding 12 16): the dot and the name (11 px, .08em, 700, --fg-3), the
+         * value (600 14 px) and the note (12 px). While the check runs: a thin bar with a moving light.
+         */
+        private fun paintFocus(g2: Graphics2D) {
+            val key = UiKit.trackedFont(11f, 0.08, UiKit.Weight.BOLD)
+            val keyLine = 11f * 1.45f
+            var x = FOCUS_PAD_X.toFloat()
+            if (level != Level.NONE && value.isNotEmpty()) {
+                g2.color = dot
+                g2.fill(java.awt.geom.Ellipse2D.Double(x.toDouble(), FOCUS_PAD_Y + (keyLine - 8) / 2.0, 8.0, 8.0))
+                x += 15f
+            }
+            UiKit.drawText(g2, DisplayFormats.upper(label), key, Palette.FG_3, x, FOCUS_PAD_Y.toFloat(), keyLine)
+            val w = (width - 2 * FOCUS_PAD_X).toFloat()
+            if (value.isEmpty()) {
+                // .bar.thin with i.live (45 %): --lime-deep to --lime-fill, and a 60 px light that moves in 1.6 s
+                val y = FOCUS_PAD_Y + keyLine + 8
+                val bar = java.awt.geom.RoundRectangle2D.Double(FOCUS_PAD_X.toDouble(), y.toDouble(), w.toDouble(), 4.0, 4.0, 4.0)
+                g2.color = Palette.TRACK
+                g2.fill(bar)
+                val fill = java.awt.geom.RoundRectangle2D.Double(FOCUS_PAD_X.toDouble(), y.toDouble(), w * 0.45, 4.0, 4.0, 4.0)
+                g2.paint = java.awt.GradientPaint(FOCUS_PAD_X.toFloat(), 0f, Palette.DETECT_LIME_DEEP, FOCUS_PAD_X + w * 0.45f, 0f, Palette.LIME_FILL)
+                g2.fill(fill)
+                val clip = g2.clip
+                g2.clip(fill)
+                val fw = w * 0.45f
+                val sx = FOCUS_PAD_X - 60f + (fw + 120f) * shimmer.toFloat()
+                g2.paint = java.awt.LinearGradientPaint(sx, 0f, sx + 60f, 0f, floatArrayOf(0f, 0.5f, 1f),
+                    arrayOf(Palette.withAlpha(Palette.FG_STRONG, 0), Palette.withAlpha(Palette.FG_STRONG, 89), Palette.withAlpha(Palette.FG_STRONG, 0)))
+                g2.fillRect(sx.toInt(), y.toInt(), 61, 4)
+                g2.clip = clip
+                return
+            }
+            val valueFont = UiKit.font(14f, UiKit.Weight.SEMIBOLD)
+            val valueTop = FOCUS_PAD_Y + keyLine + 3
+            UiKit.drawText(g2, UiKit.ellipsize(value, valueFont, w), valueFont, Palette.FG, FOCUS_PAD_X.toFloat(), valueTop, 14f * 1.45f)
+            val noteColor = when (level) {
+                Level.WARN -> Palette.YELLOW
+                Level.BAD -> Palette.RED
+                else -> Palette.FG_2
+            }
+            UiKit.drawText(g2, UiKit.ellipsize(note, UiKit.font(12f), w), UiKit.font(12f), noteColor, FOCUS_PAD_X.toFloat(),
+                valueTop + 14f * 1.45f + 3, 12f * 1.45f)
+        }
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
-                val dot = when (level) {
-                    Level.OK -> Palette.GREEN
-                    Level.WARN -> Palette.YELLOW
-                    Level.BAD -> Palette.RED
-                    Level.UNKNOWN -> Palette.FG_3
-                }
+                if (focus) return paintFocus(g2)
                 g2.color = dot
-                g2.fillOval(4, 14, 10, 10)
+                if (level != Level.NONE) g2.fillOval(4, 14, 10, 10)
                 UiKit.drawText(g2, label, UiKit.font(14f, UiKit.Weight.SEMIBOLD), Palette.FG, 24f, 8f, 22f)
                 val textX = 74f
                 val barW = 200
-                val textW = width - textX - barW - 18
+                val textW = width - textX - (if (bar != null) barW else 0) - 18
                 UiKit.drawText(g2, UiKit.ellipsize(value, UiKit.font(14f), textW), UiKit.font(14f), Palette.FG, textX, 8f, 22f)
                 UiKit.drawText(g2, UiKit.ellipsize(note, UiKit.font(12f), textW), UiKit.font(12f), Palette.FG_2, textX, 29f, 18f)
                 bar?.let { paintBar(g2, it, width - barW - 4, 15, barW, dot) }
@@ -389,10 +537,129 @@ internal class ComputerCheckPanel(
         }
     }
 
+    /**
+     * Option B (the user, 2026-12-16): the computer check of the release view in one box. The verdict ([head]) is at the
+     * top, and the facts ([rows]: RAM, disk, CPU) are in columns under a line. The box has the color of the verdict.
+     */
+    internal class FocusCheckBox(private val head: ClassCard, private val rows: List<MeterRow>, private val check: () -> ComputerCheck?) :
+        JPanel(null), org.litvin.ui.commons.HeightForWidth {
+        // While the check runs: the spinner of the head and the light on the bars (stops when the check ends or the
+        // box is not shown)
+        private val started = System.nanoTime()
+        private val timer = javax.swing.Timer(1000 / 30) {
+            if (check() != null || !isShowing) {
+                (it.source as javax.swing.Timer).stop()
+                return@Timer
+            }
+            val t = (System.nanoTime() - started) / 1e9
+            head.spin = (t % 1.2) / 1.2 * 360.0
+            rows.forEach { row -> row.shimmer = (t % 1.6) / 1.6 }
+            repaint()
+        }
+
+        init {
+            isOpaque = false
+            add(head)
+            rows.forEach { add(it) }
+        }
+
+        override fun addNotify() {
+            super.addNotify()
+            if (check() == null) timer.start()
+        }
+
+        override fun removeNotify() {
+            timer.stop()
+            super.removeNotify()
+        }
+
+        private fun stripHeight() = if (check() == null) WAIT_CELL else CELL
+
+        // .pc-box: 1 px border; .pc-head: padding 14 18, the 42 px disc; .pc-strip: a 1 px top line and the cells
+        override fun heightForWidth(width: Int) = 1 + HEAD_PAD_Y + FOCUS_DISC + HEAD_PAD_Y + 1 + stripHeight() + 1
+
+        override fun getPreferredSize() = Dimension(WIDTH_PX, heightForWidth(WIDTH_PX))
+
+        override fun doLayout() {
+            head.setBounds(1 + HEAD_PAD_X, 1 + HEAD_PAD_Y, width - 2 - 2 * HEAD_PAD_X, FOCUS_DISC)
+            val y = stripTop() + 1
+            val w = (width - 2 - (rows.size - 1)) / rows.size.coerceAtLeast(1)
+            rows.forEachIndexed { i, row -> row.setBounds(1 + i * (w + 1), y, w, stripHeight()) }
+            if (check() == null && isShowing && !timer.isRunning) timer.start()
+        }
+
+        private fun stripTop() = 1 + HEAD_PAD_Y + FOCUS_DISC + HEAD_PAD_Y
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = UiKit.smooth(g)
+            try {
+                // color-mix(--c 8 %) fill, --card strip, color-mix(--c 30 %) strip line, color-mix(--c 45 %) border
+                val tone = focusTone(check())
+                val box = java.awt.geom.RoundRectangle2D.Double(0.5, 0.5, width - 1.0, height - 1.0, 20.0, 20.0)
+                g2.color = Palette.withAlpha(tone, 20)
+                g2.fill(box)
+                val clip = g2.clip
+                g2.clip(box)
+                val top = stripTop()
+                g2.color = Palette.CARD
+                g2.fillRect(0, top, width, height - top)
+                g2.color = Palette.withAlpha(tone, 77)
+                g2.fillRect(0, top, width, 1)
+                g2.color = Palette.LINE
+                rows.drop(1).forEach { row -> g2.fillRect(row.x - 1, top + 1, 1, height - top - 1) }
+                g2.clip = clip
+                g2.color = Palette.withAlpha(tone, 115)
+                g2.draw(box)
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        private companion object {
+            const val HEAD_PAD_X = 18
+            const val HEAD_PAD_Y = 14
+
+            /** A cell: padding 12, the name line (11 x 1.45), 3, the value line (14 x 1.45), 3, the note line (12 x 1.45). */
+            const val CELL = 12 + 16 + 3 + 20 + 3 + 17 + 12
+
+            /** A cell while the check runs: the name line, 8 and a 4 px bar. */
+            const val WAIT_CELL = 12 + 16 + 8 + 4 + 12
+        }
+    }
+
     internal companion object {
+        /** Option B: the color of the verdict: gray while the check runs, red below the minimum, yellow with low memory. */
+        fun focusTone(c: ComputerCheck?): Color = when {
+            c == null -> Palette.FG_3
+            c.belowMinimum -> Palette.RED
+            c.ramLow -> Palette.YELLOW
+            else -> Palette.LIME
+        }
+
+        fun focusIcon(c: ComputerCheck?): org.kordamp.ikonli.Ikon = when {
+            c == null -> org.kordamp.ikonli.material2.Material2AL.HOURGLASS_EMPTY
+            c.belowMinimum -> org.kordamp.ikonli.material2.Material2AL.BLOCK
+            c.ramLow -> org.kordamp.ikonli.material2.Material2MZ.WARNING
+            else -> org.kordamp.ikonli.material2.Material2AL.CHECK_CIRCLE
+        }
+
+        fun focusVerdict(c: ComputerCheck?): String = when {
+            c == null -> tr("detect.cc.focus.checking")
+            c.belowMinimum -> tr("detect.cc.focus.below")
+            c.ramLow -> tr("detect.cc.focus.low")
+            else -> tr("detect.cc.focus.ready")
+        }
+
+        const val FOCUS_DISC = 42
+        const val FOCUS_ROW = 83
+
+        /** The padding of a column of the option B box (.pc-strip > div: 12 16). */
+        const val FOCUS_PAD_X = 16
+        const val FOCUS_PAD_Y = 12
+
         fun classColor(c: SpeedClass): Color = when (c) {
             SpeedClass.FAST -> Palette.LIME
-            SpeedClass.MEDIUM -> Palette.SAGE
+            SpeedClass.MEDIUM -> Palette.DETECT_SAGE
             SpeedClass.SLOW -> Palette.YELLOW
             SpeedClass.BASIC_ONLY -> Palette.YELLOW_TEXT
             SpeedClass.BELOW_MINIMUM -> Palette.RED
@@ -400,7 +667,7 @@ internal class ComputerCheckPanel(
 
         fun classTint(c: SpeedClass): Color = when (c) {
             SpeedClass.FAST -> Palette.LIME_TINT_2
-            SpeedClass.MEDIUM -> Palette.SAGE_TINT
+            SpeedClass.MEDIUM -> Palette.DETECT_SAGE_TINT
             SpeedClass.SLOW -> Palette.YELLOW_TINT
             SpeedClass.BASIC_ONLY -> Palette.YELLOW_TINT
             SpeedClass.BELOW_MINIMUM -> Palette.RED_TINT

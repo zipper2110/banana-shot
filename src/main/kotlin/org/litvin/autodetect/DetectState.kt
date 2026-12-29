@@ -16,13 +16,32 @@ enum class DetectStage(val code: String) {
     POSE("pose"),
     RALLIES("rallies"),
     WINNERS("winners"),
+
+    /**
+     * A197 item 32: the server end and the serve side of each Rough row (the pose at the row starts), and the same-side
+     * fault rule. Only the release runner has it: it is not a stage of the lab script ([LAB]).
+     */
+    SERVE("serve"),
+
+    /**
+     * B-83: the deep search for missed points in the gaps between the rows, after [SERVE]. Only the release runner has
+     * it (on for everyone; a run of an older version has no such stage).
+     */
+    DEEP("deepSearch"),
     ;
 
     companion object {
         fun of(code: String): DetectStage? = entries.firstOrNull { it.code == code }
 
         /** A194: the stages of a Rough run (no ball pass): the rally boundaries from the sound and the picture. */
-        val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES)
+        val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES, SERVE)
+
+        /** The stages of the lab script (all but [SERVE] and [DEEP]), in run order. */
+        val LAB: List<DetectStage> get() = entries.filter { it != SERVE && it != DEEP }
+
+        /** The stages of a Rough run for the step strips: [ROUGH] with [SERVE] only for [serve], and [DEEP] for [deep]. */
+        fun rough(serve: Boolean, deep: Boolean = false): List<DetectStage> =
+            ROUGH.filter { serve || it != SERVE } + listOfNotNull(DEEP.takeIf { deep })
     }
 }
 
@@ -58,7 +77,7 @@ sealed interface DetectState {
      * [reports] the count of its progress lines. [subStage] is a sub-stage of the script that runs in [stage] (court2,
      * netband, netmask: [DetectProgress.SUB_STAGES]); it started at [subStartedAtMs], when [floor] of [stage] was done.
      * [speedFactor] is the time of the stages that ended in this run divided by their reference time (null: no stage
-     * ended yet).
+     * ended yet, or a runner with its own [weights]).
      *
      * A152: [plan] is the plan of the run (`detect.py --plan`, [DetectPlan]): the expected time of each stage in this run
      * from the cache. Null: no plan (the weights of [DetectProgress]).
@@ -86,11 +105,27 @@ sealed interface DetectState {
          * ([DetectEngine.stageWeights]), or null for the times of the lab script ([DetectProgress.weight]).
          */
         val weights: Map<DetectStage, Double>? = null,
+        /**
+         * B-84: the weight of [stage] on the device that a self-test of this run measured ([DetectFeed.deviceWeights]), or
+         * null: its weight in [weights]. The bars keep [weights]; only the time left uses this weight.
+         */
+        val deviceWeight: Double? = null,
+        /** The total bar after a change of [weights] that makes the done part smaller, or null ([DetectFeed]). */
+        val totalFrom: TotalFrom? = null,
+        /** A197 item 29: the file (1 to [fileCount]) that the run reads now, for a video of several files; else null. */
+        val fileNumber: Int? = null,
+        val fileCount: Int? = null,
     ) : DetectState
+
+    /** The total bar showed [shown] when the new weights gave [part]: the rest of the bar is for the rest of the run. */
+    data class TotalFrom(val part: Double, val shown: Double)
 
     /** The run ended. [resultFile] is the copy of the result in the project folder. */
     data class Finished(val projectDir: File, val resultFile: File) : DetectState
 
-    /** The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. */
-    data class Failed(val projectDir: File, val message: String?, val logFile: File?) : DetectState
+    /**
+     * The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. [videos]: the
+     * video files of the run (B-87: a report of the failure takes their names and folders out of the log).
+     */
+    data class Failed(val projectDir: File, val message: String?, val logFile: File?, val videos: List<File> = emptyList()) : DetectState
 }

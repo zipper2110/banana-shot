@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadAppUsage } from '../src/app-usage';
 import { loadWorkerHealth } from '../src/cloudflare';
-import { MAC_SETUP_ASSET, SETUP_ASSET, dailyIncreases, isSetupAsset, loadDownloads, takeSnapshot } from '../src/downloads';
+import {
+  MAC_SETUP_ASSET, MAC_UPDATE_ASSET, SETUP_ASSET, UPDATE_ASSET, dailyIncreases, downloadKind, loadDownloads, takeSnapshot,
+} from '../src/downloads';
 import { errorLine, loadFeedback } from '../src/feedback';
 import { makePeriod } from '../src/period';
 import { loadSite } from '../src/site';
@@ -20,22 +22,33 @@ describe('download history', () => {
     ];
     const increases = dailyIncreases(rows);
     expect(increases.has('2026-10-01')).toBe(false);
-    expect(increases.get('2026-10-02')).toEqual({ setup: 4, other: 1 });
+    expect(increases.get('2026-10-02')).toEqual({ setup: 4, update: 0, other: 1 });
     // No snapshot on 10-03: 10-04 gets the downloads of both days. A new release counts from 0.
-    expect(increases.get('2026-10-04')).toEqual({ setup: 9, other: 0 });
+    expect(increases.get('2026-10-04')).toEqual({ setup: 9, update: 0, other: 0 });
   });
 
   it('counts the macOS installer as a setup download, as the Windows setup', () => {
-    expect(isSetupAsset(SETUP_ASSET)).toBe(true);
-    expect(isSetupAsset(MAC_SETUP_ASSET)).toBe(true);
-    expect(isSetupAsset(OTHER)).toBe(false);
+    expect(downloadKind(SETUP_ASSET)).toBe('setup');
+    expect(downloadKind(MAC_SETUP_ASSET)).toBe('setup');
+    expect(downloadKind(OTHER)).toBe('other');
     const rows = [
       { day: '2026-10-01', release_tag: 'v1.4.0', asset_name: SETUP_ASSET, download_count: 10, published_at: null },
       { day: '2026-10-01', release_tag: 'v1.4.0', asset_name: MAC_SETUP_ASSET, download_count: 2, published_at: null },
       { day: '2026-10-02', release_tag: 'v1.4.0', asset_name: SETUP_ASSET, download_count: 13, published_at: null },
       { day: '2026-10-02', release_tag: 'v1.4.0', asset_name: MAC_SETUP_ASSET, download_count: 7, published_at: null },
     ];
-    expect(dailyIncreases(rows).get('2026-10-02')).toEqual({ setup: 8, other: 0 });
+    expect(dailyIncreases(rows).get('2026-10-02')).toEqual({ setup: 8, update: 0, other: 0 });
+  });
+
+  it('counts the installer copies for the app as updates, not as setup downloads', () => {
+    const rows = [
+      { day: '2026-10-01', release_tag: 'v2.1.0', asset_name: SETUP_ASSET, download_count: 10, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: SETUP_ASSET, download_count: 12, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: UPDATE_ASSET, download_count: 5, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: MAC_UPDATE_ASSET, download_count: 1, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: `${SETUP_ASSET}.sha256`, download_count: 3, published_at: null },
+    ];
+    expect(dailyIncreases(rows).get('2026-10-02')).toEqual({ setup: 2, update: 6, other: 3 });
   });
 
   it('never counts a negative increase', () => {
@@ -43,7 +56,7 @@ describe('download history', () => {
       { day: '2026-10-01', release_tag: 'v1', asset_name: SETUP_ASSET, download_count: 10, published_at: null },
       { day: '2026-10-02', release_tag: 'v1', asset_name: SETUP_ASSET, download_count: 8, published_at: null },
     ]);
-    expect(increases.get('2026-10-02')).toEqual({ setup: 0, other: 0 });
+    expect(increases.get('2026-10-02')).toEqual({ setup: 0, update: 0, other: 0 });
   });
 
   it('writes the totals of the app releases only, and updates the row of the same day', async () => {
@@ -89,17 +102,65 @@ describe('download history', () => {
 
     expect(downloads.trackingSince).toBe('2026-09-28');
     expect(downloads.daily.map(point => point.setup)).toEqual([null, null, null, null, null, 6, 3]);
-    expect(downloads.total).toEqual({ setup: 9, prevSetup: 4, other: 2 });
+    expect(downloads.total).toEqual({ setup: 9, prevSetup: 4, update: 0, other: 2 });
     expect(downloads.weekly.slice(-2)).toEqual([
-      { date: '2026-09-28', setup: 4, other: 0 },
-      { date: '2026-10-05', setup: 9, other: 2 },
+      { date: '2026-09-28', setup: 4, update: 0, other: 0 },
+      { date: '2026-10-05', setup: 9, update: 0, other: 2 },
     ]);
-    expect(downloads.weekly[0]).toEqual({ date: '2026-07-20', setup: null, other: null });
-    expect(downloads.releases).toEqual([{ tag: 'v1.0.0', publishedAt: '2026-09-01T00:00:00Z', setup: 13, other: 2 }]);
+    expect(downloads.weekly[0]).toEqual({ date: '2026-07-20', setup: null, update: null, other: null });
+    expect(downloads.releases).toEqual([{ tag: 'v1.0.0', publishedAt: '2026-09-01T00:00:00Z', setup: 13, update: 0, other: 2 }]);
+  });
+
+  it('keeps the new installer downloads of each hour and shows the hours with many of them', async () => {
+    const env = makeEnv();
+    let counts: Record<string, number> = { [SETUP_ASSET]: 10, [OTHER]: 1 };
+    const fetcher = (async () => Response.json([{ tag_name: 'v1.0.0', draft: false, published_at: '2026-10-01T00:00:00Z',
+      assets: Object.entries(counts).map(([name, download_count]) => ({ name, download_count })) }])) as typeof fetch;
+    const snapshot = (hour: number, next: Record<string, number>, minute = 17) => {
+      counts = next;
+      return takeSnapshot(env, at('2026-10-06', hour) + minute * 60_000, fetcher);
+    };
+
+    await snapshot(5, { [SETUP_ASSET]: 10, [OTHER]: 1 }); // The first snapshot is the base line.
+    await snapshot(6, { [SETUP_ASSET]: 11, [OTHER]: 9 });
+    await snapshot(7, { [SETUP_ASSET]: 11, [OTHER]: 9 });
+    await snapshot(8, { [SETUP_ASSET]: 21, [OTHER]: 9 });
+    await snapshot(8, { [SETUP_ASSET]: 24, [UPDATE_ASSET]: 2, [OTHER]: 9 }, 40); // By hand, in the same hour.
+
+    expect(env.cockpit.db.prepare('SELECT hour, asset_name, downloads FROM download_hour ORDER BY hour, asset_name').all()).toEqual([
+      { hour: at('2026-10-06', 6), asset_name: SETUP_ASSET, downloads: 1 },
+      { hour: at('2026-10-06', 8), asset_name: SETUP_ASSET, downloads: 13 },
+      { hour: at('2026-10-06', 8), asset_name: UPDATE_ASSET, downloads: 2 },
+    ]);
+    const downloads = await loadDownloads(env, makePeriod(7, NOW));
+    expect(downloads.busyHours).toEqual([{ hour: at('2026-10-06', 8), setup: 13, update: 2 }]);
   });
 });
 
 describe('app usage', () => {
+  it('counts the sessions with less than 1 minute of active time separately', async () => {
+    const env = makeEnv();
+    addSession(env, { receivedAt: at('2026-10-06'), activeS: 59, counters: { session_n_1: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), activeS: 0, counters: { session_n_2_5: 1 } });
+    addSession(env, { receivedAt: at('2026-10-05'), activeS: 60, counters: { session_n_1: 1 } });
+
+    const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
+
+    expect(usage.weekly.at(-1)).toMatchObject({ sessions: 3, first_sessions: 2, short_sessions: 2, short_first_sessions: 1 });
+    expect(usage.weekly.at(-2)).toMatchObject({ sessions: 0, short_sessions: 0, short_first_sessions: 0 });
+  });
+
+  it('counts the sessions with more than 4 hours of active time separately', async () => {
+    const env = makeEnv();
+    addSession(env, { receivedAt: at('2026-10-06'), activeS: 14401, counters: { session_n_1: 1 } });
+    addSession(env, { receivedAt: at('2026-10-05'), activeS: 14400 });
+
+    const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
+
+    expect(usage.weekly.at(-1)).toMatchObject({ sessions: 2, long_sessions: 1, long_first_sessions: 1, active_s: 28801, long_active_s: 14401 });
+    expect(usage.weekly.at(-2)).toMatchObject({ long_sessions: 0, long_first_sessions: 0, long_active_s: 0 });
+  });
+
   it('counts the sessions of the period and of the previous period, without smoke and development rows', async () => {
     const env = makeEnv();
     addSession(env, { receivedAt: at('2026-10-06'), counters: { session_n_1: 1, unclean_exit: 1 } });
@@ -114,8 +175,8 @@ describe('app usage', () => {
     expect(usage.prevTotals).toMatchObject({ sessions: 1, first_sessions: 1 });
     expect(usage.daily.at(-1)).toMatchObject({ date: '2026-10-06', sessions: 1 });
     expect(usage.daily[0]).toMatchObject({ date: '2026-09-30', sessions: 0 });
-    expect(usage.weekly.at(-1)).toMatchObject({ date: '2026-10-05', sessions: 2 });
-    expect(usage.weekly.at(-2)).toMatchObject({ date: '2026-09-28', sessions: 1 });
+    expect(usage.weekly.at(-1)).toMatchObject({ date: '2026-10-05', sessions: 2, active_s: 600 });
+    expect(usage.weekly.at(-2)).toMatchObject({ date: '2026-09-28', sessions: 1, active_s: 300 });
     expect(usage.versions.map(row => row.version)).toEqual(['1.0.0']);
 
     const withDev = await loadAppUsage(env, makePeriod(7, NOW), true);
@@ -127,19 +188,19 @@ describe('app usage', () => {
     addSession(env, { receivedAt: at('2026-10-06'), counters: {
       tab_points: 1, point_added: 12, export_started_nvenc: 2, export_completed_nvenc: 1, export_failed_nvenc: 1,
       export_fail_ffmpeg_exit: 1, export_run_s_nvenc: 60, export_video_s_nvenc: 300,
-      detect_started_gpu: 3, detect_completed_gpu: 2, detect_failed_gpu: 1, detect_run_s_gpu: 500, detect_video_s_gpu: 7000,
+      detect_started: 3, detect_completed: 2, detect_failed: 1, detect_run_s: 500, detect_video_s: 7000,
       detect_rallies: 140, detect_fail_script: 1,
     } });
     addSession(env, { receivedAt: at('2026-10-06'), counters: { tab_points: 1, point_added: 3 } });
-    addSession(env, { receivedAt: at('2026-10-06'), level: 'essential', counters: { unclean_exit: 1, detect_started_cpu: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), level: 'essential', counters: { unclean_exit: 1, detect_started: 1 } });
 
     const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
 
     expect(usage.counters.find(row => row.key === 'point_added')).toEqual({ key: 'point_added', sessions: 2, total: 15 });
     expect(usage.counters.some(row => row.key === 'unclean_exit')).toBe(false);
     expect(usage.encoders[0]).toEqual({ encoder: 'nvenc', started: 2, completed: 1, failed: 1, cancelled: 0, interrupted: 0, speed: 5 });
-    expect(usage.detection.map(row => row.hardware)).toEqual(['gpu', 'cpu']);
-    expect(usage.detection[0]).toEqual({ hardware: 'gpu', started: 3, completed: 2, failed: 1, cancelled: 0, interrupted: 0, speed: 14 });
+    // The table counts the extended sessions only (3 started), the daily totals all sessions (4)
+    expect(usage.detection).toEqual({ started: 3, completed: 2, failed: 1, cancelled: 0, interrupted: 0, speed: 14 });
     expect(usage.totals).toMatchObject({ exports_started: 2, exports_completed: 1, exports_failed: 1, unclean_exits: 1 });
     // A196: the detection run counts come from all sessions, also the essential ones
     expect(usage.totals).toMatchObject({ detects_started: 4, detects_completed: 2, detects_failed: 1 });

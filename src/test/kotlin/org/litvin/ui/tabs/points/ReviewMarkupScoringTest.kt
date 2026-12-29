@@ -40,7 +40,7 @@ class ReviewMarkupScoringTest {
         markup.pointId = "B"
         markup.press("X")
         assertEquals(PointDetailV1(Ending.SERVE_FAULT), ScoreIO.readForProjectDir(dir.path).detailOf("B"))
-        assertTrue(markup.isServeFault(b))
+        assertTrue(scoring.isServeFault(b))
         assertTrue(markup.button("points-serve-fault").isVisible)
         // The Points tab keeps its selected point "A".
         assertEquals(label, scoring.controls.pointLabel.text)
@@ -48,9 +48,9 @@ class ReviewMarkupScoringTest {
 
         markup.press("W")
         assertNull(ScoreIO.readForProjectDir(dir.path).detailOf("B").ending)
-        assertFalse(markup.isServeFault(b))
+        assertFalse(scoring.isServeFault(b))
         // A fault clip of the detection stays a serve fault in the list: the review does not change its mark.
-        assertTrue(markup.isServeFault(b.copy(auto = AutoMarkV1(AutoKind.FAULT))))
+        assertTrue(scoring.isServeFault(b.copy(auto = AutoMarkV1(AutoKind.FAULT))))
     }
 
     @Test
@@ -70,7 +70,7 @@ class ReviewMarkupScoringTest {
     }
 
     @Test
-    fun `basic mode - Q, W, and E give the winner with no ending, and X, L, and the ending keys do nothing`() = withMarkup(ScoreV1()) { dir, _, markup ->
+    fun `basic mode - Q, W, and E give the winner with no ending, and X, L, and the ending keys do nothing`() = withMarkup(ScoreV1()) { dir, scoring, markup ->
         markup.pointId = "B"
         assertTrue(markup.button("points-player-1-point").isVisible)
         assertFalse(markup.controls.endingsRow.isVisible)
@@ -86,8 +86,8 @@ class ReviewMarkupScoringTest {
         assertNull(score.detailOf("B").ending)
         val fault = b.copy(auto = AutoMarkV1(AutoKind.FAULT))
         // Basic mode: only a fault clip of the detection shows as a serve fault.
-        assertTrue(markup.isServeFault(fault))
-        assertFalse(markup.isServeFault(b))
+        assertTrue(scoring.isServeFault(fault))
+        assertFalse(scoring.isServeFault(b))
     }
 
     private fun ReviewMarkup.press(stroke: String) = keys().single { it.stroke == stroke }.action()

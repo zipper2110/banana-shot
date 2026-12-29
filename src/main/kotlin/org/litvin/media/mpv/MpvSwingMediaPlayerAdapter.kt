@@ -25,6 +25,7 @@ import org.litvin.media.VideoOverlay
 import org.litvin.media.VideoProblem
 import org.litvin.shared.util.AppActivities
 import org.litvin.shared.util.AppActivity
+import java.awt.BorderLayout
 import java.awt.Canvas
 import java.awt.CardLayout
 import java.awt.Color
@@ -106,12 +107,29 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     // The canvas is a native window, so a Swing view cannot show over it. The card layout hides the canvas
     // (and the mpv window in it) while the error view shows. The canvas stays displayable, so mpv keeps running.
     private val cards = CardLayout()
+
+    /** False while the error view shows in place of the video. */
+    private var videoCardOn = true
+
+    /**
+     * The card of the video. The canvas is not a card itself: a card layout with no visible card shows its first card
+     * again at the next layout, and only [syncCanvasVisible] must set the visibility of the canvas.
+     */
+    private val videoCard = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        add(canvas, BorderLayout.CENTER)
+    }
     private val host = JPanel(cards).apply {
         isOpaque = true
         background = Color.BLACK
         isFocusable = true
-        add(canvas, VIDEO_CARD)
+        add(videoCard, VIDEO_CARD)
         errorView?.let { add(it.component, ERROR_CARD) }
+        // The canvas follows the showing state of this panel (see syncCanvasVisible).
+        addHierarchyListener { e ->
+            val flags = HierarchyEvent.SHOWING_CHANGED.toLong() or HierarchyEvent.DISPLAYABILITY_CHANGED.toLong()
+            if (e.changeFlags and flags != 0L) syncCanvasVisible()
+        }
     }
     override val component: Component get() = host
 
@@ -140,6 +158,9 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     @Volatile private var pendingSeekMs: Long? = null
     @Volatile private var frameDurationMs = 40L
     @Volatile private var framesPerSecond = 0.0
+
+    /** The frame rates and the sound of a source of several files (B-100). Null for one video file. */
+    @Volatile private var joined: JoinedPreview? = null
     /** The time of the frame that the last frame step shows. It has the exact frame time, so many steps do not drift. */
     @Volatile private var frameStepCursorMs: Double? = null
     @Volatile private var playbackRate = 1.0f
@@ -147,6 +168,8 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
 
     @Volatile private var videoWidth = 0
     @Volatile private var videoHeight = 0
+    /** The rotation tag of the video, in clockwise degrees. [videoWidth] and [videoHeight] are before this rotation. */
+    @Volatile private var videoRotate = 0
     @Volatile private var colorMatrix: String? = null
     @Volatile private var colorLevels: String? = null
 
@@ -323,6 +346,7 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
                 created.observe("container-fps", LibMpv.FORMAT_DOUBLE)
                 created.observe("video-params/w", LibMpv.FORMAT_INT64)
                 created.observe("video-params/h", LibMpv.FORMAT_INT64)
+                created.observe("video-params/rotate", LibMpv.FORMAT_INT64)
                 created.observe("video-params/colormatrix", LibMpv.FORMAT_STRING)
                 created.observe("video-params/colorlevels", LibMpv.FORMAT_STRING)
                 created.observe("osd-dimensions/w", LibMpv.FORMAT_INT64)
@@ -520,7 +544,13 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         mpv.setProperty("pause", "yes")
         // A new mpv instance (after a sleep or a removed canvas) does not know the sound of the replay.
         applyReplaySound(mpv)
-        mpv.command("loadfile", file.absolutePath, "replace", "-1", "start=$startSeconds")
+        val source = JoinedPreview.of(file.absolutePath)
+        joined = source
+        // The longest frame, so that the time after a seek is always near its target.
+        source?.longestFrameMs?.let { frameDurationMs = ceil(it).toLong().coerceAtLeast(1L) }
+        mpv.setProperty("af", source?.audioFilter.orEmpty())
+        val path = source?.mpvPath { SilenceFile.path() } ?: file.absolutePath
+        mpv.command("loadfile", path, "replace", "-1", "start=$startSeconds")
     }
 
     override fun setSubtitleFile(file: File): Boolean {
@@ -599,11 +629,12 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         // Without the pitch correction, the slow sound has a lower pitch (B-50 decision 4).
         mpv.setProperty("audio-pitch-correction", if (sound != null && sound.speed < 1.0) "no" else "yes")
         mpv.setProperty("mute", if (sound?.muted == true) "yes" else "no")
+        mpv.setProperty("volume", (sound?.volume ?: 100).coerceIn(0, 100).toString())
     }
 
     override fun stepFrameForward(maximumTimeMs: Long): Long {
-        val frame = exactFrameMs()
         val base = frameStepCursorMs ?: currentTimeMs().toDouble()
+        val frame = frameMsAt(base)
         val limit = maximumTimeMs.coerceAtLeast(0L).toDouble()
         val target = (base + frame).coerceAtMost(limit)
         if (target >= limit) {
@@ -617,10 +648,10 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     }
 
     override fun stepFrameBackward(minimumTimeMs: Long): Long {
-        val frame = exactFrameMs()
         val minimum = minimumTimeMs.coerceAtLeast(0L).toDouble()
         val base = frameStepCursorMs ?: currentTimeMs().toDouble()
-        val target = (base - frame).coerceAtLeast(minimum)
+        val target = (joined?.previousFrameMs(base) ?: (base - frameMsAt(base))).coerceAtLeast(minimum)
+        val frame = frameMsAt(target)
         // The frame nearest to the target. A seek to the target itself can show the next frame when the target is
         // some ms after the frame start.
         seekFrameFrom((target - frame / 2).coerceAtLeast(minimum))
@@ -628,15 +659,17 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         return target.roundToLong()
     }
 
-    /** The time of one frame, without rounding. */
-    private fun exactFrameMs(): Double = if (framesPerSecond > 0.0) 1000.0 / framesPerSecond else frameDurationMs.toDouble()
+    /** The time of one frame at [timeMs], without rounding. The files of one source can have different frame rates (B-100). */
+    private fun frameMsAt(timeMs: Double): Double = joined?.frameMsAt(timeMs)
+        ?: if (framesPerSecond > 0.0) 1000.0 / framesPerSecond else frameDurationMs.toDouble()
 
     /** Shows the first frame at or after [fromMs]. mpv also shows a frame up to 5 ms before the target, so the seek goes 5 ms later. */
     private fun seekFrameFrom(fromMs: Double) {
         seekExact(fromMs.roundToLong() + MpvFrameReader.HR_SEEK_TOLERANCE_MS)
     }
 
-    override fun frameRate(): Double? = framesPerSecond.takeIf { it > 0.0 }
+    override fun frameRate(): Double? =
+        joined?.frameMsAt(lastKnownTimeMs.toDouble())?.let { 1000.0 / it } ?: framesPerSecond.takeIf { it > 0.0 }
 
     override fun nextFrame() {
         core?.command("frame-step")
@@ -689,14 +722,16 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         applyShaderOptions()
     }
 
+    private fun videoInfo(): MpvVideoInfo? {
+        val width = videoWidth
+        val height = videoHeight
+        if (width <= 0 || height <= 0) return null
+        return MpvVideoInfo.of(width, height, videoRotate, colorMatrix, colorLevels)
+    }
+
     private fun applyShaderOptions() {
         val mpv = core ?: return
-        val video = if (videoWidth > 0 && videoHeight > 0) {
-            MpvVideoInfo(videoWidth, videoHeight, colorMatrix, colorLevels)
-        } else {
-            null
-        }
-        val opts = MpvShaderParams.build(adjustments, video, cropEditing, lastKnownTimeMs, replayView)
+        val opts = MpvShaderParams.build(adjustments, videoInfo(), cropEditing, lastKnownTimeMs, replayView)
         if (opts == appliedShaderOpts) return
         appliedShaderOpts = opts
         mpv.setProperty("glsl-shader-opts", opts)
@@ -721,11 +756,7 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         mpv.setProperty("video-margin-ratio-right", horizontal.toString())
     }
 
-    override fun videoSize(): Dimension? {
-        val width = videoWidth
-        val height = videoHeight
-        return if (fileLoaded && width > 0 && height > 0) Dimension(width, height) else null
-    }
+    override fun videoSize(): Dimension? = videoInfo()?.takeIf { fileLoaded }?.let { Dimension(it.width, it.height) }
 
     override fun videoBounds(): Rectangle2D.Double? {
         val width = osdWidth
@@ -936,11 +967,16 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
                 val fps = event.propertyDouble() ?: 0.0
                 if (fps > 0.0) {
                     framesPerSecond = fps
-                    frameDurationMs = ceil(1000.0 / fps).toLong().coerceAtLeast(1L)
+                    // For several files, mpv gives the frame rate of the first file.
+                    if (joined?.longestFrameMs == null) frameDurationMs = ceil(1000.0 / fps).toLong().coerceAtLeast(1L)
                 }
             }
             "video-params/w" -> videoWidth = event.int64OrZero(format)
             "video-params/h" -> videoHeight = event.int64OrZero(format)
+            "video-params/rotate" -> {
+                videoRotate = event.int64OrZero(format)
+                SwingUtilities.invokeLater { applyShaderOptions() }
+            }
             "video-params/colormatrix" -> colorMatrix = event.stringOrNull(format)
             "video-params/colorlevels" -> colorLevels = event.stringOrNull(format)
             "osd-dimensions/w" -> osdWidth = event.int64OrZero(format).also { scheduleBoundsChanged() }
@@ -979,11 +1015,28 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         // A load can start before this runs, for example after Retry. Its result decides the card.
         if (fileLoaded) return
         view.showProblem(problem)
+        videoCardOn = false
         cards.show(host, ERROR_CARD)
+        syncCanvasVisible()
     }
 
     private fun showVideoCard() {
-        if (errorView != null) cards.show(host, VIDEO_CARD)
+        if (errorView == null) return
+        videoCardOn = true
+        cards.show(host, VIDEO_CARD)
+        syncCanvasVisible()
+    }
+
+    /**
+     * Shows the canvas only while the player panel shows. A Swing panel that hides (for example a tab card) does not
+     * always hide the native peer of a canvas in it: the AWT code that mixes native and Swing components can skip the
+     * hide (for example while the layout is not valid). On macOS, a peer that stayed visible painted the black canvas of
+     * the Points tab over the Detect tab after "Create and detect points". A hidden canvas also hides the mpv window of
+     * macOS ([MacVideoWindow]).
+     */
+    private fun syncCanvasVisible() {
+        val show = videoCardOn && host.isShowing
+        if (canvas.isVisible != show) canvas.isVisible = show
     }
 
     private fun onEdt(block: () -> Unit) {

@@ -5,6 +5,9 @@ import org.kordamp.ikonli.feather.Feather
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.AppInfo
+import org.litvin.ui.commons.DetectIcon
+import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.FullTextLabel
 import org.litvin.ui.commons.KeyChip
 import org.litvin.ui.commons.KeyChipStyle
 import org.litvin.ui.commons.LeadRow
@@ -39,15 +42,40 @@ import org.litvin.i18n.tr
  * the page list with the icons and the groups of the sidebar on the left, and the page on the right.
  * [onTellUs] opens the feedback form with the topic "Question" (T3 of B-8). Without it, the pages have no such line.
  */
-class HelpDialog(owner: Window?, onTellUs: (() -> Unit)? = null) : JDialog(owner, tr("help.window.title", "app" to AppInfo.NAME), ModalityType.MODELESS) {
-    private val helpPanel = HelpPanel(onTellUs)
+class HelpDialog(
+    owner: Window?,
+    onTellUs: (() -> Unit)? = null,
+    /** Opens the intro video of the Detect tab. The Detect page shows a button for it. */
+    onDetectIntro: (() -> Unit)? = null,
+) : JDialog(owner, tr("help.window.title", "app" to AppInfo.NAME), ModalityType.MODELESS) {
+    private val helpPanel = HelpPanel(onTellUs, onDetectIntro)
 
     init {
         defaultCloseOperation = WindowConstants.HIDE_ON_CLOSE
         contentPane = helpPanel
-        minimumSize = Dimension(720, 520)
-        size = Dimension(900, 650)
+        val area = workArea(owner)
+        size = fittedSize(area)
+        // A small screen (1280x700 at 125 %: about 1024x560) gets a smaller minimum too, so the window fits it
+        minimumSize = Dimension(minOf(720, size.width), minOf(520, size.height))
         setLocationRelativeTo(owner)
+        if (area != null) DialogKit.keepOnScreen(this)
+        // S3 (2026-12-23): Esc closes the window, as in the other dialogs
+        DialogKit.onEscape(this) { isVisible = false }
+    }
+
+    companion object {
+        /** The size of the window: 900 x 650, but not larger than the work area (S3, 2026-12-17). */
+        internal fun fittedSize(area: java.awt.Rectangle?): Dimension =
+            if (area == null) Dimension(900, 650) else Dimension(minOf(900, area.width), minOf(650, area.height))
+
+        /** The screen area of [owner] without the taskbar, the menu bar and the Dock, or null when there is no screen. */
+        private fun workArea(owner: Window?): java.awt.Rectangle? = runCatching {
+            val config = owner?.graphicsConfiguration
+                ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+            val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+            val b = config.bounds
+            java.awt.Rectangle(b.x + insets.left, b.y + insets.top, b.width - insets.left - insets.right, b.height - insets.top - insets.bottom)
+        }.getOrNull()
     }
 
     val selectedPage: HelpPage
@@ -63,11 +91,18 @@ class HelpDialog(owner: Window?, onTellUs: (() -> Unit)? = null) : JDialog(owner
     }
 }
 
-class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayout()) {
+class HelpPanel(
+    private val onTellUs: (() -> Unit)? = null,
+    /** Opens the intro video (the author, 2026-12-19). The Detect page shows a button for it. */
+    private val onDetectIntro: (() -> Unit)? = null,
+) : JPanel(BorderLayout()) {
     private val navigation = ToolNav(
         "help-navigation",
         // The free version does not list the pages about paid features (docs/paid-features.md).
-        HelpPage.shown.map { page -> ToolNavItem(page, page.title, iconOf(page), captionOf(page)) },
+        HelpPage.shown.map { page ->
+            // The Detect page has the drawn icon of the Detect tab in the sidebar
+            ToolNavItem(page, page.title, iconOf(page), captionOf(page), painted = if (page == HelpPage.DETECT) ::DetectIcon else null)
+        },
         markerText = tr("help.thisTab"),
     ) { renderPage(it) }
     private val page = ToolPage().apply { name = "help-content" }
@@ -106,6 +141,16 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         column.removeAll()
         column.add(ToolPage.title(help.title), gapAfter = 6)
         column.add(WrapText(content.summary, UiKit.font(15f), Palette.FG_2, 1.55f, ToolPage.MAX_WIDTH), gapAfter = 20)
+        // The author, 2026-12-19: Help > Detect opens the intro video again
+        if (help == HelpPage.DETECT) onDetectIntro?.let { open ->
+            column.add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+                isOpaque = false
+                add(UiButton(tr("help.detect.intro"), Material2MZ.PLAY_CIRCLE_OUTLINE, UiButton.Kind.LIME_OUTLINE).apply {
+                    name = "help-detect-intro"
+                    addActionListener { open() }
+                })
+            }, gapAfter = 20)
+        }
 
         section(column, tr("help.section.workflow"), Material2MZ.TIMELINE, content.workflow.mapIndexed { index, step ->
             LeadRow(StepNumber(index + 1), bodyText(step), 26, 10, Insets(6, 0, 6, 0))
@@ -138,7 +183,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         name = "help-tell-us-row"
         isOpaque = false
         (layout as FlowLayout).alignOnBaseline = true
-        add(JLabel(tr("help.notClear")).apply {
+        add(FullTextLabel(tr("help.notClear")).apply {
             font = UiKit.font(14f)
             foreground = Palette.FG_2
         })
@@ -161,7 +206,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         shortcuts.forEachIndexed { index, shortcut ->
             val keys = JPanel(FlowLayout(FlowLayout.LEFT, 3, 0)).apply {
                 isOpaque = false
-                shortcut.shortcut.display.split('+').forEach { add(KeyChip(it, KEY_STYLE)) }
+                shortcut.keys.forEach { add(KeyChip(it, KEY_STYLE)) }
                 preferredSize = Dimension(150, KEY_STYLE.height)
             }
             val row = LeadRow(keys, bodyText(shortcut.action), 150, 12, Insets(8, 12, 8, 12))
@@ -211,6 +256,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         fun iconOf(page: HelpPage): Ikon = when (page) {
             HelpPage.OVERVIEW -> Material2AL.HOME
             HelpPage.PROJECTS -> Material2MZ.SOURCE
+            HelpPage.DETECT -> Material2AL.INSIGHTS
             HelpPage.POINTS -> Material2MZ.SPORTS_TENNIS
             HelpPage.ADVANCED_SCORING -> Material2AL.FACT_CHECK
             HelpPage.STATISTICS -> Material2AL.BAR_CHART
@@ -222,7 +268,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
 
         /** The group captions of the sidebar. */
         fun captionOf(page: HelpPage): String? = when (page) {
-            HelpPage.POINTS -> tr("nav.group.match")
+            HelpPage.DETECT -> tr("nav.group.match")
             HelpPage.COLORS -> tr("nav.group.video")
             HelpPage.EXPORT -> " "
             else -> null

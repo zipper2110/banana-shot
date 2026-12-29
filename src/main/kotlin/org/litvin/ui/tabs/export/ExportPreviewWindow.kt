@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.export
 
 import org.kordamp.ikonli.feather.Feather
+import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.RenderJob
 import org.litvin.export.preview.ExportPreviewDirector
 import org.litvin.export.preview.ExportPreviewOverlay
@@ -10,6 +11,9 @@ import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
 import org.litvin.media.mpv.MpvFrameReader
+import org.litvin.points.PointV1
+import org.litvin.ui.commons.DialogMaximize
+import org.litvin.ui.commons.PageFocus
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
@@ -20,6 +24,7 @@ import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
+import java.awt.Component
 import java.awt.Window
 import java.awt.event.ActionEvent
 import java.awt.event.InputEvent
@@ -55,13 +60,23 @@ internal class ExportPreviewWindow(
     sourceFile: File,
     /** The duration of the source video, or null when it is not known yet. The player then gives it. */
     sourceDurationMs: Long?,
-    /** The number of each point in the Points list. */
-    private val pointNumbers: Map<String, Int>,
+    /** The points of the Points list, in its order. */
+    private val points: List<PointV1>,
     title: String,
 ) : JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL) {
     private var director: ExportPreviewDirector? = null
     private var strip: ExportPreviewStrip? = null
     private var closed = false
+
+    /** The number of each point in the Points list. */
+    private val pointNumbers: Map<String, Int> = points.withIndex().associate { (index, point) -> point.id to index + 1 }
+
+    /** The point that the preview shows now, or null in a card and between the points of a full video. */
+    private var currentPointId: String? = null
+
+    /** The point to open in the Points tab after the window closes. */
+    internal var pointToOpen: String? = null
+        private set
 
     /** The overlay events that the video shows now, for a reference frame. A change sends a new overlay. */
     private var overlayShown: List<String>? = null
@@ -74,6 +89,13 @@ internal class ExportPreviewWindow(
         onNudge = { delta -> nudge(delta) },
     )
     private val stripSlot = JPanel(BorderLayout()).apply { isOpaque = false }
+
+    /** The panel of the video. It has the focus of the window, so that Space and the arrow keys go to the preview. */
+    internal val videoHost = JPanel(BorderLayout()).apply {
+        name = "export-preview-video"
+        background = Palette.VIDEO_BG
+        isFocusable = true
+    }
     private val note = JLabel(tr("export.preview.note")).apply {
         name = "export-preview-note"
         font = UiKit.font(12.5f)
@@ -93,6 +115,19 @@ internal class ExportPreviewWindow(
         toolTipText = tr("export.preview.next.tooltip", "key" to tr("key.pageDown"))
         addActionListener { drive { it.nextItem() } }
     }
+
+    /** The part of the video that plays now, for example "Point 12". Empty between the points of a full video. */
+    private val currentLabel = JLabel().apply {
+        name = "export-preview-current"
+        font = UiKit.font(13f, UiKit.Weight.SEMIBOLD)
+        foreground = Palette.FG_STRONG
+    }
+    private val goToPointButton = UiButton(tr("export.preview.goToPoint"), Material2MZ.SPORTS_TENNIS).apply {
+        name = "export-preview-go-to-point"
+        toolTipText = tr("export.preview.goToPoint.tooltip")
+        isEnabled = false
+        addActionListener { goToPoint() }
+    }
     private val closeButton = UiButton(tr("common.close")).apply {
         name = "export-preview-close"
         addActionListener { close() }
@@ -109,14 +144,18 @@ internal class ExportPreviewWindow(
         })
         contentPane = JPanel(BorderLayout()).apply {
             background = Palette.PANEL
-            add(JPanel(BorderLayout()).apply {
-                background = Palette.VIDEO_BG
-                add(player.component, BorderLayout.CENTER)
-            }, BorderLayout.CENTER)
+            add(videoHost.apply { add(player.component, BorderLayout.CENTER) }, BorderLayout.CENTER)
             add(buildControls(), BorderLayout.SOUTH)
         }
+        // B-88: the focus starts on the video, not on Previous, and a click on a button does not take it. A focused
+        // button takes Space, so Space then pressed the button and did not play or pause.
+        focusTraversalPolicy = object : javax.swing.LayoutFocusTraversalPolicy() {
+            override fun getInitialComponent(window: Window?): Component = videoHost
+        }
+        PageFocus.noFocusOnClick(contentPane)
         installKeys()
         owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
+        DialogMaximize.install(this)
         placeOnScreenOf(owner)
 
         player.onTimeChanged = { t -> EventQueue.invokeLater { onTime(t) } }
@@ -133,9 +172,13 @@ internal class ExportPreviewWindow(
         }
     }
 
-    /** Opens the window. It returns after the window closes. */
-    fun showModal() {
+    /**
+     * Opens the window. It returns after the window closes. The result is the ID of the point to open in the Points tab,
+     * or null when the user only closed the window.
+     */
+    fun showModal(): String? {
         isVisible = true
+        return pointToOpen
     }
 
     private fun start(sourceDurationMs: Long) {
@@ -152,8 +195,10 @@ internal class ExportPreviewWindow(
         }
         strip = itemStrip
         stripSlot.add(itemStrip, BorderLayout.CENTER)
+        PageFocus.noFocusOnClick(itemStrip)
         stripSlot.revalidate()
         note.isVisible = timeline.hasCuts
+        reserveCurrentLabel(itemStrip, timeline)
         apply(created.open())
         ticker.start()
         refresh()
@@ -167,9 +212,15 @@ internal class ExportPreviewWindow(
             add(stripSlot, BorderLayout.CENTER)
             add(nextButton, BorderLayout.EAST)
         }
-        val footer = JPanel(BorderLayout(12, 0)).apply {
+        val current = JPanel(BorderLayout(12, 0)).apply {
+            isOpaque = false
+            add(currentLabel, BorderLayout.WEST)
+            add(goToPointButton, BorderLayout.EAST)
+        }
+        val footer = JPanel(BorderLayout(20, 0)).apply {
             isOpaque = false
             border = BorderFactory.createEmptyBorder(8, 16, 12, 16)
+            add(current, BorderLayout.WEST)
             add(note, BorderLayout.CENTER)
             add(closeButton, BorderLayout.EAST)
         }
@@ -181,6 +232,21 @@ internal class ExportPreviewWindow(
             add(footer)
             add(Box.createVerticalStrut(0))
         }
+    }
+
+    /** Gives the label the width of its longest text, so that the button next to it does not move while the video plays. */
+    private fun reserveCurrentLabel(strip: ExportPreviewStrip, timeline: ExportPreviewTimeline) {
+        val texts = timeline.items.map(strip::describe) + pointNumbers.values.map(::pointText)
+        val metrics = currentLabel.getFontMetrics(currentLabel.font)
+        currentLabel.preferredSize = Dimension((texts.maxOfOrNull(metrics::stringWidth) ?: 0) + 2, metrics.height)
+    }
+
+    private fun pointText(number: Int): String = tr("export.preview.item.point", "number" to number)
+
+    /** Closes the preview, and then the Export tab opens the current point in the Points tab. */
+    private fun goToPoint() {
+        pointToOpen = currentPointId ?: return
+        close()
     }
 
     /** 80% of the width and the height of the usable area of the screen of [owner], in the center of that area. */
@@ -272,7 +338,20 @@ internal class ExportPreviewWindow(
         playbackBar.setTime(current.outMs, current.timeline.durationMs)
         strip?.setPosition(current.index, current.outMs)
         refreshPlayButton()
+        refreshCurrentPoint(current)
         refreshOverlay(current)
+    }
+
+    private fun refreshCurrentPoint(current: ExportPreviewDirector) {
+        val pointId = current.timeline.pointIdAt(current.index, current.outMs, points)?.takeIf { it in pointNumbers }
+        val item = current.item
+        currentPointId = pointId
+        goToPointButton.isEnabled = pointId != null
+        currentLabel.text = when {
+            item == null -> ""
+            item is ExportPreviewTimeline.Video -> pointId?.let { pointText(pointNumbers.getValue(it)) }.orEmpty()
+            else -> strip?.describe(item).orEmpty()
+        }
     }
 
     private fun refreshPlayButton() {
@@ -281,11 +360,12 @@ internal class ExportPreviewWindow(
 
     private fun refreshOverlay(current: ExportPreviewDirector) {
         val overlay = current.overlay
-        val shown = ExportPreviewOverlay.events(job, overlay, REFERENCE_AREA)
+        val watermark = current.timeline.watermarkAt(job, current.index, current.outMs)
+        val shown = ExportPreviewOverlay.events(job, overlay, REFERENCE_AREA, watermark)
         if (shown == overlayShown) return
         overlayShown = shown
         player.setPreviewOverlay(
-            if (shown.isEmpty()) null else VideoOverlay { area -> ExportPreviewOverlay.events(job, overlay, area) },
+            if (shown.isEmpty()) null else VideoOverlay { area -> ExportPreviewOverlay.events(job, overlay, area, watermark) },
         )
     }
 

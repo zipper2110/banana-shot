@@ -133,6 +133,8 @@ internal class PointsReviewLab(
 
         override fun markupClosed(markup: ReviewMarkup) = scoring.reviewClosed(markup)
 
+        override fun isServeFault(point: PointV1) = scoring.isServeFault(point)
+
         override fun switchServer(pointId: String) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.switchServerOf(pointId)

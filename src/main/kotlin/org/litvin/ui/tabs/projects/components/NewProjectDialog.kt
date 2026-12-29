@@ -65,6 +65,8 @@ fun interface NewProjectEditor {
         parent: Component,
         initial: NewProjectRequest,
         chooseVideo: (dialog: Component, currentPath: String) -> List<String>?,
+        /** The one-time hints: the hint of "Create and detect points" (the author, 2026-12-18). */
+        hints: org.litvin.ui.commons.HintController,
     ): NewProjectRequest?
 }
 
@@ -88,6 +90,7 @@ class NewProjectDialog private constructor(
     initial: NewProjectRequest,
     private val chooseVideo: (dialog: Component, currentPath: String) -> List<String>?,
     private val videoCheck: VideoReadCheck,
+    private val hints: org.litvin.ui.commons.HintController = org.litvin.ui.commons.HintController.NONE,
 ) : JDialog(owner, tr("projects.new.title"), Dialog.ModalityType.APPLICATION_MODAL) {
 
     companion object : NewProjectEditor {
@@ -97,8 +100,9 @@ class NewProjectDialog private constructor(
             parent: Component,
             initial: NewProjectRequest,
             chooseVideo: (dialog: Component, currentPath: String) -> List<String>?,
+            hints: org.litvin.ui.commons.HintController,
         ): NewProjectRequest? {
-            val dialog = NewProjectDialog(SwingUtilities.getWindowAncestor(parent), initial, chooseVideo, videoCheck)
+            val dialog = NewProjectDialog(SwingUtilities.getWindowAncestor(parent), initial, chooseVideo, videoCheck, hints)
             dialog.setLocationRelativeTo(parent)
             DialogKit.keepOnScreen(dialog)
             dialog.isVisible = true
@@ -155,18 +159,23 @@ class NewProjectDialog private constructor(
         addActionListener { create() }
     }
 
-    /** A150: creates the project, opens the Points tab, and starts the detection wizard. */
+    /** A150: creates the project and opens the Detect tab, where the user sets up the detection and starts it. */
     private val detectButton = UiButton(tr("projects.new.createDetect"), Material2AL.INSIGHTS, UiButton.Kind.LIME_OUTLINE).apply {
         name = "new-project-create-detect"
+        // The icon of the Detect tab (the author, 2026-12-19)
+        painted = { size, color -> org.litvin.ui.commons.DetectIcon(size, color) }
         toolTipText = tr("projects.new.createDetect.tooltip")
-        isVisible = initial.offerDetection
-        addActionListener { create(startDetection = true) }
+        isVisible = initial.offerDetection && initial.sport.hasDetection
+        addActionListener {
+            hints.dismiss(org.litvin.ui.commons.HintId.NEW_PROJECT_DETECT)
+            create(startDetection = true)
+        }
     }
 
     /** True when the running video check started from "Create and detect points". */
     private var detectAfterCheck = false
 
-    /** The detection choice of the dialog: "Create and detect points" is there. */
+    /** This PC has the detection. The dialog then has "Create and detect points" for a sport with [Sport.hasDetection]. */
     private val offerDetection = initial.offerDetection
 
     private var sport = initial.sport
@@ -206,6 +215,10 @@ class NewProjectDialog private constructor(
         )
         rootPane.defaultButton = createButton
         DialogKit.onEscape(this) { dispose() }
+        // The author (2026-12-18): a one-time hint at "Create and detect points" when the window opens
+        addWindowListener(object : java.awt.event.WindowAdapter() {
+            override fun windowOpened(e: java.awt.event.WindowEvent) = showDetectHint()
+        })
 
         val revalidate = object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent?) { validateFields() }
@@ -251,8 +264,21 @@ class NewProjectDialog private constructor(
         )
     }
 
+    /**
+     * The one-time hint at "Create and detect points", only while the button shows. It is under the button: above it, the
+     * hint covers the sport choice (found on 2026-12-27).
+     */
+    private fun showDetectHint() {
+        if (!detectButton.isShowing) return
+        hints.show(org.litvin.ui.commons.HintId.NEW_PROJECT_DETECT, detectButton, tr("projects.hint.createDetect"),
+            org.litvin.ui.commons.HintBalloon.Placement.BELOW)
+    }
+
     private fun selectSport(selected: Sport) {
         sport = selected
+        // The detection is only for tennis (the author, 2026-12-27)
+        detectButton.isVisible = offerDetection && selected.hasDetection
+        if (!detectButton.isVisible) hints.hide(org.litvin.ui.commons.HintId.NEW_PROJECT_DETECT)
         rulesGroups.forEach { (groupSport, group) -> group.component.isVisible = groupSport == selected }
         // A rules group makes the dialog taller. A sport without a group makes it short again.
         minimumSize = null
@@ -260,6 +286,7 @@ class NewProjectDialog private constructor(
         minimumSize = size
         // A taller dialog can reach below the taskbar on a small screen.
         DialogKit.keepOnScreen(this)
+        showDetectHint()
     }
 
     /** Shows the error messages and enables "Create project" only for correct values. Returns true for correct values. */
@@ -275,8 +302,8 @@ class NewProjectDialog private constructor(
         showVideoExplanation(null)
         val valid = nameMessage == null && videoMessage == null
         createButton.isEnabled = valid && !checking
-        // The detection reads one video file: a match of several files (B-49) has no detection.
-        detectButton.isEnabled = valid && !checking && files.size <= 1
+        // A match of several files (B-49) can use the detection too: the runner reads all its files (A197 item 29).
+        detectButton.isEnabled = valid && !checking
         // The input boxes paint a red border for an error.
         contentPane?.repaint()
         return valid
@@ -349,6 +376,7 @@ class NewProjectDialog private constructor(
 
     private fun create(startDetection: Boolean = false) {
         if (checking || !validateFields()) return
+        if (startDetection && !detectButton.isVisible) return
         val request = currentRequest()
         checking = true
         detectAfterCheck = startDetection

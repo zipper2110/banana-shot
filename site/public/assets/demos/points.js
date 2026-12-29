@@ -4,6 +4,8 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   // The timeline shows 10 minutes of the match: 0:36:00 to 0:46:00. 824 px for 600 s.
   var T0 = 2160, T1 = 2760, TRACK_W = 824;
   // [start, end, favorite, winner].
@@ -39,16 +41,16 @@
       '<div class="ui-side">' +
         D.pointHead(FIRST_NUMBER, TOTAL, false) +
         D.listHead("", 9, 6) +
-        '<div class="ui-thead"><span>#</span><span>Start</span><span style="text-align:right">Length</span><span></span></div>' +
+        D.rowsHead() +
         '<div class="ui-rows"></div>' +
         D.pointsFoot() +
       '</div>' +
       '<div class="ui-tl">' +
         '<div class="ui-ruler">' + ruler + '</div>' +
-        '<span class="ui-gut" style="top:47px">MARKS</span><span class="ui-gut" style="top:84px">VIDEO</span>' +
+        D.gutter(tr("MARKS"), tr("VIDEO")) +
         '<div class="ui-marks"></div><div class="ui-vtrack"></div>' +
         '<div class="ui-ph"></div>' +
-        '<div class="ui-result"><s class="ui-num">1:52:40</s><b class="ui-num">Only points: 28:15</b></div>' +
+        '<div class="ui-result"><s class="ui-num">1:52:40</s><b class="ui-num">' + tr("Only points: {length}", { length: "28:15" }) + "</b></div>" +
       '</div>',
       {
         // 30% closer, on the bottom left corner: the point bar and the timeline.
@@ -96,7 +98,7 @@
       row.className = "ui-row won ui-num sel" + (isNew ? " new" : "");
       row.style.setProperty("--w", D.PLAYERS[winner].color);
       row.innerHTML = '<span class="n">' + number + "</span><span>" + short(start) +
-        '</span><span class="len">' + Math.round(end - start) + ' s</span><span class="star">' + (fav ? "★" : "") + "</span>";
+        '</span><span class="len">' + D.seconds(Math.round(end - start)) + '</span><span class="star">' + (fav ? "★" : "") + "</span>";
       rows.appendChild(row);
     }
 
@@ -122,7 +124,7 @@
     async function markStart() {
       await ui.press(startButton);
       flag("start");
-      ui.label("flag", "Start of the point");
+      ui.label("flag", tr("Start of the point"));
       pending = { start: time, el: addMark(time, time + 1) };
       pending.el.classList.add("pend");
       setPending(time);
@@ -132,7 +134,7 @@
     async function markEnd() {
       await ui.press(winnerButton);
       flag("end");
-      ui.label("ball", "End of the point: " + D.PLAYERS[NEW_WINNER].name + " scored");
+      ui.label("ball", tr("End of the point: {player} scored", { player: D.PLAYERS[NEW_WINNER].name }));
       setPending(null);
       pending.el.classList.remove("pend");
       pending.el.classList.add("pop");

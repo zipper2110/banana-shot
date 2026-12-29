@@ -4,7 +4,6 @@ import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.AnalyticsEvent.DetectFailReason
 import org.litvin.analytics.AnalyticsEvent.DetectLength
 import org.litvin.analytics.AnalyticsEvent.DetectOutcome
-import org.litvin.analytics.AnalyticsEvent.Hardware
 import org.litvin.analytics.RecordingAnalytics
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.GpuKind
@@ -19,7 +18,7 @@ import kotlin.test.assertTrue
 class DetectAnalyticsLabTest {
     private val analytics = RecordingAnalytics()
     private var clock = 0L
-    private val listener = DetectAnalytics(analytics, { Hardware.GPU }, { clock })
+    private val listener = DetectAnalytics(analytics, { clock })
     private val dir = createTempDirectory("detect-analytics").toFile()
     private val project = File(dir, "project")
 

@@ -9,8 +9,8 @@
     event.preventDefault();
     var frame = document.createElement("iframe");
     frame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(link.dataset.youtube) +
-      "?autoplay=1&rel=0&hl=en";
-    frame.title = "Tutorial video";
+      "?autoplay=1&rel=0&hl=" + encodeURIComponent(document.documentElement.lang);
+    frame.title = (window.SITE_TEXTS && window.SITE_TEXTS["Tutorial video"]) || "Tutorial video";
     frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
     frame.allowFullscreen = true;
     frame.referrerPolicy = "strict-origin-when-cross-origin";

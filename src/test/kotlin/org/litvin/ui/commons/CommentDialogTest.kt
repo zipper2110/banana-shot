@@ -251,8 +251,14 @@ class CommentDialogTest {
                 frame.dispose()
             }
         }
+        // The close event comes later in the event queue, and it adds the stop of the preview (null) to the list on the UI
+        // thread. Read the list on the UI thread after that event: a read here while the UI thread adds to the list gave a
+        // ConcurrentModificationException (CI of f3cbd8ed).
+        var shown: List<CommentInput?> = emptyList()
+        EventQueue.invokeAndWait { shown = previews.toList() }
         assertEquals(CommentAnimation.FADE, start)
-        assertEquals(CommentAnimation.NONE, previews.filterNotNull().last().animation)
+        assertEquals(CommentAnimation.NONE, shown.filterNotNull().last().animation)
+        assertNull(shown.last(), "Save did not stop the preview")
         assertEquals(CommentAnimation.NONE, saved?.animation)
     }
 

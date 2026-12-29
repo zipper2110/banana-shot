@@ -7,6 +7,9 @@ has the same description everywhere.
 Written on 2026-10-18. When a fact changes (formats, styles, sports), change
 it here and on the listing.
 
+The watermark line (B-101) is for 2.1.0. Change it on the listing when 2.1.0
+is published, not before.
+
 ## How to submit
 
 1. Sign in on `https://alternativeto.net`.
@@ -64,7 +67,9 @@ Features:
 - Opens MP4, MOV, MKV, AVI, M4V, and WMV, including 4K 60fps. A 50 GB match
   opens in about a second.
 - Padel scoring with the golden point, the star point, and Americano.
-- Works offline. No account, no upload, no watermark, and no ads.
+- Works offline. No account, no upload, and no ads.
+- Videos with automatically found points get a small watermark. It helps
+  more people find the app. You can turn it off at any time, for free.
 
 You mark the points yourself, so any camera angle, light, or zoom works,
 and the score is always correct.

@@ -254,14 +254,21 @@ internal object DialogKit {
         input.isOpaque = false
     }
 
-    /** A combo box with the look of a dark input: the `select.inp` element of the design. */
-    fun <T> styleCombo(combo: JComboBox<T>) {
+    /**
+     * A combo box with the look of a dark input: the `select.inp` element of the design. [flat]: the arrow has no
+     * button fill, so the box looks like the text inputs of [inputBox] (the wizard, option B).
+     */
+    fun <T> styleCombo(combo: JComboBox<T>, flat: Boolean = false) {
         combo.font = UiKit.font(13f)
         combo.background = Palette.INSET
         combo.foreground = Palette.FG
         Theme.themedStyle(combo) {
             "borderColor: ${Palette.hex(Palette.LINE_2)}; focusedBorderColor: ${Palette.hex(Palette.LIME_LINE)}; arc: 8; buttonStyle: none;" +
-                " buttonArrowColor: ${Palette.hex(Palette.FG_2)}; popupBackground: ${Palette.hex(Palette.OVERLAY)}; padding: 4,10,4,6"
+                " buttonArrowColor: ${Palette.hex(Palette.FG_2)}; popupBackground: ${Palette.hex(Palette.OVERLAY)}; padding: 4,10,4,6" +
+                if (!flat) "" else Palette.hex(Palette.INSET).let { fill ->
+                    "; buttonBackground: $fill; buttonEditableBackground: $fill; buttonFocusedBackground: $fill;" +
+                        " buttonSeparatorColor: $fill; focusedBackground: $fill; buttonHoverArrowColor: ${Palette.hex(Palette.FG)}"
+                }
         }
         combo.preferredSize = Dimension(combo.preferredSize.width, INPUT_HEIGHT)
     }
@@ -367,17 +374,21 @@ internal object DialogKit {
      * translation on a small screen. A window that is larger than the area keeps its top left corner in the area.
      */
     fun keepOnScreen(window: Window) {
-        val config = window.graphicsConfiguration ?: return
+        val location = keptLocation(window.bounds, screenArea(window) ?: return)
+        if (location != window.location) window.location = location
+    }
+
+    /** The part of the screen of [window] that the taskbar does not cover. Null when the window has no screen. */
+    internal fun screenArea(window: Window): Rectangle? {
+        val config = window.graphicsConfiguration ?: return null
         val bounds = config.bounds
         val insets = runCatching { window.toolkit.getScreenInsets(config) }.getOrDefault(Insets(0, 0, 0, 0))
-        val area = Rectangle(
+        return Rectangle(
             bounds.x + insets.left,
             bounds.y + insets.top,
             bounds.width - insets.left - insets.right,
             bounds.height - insets.top - insets.bottom,
         )
-        val location = keptLocation(window.bounds, area)
-        if (location != window.location) window.location = location
     }
 
     /** The location of [window] that puts it fully into [area], with the smallest move. */
@@ -495,9 +506,10 @@ internal class DialogGroup(
         border = BorderFactory.createEmptyBorder(8, 14, 4, 14)
     }
     private val captionLabel = object : JLabel(DisplayFormats.upper(title), UiKit.icon(ikon, 14, Palette.FG_3), LEFT) {
-        // The label measures the text without the letter spacing, so it adds the width of the spacing.
+        // The painted text can be wider or narrower than the measured text: at 100 % the letters are on whole pixels.
+        // The label uses the larger width, so that the last letter is never cut.
         override fun getPreferredSize(): Dimension = super.getPreferredSize().let {
-            Dimension(icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4, it.height)
+            Dimension(max(it.width, icon.iconWidth + iconTextGap + ceil(UiKit.textWidth(text, font)).toInt() + 4), it.height)
         }
     }.apply {
         font = UiKit.trackedFont(10.5f, 0.1, UiKit.Weight.BOLD)

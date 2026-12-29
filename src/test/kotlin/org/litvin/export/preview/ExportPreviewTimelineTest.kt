@@ -117,6 +117,28 @@ class ExportPreviewTimelineTest {
     }
 
     @Test
+    fun theCurrentPointIsThePointOfTheItem() {
+        val points = listOf(p1, p2WithReplay, p3)
+        val timeline = ExportPreviewTimeline.of(job(points, statsCard = card(pages = 1)), sourceDurationMs = 60_000)
+
+        val ids = timeline.items.mapIndexed { index, item -> timeline.pointIdAt(index, item.outStartMs, points) }
+        // Point 1, point 2, the replay of point 2, point 3, and the statistics card.
+        assertEquals(listOf("p1", "p2", "p2", "p3", null), ids)
+        assertNull(timeline.pointIdAt(-1, 0L, points))
+    }
+
+    @Test
+    fun theCurrentPointOfAFullVideoIsThePointAtThePlayhead() {
+        val points = listOf(p1, p2)
+        val timeline = ExportPreviewTimeline.of(job(points).copy(idleTrim = false), sourceDurationMs = 60_000)
+
+        assertNull(timeline.pointIdAt(0, p1.startMs - 1L, points))
+        assertEquals("p1", timeline.pointIdAt(0, p1.startMs.toLong(), points))
+        assertNull(timeline.pointIdAt(0, p1.endMs.toLong(), points), "between the points")
+        assertEquals("p2", timeline.pointIdAt(0, p2.startMs + 1L, points))
+    }
+
+    @Test
     fun theFullVideoIsOneItemOfTheWholeSource() {
         val timeline = ExportPreviewTimeline.of(job(emptyList()), sourceDurationMs = 60_000)
 

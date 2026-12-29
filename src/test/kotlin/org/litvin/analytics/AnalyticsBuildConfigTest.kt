@@ -10,15 +10,23 @@ import kotlin.test.assertTrue
 class AnalyticsBuildConfigTest {
     @Test
     fun `the build scripts use the property names and the notice version of the app`() {
-        listOf("distribution/windows/Build-AppImage.ps1", "distribution/windows/Validate-AppImage.ps1").forEach { path ->
+        // The Windows scripts and the macOS scripts: the notice version line and the end of the endpoint rule.
+        val windowsNotice = "\$expectedNoticeVersion = \"${AnalyticsSchema.NOTICE_VERSION}\""
+        val macNotice = "EXPECTED_NOTICE_VERSION=\"${AnalyticsSchema.NOTICE_VERSION}\""
+        listOf(
+            Triple("distribution/windows/Build-AppImage.ps1", windowsNotice, "${AnalyticsBuildConfig.ENDPOINT_PATH}$'"),
+            Triple("distribution/windows/Validate-AppImage.ps1", windowsNotice, "${AnalyticsBuildConfig.ENDPOINT_PATH}$'"),
+            Triple("distribution/macos/build-app-image.sh", macNotice, "${AnalyticsBuildConfig.ENDPOINT_PATH}$ ]]"),
+            Triple("distribution/macos/validate-app-image.sh", macNotice, "${AnalyticsBuildConfig.ENDPOINT_PATH}$ ]]"),
+        ).forEach { (path, notice, endpointRule) ->
             val script = File(path).readText()
-            assertTrue("\$expectedNoticeVersion = \"${AnalyticsSchema.NOTICE_VERSION}\"" in script, "$path: notice version")
+            assertTrue(notice in script, "$path: notice version")
             listOf(
                 AnalyticsBuildConfig.ENDPOINT_PROPERTY,
                 AnalyticsBuildConfig.PRIVACY_URL_PROPERTY,
                 AnalyticsBuildConfig.NOTICE_VERSION_PROPERTY,
             ).forEach { assertTrue(it in script, "$path: $it") }
-            assertTrue("${AnalyticsBuildConfig.ENDPOINT_PATH}$'" in script, "$path: endpoint path")
+            assertTrue(endpointRule in script, "$path: endpoint path")
         }
     }
 

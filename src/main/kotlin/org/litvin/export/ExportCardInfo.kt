@@ -21,6 +21,7 @@ data class ExportCardInfo(
                 pointCount = job.edlSnapshot.size,
                 includeScoreboard = job.includeScoreboard,
                 includeComments = job.includeComments,
+                separateVideos = job.separateVideos != null,
             ),
             video = RenderFormatting.formatVideo(
                 presetId = job.presetId,
@@ -42,6 +43,7 @@ data class ExportCardInfo(
                 pointCount = item.pointCount,
                 includeScoreboard = item.includeScoreboard,
                 includeComments = item.includeComments,
+                separateVideos = item.separateVideos,
             ),
             video = RenderFormatting.formatVideo(
                 presetId = item.presetId,

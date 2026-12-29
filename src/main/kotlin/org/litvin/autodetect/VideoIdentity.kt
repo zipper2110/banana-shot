@@ -32,6 +32,20 @@ object VideoIdentity {
     fun short(video: File): String = of(video).take(8)
 
     /**
+     * A197 item 29: the identity of the ordered list [videos] of a match of several files: the SHA-1 of the identities
+     * of the files in play order. Another order or another file gives another identity.
+     */
+    fun ofList(videos: List<File>): String {
+        if (videos.size == 1) return of(videos.single())
+        val sha = MessageDigest.getInstance("SHA-1")
+        videos.forEach { sha.update((of(it) + "\n").toByteArray(Charsets.US_ASCII)) }
+        return sha.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    /** A197 item 29: the work folder name of [video] (one file or the ordered list of files) of the project in [projectDir]. */
+    fun workName(projectDir: File, video: DetectVideo): String = "${projectDir.name}-${video.identity().take(8)}"
+
+    /**
      * The name of the work folder for [video] of the project in [projectDir]: the project folder name and the
      * short identity of the video (G12). Another video, or another project with the same folder name, gets
      * another work folder, so no run reads the work files of another video. A197: both runners use it.

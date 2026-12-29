@@ -68,6 +68,8 @@ data class DetectedRally(
     val confident: Boolean? = null,
     /** The serve side that the detection saw: "deuce", "ad", or null when it is not known (A86, chain.serve_side_name). */
     val serveSide: String? = null,
+    /** A197 item 32 (the Rough runner): true when [serverNear] and [serveSide] are both known and agree. */
+    val serveSure: Boolean? = null,
     /**
      * A115: the index of the look of the players in [DetectResult.looks] (a new look after a clothes change). Null in a
      * result with no looks: then all rallies have one look.
@@ -199,6 +201,9 @@ data class LookSegment(
 )
 
 /** The result file of a run. [stageSeconds] has the run time of each stage. */
+/** A197 item 29: one file of a run of several files ([DetectResult.parts]). */
+data class ResultPart(val path: String = "", val offsetMs: Long = 0L, val durationMs: Long = 0L, val videoId: String? = null)
+
 data class DetectResult(
     val version: Int = 1,
     val video: String = "",
@@ -229,6 +234,30 @@ data class DetectResult(
      * and in a run with one look of the players: then the import asks the player question once.
      */
     val looks: List<LookSegment> = emptyList(),
+    /**
+     * A197 item 29: the files of a run of a match of several files, in play order, with their places on the project
+     * timeline. Empty for one file. The rows of [rallies] are in timeline seconds.
+     */
+    val parts: List<ResultPart> = emptyList(),
+    /**
+     * A197 item 31: the rally probability of each second of the Rough run (the label mode of the review shows its weak
+     * places as "maybe" rows). Null in a result of before, or of another engine.
+     */
+    val curve: ResultCurve? = null,
+    /**
+     * A197 item 32: the rows that a rule of the run removed from [rallies], for example the same-side fault rule (the
+     * next row has the same server end and serve side, so this row was a fault serve). The import records them as
+     * declined clips that the user can bring back.
+     */
+    val removedRows: List<RemovedRow> = emptyList(),
+    /**
+     * The user (2026-12-14, "Singles or doubles (user)"): the match format of the run. The runner writes it; the Result
+     * step shows [ResultFormat.seen] and a warning when it is not the format that the user chose. Null in a result of
+     * before.
+     */
+    val format: ResultFormat? = null,
+    /** B-83: the record of the deep search ([DeepSearchRecord]), or null: the setting was off, or a result of before. */
+    val deepSearch: DeepSearchRecord? = null,
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }
@@ -252,4 +281,47 @@ internal object DetectJson {
         .configure(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS.mappedFeature(), true)
         .setSerializationInclusion(JsonInclude.Include.NON_NULL)
         .enable(SerializationFeature.INDENT_OUTPUT)
+}
+
+/**
+ * A197 item 31: the rally probability curve of a Rough run, one list for each video file. [stepS]: the seconds of one
+ * value. The value i of a part is for the time [CurvePart.offsetMs] + i x [stepS] on the timeline; null is a second
+ * with no value.
+ */
+data class ResultCurve(val stepS: Double = 1.0, val parts: List<CurvePart> = emptyList())
+
+data class CurvePart(val offsetMs: Long = 0L, val prob: List<Double?> = emptyList())
+
+/**
+ * A197 item 32: a row that a rule of the run removed ([DetectResult.removedRows]). The times are seconds of the
+ * timeline. [reason]: [REASON_FAULT] for the same-side fault rule. [next]: the index in [DetectResult.rallies] of the
+ * row after it, or null.
+ */
+data class RemovedRow(
+    val start: Double = 0.0,
+    val end: Double = 0.0,
+    val prob: Double? = null,
+    val reason: String? = null,
+    val next: Int? = null,
+) {
+    companion object {
+        const val REASON_FAULT = "fault"
+    }
+}
+
+/**
+ * The match format of a run (result.json "format"): [chosen] is the format of the run settings (the choice of the
+ * user), [seen] the format that the video looks like (null: not known, for example with too few checked rows), [share]
+ * the share of the checked rows that looked like doubles, and [rows] the number of rows that the runner checked. The
+ * detection never changes the choice of the user.
+ */
+data class ResultFormat(
+    val chosen: String? = null,
+    val seen: String? = null,
+    val share: Double? = null,
+    val rows: Int? = null,
+) {
+    /** True when the video looks like the other format than the one that the user chose. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val mismatch: Boolean get() = seen != null && chosen != null && seen != chosen
 }

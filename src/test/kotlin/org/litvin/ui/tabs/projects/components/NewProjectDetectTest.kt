@@ -13,6 +13,8 @@ import kotlin.test.assertEquals
 import org.litvin.i18n.AppLanguage
 import org.litvin.i18n.I18n
 import org.litvin.i18n.Messages
+import org.litvin.i18n.tr
+import org.litvin.scoring.Sport
 import org.litvin.ui.tabs.points.detect.WizardFit
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -49,14 +51,67 @@ class NewProjectDetectTest {
     }
 
     @Test
-    fun `a match of several files has no detection`() = withVideos { a, b ->
+    fun `only tennis has Create and detect points, and it comes back with tennis`() = withVideos { video, _ ->
+        SwingUtilities.invokeAndWait {
+            val dialog = NewProjectDialog.build(NewProjectRequest("Final", video.path, offerDetection = true))
+            // The same window on a PC with no detection: the size to compare with
+            val none = NewProjectDialog.build(NewProjectRequest("Final", video.path))
+            try {
+                val button = dialog.find("new-project-create-detect") as AbstractButton
+                val tennis = dialog.size
+                snapshot(dialog, "new-project-tennis")
+                for (sport in Sport.entries.filter { it != Sport.TENNIS }) {
+                    listOf(dialog, none).forEach { (it.find("new-project-sport-${sport.ordinal}") as AbstractButton).doClick() }
+                    dialog.validate()
+                    assertFalse(button.isVisible, "$sport")
+                    assertTrue((dialog.find("new-project-create") as AbstractButton).isEnabled, "$sport")
+                    assertEquals(none.size, dialog.size, "$sport")
+                    val content = dialog.contentPane as Container
+                    assertEquals(emptyList(), WizardFit.fitProblems(content) + WizardFit.buttonsOutOfView(content), "$sport")
+                    // A click in code, as a key binding does it, starts no check of the video
+                    button.doClick()
+                    assertEquals(tr("projects.new.createDetect"), button.text, "$sport")
+                    snapshot(dialog, "new-project-${sport.name.lowercase()}")
+                    (dialog.find("new-project-sport-${Sport.TENNIS.ordinal}") as AbstractButton).doClick()
+                    dialog.validate()
+                    assertTrue(button.isVisible && button.isEnabled, "$sport")
+                    assertEquals(tennis, dialog.size, "tennis after $sport")
+                }
+            } finally {
+                dialog.dispose()
+                none.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `a window that opens with another sport has no Create and detect points until the user selects tennis`() = withVideos { video, _ ->
+        SwingUtilities.invokeAndWait {
+            val dialog = NewProjectDialog.build(NewProjectRequest("Final", video.path, sport = Sport.PADEL, offerDetection = true))
+            val none = NewProjectDialog.build(NewProjectRequest("Final", video.path, sport = Sport.PADEL))
+            try {
+                assertFalse(dialog.find("new-project-create-detect")!!.isVisible)
+                listOf(dialog, none).forEach { (it.find("new-project-sport-${Sport.TENNIS.ordinal}") as AbstractButton).doClick() }
+                assertTrue(dialog.find("new-project-create-detect")!!.isVisible)
+                // On a PC with no detection, tennis does not show it
+                assertFalse(none.find("new-project-create-detect")!!.isVisible)
+            } finally {
+                dialog.dispose()
+                none.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `a match of several files can use the detection too`() = withVideos { a, b ->
         SwingUtilities.invokeAndWait {
             val dialog = NewProjectDialog.build(
                 NewProjectRequest("Final", a.path, sourceVideoPaths = listOf(a.path, b.path), offerDetection = true),
             )
             try {
                 assertTrue((dialog.find("new-project-create") as AbstractButton).isEnabled)
-                assertFalse((dialog.find("new-project-create-detect") as AbstractButton).isEnabled)
+                // The release runner reads a match of several files (A197 item 29), so the button is on.
+                assertTrue((dialog.find("new-project-create-detect") as AbstractButton).isEnabled)
             } finally {
                 dialog.dispose()
             }

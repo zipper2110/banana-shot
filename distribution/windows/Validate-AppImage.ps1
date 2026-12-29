@@ -104,7 +104,8 @@ if ($moduleResult.ExitCode -ne 0) {
 }
 $modules = $moduleOutput | ForEach-Object { ($_ -split '@')[0].Trim() } | Where-Object { $_ }
 
-$requiredModules = @("jdk.crypto.mscapi", "java.net.http")
+# java.management and jdk.management: the RAM of the Detect computer check (SystemFacts).
+$requiredModules = @("jdk.crypto.mscapi", "java.net.http", "java.management", "jdk.management")
 # From JDK 22, the elliptic-curve algorithms are in java.base, and jdk.crypto.ec is deprecated for removal.
 if ($javaFeature -lt 22) {
     $requiredModules += "jdk.crypto.ec"
@@ -161,15 +162,128 @@ if ($analyticsValues.Count -eq 0) {
 # Runtime 1.32 stops the JVM in msvcp140.dll when the runtime loaded an older msvcp140.dll than 14.40 (JDK 22 has
 # 14.36). The JVM loads the msvcp140.dll of runtime\bin first.
 $nativesHome = Join-Path $AppHome "natives\windows-x64"
-foreach ($file in @("models\dinov2_s14_252x448.onnx", "models\rally_basedelta.json", "onnxruntime\onnxruntime.dll",
-        "onnxruntime\onnxruntime4j_jni.dll", "onnxruntime\onnxruntime_providers_shared.dll")) {
+# The model files are each file of roughModels in native-dependencies.json (the Rough level and the serve step).
+$modelsManifest = Get-Content -LiteralPath (Join-Path $repoRoot "distribution\windows\native-dependencies.json") -Raw | ConvertFrom-Json
+$modelFiles = @($modelsManifest.roughModels.files | ForEach-Object { "models\$($_.name)" })
+if ($modelFiles.Count -eq 0) { throw "The manifest has no roughModels files." }
+foreach ($file in $modelFiles + @("onnxruntime\onnxruntime.dll", "onnxruntime\onnxruntime4j_jni.dll",
+        "onnxruntime\onnxruntime_providers_shared.dll")) {
     if (-not (Test-Path -LiteralPath (Join-Path $nativesHome $file))) {
         throw "The app image has no natives\windows-x64\$file (the Rough level)."
     }
 }
+# B-85: the WebGPU plugin (the GPU of the detection). The 2 DLLs must be the pinned files, with the 2 license files.
+# The preview D3D12 folder of the wheel must not be there. The plugin needs ONNX Runtime minimumOnnxRuntime or later.
+$webGpu = $modelsManifest.onnxruntimeWebGpu
+if (-not $webGpu) { throw "The manifest has no onnxruntimeWebGpu entry." }
+$webGpuHome = Join-Path $nativesHome "onnxruntime-webgpu"
+foreach ($file in @("LICENSE", "ThirdPartyNotices.txt")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $webGpuHome $file))) {
+        throw "The app image has no natives\windows-x64\onnxruntime-webgpu\$file."
+    }
+}
+$webGpuFiles = @($webGpu.fileSha256.PSObject.Properties)
+if ($webGpuFiles.Count -ne 2) { throw "onnxruntimeWebGpu.fileSha256 must pin the 2 DLLs of the plugin." }
+foreach ($file in $webGpuFiles) {
+    $path = Join-Path $webGpuHome $file.Name
+    if (-not (Test-Path -LiteralPath $path)) { throw "The app image has no natives\windows-x64\onnxruntime-webgpu\$($file.Name)." }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+    if ($actual -ne $file.Value.ToLowerInvariant()) {
+        throw "natives\windows-x64\onnxruntime-webgpu\$($file.Name) is not the pinned file (SHA-256 $actual)."
+    }
+}
+if (Test-Path -LiteralPath (Join-Path $webGpuHome "D3D12")) {
+    throw "The app image must not have the preview D3D12 folder of the WebGPU plugin."
+}
+$ortInfo = (Get-Item -LiteralPath (Join-Path $nativesHome "onnxruntime\onnxruntime.dll")).VersionInfo
+$ortVersion = [version]::new($ortInfo.FileMajorPart, $ortInfo.FileMinorPart, $ortInfo.FileBuildPart)
+if ($ortVersion -lt [version]$webGpu.minimumOnnxRuntime) {
+    throw "ONNX Runtime $ortVersion is older than $($webGpu.minimumOnnxRuntime), the version that the WebGPU plugin needs."
+}
+
+# The DLLs that the detection loads must find each DLL that they import, in the image or in Windows itself. A DLL of
+# the Microsoft C++ runtime in System32 does not count: only a program that installed that runtime put it there (the
+# 2.0.0 image had no msvcp140_1.dll, and ONNX Runtime did not load on a PC without that runtime). The check reads the
+# import table and the delay-load import table of each DLL. A needed DLL counts as found:
+# - in the folder of the DLL, or in runtime\bin (the launcher searches it before System32);
+# - as an API set (api-ms-*, ext-ms-*), or as a file of System32 with the signature of Windows (the signer
+#   "CN=Microsoft Windows"). The product name is not used: Windows translates it. The C++ runtime files in System32
+#   have another signer ("Microsoft Windows Software Compatibility Publisher"), and their names never count.
+function Get-PeImports([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550) { throw "$Path is not a PE file." }
+    $sections = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $optional = $pe + 24
+    if ([BitConverter]::ToUInt16($bytes, $optional) -ne 0x20B) { throw "$Path is not a 64-bit PE file." }
+    $directories = $optional + 112
+    $table = $optional + [BitConverter]::ToUInt16($bytes, $pe + 20)
+    function Get-Offset([uint32]$Rva) {
+        for ($i = 0; $i -lt $sections; $i++) {
+            $s = $table + 40 * $i
+            $va = [BitConverter]::ToUInt32($bytes, $s + 12)
+            $size = [Math]::Max([BitConverter]::ToUInt32($bytes, $s + 8), [BitConverter]::ToUInt32($bytes, $s + 16))
+            if ($Rva -ge $va -and $Rva -lt $va + $size) { return $Rva - $va + [BitConverter]::ToUInt32($bytes, $s + 20) }
+        }
+        throw "$Path has an import address outside its sections."
+    }
+    function Get-Text([uint32]$Rva) {
+        $start = Get-Offset $Rva
+        $end = $start
+        while ($bytes[$end] -ne 0) { $end++ }
+        return [Text.Encoding]::ASCII.GetString($bytes, $start, $end - $start)
+    }
+    $names = [Collections.Generic.List[string]]::new()
+    # directory 1: the import table (20 bytes for each DLL, the name at +12); directory 13: the delay-load table
+    # (32 bytes for each DLL, the name at +4)
+    foreach ($entry in @(@(1, 20, 12), @(13, 32, 4))) {
+        $rva = [BitConverter]::ToUInt32($bytes, $directories + 8 * $entry[0])
+        if ($rva -eq 0) { continue }
+        $at = Get-Offset $rva
+        while ($true) {
+            $nameRva = [BitConverter]::ToUInt32($bytes, $at + $entry[2])
+            if ($nameRva -eq 0) { break }
+            $names.Add((Get-Text $nameRva))
+            $at += $entry[1]
+        }
+    }
+    return $names
+}
+$system32 = [Environment]::GetFolderPath("System")
+$windowsParts = @{}
+function Test-WindowsPart([string]$Name) {
+    if ($Name -match '^(api|ext)-ms-') { return $true }
+    if ($Name -match '^(msvcp|vcruntime|concrt|vccorlib|vcomp|mfc)\d') { return $false }
+    if (-not $windowsParts.ContainsKey($Name)) {
+        $file = Join-Path $system32 $Name
+        $signature = if (Test-Path -LiteralPath $file) { Get-AuthenticodeSignature -LiteralPath $file } else { $null }
+        $windowsParts[$Name] = $null -ne $signature -and $signature.Status -eq "Valid" -and
+            $signature.SignerCertificate.Subject -match '^CN=Microsoft Windows,'
+    }
+    return $windowsParts[$Name]
+}
+$runtimeBin = Join-Path $AppHome "runtime\bin"
+$detectionDlls = @(Get-ChildItem -LiteralPath $nativesHome -Directory | Where-Object { $_.Name -like "onnxruntime*" } |
+    ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Filter "*.dll" -File })
+$detectionDlls += @(Get-ChildItem -LiteralPath $runtimeBin -File | Where-Object { $_.Name -match '^(msvcp140|vcruntime140).*\.dll$' })
+$missing = [Collections.Generic.List[string]]::new()
+foreach ($dll in $detectionDlls) {
+    foreach ($name in Get-PeImports $dll.FullName) {
+        $found = (Test-Path -LiteralPath (Join-Path $dll.DirectoryName $name)) -or
+            (Test-Path -LiteralPath (Join-Path $runtimeBin $name)) -or (Test-WindowsPart $name)
+        if (-not $found) { $missing.Add("$($dll.Name) needs $name") }
+    }
+}
+if ($missing.Count -gt 0) {
+    throw "DLLs of the detection need files that are not in the image and not a part of Windows:`n  $($missing -join "`n  ")"
+}
+Write-Host "Imports: $($detectionDlls.Count) DLLs of the detection find each DLL that they need."
+
 $msvcp = Join-Path $AppHome "runtime\bin\msvcp140.dll"
 if (Test-Path -LiteralPath $msvcp) {
-    $msvcpVersion = [version](Get-Item -LiteralPath $msvcp).VersionInfo.FileVersion.Split(' ')[0]
+    # The numeric parts: the FileVersion text of a DLL can have more words after the number.
+    $msvcpInfo = (Get-Item -LiteralPath $msvcp).VersionInfo
+    $msvcpVersion = [version]::new($msvcpInfo.FileMajorPart, $msvcpInfo.FileMinorPart, $msvcpInfo.FileBuildPart, $msvcpInfo.FilePrivatePart)
     if ($msvcpVersion -lt [version]"14.40") {
         throw "The bundled runtime has msvcp140.dll $msvcpVersion. ONNX Runtime needs 14.40 or later: use a newer JDK build."
     }

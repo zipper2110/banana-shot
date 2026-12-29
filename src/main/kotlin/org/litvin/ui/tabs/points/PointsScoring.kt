@@ -1,13 +1,18 @@
 package org.litvin.ui.tabs.points
 
+import java.awt.Component
 import org.litvin.ui.commons.ErrorTexts
 import org.litvin.OverlaySpan
 import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
+import org.litvin.export.ExportPlanner
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkPlace
+import org.litvin.export.watermark.WatermarkPreview
+import org.litvin.points.CommentV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ClipKind
 import org.litvin.scoring.ClipOutcome
@@ -128,6 +133,12 @@ internal class PointsScoring(
     private val scoreSettingsEditor: ScoreSettingsEditor = ScoreSettingsDialog,
     /** Before the first Scoring rules of a project: the popup of an experimental sport, once for each sport. */
     private val onFirstScoreSettings: (Sport) -> Unit = {},
+    /** Override score: the dialog gives the new score, or null on Cancel. Tests give their own answer. */
+    private val overrideEditor: (Component, OverrideScoreInput) -> ScoreOverrideV1? = { parent, input -> OverrideScoreDialog.show(parent, input) },
+    /** The comments of the project. The watermark keeps away from a comment that stays in its corner (B-101). */
+    private val comments: () -> List<CommentV1> = { emptyList() },
+    /** The length of the source video, or null when it is not known. */
+    private val videoMs: () -> Long? = { null },
 ) {
     /**
      * The serve button and the outcome buttons, in the point bar under the video.
@@ -138,6 +149,7 @@ internal class PointsScoring(
         onNext = { onStep(+1) },
         onToggleFavorite = { selectedId?.let(onToggleFavorite) },
         onOutcome = {
+            hints.dismiss(HintId.POINTS_NO_WINNER)
             onScoreRequest(ScoreRequest.Winner(it))
             showScoringKeysHint()
         },
@@ -208,6 +220,23 @@ internal class PointsScoring(
     private var previewStyle: ScoreboardSettingsV1? = null
     private fun style(): ScoreboardSettingsV1 = previewStyle ?: score.scoreboard
 
+    /**
+     * The watermark on the video of this tab and of the review (B-101). A video has it when the detection made one of its
+     * points and the switch in the scoreboard settings is on.
+     */
+    val watermark = WatermarkPreview(::watermarkContent)
+
+    private fun watermarkContent(): WatermarkPreview.Content? {
+        if (!style().showWatermark || !WatermarkPlace.hasDetectedPoint(points)) return null
+        return WatermarkPreview.Content(
+            boards = spans,
+            settings = style(),
+            videoMs = videoMs(),
+            hasReplayBadge = points.any { point -> point.replays.any { it.showBadge } },
+            comments = { ExportPlanner.buildCommentOverlayTimeline(comments(), emptyList(), idleTrim = false) },
+        )
+    }
+
     private var projectDir: String? = null
 
     // The language of the texts in the video. The scoreboard on the video shows it (B-11 E5-T4).
@@ -270,6 +299,7 @@ internal class PointsScoring(
 
     // The scoreboard of the review window (A82): the span and the scene that it showed last.
     private var reviewSpan: OverlaySpan? = null
+    private var reviewStyle: ScoreboardSettingsV1? = null
     private var reviewScene: ScoreboardScene? = null
 
     /**
@@ -279,13 +309,15 @@ internal class PointsScoring(
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
         val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
-        if (span != reviewSpan) {
+        val style = style()
+        if (span != reviewSpan || style != reviewStyle) {
             reviewSpan = span
+            reviewStyle = style
             reviewScene = runCatching {
-                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style()) }
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style) }
             }.getOrNull()
         }
-        return reviewScene?.let { it to style() }
+        return reviewScene?.let { it to style }
     }
 
     /** The ASS events of the scoreboard in [area], or nothing when no point is selected. */
@@ -332,6 +364,7 @@ internal class PointsScoring(
      */
     fun onActivated() {
         showServeMarkHint()
+        EventQueue.invokeLater(::showNoWinnerHint)
         // Open the dialog after the tab is on the screen.
         EventQueue.invokeLater { if (isActive()) promptScoreSettings() }
     }
@@ -341,6 +374,7 @@ internal class PointsScoring(
         hints.hide(HintId.SCORE_SETTINGS)
         hints.hide(HintId.SCORING_KEYS)
         hints.hide(HintId.SERVE_MARK)
+        hints.hide(HintId.POINTS_NO_WINNER)
         KeyHint.entries.forEach { hints.hide(it.id) }
     }
 
@@ -411,7 +445,12 @@ internal class PointsScoring(
     /** True for a fault clip and a let clip in advanced mode. The timeline shows them dimmed (B-68). */
     fun isDimmedClip(pointId: String): Boolean = packRows.of(points, score).isDimmed(pointId)
 
-    /** The MATCH, SET or GAME badge, the serve mark and the after-match state of a point. */
+    /**
+     * The MATCH badge, the serve mark and the after-match state of a point. The user (2026-12-15, "Game rows on the
+     * Points tab"): the end of a game and the end of a set are game rows between the points ([listGameMarks]), as in the
+     * review window, so the row has no GAME or SET badge. The match point keeps its trophy: the game row after it is a
+     * set row and does not tell the end of the match.
+     */
     fun pointMarks(pointId: String): PointMarks? {
         val index = points.indexOfFirst { it.id == pointId }
         if (index < 0) return null
@@ -419,15 +458,7 @@ internal class PointsScoring(
         val state = states.getOrNull(index)
         val afterMatch = timeline?.stateBefore(index)?.matchEnded == true
         val matchPoint = state?.matchEnded == true && !afterMatch
-        // The match point also wins a set and a game, so it shows MATCH only. A point that wins the set shows SET only.
-        // The engine stores a table tennis game as a set: that point shows GAME, with the outline badge of a set.
-        val milestone = when {
-            matchPoint -> Milestone.MATCH to matchWinner(state)
-            state?.lastSetWonBy != null && score.sport.usesRallyScoring -> Milestone.RALLY_GAME to state.lastSetWonBy
-            state?.lastSetWonBy != null -> Milestone.SET to state.lastSetWonBy
-            state?.lastGameWonBy != null -> Milestone.GAME to state.lastGameWonBy
-            else -> null
-        }
+        val milestone = if (matchPoint) Milestone.MATCH to matchWinner(state) else null
         val server = when (score.serverMarks[pointId]) {
             Outcome.P1 -> 1
             Outcome.P2 -> 2
@@ -438,26 +469,12 @@ internal class PointsScoring(
         // A match that ends in a draw (a total points match) has no winner color.
         val milestoneColor = milestone?.second?.let(players::color) ?: Palette.FG
         return PointMarks(
-            milestone = milestone?.let { (kind, _) ->
-                DisplayFormats.upper(
-                    when (kind) {
-                        Milestone.MATCH -> tr("points.badge.match")
-                        Milestone.SET -> tr("points.badge.set")
-                        Milestone.GAME, Milestone.RALLY_GAME -> tr("points.badge.game")
-                    },
-                )
-            },
-            milestoneIsSet = milestone != null && milestone.first != Milestone.GAME,
+            milestone = milestone?.let { DisplayFormats.upper(tr("points.badge.match")) },
+            milestoneIsSet = milestone != null,
             milestoneColor = milestoneColor,
             milestoneOnColor = if (milestone != null) ScoringUi.onPlayer(milestoneColor) else Palette.BG,
-            milestoneTip = milestone?.let { (kind, player) ->
-                when {
-                    player == null -> tr("points.badge.match.draw.tooltip")
-                    kind == Milestone.MATCH -> tr("points.badge.match.tooltip", "name" to players.name(player))
-                    kind == Milestone.SET -> tr("points.badge.set.tooltip", "name" to players.name(player))
-                    kind == Milestone.RALLY_GAME -> tr("points.badge.game.tooltip", "name" to players.name(player))
-                    else -> tr("points.badge.game.tooltip", "name" to players.name(player))
-                }
+            milestoneTip = milestone?.let { (_, player) ->
+                if (player == null) tr("points.badge.match.draw.tooltip") else tr("points.badge.match.tooltip", "name" to players.name(player))
             }.orEmpty(),
             serveColor = server?.let(players::color),
             serveOnBadge = server?.let { ScoringUi.needsBadge(players.color(it)) } ?: false,
@@ -468,8 +485,8 @@ internal class PointsScoring(
         )
     }
 
-    /** [RALLY_GAME] is a table tennis game. It has the text of [GAME] and the outline badge of [SET]. */
-    private enum class Milestone { GAME, RALLY_GAME, SET, MATCH }
+    /** The badge at the right end of a point row: only the match point has one. */
+    private enum class Milestone { MATCH }
 
     /** The side that won the match, or null for a draw. The sets decide; without sets, the points decide. */
     private fun matchWinner(state: ScoringEngine.MatchState): Int? = when {
@@ -590,7 +607,7 @@ internal class PointsScoring(
         if (!score.isAdvanced || !ClipOutcomes.allows(point, outcome)) return
         if (ClipOutcomes.current(score, pointId) == ClipOutcomes.normalized(outcome)) return
         change { ClipOutcomes.apply(it, pointId, outcome) }
-        onPointJudged?.invoke(pointId)
+        judged(pointId)
     }
 
     /**
@@ -714,6 +731,17 @@ internal class PointsScoring(
         hints.show(HintId.SCORING_KEYS, controls.navigator, SCORING_KEYS_HINT, HintBalloon.Placement.LEFT)
     }
 
+    /**
+     * The author (2026-12-18): after a review of the detection, points have no winner yet. The balloon is under the
+     * winner buttons, so it does not cover the video.
+     */
+    private fun showNoWinnerHint() {
+        if (!isActive()) return
+        val reviewed = points.any { it.auto?.checked == true }
+        if (!reviewed || points.none { score.outcomes[it.id] == null }) return
+        hints.show(HintId.POINTS_NO_WINNER, controls.player1Button, tr("points.hint.noWinner"), HintBalloon.Placement.BELOW)
+    }
+
     /** When 3 points have a winner and no point has a serve mark: one mark gives the serve statistics. */
     private fun showServeMarkHint() {
         if (!isActive() || score.serverMarks.isNotEmpty()) return
@@ -730,6 +758,17 @@ internal class PointsScoring(
 
     /** S in the review window: the other side serves the clip with [pointId], as [switchServer] does. */
     fun switchServerOf(pointId: String) = switchServerAt(points.indexOfFirst { it.id == pointId })
+
+    /**
+     * A197 window check: [player] (1 or 2) serves the clip with [pointId] (the first-server question of the review).
+     * Unlike [switchServerOf], it does not toggle: before the first server mark the score has no server, and a toggle
+     * then always gave player 1. Nothing changes when the score already gives [player].
+     */
+    fun setServerOf(pointId: String, player: Int) {
+        val index = points.indexOfFirst { it.id == pointId }
+        if (index < 0 || timeline?.serverOfPoint?.getOrNull(index) == player) return
+        setServerAt(index, if (player == 2) Outcome.P2 else Outcome.P1)
+    }
 
     /**
      * Before the clip with [pointId] is deleted: its server mark goes to the next clip, with the server that the
@@ -766,10 +805,13 @@ internal class PointsScoring(
         return ServeSide.afterPoints(before.p1Pts + before.p2Pts)
     }
 
-    private fun switchServerAt(index: Int) {
+    private fun switchServerAt(index: Int) =
+        setServerAt(index, if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1)
+
+    /** [next] serves the clip at [index]; the user confirms when the change gives other points new winners. */
+    private fun setServerAt(index: Int, next: Outcome) {
         val point = points.getOrNull(index) ?: return
         if (!PointEndings.canScore(point, score)) return
-        val next = if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1
         val preview = runCatching { ServerChanges.preview(points, score, withServer(score, index, point, next)) }.getOrNull()
         if (preview != null) {
             val message = ServerChangeText.message(preview, players(), score.sport)
@@ -831,7 +873,7 @@ internal class PointsScoring(
                 runCatching { timelineOf(trial).statesAfterPoint.getOrNull(index)?.isTiebreak }.getOrNull() ?: state.isTiebreak
             },
         )
-        val result = OverrideScoreDialog.show(parent, input) ?: return
+        val result = overrideEditor(parent, input) ?: return
         change {
             val overrides = if (result.isEmpty()) it.scoreOverrides - point.id else it.scoreOverrides + (point.id to result)
             it.copy(scoreOverrides = overrides)
@@ -900,7 +942,7 @@ internal class PointsScoring(
             )
             ScoreboardSettingsDialog.show(
                 controls, score.scoreboard, sample, loadFrame, takeCreditRequest, videoLanguage = videoLanguage, timing = timing,
-                sport = score.sport,
+                sport = score.sport, watermarkCorner = watermark::corner,
             ) { preview ->
                 previewStyle = preview
                 // The start and the end settings change the spans, so the preview builds them again.
@@ -939,7 +981,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, point.id, outcome) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /** An ending key of advanced mode: the new winner and the new ending of the selected point (B-68). */
@@ -948,7 +990,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != choice.outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withEnding(it, point.id, choice) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /** The choice of an ending key that [server] can use: Z has one choice for each server (B-76). */
@@ -963,15 +1005,23 @@ internal class PointsScoring(
         val point = pointOf(pointId) ?: return
         if (PointEndings.isZeroLength(point) && !PointEndings.allowsZeroLength(ending)) return
         change { PointEndings.withServeEnding(it, point.id, ending) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /**
      * Reads score.json, applies [update], and writes the file, so that the other fields stay as they are. The winners
      * of the aces and the double faults then come from the details (B-68).
      */
-    /** Called after the user gave the clip with this id a winner or an ending (the review of a detection). */
+    /**
+     * Called after the user gave the clip with this id a winner or an ending on the Points tab: it ends the review of an
+     * automatic clip. Not while the review window shows ([reviewShown]): there only an accept reviews a point (the user,
+     * 2026-12-27).
+     */
     var onPointJudged: ((String) -> Unit)? = null
+
+    private fun judged(pointId: String) {
+        if (review == null) onPointJudged?.invoke(pointId)
+    }
 
     /** The names and the colors of the players now. */
     val scorePlayers: ScorePlayers get() = players()
@@ -1016,6 +1066,12 @@ internal class PointsScoring(
     /** The winner of the clip with [pointId] in the score file. */
     fun winnerOf(pointId: String): Outcome = score.outcomeOf(pointId)
 
+    /** A197: the outcome that the user set for the point, or null when it has none ([winnerOf] gives NONE then). */
+    fun outcomeSet(pointId: String): Outcome? = score.outcomes[pointId]
+
+    /** A197: true when a project is open, so that [setWinner] keeps the winner. */
+    val canRecordWinners: Boolean get() = projectDir != null
+
     /** The ids of the clips after which the score has one game more (or a new set). */
     fun gameEndIds(): Set<String> {
         val states = timeline ?: return emptySet()
@@ -1031,6 +1087,20 @@ internal class PointsScoring(
     /** The game ends and the set ends of the score, by clip id, for the points list of the review window ("Game markers"). */
     fun gameMarks(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Mark> =
         timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.of(points.map { point -> point.id }, it) }.orEmpty()
+
+    /**
+     * The game rows of the points list of the Points tab (the user, 2026-12-15, "Game rows on the Points tab"): the
+     * same rows as the review window ([gameMarks]). A table tennis game is an engine set with plain points, so its row is
+     * a game row ("Game · Dima 11–7"), not a set row.
+     */
+    fun listGameMarks(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Mark> {
+        val marks = gameMarks()
+        return if (score.rules.structure == org.litvin.scoring.MatchStructure.RALLY_GAMES) marks.mapValues { it.value.copy(set = null) } else marks
+    }
+
+    /** The name and the color of side 1 or 2, for the game rows of the points list. */
+    fun sideName(side: Int): String = players().name(side)
+    fun sideColor(side: Int): Color = players().color(side)
 
     /** The ids of the clips with a server that the user set (S), for the server check of the review window. */
     fun serverMarkIds(): Set<String> = score.serverMarks.keys
@@ -1048,7 +1118,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs || projectDir == null) return
         if (score.outcomeOf(pointId) != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, pointId, outcome) }
-        onPointJudged?.invoke(pointId)
+        judged(pointId)
     }
 
     /**
@@ -1326,7 +1396,7 @@ internal class PointsScoring(
 }
 
 /** The sport for the analytics. */
-private fun Sport.analyticsSport(): AnalyticsEvent.Sport = when (this) {
+internal fun Sport.analyticsSport(): AnalyticsEvent.Sport = when (this) {
     Sport.TENNIS -> AnalyticsEvent.Sport.TENNIS
     Sport.PADEL -> AnalyticsEvent.Sport.PADEL
     Sport.BEACH_TENNIS -> AnalyticsEvent.Sport.BEACH_TENNIS

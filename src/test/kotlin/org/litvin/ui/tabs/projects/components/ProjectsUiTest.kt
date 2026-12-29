@@ -36,6 +36,27 @@ class ProjectsUiTest {
     }
 
     @Test
+    fun aNameBreaksOnlyAfterASpaceOrAHyphenAndNeverInsideAWord() {
+        // The user (2026-12-18, a Mac): "VARONES-stream-720p 3" broke as "VARONES-stream-720" / "p 3"
+        val maxWidth = ProjectsUi.textWidth("VARONES-stream-720", font) + 1f
+
+        assertEquals(listOf("VARONES-stream-", "720p 3"), ProjectsUi.wrapWords("VARONES-stream-720p 3", font, maxWidth))
+        assertEquals(listOf("Match 2026", "final"), ProjectsUi.wrapWords("Match 2026 final", font, ProjectsUi.textWidth("Match 2026 fi", font)))
+    }
+
+    @Test
+    fun aNameWordLongerThanALineEndsWithAnEllipsisAndTheNextWordGoesOn() {
+        val maxWidth = ProjectsUi.textWidth("PXL_2026", font) + 1f
+
+        val lines = ProjectsUi.wrapWords("PXL_20260920_153210877 final", font, maxWidth)
+
+        assertEquals(2, lines.size, lines.toString())
+        assertTrue(lines[0].startsWith("PXL_") && lines[0].endsWith("…"), lines[0])
+        assertEquals("final", lines[1])
+        lines.forEach { assertTrue(ProjectsUi.textWidth(it, font) <= maxWidth, it) }
+    }
+
+    @Test
     fun aWordLongerThanALineBreaksAtAnyCharacter() {
         val maxWidth = ProjectsUi.textWidth("PXL_2026", font) + 1f
 

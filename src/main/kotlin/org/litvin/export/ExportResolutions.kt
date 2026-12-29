@@ -3,34 +3,55 @@ package org.litvin.export
 import org.litvin.media.SourceVideo
 import org.litvin.ToneRange
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
+
+/**
+ * The size of the source frames after the rotation tag, as the user sees them and as ffmpeg gives them to the filters.
+ * [quarterTurns] is the tag, in clockwise quarter turns from the stored picture to the turned one.
+ */
+data class TurnedSource(val resolution: ExportResolution, val quarterTurns: Int)
 
 object ExportResolutionProbe {
-    fun probe(sourcePath: String, ffprobeExecutable: String): ExportResolution? {
+    /** The size after the rotation tag: a phone video of 3840x2160 with a tag of 90 degrees has 2160x3840. */
+    fun probe(sourcePath: String, ffprobeExecutable: String): ExportResolution? =
+        probeTurned(sourcePath, ffprobeExecutable)?.resolution
+
+    fun probeTurned(sourcePath: String, ffprobeExecutable: String): TurnedSource? {
         return try {
             val process = ProcessBuilder(
                 ffprobeExecutable, "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "stream=width,height,sample_aspect_ratio", "-of", "csv=p=0", SourceVideo.of(sourcePath).firstFile,
+                "-show_entries", "stream=width,height,sample_aspect_ratio:stream_side_data=rotation", "-of", "csv=p=0", SourceVideo.of(sourcePath).firstFile,
             ).redirectErrorStream(true).start()
             if (!process.waitFor(5, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
                 return null
             }
             if (process.exitValue() != 0) return null
-            parse(process.inputStream.bufferedReader().use { it.readText() })
+            parseTurned(process.inputStream.bufferedReader().use { it.readText() })
         } catch (_: Throwable) {
             null
         }
     }
 
-    /** Parses the `csv=p=0` output of ffprobe, for example `720,486,40:33`. */
-    internal fun parse(output: String): ExportResolution? {
+    internal fun parse(output: String): ExportResolution? = parseTurned(output)?.resolution
+
+    /**
+     * Parses the `csv=p=0` output of ffprobe, for example `720,486,40:33`, or `3840,2160,1:1,-90` with a rotation tag.
+     * ffprobe gives the rotation counterclockwise: -90 is one clockwise quarter turn.
+     */
+    internal fun parseTurned(output: String): TurnedSource? {
         val fields = output.lineSequence().firstOrNull()?.trim()?.split(',') ?: return null
         val width = fields.getOrNull(0)?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val height = fields.getOrNull(1)?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
-        return ExportResolution(
-            ExportVideoOptions.resolutionLabel(width, height), width, height,
-            SampleAspect.parse(fields.getOrNull(2)),
-        )
+        val rotation = fields.drop(3).firstNotNullOfOrNull { it.trim().toDoubleOrNull() } ?: 0.0
+        val turns = Math.floorMod((-rotation / 90.0).roundToInt(), 4)
+        val aspect = SampleAspect.parse(fields.getOrNull(2))
+        val resolution = if (turns % 2 == 1) {
+            ExportResolution(ExportVideoOptions.resolutionLabel(height, width), height, width, SampleAspect(aspect.den, aspect.num))
+        } else {
+            ExportResolution(ExportVideoOptions.resolutionLabel(width, height), width, height, aspect)
+        }
+        return TurnedSource(resolution, turns)
     }
 }
 
@@ -70,13 +91,17 @@ object SourceToneRangeProbe {
 /**
  * Finds if the source has an audio stream. A camera or a screen recorder can write a video with no audio.
  * A failed probe returns true, so the export uses the source audio as before.
+ * A source of several files has audio when one of its files has audio ([SourceMix.silentFiles] has the others, B-100).
  */
 object SourceAudioProbe {
-    fun probe(sourcePath: String, ffprobeExecutable: String): Boolean {
+    fun probe(sourcePath: String, ffprobeExecutable: String): Boolean =
+        SourceVideo.of(sourcePath).files.any { probeFile(it, ffprobeExecutable) }
+
+    private fun probeFile(path: String, ffprobeExecutable: String): Boolean {
         return try {
             val process = ProcessBuilder(
                 ffprobeExecutable, "-v", "error", "-select_streams", "a",
-                "-show_entries", "stream=codec_type", "-of", "csv=p=0", SourceVideo.of(sourcePath).firstFile,
+                "-show_entries", "stream=codec_type", "-of", "csv=p=0", path,
             ).redirectErrorStream(true).start()
             if (!process.waitFor(5, TimeUnit.SECONDS)) {
                 process.destroyForcibly()

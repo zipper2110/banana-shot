@@ -5,6 +5,7 @@ import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoringEngine
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** The game and set ends of the review list (the user, 2026-12-10, gap-program.md "Game markers"). */
 class ReviewGameMarksTest {
@@ -47,10 +48,11 @@ class ReviewGameMarksTest {
         val outcomes = points.zip(winners).associate { (point, winner) -> point.id to winner }
         val places = ReviewGameMarks.places(points.map { it.id }, ScoringEngine.timeline(points, outcomes))
         assertEquals(ReviewGameMarks.Place(0), places["p0"])
-        assertEquals(ReviewGameMarks.Place(1), places["p4"])
-        assertEquals(ReviewGameMarks.Place(11), places["p47"])
+        assertEquals(ReviewGameMarks.Place(1, gameInSet = 1), places["p4"])
+        assertEquals(ReviewGameMarks.Place(11, gameInSet = 11), places["p47"])
         assertEquals(listOf(0, 1, 2), (48..50).map { places.getValue("p$it").tiebreakPoint })
         assertEquals(12, places.getValue("p48").game)
+        assertEquals(0 to 12, places.getValue("p48").let { it.set to it.gameInSet })      // A197 item 33
     }
 
     @Test
@@ -89,5 +91,155 @@ class ReviewGameMarksTest {
         assertEquals(marks, ReviewGameMarks.shown(ids, listOf(true, true, true, true), marks))
         assertEquals(mapOf("a" to marks["a"]), ReviewGameMarks.shown(ids, listOf(true, false, true, true), marks))
         assertEquals(emptyMap(), ReviewGameMarks.shown(ids, listOf(false, true, true, true), marks))
+    }
+
+    // ---- A197 item 32: the serve check of the score ----
+
+    private val near = ReviewGameMarks.Seen(true, ServeSide.DEUCE)
+    private val nearAd = ReviewGameMarks.Seen(true, ServeSide.AD)
+    private val far = ReviewGameMarks.Seen(false, ServeSide.DEUCE)
+
+    @Test
+    fun `the serve check marks the odd server end of a game against the majority, and the end across games never`() {
+        val ids = listOf("a", "b", "c", "d", "e", "f", "g")
+        val places = mapOf(
+            "a" to ReviewGameMarks.Place(0), "b" to ReviewGameMarks.Place(0), "c" to ReviewGameMarks.Place(0),
+            "d" to ReviewGameMarks.Place(0), "e" to ReviewGameMarks.Place(1), "f" to ReviewGameMarks.Place(2),
+            "g" to ReviewGameMarks.Place(2),
+        )
+        // Game 0: b is the odd one against all sure points of the game (a, c and d near); e: one point, no check;
+        // game 2: f near and g far, a tie: no warning (the user, 2026-12-17)
+        val seen = mapOf("a" to near, "b" to far, "c" to near, "d" to near, "e" to far, "f" to near, "g" to far)
+        val end = listOf(ReviewGameMarks.ServeProblem.END)
+        assertEquals(mapOf("b" to end), ReviewGameMarks.serveCheck(ids, seen, emptyMap(), places))
+        // The user's match (2026-12-17): a wrong far end at the first point of the game and the right near end after it.
+        // Only the first point gets the warning, not the right points after it.
+        val first = mapOf("a" to far, "b" to near, "c" to near, "d" to near)
+        assertEquals(mapOf("a" to end), ReviewGameMarks.serveCheck(ids.take(4), first, emptyMap(), places))
+        // A 1-1 tie: no warning
+        assertEquals(emptyMap(), ReviewGameMarks.serveCheck(ids.take(2), mapOf("a" to far, "b" to near), emptyMap(), places))
+    }
+
+    @Test
+    fun `the serve check has no end check in a tie-break, and a side check only where the score side is known`() {
+        val ids = listOf("a", "b", "c")
+        val places = mapOf(
+            "a" to ReviewGameMarks.Place(12, 0), "b" to ReviewGameMarks.Place(12, 1), "c" to ReviewGameMarks.Place(12, 2),
+        )
+        val seen = mapOf("a" to near, "b" to far, "c" to nearAd)
+        val sides = mapOf("a" to ServeSide.DEUCE, "b" to null, "c" to ServeSide.DEUCE)
+        // a agrees; b: the side of the score is not known; c: ad, but the score expects deuce
+        assertEquals(mapOf("c" to listOf(ReviewGameMarks.ServeProblem.SIDE)), ReviewGameMarks.serveCheck(ids, seen, sides, places))
+        assertEquals(emptyMap(), ReviewGameMarks.serveCheck(ids, emptyMap(), sides, places))
+    }
+
+    // ---- A197 item 33: the check across games ----
+
+    /** One sure point for each game of one set: the ids g0, g1…, the server of the score alternates from player 1. */
+    private fun gameIds(count: Int) = (0 until count).map { "g$it" }
+
+    private fun places(ids: List<String>) = ids.mapIndexed { i, id -> id to ReviewGameMarks.Place(i, gameInSet = i) }.toMap()
+
+    private fun servers(ids: List<String>) = ids.mapIndexed { i, id -> id to (if (i % 2 == 0) 1 else 2) }.toMap()
+
+    private fun seenNear(vararg near: Boolean) = near.mapIndexed { i, n -> "g$i" to ReviewGameMarks.Seen(n, ServeSide.DEUCE) }.toMap()
+
+    @Test
+    fun `the check across games is quiet when the players change ends after games 1, 3 and 5`() {
+        val ids = gameIds(6)
+        // Player 1 near in game 1; the server ends by the rules: near, near, far, far, near, near
+        val seen = seenNear(true, true, false, false, true, true)
+        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places(ids), "g0", 1))
+        // The same with player 2 as the first server at the far end
+        val farFirst = seenNear(false, false, true, true, false, false)
+        assertNull(ReviewGameMarks.endsCheck(ids, farFirst, servers(ids).mapValues { 3 - it.value }, places(ids), "g0", 2))
+    }
+
+    /** The score of the real games [real] (ids g0, g1…) without the games [missing]; [near]: the end of the server. */
+    private fun scoreOf(near: List<Boolean>, vararg missing: Int): Triple<List<String>, Map<String, ReviewGameMarks.Seen>, Map<String, ReviewGameMarks.Place>> {
+        val ids = near.indices.filter { it !in missing }.map { "g$it" }
+        val seen = ids.associateWith { ReviewGameMarks.Seen(near[it.drop(1).toInt()], ServeSide.DEUCE) }
+        return Triple(ids, seen, places(ids))
+    }
+
+    private fun stayedAt(id: String, game: Int) = ReviewGameMarks.Switch(id, game, changes = false)
+
+    @Test
+    fun `players that stop changing ends give one warning, then the check goes on with the ends kept (item 34)`() {
+        // The m1001 type: the players change ends after game 1 and then never again. The server end alternates from game 3.
+        val real = listOf(true, true, false, true, false, true, false, true)
+        val (ids, seen, places) = scoreOf(real)
+        assertEquals(ReviewGameMarks.EndsWarning("g3", standard = true), ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1))
+        val stayed = listOf(stayedAt("g3", 3))
+        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, stayed))
+        // A game that is missing in the score after the switch still gives a warning (the first game after it)
+        val (gone, goneSeen, gonePlaces) = scoreOf(real, 5)
+        assertEquals(
+            ReviewGameMarks.EndsWarning("g6", standard = false),
+            ReviewGameMarks.endsCheck(gone, goneSeen, servers(gone), gonePlaces, "g0", 1, stayed),
+        )
+    }
+
+    @Test
+    fun `players that change ends again after a switch get They changed ends here, and the rules again after it (item 34)`() {
+        // One missed change after game 3, then the changes of the rules again (after game 5, game 7)
+        val real = listOf(true, true, false, true, false, false, true, true)
+        val (ids, seen, places) = scoreOf(real)
+        val stayed = listOf(stayedAt("g3", 3))
+        assertEquals(ReviewGameMarks.EndsWarning("g5", standard = false), ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, stayed))
+        val changed = stayed + ReviewGameMarks.Switch("g5", 5, changes = true)
+        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, changed))
+        // A switch whose point is gone counts at its saved game
+        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1, listOf(stayedAt("x", 3), ReviewGameMarks.Switch("g5", 5, true))))
+    }
+
+    @Test
+    fun `the check across games uses the majority of the sure points of a game, so one wrong end gives no warning (Part B)`() {
+        // Games 0 to 2 by the rules (server ends near, near, far); 3 sure points in game 2
+        val ids = listOf("g0", "g1", "a", "b", "c")
+        val places = mapOf(
+            "g0" to ReviewGameMarks.Place(0, gameInSet = 0), "g1" to ReviewGameMarks.Place(1, gameInSet = 1),
+            "a" to ReviewGameMarks.Place(2, gameInSet = 2), "b" to ReviewGameMarks.Place(2, gameInSet = 2), "c" to ReviewGameMarks.Place(2, gameInSet = 2),
+        )
+        val servers = mapOf("g0" to 1, "g1" to 2, "a" to 1, "b" to 1, "c" to 1)
+        fun seen(a: Boolean, b: Boolean, c: Boolean) =
+            mapOf("g0" to true, "g1" to true, "a" to a, "b" to b, "c" to c).mapValues { ReviewGameMarks.Seen(it.value, ServeSide.DEUCE) }
+        // The first point of game 2 has a wrong end (the m1016 58:46 type): the other two agree with the rules
+        assertNull(ReviewGameMarks.endsCheck(ids, seen(true, false, false), servers, places, "g0", 1))
+        // Two of three points at the other end: the warning is at the first of them
+        assertEquals("b", ReviewGameMarks.endsCheck(ids, seen(false, true, true), servers, places, "g0", 1)?.point)
+        // A tie of two points: the first point decides
+        val two = ids - "c"
+        assertNull(ReviewGameMarks.endsCheck(two, seen(false, true, true), servers, places, "g0", 1))
+        assertEquals("a", ReviewGameMarks.endsCheck(two, seen(true, false, true), servers, places, "g0", 1)?.point)
+        // A switch follows the majority of its game, not a wrong end at its own point: the players changed ends after
+        // game 2 (not by the rules), and the user answers at the point a, whose seen end is wrong
+        val stayed = seen(false, true, true)
+        assertEquals("b", ReviewGameMarks.endsCheck(ids, stayed, servers, places, "g0", 1)?.point)
+        assertNull(ReviewGameMarks.endsCheck(ids, stayed, servers, places, "g0", 1, listOf(ReviewGameMarks.Switch("a", 2, changes = false))))
+    }
+
+    @Test
+    fun `the end of the first server comes from the majority of its game, so a wrong end at the answered point gives no warning`() {
+        // The user's match (2026-12-17): player 1 serves game 0 at the near end; the run saw the far end at the first
+        // point a (wrong) and the near end at b and c. After game 0 the players change ends: player 2 serves near.
+        val ids = listOf("a", "b", "c", "g1")
+        val places = mapOf(
+            "a" to ReviewGameMarks.Place(0, gameInSet = 0), "b" to ReviewGameMarks.Place(0, gameInSet = 0),
+            "c" to ReviewGameMarks.Place(0, gameInSet = 0), "g1" to ReviewGameMarks.Place(1, gameInSet = 1),
+        )
+        val servers = mapOf("a" to 1, "b" to 1, "c" to 1, "g1" to 2)
+        val seen = mapOf("a" to far, "b" to near, "c" to near, "g1" to near)
+        assertNull(ReviewGameMarks.endsCheck(ids, seen, servers, places, "a", 1))
+        // On a tie in the game of the answer, the end at the answered point decides, as before
+        val tie = mapOf("a" to far, "b" to near, "g1" to far)
+        assertNull(ReviewGameMarks.endsCheck(ids - "c", tie, servers, places, "a", 1))
+    }
+
+    @Test
+    fun `a game that is missing in the score gives a warning`() {
+        // The real games 0 to 4 by the rules; the score has no point of the real game 1
+        val (ids, seen, places) = scoreOf(listOf(true, true, false, false, true), 1)
+        assertEquals("g2", ReviewGameMarks.endsCheck(ids, seen, servers(ids), places, "g0", 1)?.point)
     }
 }

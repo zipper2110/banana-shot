@@ -15,13 +15,23 @@ import org.litvin.i18n.tr
 /**
  * The change points of a tab (B-47) and the playhead. The active change point is the last one at or before the
  * playhead, or -1 before the first one.
+ *
+ * [window] is the part of the video that the seek bar shows: the trim (the user, 2026-12-28), or null for the full
+ * video. The change points outside it stay, and the first one before the window still sets the values at the window
+ * start, so it can be the active change point. "Previous" and "Next" skip the change points outside the window, so
+ * that the playhead stays in it.
  */
-data class ChangePointsState(val times: List<Long> = emptyList(), val playheadMs: Long = 0L) {
+data class ChangePointsState(val times: List<Long> = emptyList(), val playheadMs: Long = 0L, val window: LongRange? = null) {
     val activeIndex: Int get() = times.indexOfLast { it <= playheadMs }
     val canAdd: Boolean get() = times.none { it == playheadMs }
     val canRemove: Boolean get() = activeIndex >= 0
-    val previousMs: Long? get() = times.lastOrNull { it < playheadMs }
-    val nextMs: Long? get() = times.firstOrNull { it > playheadMs }
+    val previousMs: Long? get() = times.lastOrNull { it < playheadMs && inWindow(it) }
+    val nextMs: Long? get() = times.firstOrNull { it > playheadMs && inWindow(it) }
+
+    /** True when the active change point is outside the [window]: the seek bar has no mark of it. */
+    val activeOutsideWindow: Boolean get() = activeIndex >= 0 && !inWindow(times[activeIndex])
+
+    private fun inWindow(ms: Long): Boolean = window == null || ms in window
 }
 
 /**
@@ -61,6 +71,9 @@ internal class ChangePointsCard private constructor(private val parts: Parts) :
         parts.status.text = when {
             times.isEmpty() -> tr("changePoints.none")
             index < 0 -> tr("changePoints.beforeFirst")
+            // The user must know which change point "Remove" removes, also when the seek bar has no mark of it.
+            state.activeOutsideWindow ->
+                tr("changePoints.current.outsideTrim", "number" to index + 1, "count" to times.size, "time" to format(times[index]))
             else -> tr("changePoints.current", "number" to index + 1, "count" to times.size, "time" to format(times[index]))
         }
         parts.status.foreground = if (index >= 0) Palette.YELLOW else Palette.FG_2

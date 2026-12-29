@@ -5,10 +5,13 @@ import org.litvin.export.comments.CommentAnimations
 import org.litvin.export.scoreboard.BoardPlacement
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
+import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkLine
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.scoring.Sport
 import org.litvin.stats.StatsCard
 import org.litvin.stats.StatsCardVideo
+import java.awt.geom.Rectangle2D
 import java.io.File
 import java.util.Locale
 import org.litvin.shared.util.BundledFonts
@@ -24,6 +27,9 @@ import org.litvin.shared.util.BundledFonts
 object AssOverlayWriter {
     /** Comment events use layers above all scoreboard layers. */
     private const val COMMENT_LAYER = 1000
+
+    /** The watermark is above the scoreboard and below the comments. */
+    private const val WATERMARK_LAYER = 900
 
     /**
      * Write an ASS file using the given video resolution and spans.
@@ -53,6 +59,7 @@ object AssOverlayWriter {
         outWidth: Int,
         outHeight: Int,
         settings: ScoreboardSettingsV1 = ScoreboardSettingsV1(),
+        watermark: List<WatermarkLine> = emptyList(),
     ) {
         val playResX = outWidth.coerceAtLeast(16)
         val playResY = outHeight.coerceAtLeast(16)
@@ -88,6 +95,7 @@ object AssOverlayWriter {
             }
 
             for (comment in commentSpans) w.commentEvents(comment, playResX, playResY)
+            w.watermarkEvents(watermark)
         }
     }
 
@@ -103,10 +111,19 @@ object AssOverlayWriter {
         width: Double,
         height: Double,
     ): List<String> {
-        val display = ScoreboardComponent.display(withStructuredState(span))
-        val scene = ScoreboardLayouts.scene(display, settings)
+        val scene = scene(span, settings)
         return ScoreboardAss.events(scene, ScoreboardAss.place(scene, settings, x, y, width, height))
     }
+
+    /** The area of the scoreboard of [span] in a frame of [width] x [height]. The watermark does not go there (B-101). */
+    fun scoreboardBox(span: OverlaySpan, settings: ScoreboardSettingsV1, width: Double, height: Double): Rectangle2D.Double {
+        val scene = scene(span, settings)
+        val place = ScoreboardAss.place(scene, settings, 0.0, 0.0, width, height)
+        return Rectangle2D.Double(place.x, place.y, scene.width * place.scale, scene.height * place.scale)
+    }
+
+    private fun scene(span: OverlaySpan, settings: ScoreboardSettingsV1): ScoreboardScene =
+        ScoreboardLayouts.scene(ScoreboardComponent.display(withStructuredState(span)), settings)
 
     /**
      * Writes the ASS file of the statistics card pass. The pass video starts at 0, so page i shows
@@ -139,9 +156,16 @@ object AssOverlayWriter {
 
     /**
      * Writes the ASS file of one play of a replay (B-50). The pass video starts at 0. The file has the comments of
-     * the replay part and the "REPLAY" badge, but no scoreboard (the board is hidden during a replay).
+     * the replay part, the "REPLAY" badge and the [watermark] of the video, but no scoreboard (the board is hidden
+     * during a replay).
      */
-    fun writeReplay(file: File, replay: org.litvin.export.ExportReplay, outWidth: Int, outHeight: Int) {
+    fun writeReplay(
+        file: File,
+        replay: org.litvin.export.ExportReplay,
+        outWidth: Int,
+        outHeight: Int,
+        watermark: List<WatermarkLine> = emptyList(),
+    ) {
         val playResX = outWidth.coerceAtLeast(16)
         val playResY = outHeight.coerceAtLeast(16)
         file.parentFile?.mkdirs()
@@ -155,6 +179,7 @@ object AssOverlayWriter {
             w.appendLine("[Events]")
             w.appendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
             for (comment in replay.comments) w.commentEvents(comment, playResX, playResY)
+            w.watermarkEvents(watermark)
             replay.badgeText?.let { badge ->
                 val end = toAssTs(replay.playMs)
                 org.litvin.export.ReplayBadgeAss.events(badge, playResX.toDouble(), playResY.toDouble()).forEachIndexed { index, text ->
@@ -270,6 +295,13 @@ object AssOverlayWriter {
             events.forEachIndexed { index, text ->
                 appendLine("Dialogue: ${COMMENT_LAYER + index},$start,$end,Comment,,0,0,0,,$text")
             }
+        }
+    }
+
+    /** The events of the watermark set all of their override tags, as the comment events do. */
+    private fun Appendable.watermarkEvents(lines: List<WatermarkLine>) {
+        for (line in lines) {
+            appendLine("Dialogue: ${WATERMARK_LAYER + line.layer},${toAssTs(line.startMs)},${toAssTs(line.endMs)},Comment,,0,0,0,,${line.text}")
         }
     }
 

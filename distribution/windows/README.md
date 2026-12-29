@@ -92,6 +92,13 @@ release. It gives the release steps in sequence. The open work is in
 [docs/backlog.md](../../docs/backlog.md).
 
 - Build on Windows x64 with Eclipse Temurin JDK 25 and the .NET SDK (for `vpk`).
+- The build computer needs the C++ tools of Visual Studio 2022 (version 14.40 or
+  later). `Build-AppImage.ps1` copies the C++ runtime files of the newest
+  `VC\Redist\MSVC\<version>\x64\Microsoft.VC14x.CRT` folder to `runtime\bin`
+  (or of the folder of `-VcRedistDirectory`). ONNX Runtime and the WebGPU plugin
+  need `msvcp140_1.dll` and `msvcp140_atomic_wait.dll`, which the JDK does not
+  have. `Validate-AppImage.ps1` stops when a DLL of the detection needs a file
+  that is not in the image and not a part of Windows.
 - Code signing: see "Code signing" below. A release must be signed. A dry run
   without the signing secrets builds unsigned files and shows a warning.
 - The repository variable `FEEDBACK_ENDPOINT` must be the URL of the feedback
@@ -214,3 +221,27 @@ Make a new natives release only when you change a pin in
 
 If the FFmpeg source collection fails, fix the cause and run the script again
 with `-Resume`. It keeps the stage archives of the failed run.
+
+### WebGPU plugin (B-85)
+
+The GPU of the detection on Windows uses the WebGPU plugin of ONNX Runtime
+(`onnxruntimeWebGpu` in `native-dependencies.json`, MIT). It has no
+corresponding source to publish. The wheel from PyPI is the only file of the
+release `natives-2026-12`, so a build does not depend on PyPI. The releases of
+this repository are immutable: GitHub does not permit a new file in a
+published release. Thus a new version of the plugin needs a new release:
+
+1. Download the new wheel from PyPI. Set `version`, `archiveName`,
+   `upstreamUrl`, `sha256` and `fileSha256` in `native-dependencies.json`.
+2. Make a pre-release with a new tag:
+
+   ```powershell
+   gh release create natives-YYYY-MM <wheel> --repo zipper2110/banana-shot --prerelease --latest=false --title "Natives YYYY-MM: WebGPU plugin"
+   ```
+3. Set `url` to the wheel in the new release.
+
+`Get-NativeDependencies.ps1` copies only the 2 DLLs and the 2 license files
+of the wheel to `natives\windows-x64\onnxruntime-webgpu`, and checks the
+SHA-256 of each DLL (`fileSha256`). `Validate-AppImage.ps1` checks the same
+files in the app image, and that the preview `D3D12` folder of the wheel is
+not there. Without the plugin files, the app uses the CPU.

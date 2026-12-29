@@ -65,11 +65,11 @@ internal object WizardTexts {
     val FULL_VIDEO get() = tr("detect.wiz.fullVideo")
     val FULL_VIDEO_TIP get() = tr("detect.wiz.fullVideo.tip")
     val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
-    val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
+    val NO_VIDEO get() = tr("detect.wiz.range.noVideo.lab")
     val WHAT get() = tr("detect.wiz.what")
     val CLIPS get() = tr("detect.wiz.clips")
-    val BEFORE get() = tr("detect.wiz.clips.before")
-    val AFTER get() = tr("detect.wiz.clips.after")
+    val BEFORE get() = tr("detect.wiz.clips.before.lab")
+    val AFTER get() = tr("detect.wiz.clips.after.lab")
     val START get() = tr("detect.wiz.start")
     val NO_RESULT get() = tr("detect.wiz.noResult")
     val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
@@ -107,7 +107,7 @@ internal object WizardTexts {
     /** The "Runs again" line: each step with its reason. */
     fun runsAgain(steps: List<Pair<DetectStage, PlanStage>>) =
         steps.joinToString(", ") { (step, stage) -> tr("detect.wiz.again.item", "step" to DetectTexts.stage(step), "reason" to againReason(stage)) }
-    fun stateStopped(stage: String?) = if (stage == null) tr("detect.wiz.state.notFinished") else tr("detect.wiz.state.stoppedDuring", "stage" to stage)
+    fun stateStopped(stage: String?) = if (stage == null) tr("detect.wiz.state.notFinished") else tr("detect.wiz.state.stoppedDuring.lab", "stage" to stage)
     fun stateFailed(stage: String?) = if (stage == null) tr("detect.wiz.state.failed") else tr("detect.wiz.state.failedDuring", "stage" to stage)
     fun doneSteps(done: Int, all: Int) = tr("detect.wiz.doneSteps", "done" to done, "all" to all)
     fun rallies(count: Int) = tr("detect.wiz.rallies", "count" to count)

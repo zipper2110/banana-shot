@@ -28,6 +28,8 @@ class AdvancedRunner(
     private val advancedAllowed: () -> Boolean,
     private val hasCuda: () -> Boolean = ::cudaDriver,
     private val now: () -> Long = System::currentTimeMillis,
+    /** The id of the model files of the Basic runner now ([OnnxRoughRunner.modelId]), or null when it is not known. */
+    private val modelId: () -> String? = { (basic as? org.litvin.autodetect.rough.OnnxRoughRunner)?.modelId },
 ) : DetectEngine {
     private val logger = KotlinLogging.logger {}
     private val listeners = CopyOnWriteArrayList<(DetectState) -> Unit>()
@@ -67,7 +69,7 @@ class AdvancedRunner(
         override fun addedSeconds(seconds: Double): Double = seconds * SCRIPT_SECONDS_PER_SECOND
 
         override fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean =
-            readyBasic(projectDir, video, settings, rangeMs) != null
+            readyBasic(projectDir, video, settings, rangeMs, modelId()) != null
     }
 
     /** The cards of the levels show only in the paid app (decision 2 of the plan). */
@@ -128,7 +130,7 @@ class AdvancedRunner(
         if (settings.level != DetectLevel.ADVANCED || !advancedAllowed() || script == null || offFor(1, settings.format) != null) {
             return startBasic { basic.start(projectDir, workName, video, settings.basic(), videoSeconds, rangeMs) }
         }
-        val ready = readyBasic(projectDir, video, settings, rangeMs)
+        val ready = readyBasic(projectDir, video, settings, rangeMs, modelId())
         val first = Run(projectDir, workName, video, settings, videoSeconds, rangeMs, Part.BASIC)
         if (ready != null) {
             logger.info { "Advanced run: the Basic result is ready (${ready.name})" }
@@ -154,8 +156,10 @@ class AdvancedRunner(
             r.projectDir, r.workName, r.video, r.settings.copy(level = DetectLevel.ADVANCED), r.videoSeconds, r.rangeMs, rows = r.basicResult,
         )
         if (!started) {
+            // The manager (2026-12-29): the Basic result of this run stays, as for a failed script part
+            logger.warn { "Advanced part did not start" }
             run = null
-            publish(DetectState.Failed(r.projectDir, "The lab detection is busy with another run.", null, listOf(r.video)))
+            publish(keptOrFailed(r, SCRIPT_NOT_STARTED))
         }
         return started
     }
@@ -232,13 +236,22 @@ class AdvancedRunner(
                     publish(state)
                 } else {
                     logger.warn { "Advanced part failed: ${state.message}" }
-                    val kept = runCatching { keepBasic(r.projectDir, basicResult, state.message) }
-                        .onFailure { logger.warn(it) { "Basic result not kept" } }.getOrNull()
-                    publish(kept?.let { DetectState.Finished(r.projectDir, it) } ?: state)
+                    publish(keptOrFailed(r, state.message, state))
                 }
             }
             DetectState.Idle -> Unit
         }
+    }
+
+    /**
+     * The end of an Advanced run whose script part failed with [message]: the Basic result with the warning, or [failed]
+     * when the Basic result cannot be kept.
+     */
+    private fun keptOrFailed(r: Run, message: String, failed: DetectState = DetectState.Failed(r.projectDir, message, null, listOf(r.video))): DetectState {
+        val basicResult = r.basicResult?.takeIf { it.isFile } ?: return failed
+        val kept = runCatching { keepBasic(r.projectDir, basicResult, message) }
+            .onFailure { logger.warn(it) { "Basic result not kept" } }.getOrNull()
+        return kept?.let { DetectState.Finished(r.projectDir, it) } ?: failed
     }
 
     private fun publish(state: DetectState, keep: Boolean = true) {
@@ -255,6 +268,9 @@ class AdvancedRunner(
          * 103 min for each hour of match, way B with the ball stage on the full range).
          */
         const val SCRIPT_SECONDS_PER_SECOND = 103.0 / 60.0
+
+        /** The message of an Advanced part that did not start (the lab runner had another run). */
+        internal const val SCRIPT_NOT_STARTED = "the lab detection did not start"
 
         /** The warning of a result whose advanced part failed: the result has the Basic clips only. */
         const val ADVANCED_FAILED_WARNING = "advanced part failed:"
@@ -280,24 +296,32 @@ class AdvancedRunner(
 
         /**
          * The newest Basic result in [projectDir] for [video], [rangeMs] and the [settings] that change the clips (the deep
-         * search and the format), or null. Only a result of the released runner counts, not one of the lab script. The
+         * search and the format), made by the detection of the app now ([isReadyBasic]: [modelId] and more), or null. Only a result of the released runner counts, not one of the lab script. The
          * runner writes the range in whole seconds, so a range within 1 s is the same.
          */
-        fun readyBasic(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): File? {
+        fun readyBasic(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?, modelId: String?): File? {
+            // The manager (2026-12-29): only a result of the detection of the app now; with no model id, no result is ready
+            if (modelId == null) return null
             val files = File(projectDir, DetectImport.FOLDER)
                 .listFiles { f -> f.isFile && f.name.startsWith("result-") && f.name.endsWith(".json") }
                 ?.sortedByDescending { it.name }.orEmpty()
             if (files.isEmpty()) return null
             val id = runCatching { VideoIdentity.of(video) }.getOrNull() ?: return null
-            return files.firstOrNull { file -> runCatching { isReadyBasic(read(file), id, settings, rangeMs) }.getOrDefault(false) }
+            return files.firstOrNull { file -> runCatching { isReadyBasic(read(file), id, settings, rangeMs, modelId) }.getOrDefault(false) }
         }
 
         @Suppress("UNCHECKED_CAST")
         private fun read(file: File): Map<String, Any?> = DetectJson.mapper.readValue(file, Map::class.java) as Map<String, Any?>
 
         @Suppress("UNCHECKED_CAST")
-        internal fun isReadyBasic(json: Map<String, Any?>, videoId: String, settings: DetectSettings, rangeMs: LongRange?): Boolean {
+        internal fun isReadyBasic(json: Map<String, Any?>, videoId: String, settings: DetectSettings, rangeMs: LongRange?, modelId: String): Boolean {
             val runSettings = json["settings"] as? Map<String, Any?> ?: return false
+            // The detection that made it: the same contract version, engine, rally model and model files as the app now.
+            // A missing field: an older app, so the result is not ready.
+            if (json["version"] != DetectResult.CONTRACT_VERSION) return false
+            if (json["engine"] != org.litvin.autodetect.rough.OnnxRoughRunner.ENGINE) return false
+            if (json["rallyModel"] != org.litvin.autodetect.rough.OnnxRoughRunner.RALLY_MODEL) return false
+            if (json["model"] != modelId) return false
             if (json["machine"] != "app" || json.containsKey("rowsFrom") || runSettings["level"] != DetectLevel.BASIC.code) return false
             if (json["videoId"] != videoId) return false
             if ((json["warnings"] as? List<*>)?.any { it.toString().startsWith(ADVANCED_FAILED_WARNING) } == true) return false

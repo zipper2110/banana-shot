@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 /** Step 4 of the advanced detection plan (auto-detect): the parts of [AdvancedRunner] with no run. Made-up results only. */
 class AdvancedRunnerTest {
     private val id = "abc123"
+    private val model = "0123456789ab"
 
     private fun basicJson(
         range: List<Double>? = listOf(10.0, 3610.0),
@@ -19,37 +20,52 @@ class AdvancedRunnerTest {
         deep: Boolean = false,
         extra: Map<String, Any?> = emptyMap(),
     ): Map<String, Any?> = linkedMapOf<String, Any?>(
+        "version" to DetectResult.CONTRACT_VERSION,
         "videoId" to id,
         "machine" to "app",
+        "engine" to org.litvin.autodetect.rough.OnnxRoughRunner.ENGINE,
+        "rallyModel" to org.litvin.autodetect.rough.OnnxRoughRunner.RALLY_MODEL,
+        "model" to model,
         "settings" to mapOf("ballPass" to false, "level" to level, "format" to format),
         "range" to range,
     ) + (if (deep) mapOf("deepSearch" to mapOf("gaps" to 0)) else emptyMap()) + extra
 
-    private val settings = DetectSettings(level = DetectLevel.ADVANCED)
+    private val settings = DetectSettings(level = DetectLevel.ADVANCED, deepSearch = false)
     private val rangeMs = 10_000L..3_610_000L
 
     @Test
     fun `a Basic result of the same video, range, format and deep search is ready`() {
-        assertTrue(AdvancedRunner.isReadyBasic(basicJson(), id, settings, rangeMs))
+        assertTrue(AdvancedRunner.isReadyBasic(basicJson(), id, settings, rangeMs, model))
         // the runner writes whole seconds
-        assertTrue(AdvancedRunner.isReadyBasic(basicJson(), id, settings, 10_400L..3_609_600L))
-        assertTrue(AdvancedRunner.isReadyBasic(basicJson(range = null), id, settings, null))
-        assertTrue(AdvancedRunner.isReadyBasic(basicJson(deep = true), id, settings.copy(deepSearch = true), rangeMs))
+        assertTrue(AdvancedRunner.isReadyBasic(basicJson(), id, settings, 10_400L..3_609_600L, model))
+        assertTrue(AdvancedRunner.isReadyBasic(basicJson(range = null), id, settings, null, model))
+        assertTrue(AdvancedRunner.isReadyBasic(basicJson(deep = true), id, settings.copy(deepSearch = true), rangeMs, model))
     }
 
     @Test
     fun `another video, range, format, deep search, level or a lab result is not ready`() {
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), "other", settings, rangeMs))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), id, settings, 20_000L..3_610_000L))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(range = null), id, settings, rangeMs))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(format = "doubles"), id, settings, rangeMs))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), id, settings.copy(deepSearch = true), rangeMs))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(level = DetectLevel.ADVANCED.code), id, settings, rangeMs))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("rowsFrom" to "x")), id, settings, rangeMs))
-        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("machine" to "lab")), id, settings, rangeMs))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), "other", settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), id, settings, 20_000L..3_610_000L, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(range = null), id, settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(format = "doubles"), id, settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), id, settings.copy(deepSearch = true), rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(level = DetectLevel.ADVANCED.code), id, settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("rowsFrom" to "x")), id, settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("machine" to "lab")), id, settings, rangeMs, model))
         assertFalse(AdvancedRunner.isReadyBasic(
-            basicJson(extra = mapOf("warnings" to listOf("${AdvancedRunner.ADVANCED_FAILED_WARNING} no court"))), id, settings, rangeMs,
+            basicJson(extra = mapOf("warnings" to listOf("${AdvancedRunner.ADVANCED_FAILED_WARNING} no court"))), id, settings, rangeMs, model,
         ))
+    }
+
+    @Test
+    fun `a result of an older detection is not ready - another model, engine, rally model or version, or a missing field`() {
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(), id, settings, rangeMs, "another-model"))
+        listOf("model", "engine", "rallyModel", "version").forEach { key ->
+            assertFalse(AdvancedRunner.isReadyBasic(basicJson() - key, id, settings, rangeMs, model), "no $key")
+        }
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("engine" to "onnx-rough-0")), id, settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("rallyModel" to "old")), id, settings, rangeMs, model))
+        assertFalse(AdvancedRunner.isReadyBasic(basicJson(extra = mapOf("version" to 1)), id, settings, rangeMs, model))
     }
 
     @Test
@@ -87,7 +103,7 @@ class AdvancedRunnerTest {
     fun `no result file, no ready Basic result`() {
         val root = Files.createTempDirectory("advanced-runner").toFile()
         try {
-            assertNull(AdvancedRunner.readyBasic(root, File(root, "v.mp4"), settings, rangeMs))
+            assertNull(AdvancedRunner.readyBasic(root, File(root, "v.mp4"), settings, rangeMs, model))
         } finally {
             root.deleteRecursively()
         }

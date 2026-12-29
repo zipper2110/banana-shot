@@ -558,7 +558,7 @@ internal class ReviewWindow(
         tr("detect.review.delete"),
         Material2AL.DELETE_OUTLINE,
         "review-delete",
-        tr("detect.review.deleteTip"),
+        tr("detect.review.deleteTip.lab"),
         UiButton.Kind.DANGER,
         listOf("Del"),
     ) { deleteSelected() }
@@ -566,7 +566,7 @@ internal class ReviewWindow(
         tr("detect.review.add"),
         Material2AL.ADD,
         "review-add",
-        tr("detect.review.addTip"),
+        tr("detect.review.addTip.lab"),
         keys = listOf("N"),
     ) { addAfterSelected() }
     private val gapButton = button(
@@ -1438,7 +1438,7 @@ internal class ReviewWindow(
         selectedId = next?.id
         reload()
         next?.let { select(it.id, play = false) }
-        say(tr("detect.review.deleted", "number" to index + 1))
+        say(tr("detect.review.deleted.lab", "number" to index + 1))
     }
 
     /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
@@ -1498,7 +1498,7 @@ internal class ReviewWindow(
         playedGapBefore = null
         reload()
         select(id, play = true)
-        say(tr("detect.review.added"))
+        say(tr("detect.review.added.lab"))
     }
 
     /** A step that Ctrl+Z undoes. */
@@ -1977,7 +1977,7 @@ internal class ReviewWindow(
     private fun placeText(place: ReviewServerPlaces.Place): String {
         val text = when (place.kind) {
             ReviewServerPlaces.Kind.MID_GAME -> tr(
-                "review.server.midGame", "point" to place.index + 1, "game" to place.game,
+                "review.server.midGame.lab", "point" to place.index + 1, "game" to place.game,
                 "from" to (place.from?.let(host.players::name) ?: "?"), "to" to (place.to?.let(host.players::name) ?: "?"),
             )
             ReviewServerPlaces.Kind.FLIPPED -> tr("review.server.flipped", "point" to place.index + 1, "game" to place.game)

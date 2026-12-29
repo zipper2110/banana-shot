@@ -1731,3 +1731,42 @@ warning).
   event of mpv confirms it.
 - Done when: the icon changes at once on `ui-smoke.mp4`, on Windows and on
   the Mac.
+
+### B-111 Blur areas of the video
+
+- The author, 2026-12-29: blur some areas of the video, for example a person
+  who does not want to be in the video, or an advertisement. A gentle blur
+  does not change the experience of the match, and it makes it easier for
+  people to post the video.
+- The user draws an area on the picture, and the app blurs it. More than one
+  area is possible. The app does not change the original file.
+- The blur must be in each picture that leaves the app: the export, the
+  replays, the separate videos of the points, and the thumbnail. The preview
+  shows the same blur. An area that is blurred in the preview but not in the
+  export is a privacy fault.
+- An area belongs to the video picture, not to the screen. It stays on its
+  place in the scene when the user changes the zoom, the position or the
+  rotation (`CropGeometryMath`).
+- The scoreboard, the comments and the watermark are above the blur.
+- For a person, the blur must be strong enough that nobody can recognize the
+  person. For an advertisement, a gentle blur is sufficient.
+- First step (proposal): areas that do not move. They are sufficient for a
+  banner on a fence or a person on a bench with a fixed camera. An area that
+  follows a person who walks needs tracking, and that is a later step.
+- Open, for the options for the author:
+  - The place: a new step next to Colors and Transform, or a part of
+    Transform.
+  - The shape: rectangle, ellipse, or both. A soft edge, and a slider for the
+    strength.
+  - The time: the full video, or a start and an end for each area. The change
+    points of Colors and Transform can be a model, also when the camera moves.
+  - A player in front of a blurred area becomes blurred too. Decide if the
+    app only warns about this, or keeps the players sharp (this needs the
+    outline of the players).
+  - Free or paid version.
+- Not checked: the effect of the blur on the export time.
+- Related: B-107 (Transform tab), B-93 and B-94 (they also change only a part
+  of the picture, in the preview and in the export).
+- Done when: the user blurs an advertisement and a person at the side of the
+  court, and the two are blurred in the preview, in the export and in the
+  thumbnail, also after a change of the crop.

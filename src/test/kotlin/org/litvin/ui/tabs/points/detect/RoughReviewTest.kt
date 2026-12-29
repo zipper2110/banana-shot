@@ -134,6 +134,15 @@ class RoughReviewTest {
         override fun markChecked(pointIds: Collection<String>) {
             list = list.map { if (it.id in pointIds && it.auto != null) it.copy(auto = it.auto.copy(checked = true)) else it }
         }
+        /** Step 5, part 2: the point ids of each "Swap players"; the fake swaps the near player of the marks. */
+        val swaps = mutableListOf<Set<String>>()
+        override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
+            swaps += pointIds
+            list = list.map { p ->
+                val near = p.auto?.nearPlayer ?: nearFallback[p.id]
+                if (p.id in pointIds && p.auto != null && near != null) p.copy(auto = p.auto.copy(nearPlayer = 3 - near)) else p
+            }
+        }
         override fun warnings() = warningList
         override fun overlayLayers() = layers
         override fun setOverlayLayers(layers: Set<String>) {
@@ -1914,8 +1923,12 @@ class RoughReviewTest {
                 PointV1(id = "d", startMs = 70_000, endMs = 80_000),
             )
             val rallies = listOf(
-                org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3),
-                org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1),
+                org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3, p1Near = true),
+                // a 2nd serve: the detection saw a fault before the start
+                org.litvin.autodetect.DetectedRally(
+                    start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1, p1Near = true,
+                    fault = org.litvin.autodetect.DetectedFault(t = 27.0),
+                ),
                 org.litvin.autodetect.DetectedRally(start = 50.0, end = 60.0, winner = "P1", confidence = 0.99, confidentLevel = 4),
             )
             val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
@@ -1978,11 +1991,39 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `step 5 - an Advanced point shows the near end, the detected winner and 2nd serve, and Swap players changes the near end`() {
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(listOf(tr("detect.review.near", "name" to "Anna"),
+                    tr("detect.review.detected", "name" to "Anna", "sure" to tr("detect.review.detected.likely"))), window.advancedLineForTest)
+                assertTrue(tr("points.serve.second") !in window.chipTextsForTest)
+                window.selectPoint("b")
+                assertEquals(tr("detect.review.detected", "name" to "Bea", "sure" to tr("detect.review.detected.notSure")),
+                    window.advancedLineForTest?.get(1))
+                assertTrue(tr("points.serve.second") in window.chipTextsForTest)
+                window.selectPoint("d")                                                  // no detection: no line
+                assertEquals(null, window.advancedLineForTest)
+                window.selectPoint("a")
+                window.swapPlayers(SwapScope.FROM_POINT)
+                // the points of the result from "a" on; "d" is not of the result
+                assertEquals(listOf(setOf("a", "b", "c")), host.swaps)
+                // the near end and the detected winner follow the swap
+                assertEquals(listOf(tr("detect.review.near", "name" to "Bea"),
+                    tr("detect.review.detected", "name" to "Bea", "sure" to tr("detect.review.detected.likely"))), window.advancedLineForTest)
+            }
+        }
+    }
+
+    @Test
     fun `step 5 - a Basic result in the paid app, and the free app, show the review of 2_1_0 and keep the advanced data`() {
         advancedProject("basic") { dir, points ->
             advancedReview(points, dir, paid = true) {
                 assertEquals(listOf<AdvancedReview.Sure?>(null, null, null, null), window.rowSure)
                 assertEquals(null, window.notSureText)
+                window.selectPoint("b")
+                assertEquals(null, window.advancedLineForTest)
+                assertTrue(tr("points.serve.second") !in window.chipTextsForTest)
             }
         }
         advancedProject("advanced") { dir, points ->
@@ -1990,6 +2031,8 @@ class RoughReviewTest {
             val before = folder.listFiles()!!.filter { it.name.startsWith("result-") || it.name.startsWith("import-") }.associate { it.name to it.readBytes().toList() }
             advancedReview(points, dir, paid = false) {
                 assertEquals(listOf<AdvancedReview.Sure?>(null, null, null, null), window.rowSure)
+                window.selectPoint("a")
+                assertEquals(null, window.advancedLineForTest)
                 assertEquals(null, window.notSureText)
                 window.toggleNotSure()                                                   // nothing to filter
                 assertEquals(false, window.notSureOnly)

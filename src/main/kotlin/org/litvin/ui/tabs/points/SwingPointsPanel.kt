@@ -403,6 +403,13 @@ class SwingPointsPanel internal constructor(
             reviewLooked += pointIds.size
         }
 
+        // Step 5 of the advanced plan: "Swap players" of the review, as in the lab review (PointsReviewLab)
+        override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
+            scoring.setPoints(dispatcher.getCompletedPoints())
+            scoring.swapWinners(pointIds)
+            dispatcher.swapNearPlayers(pointIds, nearFallback)
+        }
+
         override fun warnings() = detectWarnings
 
         override fun overlayLayers() = detect?.prefs?.loadOverlayLayers() ?: emptySet()

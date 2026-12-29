@@ -198,20 +198,6 @@ internal enum class ReviewTab {
         }
 }
 
-/** Which automatic points "Swap players" changes. */
-internal enum class SwapScope {
-    POINT,
-    FROM_POINT,
-    ALL;
-
-    val text: String
-        get() = when (this) {
-            POINT -> tr("detect.review.swap.point")
-            FROM_POINT -> tr("detect.review.swap.fromPoint")
-            ALL -> tr("detect.review.swap.all")
-        }
-}
-
 /**
  * The review window of the automatic points (decisions 21 to 26 of docs/auto-analysis/app-integration.md): a window
  * that is not modal, with its own player, as the replay editor is. The user plays each point, corrects its winner and

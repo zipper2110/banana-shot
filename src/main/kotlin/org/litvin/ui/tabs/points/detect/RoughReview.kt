@@ -689,6 +689,38 @@ internal class RoughReview(
         add(notSureChip)
     }
 
+    /** Step 5, part 2: the player at the near end of an Advanced point. */
+    private val nearLabel = FullTextLabel().apply {
+        name = "review-near"
+        font = UiKit.font(12.5f)
+        foreground = Palette.FG
+        iconTextGap = 6
+        toolTipText = tr("detect.review.nearTip")
+    }
+
+    /** Step 5, part 2: "Swap players" with a menu: this point, this point and the next points, or all. */
+    private val swapButton = button(
+        tr("detect.review.swapPlayers"), Material2MZ.SWAP_VERT, "review-swap", tr("detect.review.swapPlayersTip"),
+    ) { showSwapMenu() }
+
+    /** Step 5, part 2: the winner that the detection found, with the "sure" bars and "likely" or "not sure". */
+    private val detectedLabel = FullTextLabel().apply {
+        name = "review-detected"
+        font = UiKit.font(12.5f)
+        foreground = Palette.FG_2
+        iconTextGap = 6
+    }
+
+    /** Step 5, part 2: the line over the winner buttons; it shows only for a point of an Advanced result. */
+    private val advancedLine = ChipLine().apply {
+        name = "review-advanced-line"
+        border = BorderFactory.createEmptyBorder(6, 16, 0, 16)
+        add(nearLabel)
+        add(swapButton)
+        add(detectedLabel)
+        isVisible = false
+    }
+
     /** Shows only the open points with a winner that is not sure, or all rows again (the count above the list). */
     internal fun toggleNotSure() {
         notSureOnly = !notSureOnly && notSureCount > 0
@@ -938,7 +970,12 @@ internal class RoughReview(
                 isOpaque = false
                 add(JPanel(BorderLayout()).apply {
                     isOpaque = false
-                    markup?.let { add(it.panel, BorderLayout.NORTH) }       // A197 item 17: above the point bar
+                    // Step 5, part 2: the line of an Advanced point over the markup; A197 item 17: the markup above the point bar
+                    add(JPanel(BorderLayout()).apply {
+                        isOpaque = false
+                        add(advancedLine, BorderLayout.NORTH)
+                        markup?.let { add(it.panel, BorderLayout.CENTER) }
+                    }, BorderLayout.NORTH)
                     add(controls, BorderLayout.CENTER)
                     add(playbackBar, BorderLayout.SOUTH)
                 }, BorderLayout.CENTER)
@@ -1633,6 +1670,7 @@ internal class RoughReview(
         // pick on a row that can become a point makes it one ([pickOnRow])
         val markupId = if (onRow) null else point?.id
         if (markup != null && markup.pointId != markupId) markup.pointId = markupId
+        refreshAdvancedLine(points.firstOrNull { it.id == markupId }.takeIf { gapItem == null })
         markup?.pickable = onRow && pickRow() != null
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         // S2 (option B): the tag on the video: the point and its place in the list, or the kind of the row to check
@@ -1650,6 +1688,9 @@ internal class RoughReview(
                     else -> null
                 },
                 side?.takeIf { gapItem == null }?.let { VideoChip(it.chipLabel, VideoChip.Kind.SIDE) },
+                // Step 5, part 2 (A82): the point comes after a serve fault that the detection saw
+                point?.takeIf { gapItem == null && ReviewEventText.secondServe(advancedRally(it.id)) }
+                    ?.let { VideoChip(tr("points.serve.second"), VideoChip.Kind.SIDE) },
             ),
         )
         val warning = point?.let { gameWarnings[it.id] }
@@ -1684,6 +1725,73 @@ internal class RoughReview(
         hintRows = gapCount
         hintsLater()
     }
+
+    /**
+     * Step 5, part 2: the line of an Advanced point ([advancedLine]): the near end with "Swap players", and the detected
+     * winner. It hides for a point with no advanced data, and for a row to check.
+     */
+    private fun refreshAdvancedLine(point: PointV1?) {
+        val detection = point?.let { detections[it.id] }
+        val rally = point?.let { advancedRally(it.id) }
+        val shown = point != null && detection != null && rally != null
+        if (advancedLine.isVisible != shown) {
+            advancedLine.isVisible = shown
+            advancedLine.revalidate()
+        }
+        if (!shown) return
+        val near = AdvancedReview.nearPlayer(point!!, detection!!)
+        nearLabel.text = near?.let { tr("detect.review.near", "name" to host.players.name(it)) } ?: tr("detect.review.nearUnknown")
+        nearLabel.icon = near?.let { AdvancedReview.PlayerDot(host.players.color(it)) }
+        swapButton.isEnabled = points.any { it.auto != null && advancedRally(it.id) != null }
+        val winner = AdvancedReview.detectedWinner(point, detection)
+        val sure = AdvancedReview.sureOf(rally!!)
+        detectedLabel.text = when {
+            winner == null -> tr("detect.review.detected.none")
+            sure == null -> tr("detect.review.detected.name", "name" to host.players.name(winner))
+            else -> tr(
+                "detect.review.detected", "name" to host.players.name(winner),
+                "sure" to tr(if (sure.notSure) "detect.review.detected.notSure" else "detect.review.detected.likely"),
+            )
+        }
+        detectedLabel.icon = sure?.takeIf { winner != null }?.let(AdvancedReview::SureIcon)
+        detectedLabel.foreground = if (sure?.notSure == true && winner != null) Palette.YELLOW else Palette.FG_2
+        detectedLabel.toolTipText = sure?.let {
+            tr("detect.review.detected.tip", "bars" to it.bars, "max" to AdvancedReview.MAX_BARS)
+        }
+    }
+
+    /** Step 5, part 2: the menu of "Swap players". */
+    private fun showSwapMenu() {
+        val menu = javax.swing.JPopupMenu().apply { name = "review-swap-menu" }
+        SwapScope.entries.forEach { scope ->
+            menu.add(javax.swing.JMenuItem(scope.text).apply {
+                name = "review-swap-${scope.name.lowercase(Locale.ROOT)}"
+                isEnabled = scope == SwapScope.ALL || selectedPoint()?.auto != null
+                addActionListener { swapPlayers(scope); focusVideo() }
+            })
+        }
+        menu.show(swapButton, 0, swapButton.height)
+    }
+
+    /**
+     * Step 5, part 2 (decision 27 of the lab review): gives the automatic points of an Advanced result in [scope] the
+     * other player at the near end and the other winner. A point with an ending keeps its winner (the user set it). It
+     * is not a review of the points: their dots stay.
+     */
+    internal fun swapPlayers(scope: SwapScope) {
+        val ids = AdvancedReview.swapIds(scope, points.filter { advancedRally(it.id) != null }, selectedPoint())
+        if (ids.isEmpty()) return
+        val fallback = ids.mapNotNull { id ->
+            detections[id]?.let { d -> org.litvin.autodetect.DetectImport.nearPlayer(d.rally, d.swapped)?.let { id to it } }
+        }.toMap()
+        host.swapPlayers(ids, fallback)
+        reload()
+        say(tr("detect.review.swapped", "count" to ids.size))
+    }
+
+    /** Step 5, part 2: the texts of the line of an Advanced point, or null when it hides. For the tests. */
+    internal val advancedLineForTest: List<String>?
+        get() = if (!advancedLine.isVisible) null else listOf(nearLabel.text, detectedLabel.text)
 
     private fun refreshPlayButton() {
         playbackBar.setPlaying(player.status() == PlayerStatus.PLAYING)
@@ -3467,13 +3575,7 @@ internal class RoughReview(
                 else -> Palette.FG_2
             }
             val off = if (lime) Palette.ON_LIME_MUTED else Palette.LINE_5
-            val full = if (sure.notSure) maxOf(1, sure.bars) else sure.bars
-            val bottom = height / 2 + SURE_BAR_STEP * AdvancedReview.MAX_BARS / 2
-            repeat(AdvancedReview.MAX_BARS) { i ->
-                val barHeight = SURE_BAR_STEP * (i + 1)
-                g2.color = if (i < full) on else off
-                g2.fillRect(x + i * (SURE_BAR + SURE_BAR_GAP), bottom - barHeight, SURE_BAR, barHeight)
-            }
+            AdvancedReview.paintBars(g2, sure, x, (height + AdvancedReview.BARS_HEIGHT) / 2, on, off)
         }
 
         /** The racket of the server on a disc in [color], centered at [SERVER_RING_X] + [SERVER_DISC] / 2. */
@@ -3579,7 +3681,7 @@ internal class RoughReview(
                 }
                 var advancedRight = rightLeft - SIGN_GAP
                 current.sure?.let { sure ->
-                    advancedRight -= SURE_WIDTH
+                    advancedRight -= AdvancedReview.BARS_WIDTH
                     paintSure(g2, sure, advancedRight, lime)
                     advancedRight -= SIGN_GAP
                 }
@@ -3677,12 +3779,6 @@ internal class RoughReview(
         /** The least space between the serve side and the gap of a row, and between the column names. */
         const val SIDE_TO_GAP = 8
         const val OVERLAP_ICON = 14
-
-        /** Step 5, part 1: the "sure" bars of a row: the width and the gap of a bar, and the height step. */
-        const val SURE_BAR = 3
-        const val SURE_BAR_GAP = 2
-        const val SURE_BAR_STEP = 3
-        const val SURE_WIDTH = AdvancedReview.MAX_BARS * SURE_BAR + (AdvancedReview.MAX_BARS - 1) * SURE_BAR_GAP
 
         /**
          * The width that the widest row of the list and the column names need, in the app language and the fonts of

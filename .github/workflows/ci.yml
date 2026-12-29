@@ -97,10 +97,12 @@ jobs:
               exit 0 ;;
           esac
           # The daily run: the newest commit of master, if the tested files changed after the last full run with a result.
+          # Only a run "on master" counts: for a run by hand on another commit, head_sha is the tip of master at the
+          # start, and not the tested commit.
           sha=$HEAD_SHA
           last=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?status=completed&per_page=100" --jq \
             '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch")
-              and (.display_title | startswith("Full tests WUM"))
+              and .head_branch == "master" and .display_title == "Full tests WUM on master"
               and (.conclusion == "success" or .conclusion == "failure"))][0].head_sha // ""')
           run=true
           if [ -z "$last" ]; then
@@ -149,6 +151,11 @@ jobs:
 
       - name: Test the workflow scripts
         run: node --test .github/scripts/release-age-reminder.test.js
+
+      - name: Test the script of the macOS unit tests
+        # B-64: a fake Maven crashes chosen test classes. The test needs no Mac and no real test run.
+        shell: bash
+        run: bash .github/scripts/macos-unit-tests.test.sh
 
       - name: Test the site scripts
         run: node --test site/tools/download.test.js site/tools/site-i18n.test.mjs site/tools/store-download.test.mjs
@@ -262,8 +269,9 @@ jobs:
       - name: Unit tests
         id: unit
         # B-64: the test JVM sometimes crashes in the thread "Java2D Queue Flusher". After a crash, the script runs the
-        # classes that did not finish in a new JVM, so all classes run. Each crash is a warning and a line in the job
-        # summary. The JVM of the unit tests uses the OpenGL pipeline. The app and the UI flows keep Metal.
+        # classes that did not finish in a new JVM, and then each crashed class alone, last. So a class that always
+        # crashes cannot stop the other classes. Each crash is a warning and a line in the job summary. The JVM of the
+        # unit tests uses the OpenGL pipeline. The app and the UI flows keep Metal.
         run: bash .github/scripts/macos-unit-tests.sh
 
       - name: Show the Java2D pipeline of the test JVM

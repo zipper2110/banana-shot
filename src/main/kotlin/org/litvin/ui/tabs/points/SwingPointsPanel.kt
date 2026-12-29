@@ -1748,11 +1748,10 @@ class SwingPointsPanel internal constructor(
         }
         val selectId = selectFirst?.takeIf { id -> dispatcher.getCompletedPoints().any { it.id == id } }
             ?: org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false)
-        // A197 (way B): the release view has its own review window, with no lab parts. The lab opens its own window
-        // when the lab switch is on.
-        val owner = SwingUtilities.getWindowAncestor(this)
-        detectReview = detectLab?.openReview(owner, replayPlayers(), file, File(dir), adjustments.get(), selectId, closed)
-            ?: org.litvin.ui.tabs.points.detect.RoughReview(
+        // Step 5 of the advanced plan (way B, the manager, 2026-12-30): each result opens the review of the release,
+        // Basic and Advanced, with and without the lab. The lab switch adds only the Expert card. The old lab window
+        // (DetectPanelLab.openReview) does not open from here any more.
+        detectReview = org.litvin.ui.tabs.points.detect.RoughReview(
                 player = replayPlayers(),
                 videoFile = file,
                 adjustments = adjustments.get(),

@@ -514,6 +514,7 @@ class SwingPointsPanel internal constructor(
         // The trim can change on the Trim sub-tab while this tab is closed.
         moveIntoTrim()
 
+        EventQueue.invokeLater(::showPointStartHint)
         EventQueue.invokeLater(::showTimelineZoomHint)
         // After the tab shows: the dialog for a detection review that is not complete
         EventQueue.invokeLater(::askReviewIncomplete)
@@ -540,6 +541,7 @@ class SwingPointsPanel internal constructor(
         replayEditor?.cancel()
         hints.hide(HintId.POINT_ROW)
         hints.hide(HintId.TIMELINE_ZOOM)
+        hints.hide(HintId.POINT_START)
         scoring.onDeactivated()
         saveNow()
         player.pause()
@@ -1137,6 +1139,12 @@ class SwingPointsPanel internal constructor(
     /** A long video: the timeline can zoom (a one-time hint at the zoom buttons). */
     private fun showTimelineZoomHint() {
         if (active) org.litvin.ui.tabs.points.ui.TimelineZoomHint.show(hints, timeline, player.totalDurationMs())
+    }
+
+    /** A project with no points: how to mark the first one. It goes before the other hints of the tab. */
+    private fun showPointStartHint() {
+        if (!active || projectDir == null || buildEvents().isNotEmpty() || dispatcher.getPendingStart() != null) return
+        hints.show(HintId.POINT_START, markPanel, tr("points.hint.pointStart"), HintBalloon.Placement.ABOVE, first = true)
     }
 
     /** After the first point: a click on a row goes to the point start, and the actions of a row show only on hover. */
@@ -1910,6 +1918,7 @@ class SwingPointsPanel internal constructor(
     }
 
     private fun onStartAtPlayhead() {
+        hints.dismiss(HintId.POINT_START)
         // The marking keys do not work during a replay (B-50).
         if (replays.isActive) return
         // In advanced mode, Enter starts no point until the server is known (B-68).

@@ -196,6 +196,16 @@ The work for the paid version is in `backlog-paid.md`.
   classes: 2806 tests, no failure. The summary: 434 classes, 3211 tests, 0
   failures, 0 errors, 44 skipped, in 2 tries. 405 + 2806 = 3211, the count
   of ffe97d41. So the job gives a full result also after a crash.
+- Change (2026-12-29): the crashed class ran first in the next try. On
+  auto-detect, DetectWizardFitTest crashed in 3 of 3 tries, and only 31
+  classes ran. Now the next try runs the other classes without the crashed
+  class. Then each crashed class runs alone in its own JVM, last. If it
+  crashes again, the job is red and names it, but all other classes have a
+  result. The summary names each class that crashed, also when it passed
+  alone. `.github/scripts/macos-unit-tests.test.sh` (in the job
+  `windows-unit`) tests the script with a fake Maven. A small Maven project
+  with surefire 2.22.2 and a made-up class that always crashes gave the
+  same result on a PC.
 - The crash data of this job (hs_err_pid2899.log) has the same stack as
   run 52282428899: `objc_retain` from `OGLSD_Flush`, thread "Java2D Queue
   Flusher", 46.7 s after the start of the JVM. The thread list: at the

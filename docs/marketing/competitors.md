@@ -37,11 +37,14 @@ or with other methods). The user only fixes the result.
 | [TennisVideoEditor](https://tennisvideoeditor.com/) | Web (upload MP4, MOV, WebM) | Tennis | ? (not on the page) | Their server. The page says that it deletes the data after processing | Subscription (price ?) | "Like SwingVision, but just video trimming". Finds the rallies from the movement. A 2-3 hour match becomes 15-25 minutes. No manual fix on the page. [Intro post on r/10s](https://www.reddit.com/r/10s/comments/1343390/a_web_app_for_easy_tennis_video_editing/) |
 | [Padel Vision Highlight Cut](https://padelvision.padelradar.io/en/highlights) | Web (upload or YouTube link) | Padel | No | ? (upload) | 1 credit cuts up to 60 minutes. The first credit is free | Removes breaks, ball pickups, and side changes. Optional 9:16 version |
 | [Covelant](https://www.covelant.com/) | ? | Padel, tennis, pickleball | ? | ? | ? | Automatic highlights, stats, and clips |
-| [RallyClip](https://iroblesrazzaq.github.io/RallyClip/) | Python on a PC (GPU recommended) | Tennis | No | Local | Free, open source (GPL-3.0) | For technical users only. Browser interface and command line |
+| [RallyClip](https://github.com/iroblesrazzaq/RallyClip) | Mac app (Apple Silicon, macOS 14 or later). Windows, Linux, and Intel Macs from the source code | Tennis, singles. Doubles are not ready | No | Local | Free, open source (AGPL-3.0) | Checked on a page copy of 2026-12-24, version 0.8.1. The user can review the points and change their start and end. Exports a cut video, highlights, each point as its own file, or CSV. On Windows, for technical users only |
 | [TT Clips](https://tt-clips.com/) | ? | Table tennis | ? | ? | ? | One developer. Status not verified |
 | [SportArc](https://sportarc.ai/features/tennis-video-editor/) | iPhone, iPad | Tennis, badminton, table tennis | No (not on the page) | ? | Free, in-app purchases ("Plus") | Auto Cut finds the rallies in a long recording. The user selects the clips to export. No manual fix of the cuts on the page. AI coach and match review for table tennis only. Site in several languages |
 | [RallyCut: AI Badminton Editor](https://appshunter.io/ios/app/id6752290110) | iOS | Badminton | ? | ? | ? | Splits the rallies automatically |
 | [Spherely: AI Swing Coach](https://apps.apple.com/app/id6743446008) | iOS | Table tennis, badminton, squash | ? | ? | ? | Mainly a coach app. Finds the rallies and the best shots |
+| [Tennis Camera App](https://tenniscamera.app/) | Android, web (desktop Chrome or Edge; Firefox with limits) | Tennis | No (not on the page) | Device | Free, no ads. The small mark on the export can be turned off. An export needs a sign-in | Checked on 2026-12-29. Finds each point. The user can keep or remove points and move the end of a point. 9:16 clips that follow the rally. Its page [SwingVision alternatives](https://tenniscamera.app/swingvision-alternatives) lists 13 apps, but not BananaShot |
+| [Velox Rally Cut](https://velox.daocongthanh.com/tennis) | Android, iPhone. No computer version on the page | Tennis, badminton, pickleball, table tennis, padel, squash | Yes, free, with sets, games, and tiebreaks | Device. The page gives different facts about the need for the internet during the AI analysis | Manual editing, scoreboard, and 4K 60 fps export are free with no watermark. The AI analysis is pay per use (price ?) | Checked on 2026-12-29. No subscription. 14 languages, also Portuguese and Spanish. The page says that the AI works for singles and doubles |
+| [Spintip](https://www.spintip.com/pricing) | iPhone, Android | Tennis, pickleball | No (not on the page) | ? | Free: 200 minutes of recording and 200 minutes of import per month, 5 saves to Photos. Pro $4.99 per month or $59.99 per year | Checked on 2026-12-29. Finds and cuts each point, and gives a level to the player. AI coach as an add-on. On Android, the app is free during 2026 |
 
 ## 2. Manual-first editors
 
@@ -50,7 +53,7 @@ is in this group.
 
 | App | Platforms | Sports | Scoreboard | Processing | Price | Notes |
 |---|---|---|---|---|---|---|
-| [MatchCut Pro](https://matchcutpro.com/) (was ScoreboardMaker) | Windows, Mac | Tennis (more sports planned) | Yes. Pro has all styles | Local, also the AI | Free with watermark, Pro €9 per month | Closest to BananaShot. AI rally detection (beta) in Pro. Trim, rotate, zoom, social media editor. A YouTube channel in the outreach list uses it. [Intro post on Reddit](https://www.reddit.com/user/MatchCutPro/comments/1vdewuo/i_built_a_tennis_video_editor_for_my_brother/) |
+| [MatchCut Pro](https://matchcutpro.com/) (was ScoreboardMaker) | Windows, Mac | Tennis (more sports planned) | Yes. Pro has all styles | Local, also the AI | Free with watermark, Pro €9 per month | Closest to BananaShot. AI rally detection for singles: 3 matches per month free, no limit in Pro (checked on 2026-12-29). Trim, rotate, zoom, social media editor. A YouTube channel in the outreach list uses it. [Intro post on Reddit](https://www.reddit.com/user/MatchCutPro/comments/1vdewuo/i_built_a_tennis_video_editor_for_my_brother/) |
 | [Tennis Studio](https://apps.microsoft.com/detail/9mwj0rtzbmqm?hl=en-US) | Windows (Microsoft Store) | Tennis | Yes, one style. Score by hand or from the Garmin watch app | Local | About $8 | Cut, crop, rotate. No color correction. The author's test (October 2026): basic |
 | [Easy Scoreboard - Video Editor](https://apps.apple.com/app/easy-scoreboard-video-editor/id6737460216) (Jaewoo Choi) | iPhone, Mac (M1 and later). No Android version found | Tennis, table tennis, badminton (store screenshots). The score is a generic counter with +/− buttons; the text names only "AD" in tennis | Yes, custom designs, templates, logo, font, server indicator | Device | Free, "Lifetime Access" $7.99 | Same idea as BananaShot on a phone. Trims by seconds. Since November 2024. 3 ratings, 3.0. One review reports export errors. Probably the app of the [intro post on r/tabletennis](https://www.reddit.com/r/tabletennis/comments/1glk804/easily_add_a_scoreboard_to_your_table_tennis/) (Reddit blocks the read, so not verified). Video example: ? |
 
@@ -107,7 +110,18 @@ for one player.
 |---|---|---|---|---|
 | [QwikCut](https://www.qwikcut.com/tennis/) | Web (desktop), iOS, Android | Tennis and many team sports | $349 per year for high school and college teams (125 hours of storage), $329 per year for youth and club teams (75 hours) | Cloud. The user makes the highlights by hand from tags and playlists. Stats by game, season, and set; export to Excel and MaxPreps. No scoreboard on the page. Also sells AI cameras |
 
-## 8. Not found
+## 8. Video analysis tools
+
+These tools help a player or a coach to study the technique or the shots.
+They do not make a match video with a score.
+
+| App | Platforms | Sports | Price | Notes |
+|---|---|---|---|---|
+| [UNFORCE](https://unforce.io/pricing) (was AceSense) | iPhone, iPad, Android, web | Tennis. Limited stats for padel, pickleball, badminton, and table tennis | Free: a sample only. Pro €19 per month or €190 per year | Checked on 2026-12-29. Shot statistics and clips. Pro: 20 analyses per month, videos up to 30 minutes. No scoreboard on the pricing page. It has comparison pages for SwingVision searches |
+| [OnForm](https://onform.com/pricing/) | iPhone, iPad, Android, web | Many sports | Athletes: free, or from $9.99 per month. Coaches: from $19.99 per month | Checked on 2026-12-29. Drawings, voice-over, and messages between the coach and the player. Cloud storage. No scoreboard and no cut of the dead time on the pricing page |
+| [Kinovea](https://www.kinovea.org/) | Windows (the page has other downloads) | Any | Free, open source | Checked on 2026-12-29, version 2025.2. Slow motion, comparison of two videos, drawings, and measurements. No scoreboard and no cut of the dead time on the page |
+
+## 9. Not found
 
 - Tennis Film: the name was in the rename search (2026-09-28). A web search
   on 2026-10-19 found no app with this name.

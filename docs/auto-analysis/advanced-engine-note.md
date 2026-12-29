@@ -121,7 +121,7 @@ Kind: quick check. It can stop way B or give a reason to continue. It does not p
 - **Lost winners, they decide too:** the points where form 1 gives a winner and form 2 gives none. **5 or more = "No"**, because the first number does not show this loss. I report the opposite case too.
 - **Second number:** right winners of all points with a winner, for each form alone.
 - **Noise:** the chain gives the same result each time, so two equal runs have no difference. The error comes from the small number of points: with 10 changed winners, a net of 3 can be chance. A net of 5 is thus a warning, not a proof.
-- **Truth:** the marks of the user: 195 points with a winner (`gt.json`; its 2 `NONE` marks do not count), and the end of the winner in `ends.json`. Igor is held out: no fit on it.
+- **Truth:** the marks of the user: 195 points with a winner (`gt.json`; its 2 `NONE` marks do not count), and the end of the winner in `ends.json`. No model learned from Igor, but some chain rules came from errors on Igor with the clips of the Python run (`shot_chain.py`, `chain.py`). So form 1 can look a little too good.
 - **Match rule:** `lab.match_points`: one clip for one point, with an overlap of half of the shorter one or more.
 - **Inputs (read only):** `data\m1116` (flights `fullflights_s0.35.json`, `pose.npy`, `net_events.json`, `hits.npy`, court files, `rally_prob_ball.npy`), the pictures in `ws\s4\ho\base\m1116\kf`, and the Basic result `ws\mgr\rel21b\runs\igor\result.json`.
   The run works on a copy in `ws\s5\advanced\check`. The flights are the saved ones: the check tests the chain of today, not the flight code of today.
@@ -142,3 +142,6 @@ Kind: quick check. It can stop way B or give a reason to continue. It does not p
 - Differences between the forms: the clips, the servers and sides, and the probability curve of the end rule (form 2 has the curve of Basic). All three come with the Basic result.
 - Both forms use the serve events of the full video. An app run would use only the match range of the user. This has no effect on a clip in the range.
 - Code: a copy of dadc289d. Scripts: `ws\s5\advanced\check\check.py` and `compare.py`.
+- **Review of the setup** by an agent that did not do the work: no blocking fault. Added before the run: a comparison of form 1 with the saved run of 12 December, point by point (the gate alone can miss a fault of 5 points),
+  and the removal of all lab variables. The sentence about Igor as held-out data is corrected.
+- **Time:** 10 clips took 1.9 s, with the pictures. New estimate: 2 min for both forms (the first estimate was 10 min). The run stops after 4 min.

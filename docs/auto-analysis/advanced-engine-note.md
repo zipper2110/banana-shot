@@ -108,7 +108,7 @@ Singles and one video file only, and the tab says it.
 - **Open:** the confidence level reads the time from the clip start to the serve. Its limits (0.5 to 2.1 s) were measured on the starts of the Python run, and a possible point starts 0.56 s
   before the toss. So the "sure" mark can be wrong in the new mode. Winners do not use it. The check counts it as a side number. If it is clearly wrong, it needs new limits before the review shows it (the review counts the winners that are not sure).
 
-## 9. The quick check on Igor (design of S5 with the changes of the manager, 2026-12-29; written before the run; NOT STARTED, it waits for the go of the user)
+## 9. The quick check on Igor (design of S5 with the changes of the manager, 2026-12-29; written before the run; the user gave the go on 2026-12-29)
 
 Kind: quick check. It can stop way B or give a reason to continue. It does not prove the winners in general (one match).
 
@@ -130,3 +130,15 @@ Kind: quick check. It can stop way B or give a reason to continue. It does not p
 - **Time:** about 10 min of CPU for the two forms (a guess: the shirt colors of the new clips need new picture reads). First 10 clips are timed. The run stops at 2 times the estimate from this part. It uses the heavy lock, and it writes a line for each step.
 - **It cannot show:** the value for possible points (Igor has only 7), other matches, and the ball windows. The windows are not in this check. They get their own test.
 - **Impact:** "yes" = continue with way B. "No" = first find which clips change the winners (start, end or server), then correct the chain or use way A.
+
+### Before the run (2026-12-29)
+
+- The Basic result and the lab data have the same video id, the same length (8891 s) and the same time base (the true frame times from 0).
+- 197 marks: 195 with a winner (98 near, 97 far) and 2 `NONE`. The winner end in `ends.json` agrees with the winner and the near player of all 195.
+- The count of E234 gives 84.5 % (164 of 194 found points). It counts a point with no winner as "far wins". I use this count only for the gate of form 1.
+  In all other numbers, a point with no winner is its own class.
+- The saved full run of 12 December gives 86.1 % with the same count. So form 1 can be nearer to 86 than to 84.5. The gate does not change.
+- A marked fault is found when a clip has a fault candidate from 0.5 s before to 0.5 s after the mark. I also count the candidates at no mark.
+- Differences between the forms: the clips, the servers and sides, and the probability curve of the end rule (form 2 has the curve of Basic). All three come with the Basic result.
+- Both forms use the serve events of the full video. An app run would use only the match range of the user. This has no effect on a clip in the range.
+- Code: a copy of dadc289d. Scripts: `ws\s5\advanced\check\check.py` and `compare.py`.

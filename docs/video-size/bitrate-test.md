@@ -10,7 +10,7 @@
   A simulated user finished the test on the real clips with the correct result.
   The user did the test on 2026-12-28, 21:11 to 21:29. The playback was smooth (0.3 to 2.4 % lost frames).
   The user decided for 36.6 Mbit/s. An independent review of the result was not done.
-  One match is converted (2026-12-29, see link 8). The user did not look at it yet.
+  One match is converted (2026-12-29, see link 8), and the user replaced the original with it.
 - Data and scripts: `D:\bananashot-lab\ws\bitrate\` (`code\` has the scripts and the
   page).
 
@@ -221,7 +221,8 @@ excluded.
   link 2, which gave "no bitrate passed".
 - The conversion rule of link 3, with ONE match (Iliya, the night match): the user gave the
   go on 2026-12-29, with the order "do not delete the original". Steps 1 to 3 are done (see
-  below). Step 4, the look of the user at the converted match, is open.
+  below). Step 4: on 2026-12-29 the user removed the original and put the converted match on D.
+  It is `D:\PXL_20261020_1_Iliya_36.6.mp4`. The original has no copy on D now.
 - The other 8 matches have no go. Each deletion of an original needs a word of the user.
 
 ### The converted match (2026-12-29)
@@ -256,6 +257,10 @@ frame is 24 to 38 % less and the fine detail is 8 to 11 % less: this is the grai
 saw go away. One pair of full pictures was compared by eye (3122 s, no color): no difference seen.
 
 Not kept: the phone tags (frame rate, manufacturer, model) and the metadata track of the phone.
+The lab match m1020 still has the path `D:/PXL_20261020_1_Iliya.mp4` (`matches.json` on
+`auto-detect`). The new file has another size, so the video identity of the app and of `detect.py`
+is different: they do not accept a saved detection result of the old file for the new file.
+
 Not checked: the new file in the app. The app asks for the video only when the old file is not
 in its place, so the simplest exchange is a new file with the old name in the old place.
 

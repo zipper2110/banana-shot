@@ -877,6 +877,7 @@ internal class RoughReview(
     internal fun courtShapesForTest(area: Rectangle2D.Double): List<org.litvin.media.OverlayShape> {
         if (!courtShown) return emptyList()
         court.board = shownBoard
+        court.chipsBox = boxOf(ReviewChipsAss.place(videoChips, area))
         court.setTime(player.currentTimeMs())
         return court.shapes(area)
     }
@@ -2105,6 +2106,10 @@ internal class RoughReview(
      * The video overlay: the scoreboard ([shownBoard]), the watermark ([shownWatermark]) and the chips ([videoChips]). No
      * overlay when all are empty.
      */
+    /** The box around the placed [chips], or null for no chip. */
+    private fun boxOf(chips: List<ReviewChipsAss.Placed>): Rectangle2D? =
+        chips.map { Rectangle2D.Double(it.x, it.y, it.width, it.height) as Rectangle2D }.reduceOrNull { a, b -> a.createUnion(b) }
+
     private fun showOverlay() {
         if (closed) return
         val board = shownBoard
@@ -2144,6 +2149,7 @@ internal class RoughReview(
             // Step 5, part 3: the court image at the top right, under a board at the top right
             if (courtOn) {
                 court.board = board
+                court.chipsBox = boxOf(chips)                                    // the court goes under the chips
                 court.setTime(player.currentTimeMs())
                 events += court.events(area)
             }

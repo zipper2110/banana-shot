@@ -85,7 +85,7 @@ class DetectWizardFitTest {
     private class Root(val root: File) {
         val project = File(root, "project").apply { mkdirs() }
         val workRoot = File(root, "work").apply { mkdirs() }
-        val runner = DetectRunner(DetectLab("python", "detect.py", workRoot.path), File(root, "appdata").apply { mkdirs() })
+        val runner = DetectRunner(DetectLab("python", "detect.py", workRoot.path, labTools = true), File(root, "appdata").apply { mkdirs() })
         val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
         val work get() = File(workRoot, DetectRunner.workName(project, video))
 

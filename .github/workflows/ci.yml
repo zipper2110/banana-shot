@@ -97,10 +97,12 @@ jobs:
               exit 0 ;;
           esac
           # The daily run: the newest commit of master, if the tested files changed after the last full run with a result.
+          # Only a run "on master" counts: for a run by hand on another commit, head_sha is the tip of master at the
+          # start, and not the tested commit.
           sha=$HEAD_SHA
           last=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?status=completed&per_page=100" --jq \
             '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch")
-              and (.display_title | startswith("Full tests WUM"))
+              and .head_branch == "master" and .display_title == "Full tests WUM on master"
               and (.conclusion == "success" or .conclusion == "failure"))][0].head_sha // ""')
           run=true
           if [ -z "$last" ]; then

@@ -16,7 +16,7 @@ A maior parte da gravação de uma partida de ténis é tempo morto entre os pon
 Sem tempo morto
 Marque onde cada ponto começa e acaba. A exportação fica só com os pontos. Uma partida de duas horas dá muitas vezes um vídeo de 30 minutos.
 
-Deteção automática (Pré-visualização)
+Deteção automática
 Primeiro a app encontra os pontos. Depois verifique-os numa revisão rápida. É grátis e funciona no seu computador.
 Foi feita para o ténis e funciona melhor em singulares, com a câmara atrás da linha de fundo. Em pares, pode falhar mais pontos curtos.
 
@@ -39,19 +39,21 @@ Uma miniatura para o YouTube
 Faça uma miniatura com um fotograma da sua partida, textos grandes e os dados da partida. Há mais de 30 estilos, e pode mudar as cores e ampliar a imagem.
 
 Exporte à sua maneira
-Exporte a partida completa, só os pontos ou só os seus favoritos. Mantenha a qualidade original, até 4K 60fps, ou escolha um ficheiro mais pequeno. Pode ver uma pré-visualização antes de a exportação começar.
+Exporte a partida completa, só os pontos ou só os seus favoritos. Também pode ter cada ponto num vídeo separado. Mantenha a qualidade original, até 4K 60fps, ou escolha um ficheiro mais pequeno. Pode ver uma pré-visualização antes de a exportação começar.
 
 Privado e local
 A app edita no seu computador e não envia os seus vídeos para um servidor. Até uma partida de 50 GB em 4K 60fps abre em cerca de um segundo.
 Pode editar e exportar sem ligação à internet. Não precisa de conta.
 
-O BananaShot é grátis. São todas as funcionalidades, sem conta, sem anúncios e sem marca de água.
+O BananaShot é grátis. São todas as funcionalidades, sem conta e sem anúncios.
+
+Os vídeos com pontos encontrados pela deteção automática têm uma pequena marca de água do BananaShot. Ajuda mais pessoas a conhecer a app. Pode desativá-la a qualquer momento, gratuitamente, nas definições do marcador.
 ```
 
 ## Product features (one field for each line)
 
 - Corta o tempo morto entre os pontos
-- Deteção automática (pré-visualização), grátis e no seu computador: a app encontra as trocas de bola, e só tem de as verificar e corrigir numa revisão rápida
+- Deteção automática, grátis e no seu computador: a app encontra as trocas de bola, e só tem de as verificar e corrigir numa revisão rápida
 - Marcador para ténis, padel, ténis de praia e ténis de mesa (experimental)
 - Estatísticas da partida e um gráfico de dinâmica
 - Correção de cor, rotação e recorte da imagem

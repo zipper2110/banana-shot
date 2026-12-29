@@ -16,7 +16,7 @@
   "BananaShot features: automatic detection, scoreboard, statistics, and export": "BananaShot: detecção automática, placar, estatísticas, exportação",
   "Every feature, free on Windows and Mac.": "Todos os recursos, grátis no Windows e no Mac.",
   "Find and mark the points": "Encontre e marque os pontos",
-  "Automatic detection <span>Preview</span>": "Detecção automática <span>Prévia</span>",
+  "Automatic detection": "Detecção automática",
   "What does it save?": "O que ela poupa?",
   "By hand, you go through the whole video and mark each point. The auto-detection does this first pass for you, so you only check its work.": "À mão, você passa pelo vídeo inteiro e marca cada ponto. A detecção automática faz essa primeira passada para você, e você só confere o trabalho dela.",
   "How do I check it?": "Como eu confiro?",

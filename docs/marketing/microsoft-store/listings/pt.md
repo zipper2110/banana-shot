@@ -16,7 +16,7 @@ A maior parte da gravação de uma partida de tênis é tempo morto entre os pon
 Sem tempo morto
 Marque onde cada ponto começa e termina. A exportação fica só com os pontos. Uma partida de duas horas muitas vezes vira um vídeo de 30 minutos.
 
-Detecção automática (Prévia)
+Detecção automática
 Primeiro o app encontra os pontos. Depois você confere numa revisão rápida. É grátis e funciona no seu computador.
 Ela foi feita para tênis e funciona melhor em simples, com a câmera atrás da linha de base. Em duplas, ela pode perder mais pontos curtos.
 
@@ -39,19 +39,21 @@ Uma miniatura para o YouTube
 Faça uma miniatura com um quadro da sua partida, textos grandes e os dados da partida. São mais de 30 estilos, e você pode mudar as cores e dar zoom na imagem.
 
 Exporte do seu jeito
-Exporte a partida completa, só os pontos ou só os seus favoritos. Mantenha a qualidade original, até 4K 60fps, ou escolha um arquivo menor. Você pode ver uma pré-visualização antes de a exportação começar.
+Exporte a partida completa, só os pontos ou só os seus favoritos. Você também pode ter cada ponto em um vídeo separado. Mantenha a qualidade original, até 4K 60fps, ou escolha um arquivo menor. Você pode ver uma pré-visualização antes de a exportação começar.
 
 Privado e local
 O app edita no seu computador e não envia os seus vídeos para um servidor. Até uma partida de 50 GB em 4K 60fps abre em cerca de um segundo.
 Você pode editar e exportar sem conexão com a internet. Não precisa de conta.
 
-O BananaShot é grátis. São todos os recursos, sem conta, sem anúncios e sem marca d'água.
+O BananaShot é grátis. São todos os recursos, sem conta e sem anúncios.
+
+Vídeos com pontos encontrados pela detecção automática ganham uma pequena marca d'água do BananaShot. Ela ajuda mais pessoas a conhecer o app. Você pode desativá-la a qualquer momento, de graça, nas configurações do placar.
 ```
 
 ## Product features (one field for each line)
 
 - Corta o tempo morto entre os pontos
-- Detecção automática (prévia), grátis e no seu computador: o app encontra os ralis, e você confere e corrige numa revisão rápida
+- Detecção automática, grátis e no seu computador: o app encontra os ralis, e você confere e corrige numa revisão rápida
 - Placar para tênis, padel, beach tennis e tênis de mesa (experimental)
 - Estatísticas da partida e um gráfico de dinâmica
 - Correção de cor, rotação e corte da imagem

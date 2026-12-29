@@ -16,7 +16,7 @@ Most of a tennis recording is dead time between the points. BananaShot removes i
 No dead time
 Mark where each point starts and ends. The export keeps only the points. A two-hour match often becomes a 30-minute video.
 
-Automatic detection (Preview)
+Automatic detection
 The app finds the points first. You check them in a quick review flow. It's free, and it runs on your computer.
 It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.
 
@@ -39,19 +39,21 @@ A YouTube thumbnail
 Make a thumbnail from a frame of your match, with large texts and the match data. There are more than 30 styles, and you can change the colors and zoom into the frame.
 
 Export your way
-Export the full match, only the points, or only your favorites. Keep the original quality, up to 4K 60fps, or pick a smaller file. You can watch a preview before the export starts.
+Export the full match, only the points, or only your favorites. You can also get each point as its own video. Keep the original quality, up to 4K 60fps, or pick a smaller file. You can watch a preview before the export starts.
 
 Private and local
 The app edits on your computer and doesn't send your videos to a server. Even a 50 GB 4K 60fps match opens in about a second.
 You can edit and export with no internet connection. You don't need an account.
 
-BananaShot is free. That's all features, with no account, no ads, and no watermark.
+BananaShot is free. That's all features, with no account and no ads.
+
+Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings.
 ```
 
 ## Product features (one field for each line)
 
 - Cut the dead time between the points
-- Automatic detection (preview), free and on your computer: the app finds the rallies, and you check and fix them in a quick review flow
+- Automatic detection, free and on your computer: the app finds the rallies, and you check and fix them in a quick review flow
 - Scoreboard for tennis, padel, beach tennis, and table tennis (experimental)
 - Match statistics and a momentum chart
 - Color correction, rotation, and crop

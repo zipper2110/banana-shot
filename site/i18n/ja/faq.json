@@ -13,7 +13,7 @@
   "Can I use a video from any phone or camera?": "どのスマホやカメラの動画でも使えますか？",
   "Does the camera need a special position, light, or zoom?": "カメラの位置、明るさ、ズームに決まりはありますか？",
   "<strong>By hand:</strong> any video works, as long as you can see the points in it and mark them.": "<strong>手動の場合：</strong>動画でポイントが見えて、マークできるなら、どんな動画でも使えます。",
-  "<strong>Automatic detection (preview):</strong> it works in many conditions. With a weird angle or bad light, the result can be weaker. See <a>how the auto-detection works</a>.": "<strong>自動検出（プレビュー版）：</strong>いろいろな条件で使えます。変わったアングルや光の条件が悪い動画では、結果が悪くなることがあります。<a>自動検出のしくみ</a>をご覧ください。",
+  "<strong>Automatic detection:</strong> it works in many conditions. With a weird angle or bad light, the result can be weaker. See <a>how the auto-detection works</a>.": "<strong>自動検出：</strong>いろいろな条件で使えます。変わったアングルや光の条件が悪い動画では、結果が悪くなることがあります。<a>自動検出のしくみ</a>をご覧ください。",
   "If the video is too dark or the camera is not level, you can correct the colors, rotate the video, and crop it. For tips on a video that's nice to watch, see <a>how to record a match with a phone</a>.": "動画が暗すぎる場合やカメラが傾いている場合は、色の補正、回転、トリミングができます。見やすい動画を撮るコツは、<a>スマホで試合を撮影する方法</a>をご覧ください。",
   "Does the app change my original video?": "アプリは元の動画を変更しますか？",
   "No. The app only reads your recording. Your marks, scores, and settings go into a project file. The export writes a new video file.": "いいえ。アプリは録画を読み込むだけです。マーク、スコア、設定はプロジェクトファイルに保存されます。エクスポートでは新しい動画ファイルを作ります。",

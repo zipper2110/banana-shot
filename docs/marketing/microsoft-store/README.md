@@ -121,7 +121,7 @@ How to test:
 2. On the Points tab, mark the start of a point, then click the player who won it.
 3. On the Export tab, export the points. The new MP4 file has a scoreboard.
 
-Automatic detection (preview) finds the points of a match with machine learning models that run on the computer. It does not generate content.
+Automatic detection finds the points of a match with machine learning models that run on the computer. It does not generate content.
 
 Internet use: the app works offline. It checks for updates on GitHub. It sends anonymous usage statistics without a user ID or an install ID. The essential statistics are on by default. The user can turn them off in More > Privacy. The app never sends videos. A feedback report is sent only when the user clicks Send.
 

@@ -16,7 +16,7 @@
   "BananaShot features: automatic detection, scoreboard, statistics, and export": "BananaShot の機能：自動検出、スコアボード、統計、エクスポート",
   "Every feature, free on Windows and Mac.": "すべての機能が、Windows でも Mac でも無料です。",
   "Find and mark the points": "ポイントを見つけてマーク",
-  "Automatic detection <span>Preview</span>": "自動検出 <span>プレビュー版</span>",
+  "Automatic detection": "自動検出",
   "What does it save?": "何が楽になりますか？",
   "By hand, you go through the whole video and mark each point. The auto-detection does this first pass for you, so you only check its work.": "手動の場合は、動画を最初から最後まで見て、各ポイントをマークします。自動検出ならこの最初の作業をアプリがするので、あとは結果を確認するだけです。",
   "How do I check it?": "確認の方法は？",

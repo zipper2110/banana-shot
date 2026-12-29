@@ -16,7 +16,7 @@ Quand on filme un match de tennis, on filme surtout des temps morts entre les po
 Sans temps morts
 Marquez où chaque point commence et finit. L’export garde seulement les points. Un match de deux heures devient souvent une vidéo de 30 minutes.
 
-Détection automatique (Aperçu)
+Détection automatique
 L’app trouve d’abord les points. Vous les vérifiez ensuite dans une revue rapide. C’est gratuit, et ça fonctionne sur votre ordinateur.
 Elle est faite pour le tennis et fonctionne le mieux en simple, avec la caméra derrière la ligne de fond. En double, elle peut manquer plus de points courts.
 
@@ -39,19 +39,21 @@ Une miniature YouTube
 Créez une miniature à partir d’une image de votre match, avec de grands textes et les données du match. Il y a plus de 30 styles, et vous pouvez changer les couleurs et zoomer dans l’image.
 
 L’export comme vous voulez
-Exportez le match complet, les points seulement ou vos favoris seulement. Gardez la qualité d’origine, jusqu’en 4K 60fps, ou choisissez un fichier plus petit. Vous pouvez regarder un aperçu avant le début de l’export.
+Exportez le match complet, les points seulement ou vos favoris seulement. Vous pouvez aussi obtenir chaque point dans sa propre vidéo. Gardez la qualité d’origine, jusqu’en 4K 60fps, ou choisissez un fichier plus petit. Vous pouvez regarder un aperçu avant le début de l’export.
 
 Privé et local
 L’app travaille sur votre ordinateur et n’envoie pas vos vidéos sur un serveur. Même un match de 50 Go en 4K 60fps s’ouvre en une seconde environ.
 Vous pouvez monter et exporter sans connexion internet. Vous n’avez pas besoin de compte.
 
-BananaShot est gratuit. Avec toutes les fonctions, sans compte, sans pub et sans filigrane.
+BananaShot est gratuit. Avec toutes les fonctions, sans compte et sans pub.
+
+Les vidéos avec des points trouvés par la détection automatique ont un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans les réglages du tableau de score.
 ```
 
 ## Product features (one field for each line)
 
 - Coupe les temps morts entre les points
-- Détection automatique (aperçu), gratuite et sur votre ordinateur : l’app trouve les échanges, et vous les vérifiez et les corrigez dans une revue rapide
+- Détection automatique, gratuite et sur votre ordinateur : l’app trouve les échanges, et vous les vérifiez et les corrigez dans une revue rapide
 - Tableau de score pour le tennis, le padel, le beach tennis et le tennis de table (expérimental)
 - Statistiques du match et graphique de dynamique
 - Correction des couleurs, rotation et recadrage

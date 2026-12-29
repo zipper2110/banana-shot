@@ -16,7 +16,7 @@
   "BananaShot features: automatic detection, scoreboard, statistics, and export": "BananaShot 的功能：自動偵測、記分板、統計和匯出",
   "Every feature, free on Windows and Mac.": "所有功能都免費，支援 Windows 和 Mac。",
   "Find and mark the points": "找出並標記回合",
-  "Automatic detection <span>Preview</span>": "自動偵測 <span>預覽版</span>",
+  "Automatic detection": "自動偵測",
   "What does it save?": "它省下什麼？",
   "By hand, you go through the whole video and mark each point. The auto-detection does this first pass for you, so you only check its work.": "手動標記時，你要看完整部影片，標記每個回合。自動偵測會替你先做完這一遍，你只要檢查結果。",
   "How do I check it?": "我要怎麼檢查？",

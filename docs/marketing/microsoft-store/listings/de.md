@@ -16,7 +16,7 @@ Der größte Teil einer Tennisaufnahme ist Leerlauf zwischen den Punkten. Banana
 Kein Leerlauf
 Markiere, wo jeder Punkt beginnt und endet. Der Export behält nur die Punkte. Aus einem Match von zwei Stunden wird oft ein 30-Minuten-Video.
 
-Automatische Erkennung (Vorschau)
+Automatische Erkennung
 Die App findet zuerst die Punkte. Dann prüfst du sie in einer schnellen Durchsicht. Das ist kostenlos und läuft auf deinem Computer.
 Sie ist für Tennis gemacht und funktioniert am besten im Einzel, mit der Kamera hinter der Grundlinie. Im Doppel kann sie mehr kurze Punkte übersehen.
 
@@ -39,19 +39,21 @@ Ein YouTube-Thumbnail
 Mach ein Thumbnail aus einem Bild deines Matches, mit großem Text und den Matchdaten. Es gibt mehr als 30 Stile, und du kannst die Farben ändern und ins Bild zoomen.
 
 Exportiere, wie du willst
-Exportiere das ganze Match, nur die Punkte oder nur deine Favoriten. Behalte die Originalqualität, bis zu 4K mit 60 fps, oder nimm eine kleinere Datei. Vor dem Export kannst du dir eine Vorschau ansehen.
+Exportiere das ganze Match, nur die Punkte oder nur deine Favoriten. Du kannst auch jeden Punkt als eigenes Video bekommen. Behalte die Originalqualität, bis zu 4K mit 60 fps, oder nimm eine kleinere Datei. Vor dem Export kannst du dir eine Vorschau ansehen.
 
 Privat und lokal
 Die App bearbeitet alles auf deinem Computer und sendet deine Videos nicht an einen Server. Selbst ein 50-GB-Match in 4K mit 60 fps ist in etwa einer Sekunde offen.
 Du kannst ohne Internetverbindung bearbeiten und exportieren. Du brauchst kein Konto.
 
-BananaShot ist kostenlos. Und zwar mit allen Funktionen, ohne Konto, ohne Werbung und ohne Wasserzeichen.
+BananaShot ist kostenlos. Und zwar mit allen Funktionen, ohne Konto und ohne Werbung.
+
+Videos mit Punkten, die die automatische Erkennung gefunden hat, bekommen ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den Einstellungen der Spielstandsanzeige ausschalten.
 ```
 
 ## Product features (one field for each line)
 
 - Leerlauf zwischen den Punkten herausschneiden
-- Automatische Erkennung (Vorschau), kostenlos und auf deinem Computer: Die App findet die Ballwechsel, und du prüfst und korrigierst sie in einer schnellen Durchsicht
+- Automatische Erkennung, kostenlos und auf deinem Computer: Die App findet die Ballwechsel, und du prüfst und korrigierst sie in einer schnellen Durchsicht
 - Spielstandsanzeige für Tennis, Padel, Beachtennis und Tischtennis (experimentell)
 - Matchstatistik und ein Momentum-Diagramm
 - Farbkorrektur, Drehung und Zuschnitt

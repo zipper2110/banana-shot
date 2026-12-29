@@ -253,8 +253,6 @@ main > section:last-child { padding-bottom: 128px; }
 /* Without blur support, a plain dark fill. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .way { background: rgba(40, 48, 58, 0.85); } }
 .way svg { width: 15px; height: 15px; color: var(--lime); flex: none; }
-/* The badge sits on the corner, on a solid base, so the edge does not show through. */
-.way .badge { position: absolute; top: -8px; right: 8px; margin: 0; padding: 1px 6px; font-size: 0.52rem; background: linear-gradient(var(--yellow-tint), var(--yellow-tint)), var(--bg); }
 .ways-or { color: var(--fg-3); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
 .steps p.ways-line { margin-top: 10px; font-size: 0.92rem; }
 .ways-line a { white-space: nowrap; }
@@ -291,7 +289,6 @@ main > section:last-child { padding-bottom: 128px; }
 .tile h3, .tile p { grid-column: 2; }
 .tile h3 { margin: 0 0 2px; font: 600 1rem/1.35 var(--font); color: var(--fg-strong); transition: color 0.15s; }
 .tile:hover h3 { color: var(--lime); }
-.tile h3 .badge { margin-left: 6px; font-size: 0.6rem; vertical-align: 2px; }
 .tile p { margin: 0; color: var(--fg-2); font-size: 0.9rem; line-height: 1.45; }
 .foot-link { margin: 36px 0 0; text-align: center; }
 @media (max-width: 960px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -327,7 +324,6 @@ main > .section-choice .section-head { margin-bottom: 48px; }
 .feature p { color: var(--fg-2); margin: 0; font-size: 1.02rem; }
 /* Your choice (decision 52): the two ways side by side, three checks each, then one line for both. */
 .two-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 980px; margin: 0 auto; }
-.two-ways .feature h3 .badge { font-size: 0.6rem; vertical-align: 3px; }
 .two-ways .feature > p { margin-bottom: 4px; }
 /* Two columns: the rows of the two cards (icon, title, text, checks) share one height, so the checks start on one line
    when one text is longer (decision 90). */
@@ -357,13 +353,6 @@ main > .section-choice .section-head { margin-bottom: 48px; }
 .more-link { display: inline-block; margin-top: 14px; font-size: 0.98rem; font-weight: 600; text-decoration: none; }
 .more-link::after { content: " \2192"; }
 .more-link:hover { text-decoration: underline; }
-/* A small label next to a title, for example "Preview" for the automatic detection. */
-.badge {
-  display: inline-block; vertical-align: middle; margin-left: 8px; padding: 2px 8px; border-radius: 999px;
-  border: 1px solid var(--yellow-line); background: var(--yellow-tint); color: var(--yellow);
-  font: 600 0.72rem/1.4 var(--font); letter-spacing: 0.06em; text-transform: uppercase;
-}
-
 /* ---- Home: the note of the author. Centered, with large text. ---- */
 .author { display: flex; flex-direction: column; align-items: center; gap: 28px; max-width: 780px; margin: 0 auto; text-align: center; }
 .author p { font-size: 1.4rem; line-height: 1.55; color: var(--fg-strong); letter-spacing: -0.01em; margin: 0 0 0.8em; }
@@ -640,7 +629,6 @@ main > .fp-local .fp-label { margin-bottom: 24px; }
 }
 .fp-card .fp-body { padding: 0 6px; }
 .fp-card h3 { font-size: 1.3rem; margin-bottom: 10px; }
-.fp-card h3 .badge { font-size: 0.62rem; vertical-align: 4px; }
 .fp-card p { color: var(--fg-2); margin: 0; }
 .fp-card .fp-body > p + p { margin-top: 10px; }
 .fp-card .fp-body > p a { white-space: nowrap; }

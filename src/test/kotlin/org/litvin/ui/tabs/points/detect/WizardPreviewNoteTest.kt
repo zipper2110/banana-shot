@@ -10,8 +10,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * The user (2026-12-15): step 1 of the detection wizard says that the detection is a preview, and its "Send feedback"
- * opens the feedback window. The note replaces the popup at the first use.
+ * The user (2026-12-15): step 1 of the detection wizard has a note on the limits of the detection, and its "Send
+ * feedback" opens the feedback window. The note replaces the popup at the first use. Since 2026-12-29 the note does not
+ * say that the detection is a preview.
  */
 class WizardPreviewNoteTest {
     private fun find(root: Component, name: String): Component? {

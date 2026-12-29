@@ -184,20 +184,20 @@ internal object FocusPages {
         }.apply { name = "detect-notice-does" }
     }
 
-    /** The tiles of step 1: the other apps, singles or doubles, and the preview note with "Send feedback". */
+    /** The tiles of step 1: the other apps, singles or doubles, and the note "Check the points" with "Send feedback". */
     fun noticeTiles(onFeedback: (message: String) -> Unit): JComponent {
         val feedback = focusLink(WizardTexts.SEND_FEEDBACK, Material2OutlinedAL.FEEDBACK, "detect-notice-feedback") {
             onFeedback(WizardTexts.FEEDBACK_START + " ")
         }
         // .tile .ic of the mockups: a 36 px circle in the color of the tile (yellow: the speed tip, the player color:
-        // singles, blue: the preview) with a filled 20 px icon
+        // singles, blue: check the points) with a filled 20 px icon
         fun head(ikon: Ikon, color: java.awt.Color): JComponent = Disc(ikon, color, 36, iconSize = 20)
         return TileRow(listOf(
             FocusTile(head(Material2AL.APPS, Palette.YELLOW), tr("detect.focus.notice.apps"), WizardTexts.NOTICE_APPS,
                 textId = "detect-notice-apps", stackable = true),
             FocusTile(head(Material2MZ.PERSON, Palette.PLAYER_2), tr("detect.focus.notice.singles"), WizardTexts.NOTICE_DOUBLES,
                 textId = "detect-notice-doubles", stackable = true),
-            FocusTile(head(Material2MZ.SCIENCE, Palette.BLUE), tr("detect.focus.notice.preview"), tr("detect.focus.notice.previewText"),
+            FocusTile(head(Material2AL.FACT_CHECK, Palette.BLUE), tr("detect.focus.notice.preview"), tr("detect.focus.notice.previewText"),
                 leftOf(feedback), id = "detect-notice-preview-block", textId = "detect-notice-preview", stackable = true),
         )).apply { name = "detect-notice-tiles" }
     }
@@ -298,7 +298,7 @@ internal object FocusPages {
 
     /**
      * The main part of the Result step: the format warning (orange: it is not an error) with [startOver] (the user,
-     * 2026-12-16), the three tasks of the review (.b-steps), the [warnings] of the run, and the preview note.
+     * 2026-12-16), the three tasks of the review (.b-steps), the [warnings] of the run, and the note on the limits.
      */
     fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = DensityStack(18, 8).apply {
         name = "detect-result"
@@ -314,8 +314,8 @@ internal object FocusPages {
                 .apply { name = "detect-result-tile${i + 1}" }
         }))
         // A197 item 16 (the user, 2026-12-13): the detection can miss points and add false points; how to fix both
-        // (.callout.preview: blue, as the preview tile of step 1)
-        val limits = Callout(Material2OutlinedMZ.SCIENCE, tr("detect.result.limits.title"), WizardPages.resultLimitsText(), Tone.BLUE,
+        // (.callout.preview: blue, as the tile "Check the points" of step 1)
+        val limits = Callout(Material2OutlinedAL.INFO, tr("detect.result.limits.title"), WizardPages.resultLimitsText(), Tone.BLUE,
             textId = "detect-result-limits-title", secondId = "detect-result-limits-text").apply { name = "detect-result-limits" }
         // The warnings of the run (no sound, no court, ...) are next to the limits, so that the page stays low
         val notes = DetectTexts.warnings(warnings)?.let { text ->

@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /**
  * The hints of the detection (the author, 2026-12-18): one hint on the screen at a time in the whole app. A project
- * that opens on the Detect tab shows "New: Detect" at the sidebar; the review shows "Accept, next" only after it closes.
+ * that opens on the Detect tab shows the Detect hint at the sidebar; the review shows "Accept, next" only after it closes.
  * The New project window shows its hint at "Create and detect points".
  */
 class HintsUiFlowIT {

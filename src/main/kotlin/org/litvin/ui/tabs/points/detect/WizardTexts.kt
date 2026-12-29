@@ -12,7 +12,6 @@ import org.litvin.i18n.tr
  */
 internal object WizardTexts {
     val TITLE get() = DetectTexts.DETECT
-    val SUB get() = tr("detect.wizard.sub")
 
     val ROW_EARLIER get() = tr("detect.wiz.row.earlier")
     val ROW_NOTICE get() = tr("detect.wiz.row.notice")
@@ -62,11 +61,14 @@ internal object WizardTexts {
     /** The detection is only for tennis (the author, 2026-12-27): the foot of step 0 and the refused start. */
     val ONLY_TENNIS get() = tr("detect.wiz.onlyTennis")
 
-    /** The preview note of step 1 (the user, 2026-12-15: it replaces the popup at the first use) and its feedback link. */
+    /**
+     * The note of step 1 (the user, 2026-12-15: it replaces the popup at the first use) and its feedback link. The user
+     * (2026-12-29): the texts do not say that the detection is a preview or new; the key names stay.
+     */
     val NOTICE_PREVIEW get() = tr("detect.wiz.notice.preview")
     val SEND_FEEDBACK get() = tr("detect.preview.feedback")
 
-    /** The start of the feedback text from the preview note. */
+    /** The start of the feedback text from the note of step 1. */
     val FEEDBACK_START get() = tr("detect.preview.report")
 
     /** The card of step 1: the detection runs on this computer (the user, 2026-12-14, "Local detection card (user)"). */

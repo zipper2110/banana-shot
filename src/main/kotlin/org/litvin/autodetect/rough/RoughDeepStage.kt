@@ -45,14 +45,18 @@ object RoughDeepStage {
      * The R1 rows of the run, as the review shows them at its first open ([WarningCandidates.curveCandidates]): the
      * points are the rows that stay after the fault rule ([kept]); the rows of [all] (also the removed rows) are taken;
      * the gap of the first point starts [WarningCandidates.FIRST_GAP_MS] before the first row. [curve]: the curve of
-     * the result file. Timeline seconds, in time order.
+     * the result file. [rangeS]: the match range of the run in seconds, or null; no R1 row is outside it, as in the
+     * review ([WarningCandidates.inRange]). Timeline seconds, in time order.
      */
-    fun r1Rows(all: List<RoughRows.Row>, kept: List<RoughRows.Row>, curve: ResultCurve?): List<ClosedFloatingPointRange<Double>> {
+    fun r1Rows(
+        all: List<RoughRows.Row>, kept: List<RoughRows.Row>, curve: ResultCurve?, rangeS: Pair<Int, Int>? = null,
+    ): List<ClosedFloatingPointRange<Double>> {
         curve ?: return emptyList()
         fun ms(s: Double) = Math.round(s * 1000)
         val taken = all.map { ms(it.start)..ms(it.end) }
         val firstGapStart = ((taken.minOfOrNull { it.first } ?: 0L) - WarningCandidates.FIRST_GAP_MS).coerceAtLeast(0L)
-        val gaps = WarningCandidates.gaps(kept.map { ms(it.start) to ms(it.end) }, firstGapStart, curve)
+        val rangeMs = rangeS?.let { WarningCandidates.rangeMsOf(listOf(it.first.toDouble(), it.second.toDouble())) }
+        val gaps = WarningCandidates.gaps(kept.map { ms(it.start) to ms(it.end) }, firstGapStart, curve, rangeMs)
         return WarningCandidates.curveCandidates(curve, gaps, taken).map { it.startMs / 1000.0..it.endMs / 1000.0 }
     }
 

@@ -39,9 +39,36 @@ object WarningCandidates {
     /** A stretch of the curve: [startMs] to [endMs] on the timeline, and the highest probability in it ([peak]). */
     data class Stretch(val startMs: Long, val endMs: Long, val peak: Double)
 
-    /** The candidate of the gap [gapStartMs] to [gapEndMs] ([stretches]): the stretch with the highest peak, or null. */
-    fun candidate(curve: ResultCurve?, gapStartMs: Long, gapEndMs: Long, taken: List<LongRange>): Stretch? =
-        stretches(curve, gapStartMs, gapEndMs, taken).filter { it.peak >= PEAK_MIN }.maxByOrNull { it.peak }
+    /**
+     * The candidate of the gap [gapStartMs] to [gapEndMs] ([stretches]): the stretch with the highest peak, or null. The
+     * gap is cut to the match range [rangeMs] of the run ([inRange]).
+     */
+    fun candidate(curve: ResultCurve?, gapStartMs: Long, gapEndMs: Long, taken: List<LongRange>, rangeMs: LongRange? = null): Stretch? {
+        val (start, end) = inRange(listOf(gapStartMs to gapEndMs), rangeMs).singleOrNull() ?: return null
+        return stretches(curve, start, end, taken).filter { it.peak >= PEAK_MIN }.maxByOrNull { it.peak }
+    }
+
+    /**
+     * The match range of a run in ms on the timeline, from [DetectResult.range] (start and end in seconds), or null: the
+     * run read the full video, or an old result file has no range.
+     */
+    fun rangeMsOf(range: List<Double>?): LongRange? =
+        range?.takeIf { it.size == 2 && it[1] > it[0] }?.let { Math.round(it[0] * 1000)..Math.round(it[1] * 1000) }
+
+    /**
+     * The [gaps] (start to end in ms) inside the match range [rangeMs] of the run (the Mac check of 2.1.0, 2026-12-29:
+     * possible points at 2:41 and 3:15 after a range that ended at 2:35). The run reads [RoughPipeline.MARGIN_S] s at
+     * each edge of the range, and its curve has these seconds too, but the rows of the run are only in the range. A gap
+     * that crosses an edge is cut at the edge, and a gap outside the range goes. [stretches] counts only the seconds
+     * fully inside a gap, so a stretch at an edge is cut too, and it goes when it is then shorter than [MIN_LEN_S].
+     * Null [rangeMs]: the gaps do not change.
+     */
+    fun inRange(gaps: List<Pair<Long, Long>>, rangeMs: LongRange?): List<Pair<Long, Long>> =
+        if (rangeMs == null) {
+            gaps
+        } else {
+            gaps.map { (start, end) -> maxOf(start, rangeMs.first) to minOf(end, rangeMs.last) }.filter { (start, end) -> end > start }
+        }
 
     /**
      * R1: the curve candidates of all [gaps] (start to end in ms, in time order): each stretch of a gap ([stretches])
@@ -63,15 +90,19 @@ object WarningCandidates {
     /**
      * R1: the gaps of the review (start to end in ms, in time order): before the first point (from [firstGapStartMs],
      * at most the start of the first point), between the neighbor points ([points]: start to end in ms), and after the
-     * last point to the end of [curve]. With no point: [firstGapStartMs] to the end of the curve.
+     * last point to the end of [curve]. With no point: [firstGapStartMs] to the end of the curve. The gaps are cut to
+     * the match range [rangeMs] of the run ([inRange]).
      */
-    fun gaps(points: List<Pair<Long, Long>>, firstGapStartMs: Long, curve: ResultCurve?): List<Pair<Long, Long>> {
+    fun gaps(points: List<Pair<Long, Long>>, firstGapStartMs: Long, curve: ResultCurve?, rangeMs: LongRange? = null): List<Pair<Long, Long>> {
         val end = curveEndMs(curve)
         val ordered = points.sortedBy { it.first }
-        if (ordered.isEmpty()) return listOf(firstGapStartMs to end)
-        return listOf(minOf(firstGapStartMs, ordered.first().first) to ordered.first().first) +
-            ordered.zipWithNext { before, after -> before.second to after.first } +
-            listOf(ordered.last().second to end)
+        if (ordered.isEmpty()) return inRange(listOf(firstGapStartMs to end), rangeMs)
+        return inRange(
+            listOf(minOf(firstGapStartMs, ordered.first().first) to ordered.first().first) +
+                ordered.zipWithNext { before, after -> before.second to after.first } +
+                listOf(ordered.last().second to end),
+            rangeMs,
+        )
     }
 
     /** The end of [curve] in ms (the end of its last part), or 0. */

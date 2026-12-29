@@ -428,7 +428,7 @@ class OnnxRoughRunner(
         if (!deep || !deepRuns()) return null
         return runCatching {
             val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
-            val r1 = RoughDeepStage.r1Rows(result.rows, result.rows, RoughDeepStage.curveOf(curveJson(result)))
+            val r1 = RoughDeepStage.r1Rows(result.rows, result.rows, RoughDeepStage.curveOf(curveJson(result)), range)
             RoughDeepSearch.gaps(RoughDeepSearch.Input(files, result.rows, serve, r1, input.doubles,
                 range?.let { it.first.toDouble()..it.second.toDouble() })).searched.sumOf { it.t1 - it.t0 }
         }.getOrNull()
@@ -450,7 +450,7 @@ class OnnxRoughRunner(
         progress(RoughDeepStage.DEEP, 0.0)
         val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
         val kept = result.rows.filterIndexed { i, _ -> serve == null || i !in serve.removed }
-        val r1 = RoughDeepStage.r1Rows(result.rows, kept, RoughDeepStage.curveOf(curveJson(result)))
+        val r1 = RoughDeepStage.r1Rows(result.rows, kept, RoughDeepStage.curveOf(curveJson(result)), range)
         val to = range?.second?.toDouble() ?: result.timelineSeconds
         // the video files and the court of the settings; the engine adds its input and its version (S5)
         val key = result.parts.joinToString(";") { "${VideoIdentity.of(it.video)},${it.startS}" } + "|" +

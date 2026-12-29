@@ -201,6 +201,17 @@ class RoughDeepStageTest {
     }
 
     @Test
+    fun `no R1 row is outside the match range of the run, and a row at its end is cut`() {
+        val prob = MutableList<Double?>(120) { 0.0 }
+        (60..64).forEach { prob[it] = 0.3 }                                              // after the last row (50 s)
+        val curve = ResultCurve(1.0, listOf(CurvePart(0, prob)))
+        assertEquals(listOf(60.0..65.0), RoughDeepStage.r1Rows(rows, rows, curve, 0 to 100))
+        assertEquals(listOf(60.0..63.0), RoughDeepStage.r1Rows(rows, rows, curve, 0 to 63)) // cut: 3 s stay
+        assertEquals(emptyList<ClosedFloatingPointRange<Double>>(), RoughDeepStage.r1Rows(rows, rows, curve, 0 to 62)) // 2 s: too short
+        assertEquals(emptyList<ClosedFloatingPointRange<Double>>(), RoughDeepStage.r1Rows(rows, rows, curve, 0 to 55)) // in the margin
+    }
+
+    @Test
     fun `a fault of the deep search keeps the rows, and the record says that it failed`(@TempDir dir: File) {
         for (fault in listOf(IllegalStateException("engine fault"), NotImplementedError("not yet"), OutOfMemoryError("no memory"))) {
             val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", deepEngine = Fake(fault = fault))

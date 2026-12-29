@@ -441,3 +441,30 @@ Calculated from the stage rates of `detect_plan.py` (the slower of two old runs)
 - **Weak point: memory.** The PC has 16 GB. The run needs the other programs closed, most of all the browser. It does not start with less than 4 GB free.
 - **The code stays the same** from the piece to the end: a copy of one commit, the same project folder and work name. A change of the code can make the full-video stages run again.
 - **Review of the plan** by a second agent: 4 gaps, all corrected above (the log rule, the limit for "no winner", the test of the estimate, the hidden restart). The start program and the check script need their own review.
+
+## 15. An advanced run from a normal checkout (checked 2026-12-30, by reading and with `detect.py --plan`)
+
+**Yes, it can start.** A clean copy of `auto-detect` (c97ca4c7) in an empty folder made the full plan for Yana, with a ready Basic result. No needed file is only in a worktree of a worker.
+
+| File that git does not have | Where the code looks | There |
+|---|---|---|
+| Ball weights `ball_e38.pth` | `D:\bananashot-lab\ext\weights` | yes |
+| Pose models (YOLOX, RTMPose) | `C:\Users\<user>\.cache\rtmlib\hub\checkpoints` | yes |
+| Picture model (DINOv2) | `D:\bananashot-lab\hf`; not used with a Basic result | yes |
+| Rally models | `D:\bananashot-lab\data\models` | yes |
+| ffmpeg, ffprobe | PATH (Chocolatey) | yes |
+| Basic models, WebGPU part | `target\native` of the checkout of the user | yes, the rally and picture models are equal to those of the lab |
+
+- **Packages:** all packages that `detect.py` imports are in the lab venv, with the versions of `requirements-windows-cuda.txt`.
+- **Conditions in the app:** the program argument `--paid` (else the cards of the levels do not show), and `autodetect.json` in the app data (it is there).
+- **Memory:** about 7 GB of free commit memory for the ball stage without risk (5.4 GB and a reserve of 1.5 GB). About 11 GB let the court stage run beside it. With less, the stages run one after the other: slower, no error. The Misha run of 9 December started with 3.1 GB and ended correctly; the lowest value was 0.4 GB.
+  With no memory left, the script stops and the guard starts it again up to 3 times, from the last complete stage: level 1 waits for 3 GB, level 2 runs the failed stage on the CPU (very slow), level 3 gives no winners. If all fail, the app keeps the Basic clips and shows a warning.
+- **Time, upper end:** 0.46 s for each second of the full video, and 1.80 s for each second of the range. A match of 1 h in a video of 70 min: about 32 min + 108 min = 2 h 20 min, and about 25 min for Basic when it is not ready.
+- **Not checked:** a real start of the models on the graphics card (memory was too low), and the compile of the app.
+
+**If the user runs their own match first, read this from `D:\bananashot-lab\app\<work name>` after the run (read only):**
+- `result.json`: `rowsFrom`, `partial`, `warnings`, `recovery` (new tries), `parallelFallback` (stages that did not run side by side, and why), `stageSeconds`.
+- `run.log` and `run.times`: the time of each line, the free memory, the machine line. With them: the real time against the estimate, and the longest time with no progress.
+- The size of the work folder: the disk for each hour of video.
+- The Basic result and the new result in the `autodetect` folder of the project: the same clips, servers and sides?
+- The winners after the user corrected them in the review: the share of right winners, and the limit 0.85. This is truth only when the user looked at each point.

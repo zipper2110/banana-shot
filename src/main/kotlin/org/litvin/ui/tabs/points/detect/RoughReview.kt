@@ -109,8 +109,12 @@ internal class RoughReview(
     private val hints: HintController = HintController.NONE,
     /** Step 5 of the advanced plan: true in the paid app. Only the paid app shows the advanced tools ([AdvancedReview]). */
     private val paid: () -> Boolean = { org.litvin.shared.util.Edition.isPaid },
-    /** The detected rally of each automatic point, from the files of the project. The review only reads them. */
-    private val readDetections: (File) -> Map<String, org.litvin.autodetect.PointDetection> = org.litvin.autodetect.DetectImport::detectionsOfRecords,
+    /**
+     * The detected rally of each automatic point, from the files of the project, read for the paid app (true) or the
+     * free app. The review only reads them.
+     */
+    private val readDetections: (File, Boolean) -> Map<String, org.litvin.autodetect.PointDetection> =
+        { dir, paid -> org.litvin.autodetect.DetectImport.detectionsOfRecords(dir, paid) },
     /** Decision 5 of the advanced plan: the lab switch. Only with it the review shows the Expert texts and the notes. */
     private val labTools: Boolean = false,
     private val onClosed: () -> Unit,
@@ -193,7 +197,7 @@ internal class RoughReview(
      * runner gives the server end and the serve side of each row: the serve check of the score uses them.
      */
     private val runDetections: Map<String, org.litvin.autodetect.PointDetection> by lazy {
-        reviewDir?.let { dir -> runCatching { readDetections(dir) }.getOrNull() } ?: emptyMap()
+        reviewDir?.let { dir -> runCatching { readDetections(dir, paid()) }.getOrNull() } ?: emptyMap()
     }
 
     /** B-83: [runDetections] and the points that the user made from sure deep search finds in this window (null: none). */

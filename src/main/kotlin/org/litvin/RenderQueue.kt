@@ -81,6 +81,8 @@ data class RenderJob(
     // True when the worker made the folder of the separate files. A job that starts again after the app closed then
     // continues in this folder, and keeps the files that are complete.
     var separateFolderMade: Boolean = false,
+    // The texts for the description of the video, in the video language. Null for a job from an older build.
+    val description: org.litvin.export.description.VideoDescriptionTexts? = null,
     // Runtime fields
     var status: RenderStatus = RenderStatus.QUEUED,
     var progress: Double = 0.0,          // 0.0 .. 1.0

@@ -354,6 +354,7 @@ object HelpCatalog {
             actions = listOf(
                 tr("help.export.action.1"),
                 tr("help.export.action.2"),
+                tr("help.export.action.copyDescription"),
                 tr("help.export.action.3"),
             ),
             goodToKnow = listOf(

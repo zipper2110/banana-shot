@@ -49,6 +49,7 @@ import org.litvin.ui.commons.applyDarkScrollbar
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.awt.*
+import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import javax.swing.*
@@ -77,6 +78,8 @@ class SwingExportPanel(
     private val previewPlayers: (() -> SwingMediaPlayer)? = null,
     /** Opens the point with this ID in the Points tab: "Go to point" of the export preview. */
     private val onOpenPoint: (pointId: String) -> Unit = {},
+    /** Puts the description of a completed video on the clipboard. */
+    copyToClipboard: (String) -> Unit = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
 ) : JPanel(BorderLayout()), AutoCloseable {
     private val logger = KotlinLogging.logger {}
     private val closed = AtomicBoolean(false)
@@ -193,7 +196,7 @@ class SwingExportPanel(
     private val leftCards = JPanel(CardLayout())
 
     // Right side: one table with the active export, the queue and the completed exports
-    private val exportsTable = ExportsTable(renderService, completedRepository, dialogs, onCancelActive = { cancelActiveExport() })
+    private val exportsTable = ExportsTable(renderService, completedRepository, dialogs, copyToClipboard, onCancelActive = { cancelActiveExport() })
     private var lastFailureNotifiedJobId: String? = null
 
     init {

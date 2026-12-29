@@ -930,6 +930,10 @@ internal class ExportMenuItem(ikon: Ikon, title: String, description: String) : 
 internal class IconButton(ikon: Ikon, tooltip: String, private val danger: Boolean = false) : JButton() {
     init {
         plain()
+        show(ikon, tooltip)
+    }
+
+    fun show(ikon: Ikon, tooltip: String) {
         icon = ExportUi.icon(ikon, 16, if (danger) Palette.RED else Palette.FG)
         toolTipText = tooltip
         getAccessibleContext().accessibleName = tooltip

@@ -372,6 +372,7 @@ class SavedRenderQueueTest {
             outputPath = "C:/videos/out.mp4",
             separateVideos = SeparateVideos("Final", "mp4", mapOf("p1" to 3), 2),
             separateFolderMade = true,
+            description = org.litvin.export.description.VideoDescriptionTexts("with the result", "without the result"),
             watermarkCorner = ScoreboardPosition.BOTTOM_LEFT,
             replaceableOutputModifiedMs = 1_700_000_000_000L,
             includeComments = true,

@@ -41,6 +41,7 @@ class FileCompletedRendersRepository(
             expectedBytes = job.expectedBytes,
             pointCount = job.edlSnapshot.size.takeIf { job.idleTrim },
             separateVideos = job.separateVideos != null,
+            description = job.description,
         ),
     )
 

@@ -38,6 +38,8 @@ data class CompletedRender(
     val pointCount: Int? = null,
     /** True when each point is its own file (B-91). Then [outputPath] is the folder of the files. */
     val separateVideos: Boolean = false,
+    /** The texts for the description of the video. The export makes them, so they are correct for this video. */
+    val description: org.litvin.export.description.VideoDescriptionTexts? = null,
 )
 
 object CompletedRendersStore {

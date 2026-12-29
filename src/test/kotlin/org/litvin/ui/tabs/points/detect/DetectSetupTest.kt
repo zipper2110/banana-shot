@@ -1,12 +1,18 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.junit.jupiter.api.Test
+import org.litvin.autodetect.AdvancedRunner
+import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectLab
+import org.litvin.autodetect.DetectPrefs
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectState
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -36,20 +42,40 @@ class DetectSetupTest {
         assertSame(LabDetectSetups, Class.forName(DetectSetups.LAB_CLASS).getField("INSTANCE").get(null))
     }
 
+    /** The released detection of a test: a runner that does nothing. */
+    private class Basic : DetectEngine {
+        override val state: DetectState = DetectState.Idle
+        override fun listen(listener: (DetectState) -> Unit): () -> Unit = {}
+        override fun start(projectDir: File, workName: String, video: File, settings: DetectSettings, videoSeconds: Double?, rangeMs: LongRange?) = false
+        override fun stop() {}
+        override fun reset() {}
+    }
+
+    private fun basic(root: File) = RoughSetup(Basic(), File(root, DetectSetups.WORK_FOLDER), DetectPrefs(root))
+
     @Test
-    fun `a PC with the lab file gets the lab setup, with the switch of the release view`() = withRoot { root ->
+    fun `a PC with the lab file gets the lab setup on top of the released detection, with the switch of the release view`() = withRoot { root ->
         labFile(root, ", \"labTools\": false")
-        val setup = assertIs<LabDetectSetup>(DetectSetups.load(root))
+        val base = basic(root)
+        val setup = assertIs<LabDetectSetup>(LabDetectSetups.load(root, base))
         assertTrue(setup.roughOnly)
-        assertSame(setup.runner, setup.engine)
+        assertIs<AdvancedRunner>(setup.engine)
+        assertSame(base.prefs, setup.prefs)
         labFile(root)
-        assertFalse(assertIs<LabDetectSetup>(DetectSetups.load(root)).roughOnly)
+        assertFalse(assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root))).roughOnly)
+    }
+
+    @Test
+    fun `step 4 - with no released detection, the lab alone gives no setup`() = withRoot { root ->
+        labFile(root)
+        assertNull(LabDetectSetups.load(root, null))
+        assertNull(LabDetectSetups.load(root))
     }
 
     @Test
     fun `the kept choices of the review are the same file for the lab runner and the release`() = withRoot { root ->
         labFile(root)
-        val lab = assertIs<LabDetectSetup>(DetectSetups.load(root))
+        val lab = assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root)))
         lab.prefs.saveOverlayLayers(setOf("FAST_REVIEW"))
         assertEquals(setOf("FAST_REVIEW"), org.litvin.autodetect.DetectPrefs(root).loadOverlayLayers())
         assertEquals(setOf("FAST_REVIEW"), lab.runner.loadOverlayLayers())

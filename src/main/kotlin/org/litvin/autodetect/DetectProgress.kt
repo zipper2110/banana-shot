@@ -140,6 +140,10 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          * B-83: a run with a weight for [DetectStage.DEEP] (the setting is on) has the deep search after it.
          */
         fun stages(state: DetectState.Running): List<DetectStage> =
+            state.outer.let { o -> o?.before.orEmpty() + ownStages(state) + o?.after.orEmpty() }
+
+        /** The stages of this part of the run (all the run, but for a run of two parts: [DetectState.Running.outer]). */
+        private fun ownStages(state: DetectState.Running): List<DetectStage> =
             stages(state.ballPass) + listOf(DetectStage.SERVE, DetectStage.DEEP).filter { !state.ballPass && state.weights?.containsKey(it) == true }
 
         fun weight(stage: DetectStage) = WEIGHT.getValue(stage)
@@ -175,7 +179,28 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         }
 
         fun of(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): DetectProgress {
-            val stages = stages(state)
+            val own = ofPart(state, nowMs)
+            val outer = state.outer ?: return own
+            // Step 4 (auto-detect): a run of two parts. The total bar and the time left count both parts; the steps are those of both.
+            val ownSeconds = expectedRunSeconds(state) ?: outer.ownSeconds ?: own.leftSeconds?.toDouble() ?: 0.0
+            val all = (outer.beforeSeconds + ownSeconds + outer.afterSeconds).coerceAtLeast(1e-6)
+            return DetectProgress(
+                step = outer.before.size + own.step,
+                steps = outer.before.size + own.steps + outer.after.size,
+                stepPart = own.stepPart,
+                totalPart = ((outer.beforeSeconds + own.totalPart * ownSeconds) / all).coerceIn(0.0, 1.0),
+                leftSeconds = own.leftSeconds?.let { it + outer.afterSeconds.toLong() },
+            )
+        }
+
+        /** The expected seconds of this part of the run [state] on this computer, or null when its stages do not give them. */
+        private fun expectedRunSeconds(state: DetectState.Running): Double? {
+            val seconds = ownStages(state).map { expectedSeconds(state, it) ?: return null }.sum()
+            return seconds * (state.speedFactor ?: 1.0)
+        }
+
+        private fun ofPart(state: DetectState.Running, nowMs: Long): DetectProgress {
+            val stages = ownStages(state)
             val stage = state.stage
             // A stage that is not in the list of this run (the script decides) counts as the nearest stage before it.
             val index = if (stage == null) -1 else stages.indexOfLast { it.ordinal <= stage.ordinal }

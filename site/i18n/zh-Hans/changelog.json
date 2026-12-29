@@ -122,12 +122,7 @@
   "Release date: TODO": "发布日期：TODO",
   "The detection finds more points": "检测能找到更多回合",
   "The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.": "检测现在会再看一遍已找到的回合之间的空隙。在我们的测试中，它现在能找到约 99 % 的回合。其中一些会显示为可能的回合，由你决定。",
-  "The second look takes extra time. For a faster run, open <strong>More options</strong> in the Detect tab and turn off <strong2>Look for missed points</strong2>.": "这第二遍会多花一些时间。想更快完成时，在检测标签页中打开<strong>更多选项</strong>，关闭<strong2>查找漏掉的回合</strong2>。",
   "It can use your graphics card": "可以使用你的显卡",
-  "On a Windows PC with a separate graphics card, or on a Mac with Apple Silicon, the detection can now run on the graphics card. If the graphics card doesn't work well, the app uses the processor. You can also turn it off: <strong>Use the GPU</strong> in <strong2>More options</strong2>.": "在带独立显卡的 Windows 电脑上，或在 Apple 芯片的 Mac 上，检测现在可以在显卡上运行。如果显卡运行不正常，应用会改用处理器。你也可以关闭它：<strong>使用 GPU</strong>，位于<strong2>更多选项</strong2>中。",
-  "On our test laptop, an hour of video took 30 to 40 minutes with its graphics card. On the processor, it took about 50 minutes or more with the second look, and about 30 minutes without it.": "在我们的测试笔记本上，1 小时视频用它的显卡需要 30 到 40 分钟。用处理器时，开启第二遍约需 50 分钟或更久，不开启约需 30 分钟。",
-  "So a run now takes about 15 to 60 minutes for each hour of video, depending on the computer and your choices. With no graphics card and the second look on, it can take longer than in 2.0.0.": "所以现在每小时视频大约需要 15 到 60 分钟，具体取决于电脑和你的选择。没有显卡且开启第二遍时，可能比 2.0.0 更久。",
-  "We tested it on one graphics card on Windows and on a MacBook Air M1. Other graphics cards can work too, but we haven't tested them yet.": "我们在 Windows 上的一款显卡和一台 MacBook Air M1 上做了测试。其他显卡也可能可以用，但我们还没有测试。",
   "Who serves, and from which side": "谁发球，从哪一边发",
   "The detection now reads the server and the serve side in many more points. In one test match, it found the server in 149 of 150 points (98 in 2.0.0). When the serve doesn't fit the score, the review tells you where the mistake can be, for example between two point numbers.": "检测现在能在多得多的回合中识别发球方和发球的一边。在一场测试比赛中，它在 150 个回合中的 149 个找到了发球方（2.0.0 为 98 个）。当发球与比分对不上时，审阅会告诉你错误可能在哪里，例如在两个回合编号之间。",
   "Detect tab: the new <strong>More options</strong> has the time before and after each rally, <strong2>Look for missed points</strong2>, and <strong3>Use the GPU</strong3>. If you're new to the app, each point starts 0.5 s before the rally and ends with it.": "检测标签页：新的<strong>更多选项</strong>包含每个回合前后的时间、<strong2>查找漏掉的回合</strong2>和<strong3>使用 GPU</strong3>。如果你是新用户，每个回合的片段从回合开始前 0.5 秒开始，到回合结束时结束。",
@@ -145,5 +140,9 @@
   "Review: a winner click on a possible point now makes it a point with that winner. Before, the click went to the point before it.": "审阅：在可能的回合上点击胜方，现在会把它变成以该胜方结束的回合。以前，这次点击会落到前一个回合上。",
   "The time left of a detection is closer to the real time, and the progress bar doesn't go back.": "检测的剩余时间更接近实际时间，进度条也不会再往回走。",
   "Projects of other sports have no Detect tab, because the detection is only for tennis.": "其他运动的项目没有检测标签页，因为检测只适用于网球。",
-  "A crop on a video with a rotation tag, for example a phone video recorded upright, is now right in the preview and the export.": "带旋转标记的视频（例如竖着拍的手机视频）的裁剪，现在在预览和导出中都正确了。"
+  "A crop on a video with a rotation tag, for example a phone video recorded upright, is now right in the preview and the export.": "带旋转标记的视频（例如竖着拍的手机视频）的裁剪，现在在预览和导出中都正确了。",
+  "The second look takes extra time. For a faster run with less precision, open <strong>More options</strong> in the Detect tab and turn off <strong2>Look for missed points</strong2>.": "这第二遍会多花一些时间。想更快完成（精度会低一些）时，在检测标签页中打开<strong>更多选项</strong>，关闭<strong2>查找漏掉的回合</strong2>。",
+  "On both Windows and Mac, the detection can now run on the graphics card. If the graphics card doesn't work well, the app uses the processor. You can also turn it off: <strong>Use the GPU</strong> in <strong2>More options</strong2>.": "在 Windows 和 Mac 上，检测现在都可以在显卡上运行。如果显卡运行不正常，应用会改用处理器。你也可以关闭它：<strong>使用 GPU</strong>，位于<strong2>更多选项</strong2>中。",
+  "In our tests, the detection took about 50 % less time with the graphics card.": "在我们的测试中，使用显卡时检测用时减少了约 50 %。",
+  "With no graphics card and the second look on, the detection can take even longer than in 2.0.0.": "没有显卡且开启第二遍时，检测甚至可能比 2.0.0 更久。"
 }

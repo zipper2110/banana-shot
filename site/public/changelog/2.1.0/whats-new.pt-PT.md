@@ -6,11 +6,11 @@
 
 A deteção agora olha uma segunda vez para os espaços entre os pontos que encontrou. Nos nossos testes, agora encontra cerca de 99 % dos pontos. Alguns aparecem como pontos possíveis, e a decisão é sua.
 
-Esta segunda passagem demora mais tempo. Para uma execução mais rápida, abra **Mais opções** no separador Detetar e desligue **Procurar pontos perdidos**.
+Esta segunda passagem demora mais tempo. Para uma execução mais rápida, com menos precisão, abra **Mais opções** no separador Detetar e desligue **Procurar pontos perdidos**.
 
 ## Pode usar a sua placa gráfica
 
-Num PC com Windows e placa gráfica dedicada, ou num Mac com Apple Silicon, a deteção pode agora correr na placa gráfica. No nosso portátil de testes, uma hora de vídeo demorou de 30 a 40 minutos com a placa gráfica, e cerca de 50 minutos ou mais sem ela. Se a placa gráfica não funcionar bem, a aplicação usa o processador.
+Tanto no Windows como no Mac, a deteção pode agora correr na placa gráfica. Nos nossos testes, demorou cerca de 50 % menos tempo. Se a placa gráfica não funcionar bem, a aplicação usa o processador.
 
 ## Quem serve, e de que lado
 

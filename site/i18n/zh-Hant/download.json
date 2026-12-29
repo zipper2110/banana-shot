@@ -32,5 +32,5 @@
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "適用於 64 位元的 Windows 10 和 11。安裝檔約 TODO MB。版本 2.1.0，發布於 TODO。",
   "What's new": "新功能",
   "Faster detection": "更快的偵測",
-  "Optional: a separate graphics card. Without it, the detection runs on the processor and takes longer.": "選用：獨立顯示卡。如果沒有，偵測會在處理器上執行，需要更長時間。"
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "選用：顯示卡。內建顯示卡也可能可以用。如果沒有，偵測會在處理器上執行，需要更長時間。"
 }

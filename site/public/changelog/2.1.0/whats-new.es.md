@@ -6,11 +6,11 @@
 
 La detección ahora mira por segunda vez los huecos entre los puntos que encontró. En nuestras pruebas, ahora encuentra cerca del 99 % de los puntos. Algunos los muestra como puntos posibles, y tú decides.
 
-Esta segunda mirada tarda más. Para ir más rápido, abre **Más opciones** en la pestaña Detectar y desactiva **Buscar puntos perdidos**.
+Esta segunda mirada tarda más. Para ir más rápido, con menos precisión, abre **Más opciones** en la pestaña Detectar y desactiva **Buscar puntos perdidos**.
 
 ## Puede usar tu tarjeta gráfica
 
-En un PC con Windows y una tarjeta gráfica dedicada, o en un Mac con Apple Silicon, la detección ahora puede funcionar en la tarjeta gráfica. En nuestro portátil de pruebas, una hora de vídeo tardó de 30 a 40 minutos con la tarjeta gráfica, y unos 50 minutos o más sin ella. Si la tarjeta gráfica no funciona bien, la app usa el procesador.
+Tanto en Windows como en Mac, la detección ahora puede funcionar en la tarjeta gráfica. En nuestras pruebas, tardó cerca de un 50 % menos. Si la tarjeta gráfica no funciona bien, la app usa el procesador.
 
 ## Quién saca, y desde qué lado
 

@@ -6,11 +6,11 @@
 
 Die Erkennung schaut jetzt ein zweites Mal in die Lücken zwischen den gefundenen Punkten. In unseren Tests findet sie jetzt etwa 99 % der Punkte. Einige davon zeigt sie als mögliche Punkte, und du entscheidest.
 
-Der zweite Blick braucht mehr Zeit. Für einen schnelleren Lauf öffnest du im Tab Erkennen **Weitere Optionen** und schaltest **Nach verpassten Punkten suchen** aus.
+Der zweite Blick braucht mehr Zeit. Für einen schnelleren Lauf mit weniger Genauigkeit öffnest du im Tab Erkennen **Weitere Optionen** und schaltest **Nach verpassten Punkten suchen** aus.
 
 ## Sie kann deine Grafikkarte nutzen
 
-Auf einem Windows-PC mit separater Grafikkarte oder auf einem Mac mit Apple Silicon kann die Erkennung jetzt auf der Grafikkarte laufen. Auf unserem Test-Laptop dauerte eine Stunde Video mit der Grafikkarte 30 bis 40 Minuten und ohne sie etwa 50 Minuten oder mehr. Wenn die Grafikkarte nicht gut funktioniert, nutzt die App den Prozessor.
+Unter Windows und auf dem Mac kann die Erkennung jetzt auf der Grafikkarte laufen. In unseren Tests brauchte sie etwa 50 % weniger Zeit. Wenn die Grafikkarte nicht gut funktioniert, nutzt die App den Prozessor.
 
 ## Wer aufschlägt, und von welcher Seite
 

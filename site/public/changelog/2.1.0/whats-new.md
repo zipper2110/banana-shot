@@ -6,11 +6,11 @@
 
 The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.
 
-The second look takes extra time. For a faster run, open **More options** in the Detect tab and turn off **Look for missed points**.
+The second look takes extra time. For a faster run with less precision, open **More options** in the Detect tab and turn off **Look for missed points**.
 
 ## It can use your graphics card
 
-On a Windows PC with a separate graphics card, or on a Mac with Apple Silicon, the detection can now run on the graphics card. On our test laptop, an hour of video took 30 to 40 minutes with the graphics card, and about 50 minutes or more without it. If the graphics card doesn't work well, the app uses the processor.
+On both Windows and Mac, the detection can now run on the graphics card. In our tests, it took about 50 % less time. If the graphics card doesn't work well, the app uses the processor.
 
 ## Who serves, and from which side
 

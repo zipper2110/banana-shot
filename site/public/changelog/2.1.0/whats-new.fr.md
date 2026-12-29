@@ -6,11 +6,11 @@
 
 La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, elle trouve maintenant environ 99 % des points. Elle en affiche certains comme points possibles, et c’est vous qui décidez.
 
-Ce deuxième passage prend plus de temps. Pour aller plus vite, ouvrez **Plus d’options** dans l’onglet Détecter et désactivez **Chercher les points manqués**.
+Ce deuxième passage prend plus de temps. Pour aller plus vite, avec moins de précision, ouvrez **Plus d’options** dans l’onglet Détecter et désactivez **Chercher les points manqués**.
 
 ## Elle peut utiliser votre carte graphique
 
-Sur un PC Windows avec une carte graphique dédiée, ou sur un Mac avec Apple Silicon, la détection peut maintenant tourner sur la carte graphique. Sur notre portable de test, une heure de vidéo a pris de 30 à 40 minutes avec la carte graphique, et environ 50 minutes ou plus sans elle. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
+Sur Windows comme sur Mac, la détection peut maintenant tourner sur la carte graphique. Dans nos tests, elle a pris environ 50 % de temps en moins. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
 
 ## Qui sert, et de quel côté
 

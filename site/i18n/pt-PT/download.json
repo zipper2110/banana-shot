@@ -18,5 +18,5 @@
   "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "A licença do BananaShot é a <a>Elastic License 2.0</a>. A app também contém o FFmpeg, o libmpv e um runtime Java. Cada um tem a sua própria licença. A lista está no ficheiro <code>THIRD-PARTY-NOTICES.txt</code> da app e em Mais → Sobre.",
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "Para Windows 10 e 11, 64 bits. O ficheiro de instalação tem cerca de TODO MB. Versão 2.1.0, lançada em TODO.",
   "Faster detection": "Deteção mais rápida",
-  "Optional: a separate graphics card. Without it, the detection runs on the processor and takes longer.": "Opcional: uma placa gráfica dedicada. Sem ela, a deteção corre no processador e demora mais."
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "Opcional: uma placa gráfica. Uma integrada também pode funcionar. Sem ela, a deteção corre no processador e demora mais."
 }

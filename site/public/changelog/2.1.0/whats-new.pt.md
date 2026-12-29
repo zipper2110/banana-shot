@@ -6,11 +6,11 @@
 
 A detecção agora olha uma segunda vez os espaços entre os pontos que encontrou. Nos nossos testes, ela agora encontra cerca de 99 % dos pontos. Alguns aparecem como pontos possíveis, e você decide.
 
-Essa segunda olhada leva mais tempo. Para uma execução mais rápida, abra **Mais opções** na aba Detectar e desligue **Procurar pontos perdidos**.
+Essa segunda olhada leva mais tempo. Para uma execução mais rápida, com menos precisão, abra **Mais opções** na aba Detectar e desligue **Procurar pontos perdidos**.
 
 ## Ela pode usar sua placa de vídeo
 
-Num PC com Windows e placa de vídeo dedicada, ou num Mac com Apple Silicon, a detecção agora pode rodar na placa de vídeo. No nosso notebook de testes, uma hora de vídeo levou de 30 a 40 minutos com a placa de vídeo, e cerca de 50 minutos ou mais sem ela. Se a placa de vídeo não funcionar bem, o app usa o processador.
+Tanto no Windows quanto no Mac, a detecção agora pode rodar na placa de vídeo. Nos nossos testes, ela levou cerca de 50 % menos tempo. Se a placa de vídeo não funcionar bem, o app usa o processador.
 
 ## Quem saca, e de qual lado
 

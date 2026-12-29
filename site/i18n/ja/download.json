@@ -32,5 +32,5 @@
   "For Windows 10 and 11, 64-bit. The setup file is about TODO MB. Version 2.1.0, released on TODO.": "Windows 10・11（64 ビット）用。セットアップファイルは約 TODO MB です。バージョン 2.1.0、TODO リリース。",
   "What's new": "新機能",
   "Faster detection": "検出の高速化",
-  "Optional: a separate graphics card. Without it, the detection runs on the processor and takes longer.": "任意：専用のグラフィックカード。ない場合、検出はプロセッサーで動き、時間が長くかかります。"
+  "Optional: a graphics card. A built-in one can work too. Without it, the detection runs on the processor and takes longer.": "任意：グラフィックカード。内蔵のものでも動くことがあります。ない場合、検出はプロセッサーで動き、時間が長くかかります。"
 }

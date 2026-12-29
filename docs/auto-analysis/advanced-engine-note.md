@@ -356,11 +356,13 @@ Test on the known matches: the curve has a correlation of 0.999 with the real on
 - The Basic model r4: no. Its training list has 7 lab matches and one broadcast match (read from the export code).
 - The rally model of the Python run, the case tables, the end model: no. They come from the 4 lab matches.
 - The chain rules: not fitted on Misha. But the lab looked at Misha at milestones, and the court search got a rule from one fault there. So Misha is cleaner than Igor, but not fully unseen.
+- The confidence levels (0.85): fitted on the 4 lab matches. But the lab read 6 wrong winners of Misha in a study of the levels (A79), and made no rule from them. Those 6 had a probability of 0.96 to 0.97, so the limit cannot catch them.
 
 **Links 1 to 3**
 - **Hypothesis:** on Misha, the winners with the clips of Basic (made from the features) are not worse than with the clips of the Python run.
-- **Limit** (172 points with a winner, 2.6 in 100): "No" = net 5 or more worse on the common points, or 5 or more lost winners. For the 3 matches together (515 points): 13.
-- **Expected (guess):** net 4 better to 4 worse, 0 to 3 lost. Right winners 80 to 88 % in both forms.
+- **Limit** (172 points with a winner, 2.6 in 100): "No" = net 5 or more worse on the common points, or 5 or more lost winners. Lost = a winner in form 1, and no winner or no clip with the clips of Basic. For the 3 matches together (515 points): 13.
+- **Not decided:** the net or the lost number is nearer to 5 than the error of the method (the largest difference that the method test shows on Igor or Edvard).
+- **Expected (guess):** net 4 better to 4 worse, 0 to 3 lost. Right winners 80 to 88 % in both forms. Known before: 81.2 % and 84.6 % right in two older runs.
 - **The limit of S4 (winner probability under 0.85 = "not sure"):** it is confirmed when the group catches 60 % or more of the wrong winners and holds 50 % or less of the winners. Counted with the clips of Basic. Igor and Edvard together: about 74 % and 44 %.
   With about 25 wrong winners, 5 points in 100 more or less is chance.
 - **Impact:** "yes" = way B has an independent match, and the first advanced run in the app can come. "No" = the clip ends need a repair first.
@@ -373,8 +375,9 @@ Test on the known matches: the curve has a correlation of 0.999 with the real on
 
 **Test of the method first (Igor and Edvard, `misha.py test`).** The truth is the real Basic result. Known before this limit was written: the number of clips made and equal (see above). Not known: the end differences and the winners.
 - Clips: 98 % or more of the real clips are made, and 95 % or more of the ends are within 1 s.
-- Winners, on each match: the made clips with no servers against the real clips of Basic with servers. The right winners differ by 3 or fewer, and the winners lost or gained by 3 or fewer.
+- Winners, on each match: the made clips with no servers against the real clips of Basic with servers. Right to wrong plus wrong to right: 5 or fewer. Lost plus gained: 5 or fewer.
 - `real-ns` = the real clips with no servers. It shows the effect of the missing servers alone.
+- (Changed before the first result, after the setup review: the review said that a net number can hide changes in both directions, and that points with no clip were in no limit.)
 - If one limit fails, the Misha result is only a hint, and the report says so first.
 
 **What this way cannot make without the pictures**

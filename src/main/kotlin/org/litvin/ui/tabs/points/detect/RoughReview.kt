@@ -107,6 +107,10 @@ internal class RoughReview(
     private val analytics: Analytics = DisabledAnalytics,
     /** The one-time hints of the review (the author, 2026-12-18): [updateHints]. */
     private val hints: HintController = HintController.NONE,
+    /** Step 5 of the advanced plan: true in the paid app. Only the paid app shows the advanced tools ([AdvancedReview]). */
+    private val paid: () -> Boolean = { org.litvin.shared.util.Edition.isPaid },
+    /** The detected rally of each automatic point, from the files of the project. The review only reads them. */
+    private val readDetections: (File) -> Map<String, org.litvin.autodetect.PointDetection> = org.litvin.autodetect.DetectImport::detectionsOfRecords,
     private val onClosed: () -> Unit,
 ) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -187,13 +191,26 @@ internal class RoughReview(
      * runner gives the server end and the serve side of each row: the serve check of the score uses them.
      */
     private val runDetections: Map<String, org.litvin.autodetect.PointDetection> by lazy {
-        reviewDir?.let { dir -> runCatching { org.litvin.autodetect.DetectImport.detectionsOfRecords(dir) }.getOrNull() } ?: emptyMap()
+        reviewDir?.let { dir -> runCatching { readDetections(dir) }.getOrNull() } ?: emptyMap()
     }
 
     /** B-83: [runDetections] and the points that the user made from sure deep search finds in this window (null: none). */
     private var withDeepDetections: Map<String, org.litvin.autodetect.PointDetection>? = null
 
     private val detections: Map<String, org.litvin.autodetect.PointDetection> get() = withDeepDetections ?: runDetections
+
+    /** The detected rally of the point [id] for the advanced tools, or null ([AdvancedReview.rallyOf]). */
+    private fun advancedRally(id: String): org.litvin.autodetect.DetectedRally? = AdvancedReview.rallyOf(detections[id], paid())
+
+    /**
+     * Step 5, part 1: true while the list shows only the open points of an Advanced result with a winner that is not sure
+     * (a click on the count above the list). It goes off when no such point is left.
+     */
+    internal var notSureOnly = false
+        private set
+
+    /** The open points of an Advanced result with a winner that is not sure, at the last [reload]. */
+    private var notSureCount = 0
 
     /** B-83: reads the points made from deep search finds again (a point made in this window has a new record). */
     private fun refreshDeepDetections(records: List<DeclinedPoint>) {
@@ -656,12 +673,34 @@ internal class RoughReview(
     private val removedChip = checkChip("review-chip-removed", Material2MZ.REPORT)
     private val gapChip = checkChip("review-chip-gap", Material2MZ.TIMER)
     private val candidateChip = checkChip("review-chip-candidate", Material2AL.HELP_OUTLINE)
+
+    /** Step 5, part 1: the count of the winners that are not sure. A click shows only those points, and all again. */
+    private val notSureChip = checkChip("review-chip-not-sure", Material2MZ.SIGNAL_CELLULAR_ALT).apply {
+        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) = toggleNotSure()
+        })
+    }
     private val chips = ChipLine().apply {
         name = "review-chips"
         add(removedChip)
         add(gapChip)
         add(candidateChip)
+        add(notSureChip)
     }
+
+    /** Shows only the open points with a winner that is not sure, or all rows again (the count above the list). */
+    internal fun toggleNotSure() {
+        notSureOnly = !notSureOnly && notSureCount > 0
+        reload()
+        // The filter selects the first point that it shows, when the selected row is not in the list
+        if (notSureOnly && (selectedGap != null || notSurePoints().none { it.id == selectedId })) {
+            notSurePoints().firstOrNull()?.let { select(it.id, play = false) }
+        }
+    }
+
+    /** The points that the list shows while [notSureOnly] is on, in list order. */
+    private fun notSurePoints(): List<PointV1> = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.point }
 
     /** True when the review closed because it is done (the last open item, "Finish review", or Accept all): the Detect tab then shows step 0. */
     internal var closedDone = false
@@ -1448,11 +1487,18 @@ internal class RoughReview(
                 selectedGap = null
             }
             val rows = points.mapIndexed { index, point ->
+                // Step 5, part 1: the facts of a point of an Advanced result (the paid app only)
+                val rally = advancedRally(point.id)
+                val open = point.auto?.checked == false
                 Row(
                     index + 1, point, winners[index], gaps[index], servers[point.id], point.id in gameWarnings,
                     sides[index], overlaps[index].orEmpty().map { it + 1 },
+                    sure = rally?.takeIf { open }?.let(AdvancedReview::sureOf),
+                    ending = rally?.let { markup?.endingOf(point.id) }?.let { AdvancedReview.listEnding(it, checked = !open) },
                 )
             }
+            notSureCount = rows.count { it.sure?.notSure == true }
+            if (notSureCount == 0) notSureOnly = false
             // A gap row goes between the two points of its gap (A92).
             val gapsBefore = gapRows.associateBy { it.afterIndex }
             // A197 item 19: a game row goes after the last point of its game. The rows come from the project score (the
@@ -1463,11 +1509,16 @@ internal class RoughReview(
             val extra = (labelOpen.map { it.startMs to LabelRowItem(it) } + removedRows.map { it.pointStartMs.toLong() to RemovedItem(it) })
                 .sortedBy { it.first }
             var nextExtra = 0
-            val items = rows.flatMapIndexed { index, row ->
-                val label = ArrayList<Item>()
-                while (nextExtra < extra.size && extra[nextExtra].first <= row.point.startMs) label += extra[nextExtra++].second
-                label + listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let(::GameItem))
-            } + extra.drop(nextExtra).map { it.second }
+            val items = if (notSureOnly) {
+                // Step 5, part 1: only the points with a winner that is not sure, with no other rows
+                rows.filter { it.sure?.notSure == true }.map(::PointItem)
+            } else {
+                rows.flatMapIndexed { index, row ->
+                    val label = ArrayList<Item>()
+                    while (nextExtra < extra.size && extra[nextExtra].first <= row.point.startMs) label += extra[nextExtra++].second
+                    label + listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let(::GameItem))
+                } + extra.drop(nextExtra).map { it.second }
+            }
             if (model.size != items.size) {
                 model.clear()
                 items.forEach(model::addElement)
@@ -1548,7 +1599,11 @@ internal class RoughReview(
         gapChip.isVisible = longGaps > 0
         candidateChip.text = tr("detect.review.candidate.count", "count" to candidates)
         candidateChip.isVisible = candidates > 0
-        chips.isVisible = removed + longGaps + candidates > 0
+        notSureChip.text = tr(if (notSureOnly) "detect.review.notSure.shown" else "detect.review.notSure.count", "count" to notSureCount)
+        notSureChip.toolTipText = tr(if (notSureOnly) "detect.review.notSure.showAllTip" else "detect.review.notSure.filterTip")
+        notSureChip.foreground = if (notSureOnly) Palette.LIME else Palette.FG_2
+        notSureChip.isVisible = notSureCount > 0
+        chips.isVisible = removed + longGaps + candidates + notSureCount > 0
         // Any selected rule row, also a fault serve that a rule removed, names itself on the video
         val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
         acceptButton.isEnabled = point != null
@@ -2072,7 +2127,12 @@ internal class RoughReview(
         analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT))
         if (addedToAccept == current.id) addedToAccept = null
         reload()
-        val next = nextAfterAccept(points, current.id)
+        // Step 5, part 1: with the filter on, the next point that the filter shows; the accepted point leaves the list
+        val next = if (notSureOnly) {
+            notSurePoints().let { shown -> shown.firstOrNull { it.startMs >= current.startMs } ?: shown.firstOrNull() }
+        } else {
+            nextAfterAccept(points, current.id)
+        }
         if (next != null) select(next.id, play = true) else say(tr("detect.review.allDone"))
     }
 
@@ -3283,6 +3343,17 @@ internal class RoughReview(
     internal val favoriteIds: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.point?.takeIf { point -> point.favorite }?.id }
 
+    /** Step 5, part 1: the "sure" values of the point rows, in list order. For the tests. */
+    internal val rowSure: List<AdvancedReview.Sure?>
+        get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.sure }
+
+    /** Step 5, part 1: the endings of the point rows that the list shows, in list order. For the tests. */
+    internal val rowEndings: List<org.litvin.scoring.Ending?>
+        get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.ending }
+
+    /** Step 5, part 1: the text of the count of the winners that are not sure, or null when it does not show. For the tests. */
+    internal val notSureText: String? get() = notSureChip.text.takeIf { notSureChip.isVisible }
+
     /** The servers of the point rows (the color ring), in list order. For the tests. */
     internal val rowServers: List<Int?>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.server }
@@ -3303,6 +3374,10 @@ internal class RoughReview(
         val side: ServeSide? = null,
         /** The user (2026-12-17): the numbers of the points that this point overlaps. */
         val overlaps: List<Int> = emptyList(),
+        /** Step 5, part 1: how sure the detection is of the winner of an open point of an Advanced result, or null. */
+        val sure: AdvancedReview.Sure? = null,
+        /** Step 5, part 1: the ending that the list shows ([AdvancedReview.listEnding]), or null. */
+        val ending: org.litvin.scoring.Ending? = null,
     )
 
     /**
@@ -3321,11 +3396,20 @@ internal class RoughReview(
      * chose it (W), else no tip (a Rough run gives no winners). The user (2026-12-15, "Review rows without the winner
      * name"): the row paints the winner only as the color bar at the left edge.
      */
-    private fun winnerTip(row: Row): String? = when (row.winner) {
-        Outcome.P1 -> tr("points.outcome.won.tooltip", "name" to host.players.name(1))
-        Outcome.P2 -> tr("points.outcome.won.tooltip", "name" to host.players.name(2))
-        Outcome.NONE -> tr("points.outcome.noWinner")
-        null -> null
+    private fun winnerTip(row: Row): String? {
+        val winner = when (row.winner) {
+            Outcome.P1 -> tr("points.outcome.won.tooltip", "name" to host.players.name(1))
+            Outcome.P2 -> tr("points.outcome.won.tooltip", "name" to host.players.name(2))
+            Outcome.NONE -> tr("points.outcome.noWinner")
+            null -> null
+        }
+        // Step 5, part 1: the ending, and a winner that the detection is not sure of
+        val parts = listOfNotNull(
+            winner,
+            row.ending?.let(AdvancedReview::endingText),
+            row.sure?.takeIf { it.notSure }?.let { tr("detect.review.notSure.tip") },
+        )
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
     // A JPanel (not a plain JComponent) has an accessible context: the cards give their names to a screen reader
@@ -3364,6 +3448,27 @@ internal class RoughReview(
                     g, current.mark, width, height, host.players.name(current.mark.winner), host.players.color(current.mark.winner),
                 )
                 null -> Unit
+            }
+        }
+
+        /**
+         * Step 5, part 1: how sure the detection is of the winner, as [AdvancedReview.MAX_BARS] bars from [x]: the bars of
+         * the value are full, yellow when the winner is not sure (at least one bar, so that the yellow shows).
+         */
+        private fun paintSure(g2: java.awt.Graphics2D, sure: AdvancedReview.Sure, x: Int, lime: Boolean) {
+            val on = when {
+                lime && sure.notSure -> Palette.ON_LIME_GOLD
+                lime -> Palette.ON_LIME
+                sure.notSure -> Palette.YELLOW
+                else -> Palette.FG_2
+            }
+            val off = if (lime) Palette.ON_LIME_MUTED else Palette.LINE_5
+            val full = if (sure.notSure) maxOf(1, sure.bars) else sure.bars
+            val bottom = height / 2 + SURE_BAR_STEP * AdvancedReview.MAX_BARS / 2
+            repeat(AdvancedReview.MAX_BARS) { i ->
+                val barHeight = SURE_BAR_STEP * (i + 1)
+                g2.color = if (i < full) on else off
+                g2.fillRect(x + i * (SURE_BAR + SURE_BAR_GAP), bottom - barHeight, SURE_BAR, barHeight)
             }
         }
 
@@ -3459,6 +3564,28 @@ internal class RoughReview(
                     g2.font = UiKit.font(11f)
                     g2.color = muted
                     g2.drawString(side.listLabel, markX, baseline)
+                    markX += g2.fontMetrics.stringWidth(side.listLabel) + SIGN_GAP
+                }
+                // Step 5, part 1: the left edge of the gap (or overlap) text at the right; the advanced marks stay left of it
+                val rightLeft = if (current.overlaps.isNotEmpty()) {
+                    val text = current.overlaps.joinToString(", ")
+                    width - GAP_RIGHT - g2.getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)).stringWidth(text) - OVERLAP_ICON - 3
+                } else {
+                    width - GAP_RIGHT - (current.gapMs?.let { g2.getFontMetrics(UiKit.font(11.5f)).stringWidth(ReviewGaps.text(it)) } ?: 0)
+                }
+                var advancedRight = rightLeft - SIGN_GAP
+                current.sure?.let { sure ->
+                    advancedRight -= SURE_WIDTH
+                    paintSure(g2, sure, advancedRight, lime)
+                    advancedRight -= SIGN_GAP
+                }
+                // The ending of a checked point, only when it fits in full; the hover tip always has it
+                current.ending?.let(AdvancedReview::endingText)?.let { text ->
+                    g2.font = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
+                    if (markX + g2.fontMetrics.stringWidth(text) <= advancedRight) {
+                        g2.color = if (lime) Palette.ON_LIME else Palette.FG_2
+                        g2.drawString(text, markX, baseline)
+                    }
                 }
                 // The user (2026-12-17): a point over another point shows that point in red, in place of the gap: a layers
                 // icon and the number. A text was too long for the column and went over the serve side (ru).
@@ -3546,6 +3673,12 @@ internal class RoughReview(
         /** The least space between the serve side and the gap of a row, and between the column names. */
         const val SIDE_TO_GAP = 8
         const val OVERLAP_ICON = 14
+
+        /** Step 5, part 1: the "sure" bars of a row: the width and the gap of a bar, and the height step. */
+        const val SURE_BAR = 3
+        const val SURE_BAR_GAP = 2
+        const val SURE_BAR_STEP = 3
+        const val SURE_WIDTH = AdvancedReview.MAX_BARS * SURE_BAR + (AdvancedReview.MAX_BARS - 1) * SURE_BAR_GAP
 
         /**
          * The width that the widest row of the list and the column names need, in the app language and the fonts of

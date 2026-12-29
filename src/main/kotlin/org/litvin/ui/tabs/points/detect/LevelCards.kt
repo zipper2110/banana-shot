@@ -25,11 +25,14 @@ import javax.swing.JPanel
  * has them ([org.litvin.autodetect.DetectEngine.advancedLevel]); the free app has the page of 2.1.0.
  *
  * Each card has what the level finds and its time for this match. [off] puts Advanced off with the reason, and Basic is
- * selected. [onChange] runs when the user selects a level.
+ * selected; when the reason goes away, the choice of the user comes back. [advancedFirst]: the level that the user
+ * started last was Advanced (the manager, 2026-12-29: else Basic, so that one click on Start never begins a long run
+ * that the user did not choose). [onChange] runs when the user selects a level. Each card has a radio button, so Tab
+ * and Space select a level too.
  */
-internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
+internal class LevelCards(advancedFirst: Boolean, private val onChange: () -> Unit) : Stack(gap = 10) {
     /** True when Advanced is selected (and on). */
-    val advancedSelected: Boolean get() = advanced.selected && off == null
+    val advancedSelected: Boolean get() = choice === advanced && off == null
 
     /** The reason why Advanced is off, or null when it can run. */
     var off: AdvancedOff? = null
@@ -39,12 +42,11 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
             offNote.isVisible = value != null
             offNote.set(value?.let(::offText).orEmpty(), NOTE_FONT, Palette.YELLOW_TEXT)
             advanced.enabledCard = value == null
-            if (value != null) select(basic) else if (!chosenByUser) select(advanced)
+            showChoice()
             revalidate()
             repaint()
         }
 
-    private var chosenByUser = false
 
     private val basic = Card(
         "detect-level-basic", tr("detect.levels.basic"), null, tr("detect.levels.basic.text"),
@@ -60,23 +62,37 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
         isVisible = false
     }
 
+    /** The level that the user chose (also while Advanced is off). */
+    private var choice: Card = if (advancedFirst) advanced else basic
+
     init {
         name = "detect-levels"
         add(JLabel(tr("detect.levels.title")).apply { font = UiKit.font(13f, UiKit.Weight.BOLD); foreground = Palette.FG })
         add(TileRow(listOf(basic, advanced), gap = 16))
         add(offNote)
+        val group = javax.swing.ButtonGroup()
         listOf(basic, advanced).forEach { card ->
+            group.add(card.radio)
+            card.radio.addActionListener { pick(card) }
             card.addMouseListener(object : MouseAdapter() {
                 override fun mouseClicked(e: MouseEvent) {
-                    if (!card.enabledCard) return
-                    chosenByUser = true
-                    select(card)
-                    onChange()
+                    if (card.enabledCard) card.radio.doClick()
                 }
             })
         }
-        select(advanced)
+        showChoice()
     }
+
+    /** The user selected [card]. */
+    private fun pick(card: Card) {
+        if (!card.enabledCard) return
+        choice = card
+        showChoice()
+        onChange()
+    }
+
+    /** The choice of the user, or Basic while Advanced is off. */
+    private fun showChoice() = select(if (off != null) basic else choice)
 
     /**
      * The times of the two cards. [basicSeconds]: the Basic run, or null (not known yet); [addedSeconds]: the Advanced
@@ -111,6 +127,7 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
     private fun select(card: Card) {
         basic.selected = card === basic
         advanced.selected = card === advanced
+        card.radio.isSelected = true
     }
 
     private fun offText(off: AdvancedOff): String = when (off.kind) {
@@ -133,9 +150,17 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
                 repaint()
             }
 
+        /** The radio button of the card: Tab and Space select the level ([LevelCards.pick]). */
+        val radio = javax.swing.JRadioButton().apply {
+            name = "$id-radio"
+            isOpaque = false
+            getAccessibleContext().accessibleName = title
+        }
+
         var enabledCard = true
             set(value) {
                 field = value
+                radio.isEnabled = value
                 cursor = Cursor.getPredefinedCursor(if (value) Cursor.HAND_CURSOR else Cursor.DEFAULT_CURSOR)
                 val color = if (value) Palette.FG else Palette.FG_3
                 titleLabel.foreground = color
@@ -163,6 +188,7 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
             name = id
             isOpaque = false
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            add(radio)
             add(titleLabel)
             tagLabel?.let { add(it) }
             add(body)
@@ -193,6 +219,8 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
         override fun doLayout() {
             val w = width - 2 * PAD_X
             val t = titleLabel.preferredSize
+            val r = radio.preferredSize
+            radio.setBounds(PAD_X - 3, PAD_TOP + (t.height - r.height) / 2, r.width, r.height)
             titleLabel.setBounds(PAD_X + INDENT, PAD_TOP, t.width, t.height)
             tagLabel?.let { val d = it.preferredSize; it.setBounds(width - PAD_X - d.width - 8, PAD_TOP + (t.height - d.height) / 2, d.width, d.height) }
             var y = PAD_TOP + t.height + 10
@@ -222,14 +250,6 @@ internal class LevelCards(private val onChange: () -> Unit) : Stack(gap = 10) {
                 }
                 val line = if (selected && enabledCard) Palette.LIME_LINE else Palette.LINE_2
                 UiKit.paintBox(g2, 0, 0, width - 1, height - 1, RADIUS, fill, line)
-                // the radio mark
-                val r = 9
-                val cx = PAD_X + r
-                val cy = PAD_TOP + titleLabel.preferredSize.height / 2
-                g2.color = if (selected && enabledCard) Palette.LIME else if (enabledCard) Palette.LINE_5 else Palette.LINE_3
-                g2.stroke = java.awt.BasicStroke(2f)
-                g2.drawOval(cx - r, cy - r, 2 * r, 2 * r)
-                if (selected && enabledCard) g2.fillOval(cx - 5, cy - 5, 10, 10)
                 tagLabel?.let {
                     g2.color = Palette.LIME_TINT_2
                     val b = it.bounds

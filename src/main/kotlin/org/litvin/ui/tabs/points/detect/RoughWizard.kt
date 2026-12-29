@@ -123,6 +123,7 @@ internal class RoughWizard(
         }.also { playersStep = it }
         showLevelOff()
         estimate()
+        checkReady()
         return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))
     }
 
@@ -130,16 +131,59 @@ internal class RoughWizard(
     private fun formatPicked() {
         if (step == Step.PLAYERS) setButtons()
         showLevelOff()
+        checkReady()
     }
 
     /**
      * Step 4 of the advanced detection plan (auto-detect): the level cards of the runner with an Advanced level (the paid
      * app), or null: the page of 2.1.0.
      */
-    private val levels: LevelCards? = engine.advancedLevel?.let { LevelCards { showTime() } }
+    /** The saved settings of the last wizard. */
+    private val saved = loadSettings()
 
-    /** True when the Basic result of this match is ready, so Advanced adds only its part ([estimate]). */
+    private val levels: LevelCards? = engine.advancedLevel?.let { LevelCards(saved.level == DetectLevel.ADVANCED) { showTime() } }
+
+    /**
+     * Step 4: the level that the user started last (the saved settings; a file without the value: Basic). Only a start
+     * changes it, so the other saves keep it ([kept]).
+     */
+    private var startedLevel: DetectLevel = if (saved.level == DetectLevel.ADVANCED) DetectLevel.ADVANCED else DetectLevel.BASIC
+
+    /** The settings [s] to save: with the level cards, with the level of the last start. The release saves [s]. */
+    private fun kept(s: DetectSettings): DetectSettings = if (levels == null) s else s.copy(level = startedLevel)
+
+    /** True when the Basic result of this match is ready, so Advanced adds only its part ([checkReady]). */
     private var basicReady = false
+
+    /** The number of the last ready check ([checkReady]); the answer of an older one is not used. */
+    private var readyRound = 0
+
+    /**
+     * Step 4: looks again, outside the event thread, for a ready Basic result for the settings now: at each change that
+     * [org.litvin.autodetect.AdvancedLevel.basicReady] uses (the range, singles or doubles, "Look for missed points").
+     * It is the check of the runner, so the time on the card is the time of the run. Until the answer, the card says
+     * "not ready".
+     */
+    private fun checkReady() {
+        levels ?: return
+        val level = engine.advancedLevel ?: return
+        val round = ++readyRound
+        val dir = host.projectDir
+        val file = runVideo()?.single
+        val now = settings()
+        val range = rangeMs()
+        basicReady = false
+        showTime()
+        if (dir == null || file == null) return
+        thread(name = "autodetect-basic-ready", isDaemon = true) {
+            val ready = runCatching { level.basicReady(dir, file, now, range) }.getOrDefault(false)
+            EventQueue.invokeLater {
+                if (round != readyRound || disposed) return@invokeLater
+                basicReady = ready
+                showTime()
+            }
+        }
+    }
 
     /** Step 4, part 5: Advanced is off for doubles, a video of several files, or a PC with no lab tools or CUDA. */
     private fun showLevelOff() {
@@ -213,7 +257,6 @@ internal class RoughWizard(
 
     /** The range of step 2 when the user left the tab: the step shows it again when the user comes back. */
     private var keptRange: org.litvin.adjustments.TrimRange? = null
-    private val saved = loadSettings()
 
     /** The step that the wizard shows. */
     var step = Step.NOTICE
@@ -291,7 +334,10 @@ internal class RoughWizard(
      */
     private val deepSearch = org.litvin.ui.commons.SwitchBox("").apply {
         isSelected = saved.deepSearch
-        addActionListener { showTime() }
+        addActionListener {
+            showTime()
+            checkReady()
+        }
     }
 
     /**
@@ -375,7 +421,7 @@ internal class RoughWizard(
         unlisten = null
         ticker.stop()
         releaseVideo()
-        saveSettings(settings())
+        saveSettings(kept(settings()))
     }
 
     /** The user left the Detect tab: step 2 gives its video back to the Points tab, and keeps the range. */
@@ -1117,15 +1163,7 @@ internal class RoughWizard(
             estimating = true
             showTime()
         }
-        // Step 4 (auto-detect): with the level cards, the estimate also looks for a ready Basic result of this match
-        val readyCheck = levels?.let { _ ->
-            val dir = host.projectDir
-            val file = video.single
-            val now = settings()
-            if (dir == null || file == null) null else { -> engine.advancedLevel?.basicReady(dir, file, now, range) == true }
-        }
         thread(name = "autodetect-rough-estimate", isDaemon = true) {
-            val ready = readyCheck?.let { runCatching { it() }.getOrDefault(false) } ?: false
             val seconds = runCatching { engine.estimateSeconds(video, range, deepSearch = true) }.getOrNull()
             val noDeep = if (hasDeep()) runCatching { engine.estimateSeconds(video, range, deepSearch = false) }.getOrNull() else seconds
             EventQueue.invokeLater {
@@ -1134,7 +1172,6 @@ internal class RoughWizard(
                 estimatedFor = range
                 runSeconds = seconds
                 runSecondsNoDeep = noDeep
-                basicReady = ready
                 showTime()
             }
         }
@@ -1185,7 +1222,7 @@ internal class RoughWizard(
      * runner is asked again: for the name of the GPU, and for the time on the Start button ([askGpu]).
      */
     private fun gpuChanged() {
-        saveSettings(settings())
+        saveSettings(kept(settings()))
         askGpu()
     }
 
@@ -1261,6 +1298,8 @@ internal class RoughWizard(
         }
         // B-83: a continued run can have another deep search choice than the switch; the saved choice is the switch
         saveSettings(settings.copy(deepSearch = settings().deepSearch))
+        // Step 4 (auto-detect): the level that the user started last is the first choice of the next wizard
+        if (levels != null) startedLevel = settings.effectiveLevel
         val workName = runCatching { VideoIdentity.workName(dir, video) }.getOrElse {
             say(WizardTexts.noVideoFile(it.message), Palette.RED)
             return false
@@ -1298,7 +1337,7 @@ internal class RoughWizard(
         try {
             // The user (2026-12-14): the format of the run is the choice of the user; the run keeps it in its result
             val settings = settings().let { s -> if (s.format == null) s.copy(format = read.format?.chosen) else s }
-            saveSettings(settings)
+            saveSettings(kept(settings))
             // S5 (2026-12-16): a failed import (the host showed the error) ends on the failed page, not on the progress
             val plan = runCatching { host.importResult(file, settings, swapped = false, rangeMs = read.rangeMs()) }
                 .getOrElse { null }

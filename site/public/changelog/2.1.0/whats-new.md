@@ -26,7 +26,7 @@ Want to finish the video in another editor? On the Export tab, select **Only poi
 
 Our users asked for this one. The video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.
 
-We don't have video files like these ourselves. If you have some, please try them and let us know how it works: open **More**, then **Contact**, and click **Send feedback**.
+We don't have video files like these ourselves. If you have some, please try them and let us know how it works.
 
 ## Minor updates and fixes
 

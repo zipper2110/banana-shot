@@ -144,7 +144,7 @@
   "With no graphics card, the detection might even take longer than in 2.0.0, because the second look at the gaps is an additional step.": "没有显卡时，检测甚至可能比 2.0.0 更久，因为对回合之间空隙的第二遍检查是一个额外的步骤。",
   "Different video files in one match": "同一场比赛中的不同视频文件",
   "Our users asked for this one. The video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.": "这是用户提出的需求。同一场比赛的视频文件现在可以有不同的帧率（例如 30 和 50 fps）、不同的声音，或者没有声音。导出可以使用这些文件中最高的帧率。如果某个文件的画面尺寸、旋转或视频格式不同，应用会告诉你是哪个文件。",
-  "We don't have video files like these ourselves. If you have some, please try them and let us know how it works: open <strong>More</strong>, then <strong2>Contact</strong2>, and click <strong3>Send feedback</strong3>.": "我们自己没有这类视频文件。如果你有，欢迎试一试，并告诉我们效果如何：打开<strong>更多</strong>，然后打开<strong2>联系</strong2>，再点击<strong3>发送反馈</strong3>。",
+  "We don't have video files like these ourselves. If you have some, please try them and let us know how it works.": "我们自己没有这类视频文件。如果你有，欢迎试一试，并告诉我们效果如何。",
   "Projects of other sports no longer have the Detect tab. We're sorry that it looked like the detection could work with other sports. It's only for tennis, and unfortunately we can't offer it for other sports at the moment.": "其他运动的项目不再有检测标签页。很抱歉，之前看起来检测好像也能用于其他运动。检测只适用于网球，很遗憾，目前我们无法为其他运动提供检测。",
   "If you crop a video that you recorded with your phone upright, the crop now cuts the right part of the picture, in the preview and in the export.": "裁剪竖着拿手机拍的视频时，现在会裁出画面中正确的部分，预览和导出中都是这样。",
   "A tennis ball above a glowing computer chip": "发光的电脑芯片上方的网球"

@@ -26,7 +26,7 @@ Du willst das Video in einem anderen Editor fertig machen? Wähle im Tab Export 
 
 Danach haben unsere Nutzer gefragt. Die Videodateien eines Matches können jetzt eine andere Bildrate (zum Beispiel 30 und 50 fps), anderen Ton oder keinen Ton haben. Der Export kann die höchste Bildrate der Dateien verwenden. Wenn eine Datei eine andere Bildgröße, Drehung oder ein anderes Videoformat hat, sagt dir die App, welche.
 
-Solche Videodateien haben wir selbst nicht. Wenn du welche hast, probiere sie bitte aus und sag uns, wie es klappt: Öffne **Mehr**, dann **Kontakt**, und klicke auf **Feedback senden**.
+Solche Videodateien haben wir selbst nicht. Wenn du welche hast, probiere sie bitte aus und sag uns, wie es klappt.
 
 ## Kleine Verbesserungen und Korrekturen
 

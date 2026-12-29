@@ -26,7 +26,7 @@ Quer terminar o vídeo em outro editor? Na aba Exportar, selecione **Só pontos*
 
 Nossos usuários pediram isso. Os arquivos de vídeo de uma partida agora podem ter outra taxa de quadros (por exemplo, 30 e 50 fps), outro som ou nenhum som. A exportação pode usar a maior taxa de quadros dos arquivos. Se um arquivo tiver outro tamanho de imagem, outra rotação ou outro formato de vídeo, o app diz qual é.
 
-Nós mesmos não temos arquivos de vídeo assim. Se você tiver alguns, teste e conte para nós como funciona: abra **Mais**, depois **Contato**, e clique em **Enviar feedback**.
+Nós mesmos não temos arquivos de vídeo assim. Se você tiver alguns, teste e conte para nós como funciona.
 
 ## Pequenas melhorias e correções
 

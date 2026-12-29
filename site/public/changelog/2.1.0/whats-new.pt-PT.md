@@ -26,7 +26,7 @@ Quer terminar o vídeo noutro editor? No separador Exportar, selecione **Só pon
 
 Os nossos utilizadores pediram isto. Os ficheiros de vídeo de uma partida podem agora ter outra taxa de fotogramas (por exemplo, 30 e 50 fps), outro som ou nenhum som. A exportação pode usar a maior taxa de fotogramas dos ficheiros. Se um ficheiro tiver outro tamanho de imagem, outra rotação ou outro formato de vídeo, a aplicação diz qual é.
 
-Não temos ficheiros de vídeo assim. Se tiver alguns, experimente-os e diga-nos como funciona: abra **Mais**, depois **Contacto**, e clique em **Enviar feedback**.
+Não temos ficheiros de vídeo assim. Se tiver alguns, experimente-os e diga-nos como funciona.
 
 ## Pequenas melhorias e correções
 

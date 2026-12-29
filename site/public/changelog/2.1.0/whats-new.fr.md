@@ -26,7 +26,7 @@ Vous voulez finir la vidéo dans un autre logiciel de montage ? Dans l’onglet 
 
 Nos utilisateurs nous l’ont demandé. Les fichiers vidéo d’un match peuvent maintenant avoir une autre fréquence d’images (par exemple 30 et 50 fps), un autre son, ou pas de son. L’export peut utiliser la fréquence d’images la plus élevée des fichiers. Si un fichier a une autre taille d’image, une autre rotation ou un autre format vidéo, l’app vous dit lequel.
 
-Nous n’avons pas nous-mêmes de fichiers vidéo de ce type. Si vous en avez, essayez-les et dites-nous comment ça marche : ouvrez **Plus**, puis **Contact**, et cliquez sur **Envoyer un avis**.
+Nous n’avons pas nous-mêmes de fichiers vidéo de ce type. Si vous en avez, essayez-les et dites-nous comment ça marche.
 
 ## Petites améliorations et corrections
 

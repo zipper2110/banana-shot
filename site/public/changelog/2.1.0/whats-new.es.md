@@ -26,7 +26,7 @@ La detección ahora lee el sacador y el lado del saque en muchos más puntos. En
 
 Nos lo pidieron nuestros usuarios. Los archivos de vídeo de un partido ahora pueden tener otro número de fotogramas por segundo (por ejemplo, 30 y 50 fps), otro sonido o ningún sonido. La exportación puede usar el valor más alto de los archivos. Si un archivo tiene otro tamaño de imagen, otra rotación u otro formato de vídeo, la app te dice cuál es.
 
-No tenemos archivos de vídeo así. Si tienes alguno, pruébalo y cuéntanos qué tal funciona: abre **Más**, luego **Contacto**, y haz clic en **Enviar opinión**.
+No tenemos archivos de vídeo así. Si tienes alguno, pruébalo y cuéntanos qué tal funciona.
 
 ## Pequeñas mejoras y correcciones
 

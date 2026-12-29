@@ -49,6 +49,12 @@ internal class ReviewCourtOverlay {
      */
     var chipsBox: java.awt.geom.Rectangle2D? = null
 
+    /**
+     * True (the review of step 5): the last event shows small inside the court image, at its bottom, and "No shot yet."
+     * does not show. False (the old window): the event lines show at the left of the court.
+     */
+    var eventInside = false
+
     /** True when the selected point has detection data: the overlay then draws the court. */
     val active: Boolean get() = rally != null
 
@@ -88,7 +94,17 @@ internal class ReviewCourtOverlay {
         val shapes = ArrayList<OverlayShape>()
         val map = CourtMap.place(area, topOf(area))
         val (left, top) = map.x(-HALF_X) to map.y(HALF_Y)
-        shapes += OverlayShape.Rect(left, top, 2 * HALF_X * map.scale, 2 * HALF_Y * map.scale, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
+        val boxWidth = 2 * HALF_X * map.scale
+        // Step 5: the last event under the court lines, in the same dark box, on lines that fit its width
+        val captionSize = CAPTION_SIZE * unit
+        val caption = if (!eventInside) emptyList()
+        else ReviewEventText.at(shots, timeMs)?.let { wrap(it, boxWidth - 2 * CAPTION_PAD * unit, captionSize) }.orEmpty()
+        val captionHeight = if (caption.isEmpty()) 0.0 else caption.size * captionSize * 1.3 + CAPTION_PAD * unit
+        shapes += OverlayShape.Rect(left, top, boxWidth, 2 * HALF_Y * map.scale + captionHeight, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
+        caption.forEachIndexed { i, line ->
+            val x = left + (boxWidth - textWidth(line, captionSize)) / 2
+            shapes += OverlayShape.Text(x, top + 2 * HALF_Y * map.scale + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
+        }
         DetectOverlay.COURT_LINES.forEach { (x1, y1, x2, y2) ->
             shapes += OverlayShape.Line(map.x(x1), map.y(y1), map.x(x2), map.y(y2), Palette.FG_2, 1.0 * unit)
         }
@@ -147,7 +163,7 @@ internal class ReviewCourtOverlay {
             }
             y += 6.0 * unit
         }
-        sentences(eventText).forEach { line ->
+        if (!eventInside) sentences(eventText).forEach { line ->
             label(shapes, right, y, line, 15.0 * unit, Palette.FG)
             y += 15.0 * 1.4 * unit + 4.0 * unit
         }
@@ -191,6 +207,23 @@ internal class ReviewCourtOverlay {
 
     private fun textWidth(text: String, size: Double) = UiKit.textWidth(text, LABEL_FONT) / 100.0 * size
 
+    /** The words of [text] on lines of at most [width] px at the font [size]. A long word stays on its own line. */
+    private fun wrap(text: String, width: Double, size: Double): List<String> {
+        val lines = ArrayList<String>()
+        var line = ""
+        text.split(' ').filter { it.isNotEmpty() }.forEach { word ->
+            val next = if (line.isEmpty()) word else "$line $word"
+            if (line.isNotEmpty() && textWidth(next, size) > width) {
+                lines += line
+                line = word
+            } else {
+                line = next
+            }
+        }
+        if (line.isNotEmpty()) lines += line
+        return lines
+    }
+
     /** The map from the court in m to overlay pixels. */
     internal data class CourtMap(val centerX: Double, val centerY: Double, val scale: Double) {
         fun x(m: Double) = centerX + m * scale
@@ -226,6 +259,10 @@ internal class ReviewCourtOverlay {
     }
 
     companion object {
+        /** The font size and the side space of the event inside the court image (px at 1280 px). */
+        const val CAPTION_SIZE = 11.0
+        const val CAPTION_PAD = 6.0
+
         const val HALF_X = DetectOverlay.DIAGRAM_HALF_X
         const val HALF_Y = DetectOverlay.DIAGRAM_HALF_Y
         /** The net goes 0.914 m past each doubles line. */

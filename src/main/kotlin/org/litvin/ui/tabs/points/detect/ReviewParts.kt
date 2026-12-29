@@ -236,7 +236,10 @@ internal class SplitLine(private val left: JComponent, private val right: JCompo
     }
 }
 
-/** Small parts on a line, with a gap between them. A part that does not fit goes on the next line. */
+/**
+ * Small parts on a line, with a gap between them, inside the border. A part that does not fit goes on the next line.
+ * The parts of a line are centered on it.
+ */
 internal class ChipLine : JPanel(null), HeightForWidth {
     init {
         isOpaque = false
@@ -246,27 +249,40 @@ internal class ChipLine : JPanel(null), HeightForWidth {
 
     /** Puts the parts into [width], and gives the height. With [apply], it also sets the bounds of the parts. */
     private fun place(width: Int, apply: Boolean): Int {
+        val shown = shown()
+        if (shown.isEmpty()) return 0
+        val insets = insets
+        val inner = (width.toLong() - insets.left - insets.right).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+        val lines = ArrayList<MutableList<Pair<Component, Dimension>>>()
         var x = 0
-        var y = 0
-        var line = 0
-        shown().forEach { part ->
+        shown.forEach { part ->
             val size = part.preferredSize
-            if (x > 0 && x + size.width > width) {
+            if (lines.isEmpty() || (x > 0 && x + size.width > inner)) {
+                lines += ArrayList<Pair<Component, Dimension>>()
                 x = 0
-                y += line + LINE_GAP
-                line = 0
             }
-            if (apply) part.setBounds(x, y, minOf(size.width, width), size.height)
+            lines.last() += part to size
             x += size.width + GAP
-            line = maxOf(line, size.height)
         }
-        return if (line == 0) 0 else y + line
+        var y = insets.top
+        lines.forEachIndexed { i, line ->
+            val height = line.maxOf { it.second.height }
+            if (apply) {
+                var left = insets.left
+                line.forEach { (part, size) ->
+                    part.setBounds(left, y + (height - size.height) / 2, minOf(size.width, inner), size.height)
+                    left += size.width + GAP
+                }
+            }
+            y += height + if (i < lines.lastIndex) LINE_GAP else 0
+        }
+        return y + insets.bottom
     }
 
     override fun heightForWidth(width: Int): Int = place(if (width > 0) width else Int.MAX_VALUE, false)
 
     override fun getPreferredSize() =
-        Dimension(shown().sumOf { it.preferredSize.width + GAP }, heightForWidth(width))
+        Dimension(shown().sumOf { it.preferredSize.width + GAP } + insets.left + insets.right, heightForWidth(width))
 
     override fun doLayout() {
         place(width, true)

@@ -50,6 +50,27 @@ BananaShot est gratuit. Avec toutes les fonctions, sans compte et sans pub.
 Les vidéos avec des points trouvés par la détection automatique ont un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans les réglages du tableau de score.
 ```
 
+## What's new (version 2.1.0)
+
+```text
+La détection trouve plus de points
+La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, elle trouve maintenant environ 99 % des points. Elle en affiche certains comme points possibles, et c’est vous qui décidez.
+
+Elle peut utiliser votre carte graphique
+Sur Windows comme sur Mac, la détection peut maintenant tourner sur la carte graphique. Dans nos tests, elle a pris environ 50 % de temps en moins. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
+
+Qui sert, et de quel côté
+La détection lit maintenant le serveur et le côté du service dans beaucoup plus de points. Dans nos tests, elle trouve maintenant le serveur dans environ 98 % des points, contre environ 65 % dans la 2.0.0.
+
+Chaque point dans sa propre vidéo
+Chaque point devient un fichier à part, avec le tableau de score et les commentaires s’ils sont activés.
+
+Des fichiers vidéo différents dans un même match
+Les fichiers vidéo d’un match peuvent maintenant avoir une autre fréquence d’images (par exemple 30 et 50 fps), un autre son, ou pas de son.
+
+Les vidéos avec des points trouvés par la détection ont maintenant un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans Réglages du tableau de score.
+```
+
 ## Product features (one field for each line)
 
 - Coupe les temps morts entre les points

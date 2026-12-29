@@ -4,12 +4,16 @@
 //
 // With the CSV file of "Export listing" in Partner Center, it also fills in the translations for "Import listing":
 //
-//   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> [number of screenshots]
+//   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> [number of screenshots] [--write-english]
+//
+// "What's new" comes from the changelog of the site (WHATS_NEW). --write-english is for an update: the English texts
+// of Partner Center are replaced too, and the script prints the names of the fields that change.
 //
 // Most texts are English texts of the site (site/i18n) with their translations. Thus, the Store and the site use the
 // same words. The texts that only the Store has are in store-texts.json. The search terms are written here. The
 // script stops when a site text changed, when a translation is missing, or when a text is longer than the limit of
-// the Store. For the CSV file, it also stops when an English text in Partner Center is different from the text here.
+// the Store. For the CSV file, it also stops when an English text in Partner Center is different from the text here,
+// but not with --write-english.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { LANGUAGES, TRANSLATIONS } from "../../../site/tools/languages.mjs";
 
@@ -79,6 +83,21 @@ const RECOMMENDED = [
   ["store", "GPU: Capable graphics card for better performance"],
 ];
 
+// "What's new" for an update: parts of site/public/changelog/<version>/whats-new.<tag>.md. A part is the title of a
+// section and sentences of its first paragraph (from and to as for Array.slice), or one line of the list section.
+// Change this for each release. The limit of the Store is 1,500 characters.
+const WHATS_NEW = {
+  version: "2.1.0",
+  parts: [
+    { section: 0, from: 0 },
+    { section: 1, from: 0 },
+    { section: 2, from: 0, to: 2 },
+    { section: 3, from: -1 },
+    { section: 4, from: 1, to: 2 },
+    { section: 5, line: -1 },
+  ],
+};
+
 // The Store permits 7 terms, 40 characters in a term, and 21 different words in total. Do not use the names of other
 // products. code: the language to select in Partner Center. column: its column in the CSV file of "Export listing".
 const STORE = {
@@ -122,6 +141,19 @@ function check(tag, name, value, limit) {
   return value;
 }
 
+/** The text of "What's new": the title and the selected sentences of each part, as plain text. */
+function whatsNew(tag) {
+  const file = new URL(`../../../site/public/changelog/${WHATS_NEW.version}/whats-new${tag === "en" ? "" : `.${tag}`}.md`, import.meta.url);
+  const sections = readFileSync(file, "utf8").replaceAll("\r\n", "\n").trim().split("\n## ").slice(1);
+  const plain = value => value.replaceAll("**", "").trim();
+  return WHATS_NEW.parts.map(({ section, from, to, line }) => {
+    const [title, ...paragraphs] = sections[section].split("\n\n").filter(item => !item.startsWith("!["));
+    if (line !== undefined) return plain(paragraphs.join("\n").split("\n").at(line).replace(/^- /, ""));
+    const sentences = paragraphs[0].trim().match(/.+?(?:[。！？]|[.!?](?=\s+[^a-z\d]|$))\s*/gsu);
+    return `${plain(title)}\n${plain(sentences.slice(from, to).join(""))}`;
+  }).join("\n\n");
+}
+
 const list = items => items.filter(Boolean).map(item => `- ${item}`).join("\n");
 const block = value => `\`\`\`text\n${value}\n\`\`\``;
 
@@ -132,13 +164,14 @@ for (const { tag, name } of LANGUAGES) {
   const short = check(tag, "short description", text(tag, SHORT), 270);
   const description = check(tag, "description", DESCRIPTION
     .map(lines => lines.map(line => text(tag, line)).join("\n")).join("\n\n"), 10000);
+  const news = check(tag, "What's new", whatsNew(tag), 1500);
   const line = (field, items) => items.map(item => check(tag, field, text(tag, item), 200));
   terms.forEach(term => check(tag, "search term", term, 40));
   const words = new Set(terms.join(" ").toLowerCase().split(/\s+/));
   if (terms.length > 7 || words.size > 21) throw new Error(`${tag}: too many search terms or words (${words.size})`);
   const numbered = (field, items) => Object.fromEntries(items.map((item, index) => [`${field}${index + 1}`, item]));
   fields[tag] = {
-    ProductName: "BananaShot", Description: description, ShortDescription: short,
+    ProductName: "BananaShot", Description: description, ShortDescription: short, WhatsNew: news,
     ...numbered("ProductFeatures", line("feature", FEATURES)), ...numbered("SearchTerms", terms),
     ...numbered("RequirementsMinimum", line("requirement", MINIMUM)),
     ...numbered("RequirementsRecommended", line("requirement", RECOMMENDED)),
@@ -154,6 +187,10 @@ ${block(short)}
 ## Description
 
 ${block(description)}
+
+## What's new (version ${WHATS_NEW.version})
+
+${block(news)}
 
 ## Product features (one field for each line)
 
@@ -171,7 +208,7 @@ ${list(line("requirement", MINIMUM))}
 
 ${list(line("requirement", RECOMMENDED))}
 `);
-  console.log(`${tag}: short ${[...short].length}, description ${[...description].length}, ${words.size} search words`);
+  console.log(`${tag}: short ${[...short].length}, description ${[...description].length}, what's new ${[...news].length}, ${words.size} search words`);
 }
 
 /** The rows of a CSV text. A quoted cell can have commas, line breaks, and doubled quotes. */
@@ -184,7 +221,8 @@ function parseCsv(csv) {
   return rows.filter(row => row.length > 1);
 }
 
-const [exported, folder, count = "4"] = process.argv.slice(2);
+const writeEnglish = process.argv.includes("--write-english");
+const [exported, folder, count = "4"] = process.argv.slice(2).filter(item => item !== "--write-english");
 if (exported && folder) {
   const rows = parseCsv(readFileSync(exported, "utf8").replace(/^\uFEFF/, ""));
   const [heading] = rows;
@@ -196,7 +234,11 @@ if (exported && folder) {
     if (index < 0) throw new Error(`The CSV file has no column ${column}`);
     for (const [name, value] of Object.entries(fields[tag])) {
       if (tag !== "en") row(name)[index] = value;
-      else if (same(row(name)[index]) !== value) throw new Error(`${name} is different in Partner Center: ${row(name)[index]}`);
+      else if (same(row(name)[index]) === value) continue;
+      else if (writeEnglish) {
+        console.log(`English field changed: ${name}`);
+        row(name)[index] = value;
+      } else throw new Error(`${name} is different in Partner Center: ${row(name)[index]}`);
     }
     // These texts are the same in all languages: the license is valid only in English.
     for (const name of ["Applicable license terms", "Copyright", "DevelopedBy"]) row(name)[index] = row(name)[english];

@@ -50,6 +50,27 @@ BananaShot ist kostenlos. Und zwar mit allen Funktionen, ohne Konto und ohne Wer
 Videos mit Punkten, die die automatische Erkennung gefunden hat, bekommen ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den Einstellungen der Spielstandsanzeige ausschalten.
 ```
 
+## What's new (version 2.1.0)
+
+```text
+Die Erkennung findet mehr Punkte
+Die Erkennung schaut jetzt ein zweites Mal in die Lücken zwischen den gefundenen Punkten. In unseren Tests findet sie jetzt etwa 99 % der Punkte. Einige davon zeigt sie als mögliche Punkte, und du entscheidest.
+
+Sie kann deine Grafikkarte nutzen
+Unter Windows und auf dem Mac kann die Erkennung jetzt auf der Grafikkarte laufen. In unseren Tests brauchte sie etwa 50 % weniger Zeit. Wenn die Grafikkarte nicht gut funktioniert, nutzt die App den Prozessor.
+
+Wer aufschlägt, und von welcher Seite
+Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr Punkten. In unseren Tests findet sie den Aufschläger jetzt in etwa 98 % der Punkte, in 2.0.0 waren es etwa 65 %.
+
+Jeder Punkt als eigenes Video
+Jeder Punkt wird eine eigene Datei, mit der Spielstandsanzeige und den Kommentaren, wenn sie an sind.
+
+Verschiedene Videodateien in einem Match
+Die Videodateien eines Matches können jetzt eine andere Bildrate (zum Beispiel 30 und 50 fps), anderen Ton oder keinen Ton haben.
+
+Videos mit Punkten, die die Erkennung gefunden hat, haben jetzt ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den Einstellungen der Spielstandsanzeige ausschalten.
+```
+
 ## Product features (one field for each line)
 
 - Leerlauf zwischen den Punkten herausschneiden

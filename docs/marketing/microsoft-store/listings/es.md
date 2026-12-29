@@ -50,6 +50,27 @@ BananaShot es gratis. Con todas las funciones, sin cuenta y sin anuncios.
 Los vídeos con puntos que encontró la detección automática llevan una pequeña marca de agua de BananaShot. Así más gente conoce la app. Puedes quitarla cuando quieras, gratis, en los ajustes del marcador.
 ```
 
+## What's new (version 2.1.0)
+
+```text
+La detección encuentra más puntos
+La detección ahora mira por segunda vez los huecos entre los puntos que encontró. En nuestras pruebas, ahora encuentra cerca del 99 % de los puntos. Algunos los muestra como puntos posibles, y tú decides.
+
+Puede usar tu tarjeta gráfica
+Tanto en Windows como en Mac, la detección ahora puede funcionar en la tarjeta gráfica. En nuestras pruebas, tardó cerca de un 50 % menos. Si la tarjeta gráfica no funciona bien, la app usa el procesador.
+
+Quién saca, y desde qué lado
+La detección ahora lee el sacador y el lado del saque en muchos más puntos. En nuestras pruebas, ahora encuentra al sacador en cerca del 98 % de los puntos, frente a cerca del 65 % en la 2.0.0.
+
+Cada punto en su propio vídeo
+Cada punto se guarda en su propio archivo, con el marcador y los comentarios si están activados.
+
+Archivos de vídeo diferentes en un mismo partido
+Los archivos de vídeo de un partido ahora pueden tener otro número de fotogramas por segundo (por ejemplo, 30 y 50 fps), otro sonido o ningún sonido.
+
+Los vídeos con puntos que encontró la detección ahora llevan una pequeña marca de agua de BananaShot. Así más gente conoce la app. Puedes quitarla cuando quieras, gratis, en Ajustes del marcador.
+```
+
 ## Product features (one field for each line)
 
 - Quita los tiempos muertos entre puntos

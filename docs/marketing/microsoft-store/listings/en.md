@@ -50,6 +50,27 @@ BananaShot is free. That's all features, with no account and no ads.
 Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings.
 ```
 
+## What's new (version 2.1.0)
+
+```text
+The detection finds more points
+The detection now takes a second look at the gaps between the points it found. In our tests, it now finds about 99 % of the points. It shows some of them as possible points, and you decide.
+
+It can use your graphics card
+On both Windows and Mac, the detection can now run on the graphics card. In our tests, it took about 50 % less time. If the graphics card doesn't work well, the app uses the processor.
+
+Who serves, and from which side
+The detection now reads the server and the serve side in many more points. In our tests, the server is now found in about 98 % of the points, up from about 65 % in 2.0.0.
+
+Each point as its own video
+Each point becomes its own file, with the scoreboard and the comments if they are on.
+
+Different video files in one match
+The video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound.
+
+Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the Scoreboard settings.
+```
+
 ## Product features (one field for each line)
 
 - Cut the dead time between the points

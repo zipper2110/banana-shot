@@ -205,6 +205,19 @@ Fill in the other 10 languages with a CSV file:
 
 Do the Store step in `docs/release-checklist.md`, section 9.
 
+For the texts:
+
+1. Select the parts of the changelog for "What's new" in `WHATS_NEW` in
+   `make-listings.mjs`. The limit is 1,500 characters in each language.
+2. In the update submission, click "Export listing".
+3. Make the import folder with `--write-english`. The script then replaces
+   the English texts too, and prints the fields that change:
+
+   ```bash
+   node docs/marketing/microsoft-store/make-listings.mjs <export.csv> <import folder> 6 --write-english
+   ```
+4. Copy the screenshots into `images/` of the folder, and import it.
+
 ## Sources
 
 - [Individual account](https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-individual-developer)

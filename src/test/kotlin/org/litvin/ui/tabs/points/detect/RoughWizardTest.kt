@@ -510,7 +510,7 @@ class RoughWizardTest {
         val checks = java.util.concurrent.CopyOnWriteArrayList<DetectSettings>()
         override fun off(video: org.litvin.autodetect.DetectVideo, format: String?) =
             if (format == DetectSettings.FORMAT_DOUBLES) org.litvin.autodetect.AdvancedOff(org.litvin.autodetect.AdvancedOff.Kind.DOUBLES) else null
-        override fun addedSeconds(seconds: Double) = seconds * 10
+        override fun addedSeconds(videoSeconds: Double, rangeSeconds: Double) = rangeSeconds * 10
         override fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean {
             checks += settings
             return ready

@@ -66,7 +66,7 @@ class AdvancedRunner(
     private val level = object : AdvancedLevel {
         override fun off(video: DetectVideo, format: String?): AdvancedOff? = offFor(video.files.size, format)
 
-        override fun addedSeconds(seconds: Double): Double = seconds * SCRIPT_SECONDS_PER_SECOND
+        override fun addedSeconds(videoSeconds: Double, rangeSeconds: Double): Double = scriptSeconds(videoSeconds, rangeSeconds)
 
         override fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean =
             readyBasic(projectDir, video, settings, rangeMs, modelId()) != null
@@ -262,15 +262,30 @@ class AdvancedRunner(
         listeners.forEach { runCatching { it(state) } }
     }
 
-    private fun scriptSeconds(r: Run): Double =
-        ((r.rangeMs?.let { (it.last - it.first) / 1000.0 } ?: r.videoSeconds) ?: 0.0) * SCRIPT_SECONDS_PER_SECOND
+    private fun scriptSeconds(r: Run): Double {
+        val range = r.rangeMs?.let { (it.last - it.first) / 1000.0 } ?: r.videoSeconds ?: 0.0
+        return scriptSeconds(r.videoSeconds ?: range, range)
+    }
 
     companion object {
         /**
-         * The time of the lab script with `rows` for one second of video on the RTX 3060 (advanced-engine-note.md part 2:
-         * 103 min for each hour of match, way B with the ball stage on the full range).
+         * The seconds of the lab script with `rows` for each second of the full video: court, second court pass, poses,
+         * media, pictures and sound read the full video (S5, 2026-12-30: DEFAULT_RATES of detect_plan.py, the slower of two
+         * full runs on the RTX 3060, 0.452 rounded up). A second run of the same video can skip some of them; the
+         * estimate does not know it, so it shows the longer time.
          */
-        const val SCRIPT_SECONDS_PER_SECOND = 103.0 / 60.0
+        const val SCRIPT_SECONDS_PER_VIDEO_SECOND = 0.46
+
+        /** The seconds for each second of the match range: ball, net mask, flights and net band (S5: 1.775 rounded up). */
+        const val SCRIPT_SECONDS_PER_RANGE_SECOND = 1.80
+
+        /**
+         * The seconds of the Advanced part for a video of [videoSeconds] with a match range of [rangeSeconds]. The card,
+         * the Start button and the time left of a run use it. A 103 min video (Yana): a range of 8 min 63 min, the match range
+         * of 92 min 214 min.
+         */
+        fun scriptSeconds(videoSeconds: Double, rangeSeconds: Double): Double =
+            videoSeconds * SCRIPT_SECONDS_PER_VIDEO_SECOND + rangeSeconds * SCRIPT_SECONDS_PER_RANGE_SECOND
 
         /** The message of an Advanced part that did not start (the lab runner had another run). */
         internal const val SCRIPT_NOT_STARTED = "the lab detection did not start"

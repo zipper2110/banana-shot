@@ -2,6 +2,7 @@ package org.litvin.autodetect
 
 import java.io.File
 import java.nio.file.Files
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -121,5 +122,14 @@ class AdvancedRunnerTest {
         assertTrue(p.step > basicStages.size)
         assertTrue(p.totalPart >= 1500.0 / (1500.0 + 6180.0) - 0.01, "the Basic part counts as done: ${p.totalPart}")
         assertEquals(basicStages + DetectProgress.stages(ballPass = true), DetectProgress.stages(running))
+    }
+
+    @Test
+    fun `the time of the Advanced part has a part for the full video and a part for the range (S5, 2026-12-30)`() {
+        // Yana: a video of 6204 s. A range of 505 s: about 63 min; the match range of 5548 s: about 214 min
+        assertEquals(63, (AdvancedRunner.scriptSeconds(6204.0, 505.0) / 60).roundToInt())
+        assertEquals(214, (AdvancedRunner.scriptSeconds(6204.0, 5548.0) / 60).roundToInt())
+        // A short range of a long video still reads the full video
+        assertTrue(AdvancedRunner.scriptSeconds(6204.0, 60.0) > 6204 * 0.45)
     }
 }

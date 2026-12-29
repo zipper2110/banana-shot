@@ -725,7 +725,13 @@ internal class RoughReview(
     /** Step 5, part 2: the line over the winner buttons; it shows only for a point of an Advanced result. */
     private val advancedLine = ChipLine().apply {
         name = "review-advanced-line"
-        border = BorderFactory.createEmptyBorder(6, 16, 0, 16)
+        // The same band as the markup under it: its background, its side space, and space above and below
+        isOpaque = true
+        background = Palette.OVERLAY
+        border = BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
+            BorderFactory.createEmptyBorder(8, 16, 8, 16),
+        )
         add(nearLabel)
         add(swapButton)
         add(detectedLabel)
@@ -823,7 +829,10 @@ internal class RoughReview(
      * and the last event ([ReviewCourtOverlay]). Only a point of an Advanced result with shots has it. "2nd serve" is a
      * chip of the review ([videoChips]), so the court does not show it again.
      */
-    private val court = ReviewCourtOverlay().apply { secondServeChip = false }
+    private val court = ReviewCourtOverlay().apply {
+        secondServeChip = false
+        eventInside = true
+    }
 
     /** The point, the rally and the near player of the court image now, or null: no court image. */
     private var courtOf: Triple<String, org.litvin.autodetect.DetectedRally, Int?>? = null

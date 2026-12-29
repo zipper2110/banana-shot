@@ -1194,7 +1194,7 @@ internal class RoughWizard(
         val estimate = if (!hasDeep() || deepSearch.isSelected) runSeconds else runSecondsNoDeep ?: runSeconds
         val basicSeconds = estimate ?: computerCheck?.roughSeconds
         // Step 4 (auto-detect): the level cards show the time of each level; the Start button the time of the selected one
-        val added = levels?.let { detectSeconds()?.let { s -> engine.advancedLevel?.addedSeconds(s) } }
+        val added = levels?.let { detectSeconds()?.let { s -> engine.advancedLevel?.addedSeconds(host.videoSeconds ?: s, s) } }
         levels?.showTimes(basicSeconds, added, basicReady, estimating)
         val seconds = when {
             levels?.advancedSelected != true -> basicSeconds

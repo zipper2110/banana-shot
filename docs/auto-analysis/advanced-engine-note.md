@@ -199,3 +199,118 @@ The point at 113:11 is new in form 2, with a wrong winner.
 4. Follow-up 2: a rule for the last shot that does not depend on the clip end so much, first for the points that end with a serve fault. Only after follow-up 1.
 
 **Review of the result** by a second agent that did not do the work: the same counts, verdict "partly reliable". It found the two lucky points and the causes of the lost "sure" marks. I checked the changed points, the wrong "sure" winner and the fault counts on the raw rows. I did not check its split of the lost "sure" marks.
+
+## 10. The same check on Edvard (order of the manager, 2026-12-30; written before the run)
+
+Kind: quick check, the second match. Igor and the method: part 9. No graphics card, no new detection.
+
+- **Hypothesis:** also on Edvard, the winners with the clips of Basic are not worse than with the clips of the Python run.
+- **Limit, scaled to 148 points:** "No" = net 4 or more points worse on the points where both forms give a winner, or 4 or more lost winners. For both matches together (343 points), 2.6 in 100 is 9 points.
+- **Expected (guess):** net between 3 better and 3 worse, 0 to 2 lost winners. About 85 to 92 % of the winners right in both forms. Reason: on Igor only the clip end changed winners, in 6 of 188 points. The ends of Basic are not much different here.
+- **Impact:** "yes" on a second match makes way B safer, and Misha can wait for a night. "No" = the last-shot rule (part 12) comes before the advanced run of the app.
+- **Forms.** All 4 have the same flights, net events, poses and court files:
+  - `app1` against `app2`: the same as forms 1 and 2 of Igor. **This pair decides.**
+  - `held1` against `held2`: the rally model, the case tables and the end model did not learn Edvard. This is a side number.
+- **Gate:** `held1` is the lab benchmark. The known answer is the entry of 12 December: 128 of 144 right (88.9 %) with the count of E234. More than 3 in 100 away = stop and find the cause.
+- **What makes the match weak as a proof:** the chain rules were fitted on Edvard and 3 other matches, with clips of the Python run. So form 1 can be too good. The model of Basic also learned from Edvard, so its clips can be too good too.
+  The match can show a fault of way B. It does not prove the level of right winners.
+- **Inputs, checked:**
+  - Video: the same file for the lab data and for Basic (same id, 5652 s, frame times from 0).
+  - Truth: 153 marks, 148 with a winner (65 near, 83 far), 5 `NONE`. No conflict between the marks and `ends.json`. Edvard has no marks of first-serve faults, so there is no fault number.
+  - Flights: `data\m1030` has more than 20 versions, all of November. The newest (`fullflights_s0.35_ev.json`) is older than the code of today. So I use the flights and net events that the lab bench made on 12 December
+    (`ws\s1\bench\flights\37bc5665ef92d3fc`). After that time, of the flight code only `lab.py` (a training mask) and one function of `court_fit.py` changed. The flights do not use them. The ball input of the rally model comes from the same flights (`wasbf\a41b164187d295ff`).
+  - The flights cover 700 to 5375 s. Basic has 148 clips in 700 to 5365 s, 1 possible point, and 1 clip with no server.
+- **No pictures of Edvard are saved.** A clip with no saved shirt colors takes the colors of the old clip with the largest overlap. The colors give only the names of the players, so I count only the winner end (near or far), as for Igor.
+- **Time:** about 1 min (estimated from Igor). The run stops after 3 min. Scripts: `check_edvard.py`, `compare_edvard.py`. Code: the same copy of dadc289d.
+- **Review of the setup** by the agent of part 9: one blocking fault, corrected before the run. The fits without Edvard also need `flights_s0.35_ev.json` in the work folder. Added: the list of the points that differ between `held1` and the lab
+  entry must be empty or explained. Known before the run: Basic has no clip at one marked point (75:48, winner P1). It is in neither deciding number, so I report it apart.
+
+### Result on Edvard (2026-12-30, run 00:12 to 00:13, 18 s of CPU for all 4 forms)
+
+**The answer: not "No". On Edvard the winners with the clips of Basic are not clearly worse. Way B can continue. But Edvard is a weak test.**
+**Reliability: partly reliable.** The counts are exact (counted again by a second agent with its own code). The clips of the deciding pair are almost the same: in 144 of 145 points the ends differ by 0.7 s or less.
+
+**Gate: exact.** `held1` gives the same 148 rows as the lab entry of 12 December, 128 of 144.
+
+| 148 points with a winner | Right | Wrong | No winner | Not found | "Sure" right / wrong | Server right |
+|---|---|---|---|---|---|---|
+| `app1`: clips of the Python run | 129 | 12 | 4 | 3 | 46 / 1 | 144 |
+| `app2`: clips of Basic | 128 | 13 | 6 | 1 | 30 / 1 | 147 |
+| `held1`: side number | 125 | 10 | 9 | 4 | 28 / 0 | 143 |
+| `held2`: side number | 126 | 14 | 7 | 1 | 37 / 4 | 147 |
+
+| Deciding numbers | Limit for "No" | Edvard, app pair | Edvard, held pair | Igor | Igor + Edvard (app) |
+|---|---|---|---|---|---|
+| Common points with a winner | | 139 | 134 | 188 | 327 |
+| Right to wrong / wrong to right | | 1 / 0 | 3 / 1 | 1 / 4 | 2 / 4 |
+| Net worse | 4 (Edvard), 9 (both) | **1** | 2 | -3 (better) | **-2 (better)** |
+| Lost winners (gained) | 4 (Edvard), 9 (both) | **2** (1) | 0 (3) | 1 (0) | **3** (1) |
+
+Both matches, 343 points: right 294 to 295, wrong 36 to 35, no winner 9 to 12, not found 4 to 1.
+
+- **Expected against actual:** as expected (net 3 better to 3 worse, 0 to 2 lost winners). 91.5 and 90.8 % of the winners are right (expected 85 to 92 %).
+- **The 3 worse points** have the same shots in both forms. The end is 0.7 s later, and one more flight comes into the decision:
+  - 45:57: right to no winner. The first winner was luck: it probably came from the ball toss of a serve.
+  - 70:56: right to no winner. The winner was right, but the stated reason was wrong. Then ball handling became the last shot.
+  - 85:23: right to wrong. The first reason is weak too: the ball "stopped" at the net, but later flights continue on the other side.
+- **Correction:** I wrote before the run that Basic has no clip at 75:48. One clip of Basic covers both 75:38 and 75:48. The match rule gives it to 75:38, where the winner is right.
+- **"Sure" is given less often:** 47 to 31 on Edvard, 50 to 34 on Igor, 97 to 65 together.
+
+**What it does not show**
+- It is not a second independent proof. The chain rules and the Basic model learned from Edvard. The held pair is the harder test (13 of 143 ends differ by 1.5 s or more), and it is the worse one, but it is inside the limit.
+- The limits can find only a large fault. With 3 worse of 141, the loss can still be up to 6 % (95 % limit).
+- That Basic is better: 4 against 2 is chance.
+- Matches with less clean clips, the possible points, faults on Edvard, and the ball stage in a real run. Nobody looked at the video of the changed points.
+
+**Action points:** 1. Way B continues, no change of the chain. 2. Misha stays necessary as the independent second match. 3. The last-shot plan: part 12.
+
+## 11. The levels of the "sure" mark (written before the count)
+
+Question of S4: which small group of points holds most of the wrong winners? Data: form 2 of Igor and `app2` of Edvard. For each `confidentLevel` 0 to 4: the points, right, wrong and no winner. I compare the existing levels and `pBall`
+(its distance from 0.5). For each choice: how many points the user must look at, and how much of the wrong winners the group holds. No new limit is made from these two matches.
+
+### Result
+
+Form 2 of Igor and `app2` of Edvard. Each cell: right / wrong / no winner. The second agent counted the same numbers.
+
+| Level | Igor, 195 points | Edvard, 147 points | Both, 342 points | Wrong share of the winners, both |
+|---|---|---|---|---|
+| 0 | 78 / 13 / 6 | 44 / 8 / 6 | 122 / 21 / 12 | 14.7 % |
+| 1 | 45 / 5 / 0 | 29 / 1 / 0 | 74 / 6 / 0 | 7.5 % |
+| 2 | 11 / 3 / 0 | 25 / 3 / 0 | 36 / 6 / 0 | 14.3 % |
+| 3 | 22 / 0 / 0 | 15 / 1 / 0 | 37 / 1 / 0 | 2.6 % |
+| 4 | 11 / 1 / 0 | 15 / 0 / 0 | 26 / 1 / 0 | 3.7 % |
+
+The groups to look at. "Probability" = the probability of the called winner, `max(pBall, 1 - pBall)`. The field `confidence` of the row has the same value. The 12 points with no winner come on top.
+
+| Group | Igor: points of 189, wrong caught of 22 | Edvard: points of 141, wrong caught of 13 | Both: points of 330 | Wrong caught of 35 | Wrong share in the group |
+|---|---|---|---|---|---|
+| Level 0 | 91, 13 | 52, 8 | 143 (43 %) | 21 (60 %) | 15 % |
+| Level 0 or 1 (the review today) | 141, 18 | 82, 9 | 223 (68 %) | 27 (77 %) | 12 % |
+| Level 0 to 2 | 155, 21 | 110, 12 | 265 (80 %) | 33 (94 %) | 12 % |
+| Probability under 0.76 | 37, 7 | 15, 5 | 52 (16 %) | 12 (34 %) | 23 % |
+| Probability under 0.81 | 59, 12 | 32, 5 | 91 (28 %) | 17 (49 %) | 19 % |
+| Probability under 0.86 | 91, 16 | 54, 10 | 145 (44 %) | 26 (74 %) | 18 % |
+
+- **The probability separates better than the level.** Under 0.86 it catches about the same as "level 0 or 1" (26 against 27 wrong winners) with 78 fewer points to look at. The direction is the same in both matches.
+- **"Level 0 or 1" is not shown to be better than a random group of the same size** (77 % of the wrong winners in 68 % of the points, p = 0.25). Reason: the level also counts the serve at the start, and this says little about the winner.
+- **No existing value gives a small group with most of the wrong winners.** Most = 44 % of the points or more. A small group (16 %) catches one third. In each group, most winners are right (77 to 88 %).
+- The values 0.76, 0.81 and 0.86 were set in the count script and not in this plan. They are only steps for the comparison, not proven limits. Level 0 alone against 0.86 (21 against 26) can be chance. A third match (Misha) must confirm the value.
+
+## 12. Plan: a last-shot rule that depends less on the clip end (not started; order of the manager, 2026-12-30)
+
+**The problem.** The winner comes from the last shot of the point. `rally_end.py` selects this shot. Its strongest input is the time from the shot to the clip end (weight -2.46, the largest of the 14). It learned from the clips of the
+Python run. The clips of Basic end 0.7 s later in the median (measured on Igor and Edvard; the difference is 0.7 s in about half of the clips, and -0.3 s in most of the others). So a shot after the point can become the "last shot".
+
+**What we can gain (measured on the 2 matches).** 5 points were right with the Python clips and are not right with the clips of Basic. 5 other points changed in the good direction. So the clip end decides about 10 of 330 points, and the
+direction is by chance. A repair of only the 5 bad points is about 1.5 points in 100. The largest possible gain is not known: step 1 measures it.
+
+| Step | Hypothesis | How | Cost | Decision |
+|---|---|---|---|---|
+| 1. The largest possible gain | With the marked ends, at least 10 more of the 343 points get the right winner than with the ends of Basic | Same saved data, same script. Only the clip ends change to the marked ends | 1 min CPU, about 15 min of work | Under 5 more: stop. The clip end is not the problem |
+| 2. The cheap rival | One fixed correction of the ends (Basic to Python, -0.7 s, from the clip times only, no winners used) gives at least 3 more right winners on the two matches | One number in the setting `rows` | 1 min CPU, about 30 min of work | Take it if step 3 is not clearly better |
+| 3. The rule | A last-shot model that learned with moved ends (each clip end moved by chance, -1.3 to +2.7 s) loses less: at most half of the 10 points still change between the two clip sets, and the lab benchmark does not get worse | New fit of `rally_end.py` on the 4 lab matches, with held-out models. Then the lab benchmark and Igor | About 3 min CPU for the benchmark (estimated), some hours of work | Take it if it wins against step 2 |
+
+- **Truth:** the marks. Igor stays out of the fit. Edvard counts only with the model that did not learn it.
+- **Weak point:** 10 changed points are few. A difference of 1 to 3 points is noise. So a third match (Misha) is necessary before a choice between step 2 and step 3.
+- **Value:** middle. It is not necessary for the first advanced run of the app. Step 1 is cheap and can stop the idea, so it goes first.

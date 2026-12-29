@@ -23,13 +23,17 @@ class AdvancedReviewTest {
     }
 
     @Test
-    fun `the sure bars come from the confidence level, else from the winner confidence`() {
-        assertEquals(AdvancedReview.Sure(2, false), AdvancedReview.sureOf(rally))
-        assertEquals(AdvancedReview.Sure(1, true), AdvancedReview.sureOf(rally.copy(confidentLevel = 1)))
-        assertEquals(AdvancedReview.Sure(4, false), AdvancedReview.sureOf(rally.copy(confidentLevel = 9)))
-        assertEquals(AdvancedReview.Sure(2, false), AdvancedReview.sureOf(rally.copy(confidentLevel = null)))
-        assertEquals(AdvancedReview.Sure(0, true), AdvancedReview.sureOf(rally.copy(confidentLevel = null, confidence = 0.55)))
-        assertNull(AdvancedReview.sureOf(rally.copy(confidentLevel = null, confidence = null)))
+    fun `a winner probability under 0_85 needs a check, and the bars come from the same value`() {
+        assertEquals(AdvancedReview.Sure(2, true), AdvancedReview.sureOf(rally))                         // 0.75
+        assertEquals(AdvancedReview.Sure(2, true), AdvancedReview.sureOf(rally.copy(confidence = 0.849)))
+        assertEquals(AdvancedReview.Sure(3, false), AdvancedReview.sureOf(rally.copy(confidence = 0.85)))
+        assertEquals(AdvancedReview.Sure(4, false), AdvancedReview.sureOf(rally.copy(confidence = 0.97)))
+        assertEquals(AdvancedReview.Sure(0, true), AdvancedReview.sureOf(rally.copy(confidence = 0.55)))
+        // the confidence level does not count
+        assertEquals(AdvancedReview.Sure(3, false), AdvancedReview.sureOf(rally.copy(confidence = 0.9, confidentLevel = 0)))
+        // no probability, or no winner: no bars and no yellow mark
+        assertNull(AdvancedReview.sureOf(rally.copy(confidence = null)))
+        assertNull(AdvancedReview.sureOf(rally.copy(winner = null)))
     }
 
     @Test

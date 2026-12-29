@@ -143,6 +143,12 @@ class RoughReviewTest {
                 if (p.id in pointIds && p.auto != null && near != null) p.copy(auto = p.auto.copy(nearPlayer = 3 - near)) else p
             }
         }
+        /** Step 5, part 5: the notes of the lab tools. */
+        val notes = mutableMapOf<String, String>()
+        override fun noteOf(pointId: String) = notes[pointId].orEmpty()
+        override fun setNote(pointId: String, text: String) {
+            notes[pointId] = text
+        }
         override fun warnings() = warningList
         override fun overlayLayers() = layers
         override fun setOverlayLayers(layers: Set<String>) {
@@ -1923,10 +1929,17 @@ class RoughReviewTest {
                 PointV1(id = "d", startMs = 70_000, endMs = 80_000),
             )
             val rallies = listOf(
-                org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3, p1Near = true),
+                // the shots of the shot chain: the serve of the near player (in, 150 km/h), the return of the far player (net)
+                org.litvin.autodetect.DetectedRally(
+                    start = 10.0, end = 20.0, winner = "P1", confidence = 0.95, confidentLevel = 3, p1Near = true,
+                    chain = org.litvin.autodetect.ShotChain(shots = listOf(
+                        org.litvin.autodetect.ChainShot(t = 11.0, near = true, end = "in", kmh = 150.0, court = listOf(1.0, 4.0), tEnd = 11.6),
+                        org.litvin.autodetect.ChainShot(t = 12.0, near = false, end = "net", tEnd = 12.7),
+                    )),
+                ),
                 // a 2nd serve: the detection saw a fault before the start
                 org.litvin.autodetect.DetectedRally(
-                    start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 1, p1Near = true,
+                    start = 30.0, end = 40.0, winner = "P2", confidence = 0.55, confidentLevel = 0, p1Near = true,
                     fault = org.litvin.autodetect.DetectedFault(t = 27.0),
                 ),
                 org.litvin.autodetect.DetectedRally(start = 50.0, end = 60.0, winner = "P1", confidence = 0.99, confidentLevel = 4),
@@ -1949,12 +1962,12 @@ class RoughReviewTest {
         }
     }
 
-    private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, block: Opened.() -> Unit) {
+    private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, block: Opened.() -> Unit) {
         SwingUtilities.invokeAndWait {
             val host = Host(points)
             val player = Player()
             lateinit var opened: Opened
-            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }) {
+            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }, labTools = labTools) {
                 opened.closedCalls++
             }
             opened = Opened(window, host, player)
@@ -1972,11 +1985,11 @@ class RoughReviewTest {
             val files = File(dir, org.litvin.autodetect.DetectImport.FOLDER).listFiles()!!.associate { it.name to it.readBytes().toList() }
             advancedReview(points, dir, paid = true) {
                 // a reviewed point and a point with no detection show no "sure" value
-                assertEquals(listOf(AdvancedReview.Sure(3, false), AdvancedReview.Sure(1, true), null, null), window.rowSure)
+                assertEquals(listOf(AdvancedReview.Sure(4, false), AdvancedReview.Sure(0, true), null, null), window.rowSure)
                 assertEquals(tr("detect.review.notSure.count", "count" to 1), window.notSureText)
                 window.toggleNotSure()
                 assertTrue(window.notSureOnly)
-                assertEquals(listOf(AdvancedReview.Sure(1, true)), window.rowSure)
+                assertEquals(listOf(AdvancedReview.Sure(0, true)), window.rowSure)
                 assertEquals("b", window.selectedPointId)
                 key("R")                                                                 // the last point that is not sure
                 assertEquals(false, window.notSureOnly)
@@ -2011,6 +2024,71 @@ class RoughReviewTest {
                 // the near end and the detected winner follow the swap
                 assertEquals(listOf(tr("detect.review.near", "name" to "Bea"),
                     tr("detect.review.detected", "name" to "Bea", "sure" to tr("detect.review.detected.likely"))), window.advancedLineForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `step 5 - the court image shows on the video for a point with shots, and C hides it`() {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertTrue(window.courtShown)
+                assertTrue(window.find("review-court")!!.isVisible)
+                val with = player.overlay!!.assEvents(area).size
+                player.seek(11_700)                                                      // the serve bounced in
+                assertTrue(window.courtEventForTest!!.contains("150"))
+                key("C")
+                assertEquals(false, window.courtShown)
+                assertTrue(player.overlay == null || player.overlay!!.assEvents(area).size < with)
+                key("C")
+                assertTrue(window.courtShown)
+                // part 4: the shots as marks under the bar, in the hitter color, with the speed (C does not hide them)
+                assertEquals(listOf(11_000L to "150", 12_000L to null), window.shotMarksForTest.map { it.timeMs to it.label })
+                assertEquals(listOf(host.players.color(1), host.players.color(2)), window.shotMarksForTest.map { it.color })
+                window.selectPoint("b")                                                  // no shots: no court image, no button
+                assertEquals(false, window.courtShown)
+                assertEquals(false, window.find("review-court")!!.isVisible)
+                assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+        advancedProject("basic") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(false, window.courtShown)
+                assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = false) {
+                window.selectPoint("a")
+                assertEquals(false, window.courtShown)
+                assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `step 5 - only the lab tools show the Expert texts and the note of an Advanced point`() {
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(null, window.expertTextForTest)
+            }
+            advancedReview(points, dir, paid = true, labTools = true) {
+                window.selectPoint("a")
+                assertTrue(window.expertTextForTest!!.isNotBlank())
+                window.typeNoteForTest("the return was out")
+                assertEquals("the return was out", host.notes["a"])
+                window.selectPoint("d")                                                  // no detection: no Expert parts
+                assertEquals(null, window.expertTextForTest)
+            }
+        }
+        advancedProject("basic") { dir, points ->
+            advancedReview(points, dir, paid = true, labTools = true) {
+                window.selectPoint("a")
+                assertEquals(null, window.expertTextForTest)
             }
         }
     }

@@ -111,6 +111,8 @@ internal class RoughReview(
     private val paid: () -> Boolean = { org.litvin.shared.util.Edition.isPaid },
     /** The detected rally of each automatic point, from the files of the project. The review only reads them. */
     private val readDetections: (File) -> Map<String, org.litvin.autodetect.PointDetection> = org.litvin.autodetect.DetectImport::detectionsOfRecords,
+    /** Decision 5 of the advanced plan: the lab switch. Only with it the review shows the Expert texts and the notes. */
+    private val labTools: Boolean = false,
     private val onClosed: () -> Unit,
 ) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -711,6 +713,11 @@ internal class RoughReview(
         iconTextGap = 6
     }
 
+    /** Step 5, part 3: "Court image" (C) shows or hides the court image on the video. */
+    private val courtButton = button(
+        tr("detect.review.courtImage"), Material2MZ.SPORTS_TENNIS, "review-court", tr("detect.review.courtImageTip"), keys = listOf("C"),
+    ) { toggleCourt() }
+
     /** Step 5, part 2: the line over the winner buttons; it shows only for a point of an Advanced result. */
     private val advancedLine = ChipLine().apply {
         name = "review-advanced-line"
@@ -718,8 +725,168 @@ internal class RoughReview(
         add(nearLabel)
         add(swapButton)
         add(detectedLabel)
+        add(courtButton)
         isVisible = false
     }
+
+    /** Step 5, part 5 (lab tools only): the confidence text and the evidence lines of the detection of the point. */
+    private val expertText = javax.swing.JTextArea().apply {
+        name = "review-expert"
+        isEditable = false
+        isFocusable = false
+        lineWrap = true
+        wrapStyleWord = true
+        isOpaque = false
+        font = UiKit.font(11.5f)
+        foreground = Palette.FG_2
+        border = BorderFactory.createEmptyBorder(0, 0, 4, 0)
+    }
+
+    /** Step 5, part 5 (lab tools only): the note of the user about the detection of the point. [noteForId] is its point. */
+    private val noteArea = javax.swing.JTextArea(NOTE_ROWS, 20).apply {
+        name = "review-note"
+        lineWrap = true
+        wrapStyleWord = true
+        font = UiKit.font(12f)
+        foreground = Palette.FG
+        caretColor = Palette.FG
+        background = Palette.PANEL_DIM
+        border = BorderFactory.createEmptyBorder(4, 8, 4, 8)
+        toolTipText = tr("detect.review.noteTip")
+        addFocusListener(object : java.awt.event.FocusAdapter() {
+            override fun focusLost(e: java.awt.event.FocusEvent?) = saveNote()
+        })
+    }
+    private var noteForId: String? = null
+
+    /** Step 5, part 5: the Expert parts under the line of an Advanced point. Only with the lab tools. */
+    private val expertBox = JPanel(BorderLayout(0, 2)).apply {
+        name = "review-expert-box"
+        isOpaque = false
+        border = BorderFactory.createEmptyBorder(4, 16, 0, 16)
+        add(expertText, BorderLayout.NORTH)
+        add(FullTextLabel(tr("detect.review.noteLabel")).apply {
+            font = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
+            foreground = Palette.FG_3
+        }, BorderLayout.CENTER)
+        add(JPanel(BorderLayout()).apply {
+            isOpaque = false
+            val insets = noteArea.insets
+            preferredSize = Dimension(100, NOTE_ROWS * noteArea.getFontMetrics(noteArea.font).height + insets.top + insets.bottom + 2)
+            add(javax.swing.JScrollPane(noteArea).apply {
+                border = BorderFactory.createLineBorder(Palette.LINE)
+                horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            }, BorderLayout.CENTER)
+        }, BorderLayout.SOUTH)
+        isVisible = false
+    }
+
+    /** Saves the text of the note field for its point, when the text is new. */
+    private fun saveNote() {
+        val id = noteForId ?: return
+        val text = noteArea.text.trim()
+        if (text != host.noteOf(id)) host.setNote(id, text)
+    }
+
+    /** Step 5, part 5: the Expert parts of [point] (null: none), with its [rally] of an Advanced result. */
+    private fun refreshExpert(point: PointV1?, rally: org.litvin.autodetect.DetectedRally?, near: Int?) {
+        val shown = labTools && point != null && rally != null
+        if (expertBox.isVisible != shown) {
+            expertBox.isVisible = shown
+            expertBox.revalidate()
+        }
+        if (point?.id != noteForId) {
+            saveNote()
+            noteForId = point?.id.takeIf { shown }
+            noteArea.text = noteForId?.let(host::noteOf).orEmpty()
+            noteArea.caretPosition = 0
+        }
+        if (!shown) return
+        expertText.text = (listOfNotNull(PointConfidence.text(rally!!)) + EvidenceTexts.lines(rally, near, host.players)).joinToString("\n")
+    }
+
+    /** Step 5, part 5: the Expert text, or null when it hides. For the tests. */
+    internal val expertTextForTest: String? get() = expertText.text.takeIf { expertBox.isVisible }
+
+    /** Step 5, part 5: types [text] into the note field and leaves it. For the tests. */
+    internal fun typeNoteForTest(text: String) {
+        noteArea.text = text
+        saveNote()
+    }
+
+    /**
+     * Step 5, part 3 (layout A, the user, 2026-12-29): the court image at the top right of the video, with the bounces
+     * and the last event ([ReviewCourtOverlay]). Only a point of an Advanced result with shots has it. "2nd serve" is a
+     * chip of the review ([videoChips]), so the court does not show it again.
+     */
+    private val court = ReviewCourtOverlay().apply { secondServeChip = false }
+
+    /** The point, the rally and the near player of the court image now, or null: no court image. */
+    private var courtOf: Triple<String, org.litvin.autodetect.DetectedRally, Int?>? = null
+
+    /** The shots of the court image now. */
+    private var courtShots: List<ShotView> = emptyList()
+
+    /** The state of the court image that the video shows now ([drawBoard]), or null for no court image. */
+    private var shownCourt: String? = null
+
+    /** True when the user hid the court image (C). The review keeps the choice with its other kept choices. */
+    private val courtHidden: Boolean get() = COURT_HIDDEN in host.overlayLayers()
+
+    /** True when the video shows the court image of the selected point. */
+    internal val courtShown: Boolean get() = courtOf != null && !courtHidden
+
+    /** C and "Court image": hides or shows the court image. */
+    private fun toggleCourt() {
+        if (courtOf == null) return
+        val kept = host.overlayLayers()
+        host.setOverlayLayers(if (courtHidden) kept - COURT_HIDDEN else kept + COURT_HIDDEN)
+        drawBoard(player.currentTimeMs(), force = true)
+    }
+
+    /** Step 5, part 3: the court image of [point] (null: none). It shows only with shots of an Advanced result. */
+    private fun setCourtPoint(point: PointV1?) {
+        val detection = point?.let { detections[it.id] }
+        val rally = point?.let { advancedRally(it.id) }?.takeIf { it.chain?.shots.orEmpty().isNotEmpty() }
+        val next = if (point != null && detection != null && rally != null) Triple(point.id, rally, AdvancedReview.nearPlayer(point, detection)) else null
+        courtButton.isVisible = next != null
+        if (next == courtOf) return
+        courtOf = next
+        courtShots = if (next == null) emptyList() else ShotViews.of(next.second, next.third, host.players)
+        court.setPoint(rally, courtShots, emptyList(), point?.startMs?.toLong() ?: 0L, point?.endMs?.toLong() ?: 0L)
+        // Step 5, part 4: the shots as marks under the bar, in the hitter color, with the speed
+        bar.setShotMarks(courtShots.filter { !it.afterPoint }.map { shot ->
+            ReviewBoundsBar.ShotMark(
+                shot.startMs, shot.color,
+                shot.kmh?.takeIf { ReviewEventText.speedText(it) != null }?.let { kotlin.math.round(it).toInt().toString() },
+                ReviewEventText.at(listOf(shot), maxOf(shot.startMs, shot.endMs ?: shot.startMs)).orEmpty(),
+            )
+        })
+        drawBoard(player.currentTimeMs(), force = true)
+    }
+
+    /** The state of the court image at [nowMs]: the shots that ended, and the last event. Null: no court image. */
+    private fun courtStateAt(nowMs: Long): String? {
+        if (!courtShown) return null
+        court.setTime(nowMs)
+        val ended = courtShots.count { !it.afterPoint && it.endMs != null && it.endMs <= nowMs }
+        return "${courtOf?.first}|$ended|${court.eventText}"
+    }
+
+    /** Step 5, part 3: the shapes of the court image for a video in [area], or none. For the snapshot programs. */
+    internal fun courtShapesForTest(area: Rectangle2D.Double): List<org.litvin.media.OverlayShape> {
+        if (!courtShown) return emptyList()
+        court.board = shownBoard
+        court.setTime(player.currentTimeMs())
+        return court.shapes(area)
+    }
+
+    /** Step 5, part 4: the shot marks under the bar. For the tests. */
+    internal val shotMarksForTest: List<ReviewBoundsBar.ShotMark> get() = bar.shotMarksForTest
+
+    /** Step 5, part 3: the last event of the court image, or null when the video shows no court image. For the tests. */
+    internal val courtEventForTest: String?
+        get() = if (!courtShown) null else court.setTime(player.currentTimeMs()).let { court.eventText }
 
     /** Shows only the open points with a winner that is not sure, or all rows again (the count above the list). */
     internal fun toggleNotSure() {
@@ -973,7 +1140,11 @@ internal class RoughReview(
                     // Step 5, part 2: the line of an Advanced point over the markup; A197 item 17: the markup above the point bar
                     add(JPanel(BorderLayout()).apply {
                         isOpaque = false
-                        add(advancedLine, BorderLayout.NORTH)
+                        add(JPanel(BorderLayout()).apply {
+                            isOpaque = false
+                            add(advancedLine, BorderLayout.NORTH)
+                            add(expertBox, BorderLayout.CENTER)                   // part 5: lab tools only
+                        }, BorderLayout.NORTH)
                         markup?.let { add(it.panel, BorderLayout.CENTER) }
                     }, BorderLayout.NORTH)
                     add(controls, BorderLayout.CENTER)
@@ -1263,6 +1434,11 @@ internal class RoughReview(
             getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
             actionMap.put(id, object : AbstractAction() {
                 override fun actionPerformed(e: ActionEvent?) {
+                    // Step 5, part 5: the note field gets the keys. Escape goes back to the keys of the review.
+                    if (java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner === noteArea) {
+                        if (key == "ESCAPE") focusVideo()
+                        return
+                    }
                     // An open menu gets the keys. Escape closes the menu, and not the window.
                     val menus = javax.swing.MenuSelectionManager.defaultManager()
                     if (menus.selectedPath.isNotEmpty()) {
@@ -1293,6 +1469,7 @@ internal class RoughReview(
         bind("shift R") { previousPoint() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
+        bind("C") { toggleCourt() }
         bind(AppShortcuts.TOGGLE_FAVORITE.keyStroke) { toggleFavoriteSelected() }
         // On macOS also Backspace: the delete key of a Mac keyboard (the user, 2026-12-18)
         AppShortcuts.deleteStrokes().forEach { stroke ->
@@ -1671,6 +1848,7 @@ internal class RoughReview(
         val markupId = if (onRow) null else point?.id
         if (markup != null && markup.pointId != markupId) markup.pointId = markupId
         refreshAdvancedLine(points.firstOrNull { it.id == markupId }.takeIf { gapItem == null })
+        setCourtPoint(points.firstOrNull { it.id == markupId }.takeIf { gapItem == null })
         markup?.pickable = onRow && pickRow() != null
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         // S2 (option B): the tag on the video: the point and its place in the list, or the kind of the row to check
@@ -1738,6 +1916,7 @@ internal class RoughReview(
             advancedLine.isVisible = shown
             advancedLine.revalidate()
         }
+        refreshExpert(point.takeIf { shown }, rally, if (shown) AdvancedReview.nearPlayer(point!!, detection!!) else null)
         if (!shown) return
         val near = AdvancedReview.nearPlayer(point!!, detection!!)
         nearLabel.text = near?.let { tr("detect.review.near", "name" to host.players.name(it)) } ?: tr("detect.review.nearUnknown")
@@ -1931,7 +2110,8 @@ internal class RoughReview(
         val shown = videoChips
         val warning = videoWarning
         val watermark = host.watermark.takeIf { shownWatermark }
-        if (board == null && shown.isEmpty() && warning == null && watermark == null) {
+        val courtOn = courtShown
+        if (board == null && shown.isEmpty() && warning == null && watermark == null && !courtOn) {
             videoWarningBox = null
             player.setPreviewOverlay(null)
             return
@@ -1960,6 +2140,12 @@ internal class RoughReview(
             if (!covered) watermark?.let { events += it.events(area) }
             events += ReviewChipsAss.eventsOf(chips)
             label?.let { events += ReviewChipsAss.eventsOf(listOf(it)) }
+            // Step 5, part 3: the court image at the top right, under a board at the top right
+            if (courtOn) {
+                court.board = board
+                court.setTime(player.currentTimeMs())
+                events += court.events(area)
+            }
             events
         })
     }
@@ -1973,9 +2159,11 @@ internal class RoughReview(
         if (closed) return
         val board = host.scoreboardAt(nowMs)
         val watermark = host.watermark?.isShown == true
-        if (!force && board == shownBoard && watermark == shownWatermark) return
+        val courtState = courtStateAt(nowMs)
+        if (!force && board == shownBoard && watermark == shownWatermark && courtState == shownCourt) return
         shownBoard = board
         shownWatermark = watermark
+        shownCourt = courtState
         showOverlay()
     }
 
@@ -3304,6 +3492,7 @@ internal class RoughReview(
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
     override fun close() {
         if (closed) return
+        saveNote()
         labelDir?.let { dir ->
             Toolkit.getDefaultToolkit().removeAWTEventListener(actionListener)
             // "Accept all" checks the points just before the close: the complete mark needs the points of now.
@@ -3766,6 +3955,12 @@ internal class RoughReview(
 
         /** The kept mark of a collapsed list, with the other kept choices of the review ([ReviewPoints.overlayLayers]). */
         const val SIDE_COLLAPSED = "review-side-collapsed"
+
+        /** Step 5, part 5: the rows of the note field. */
+        const val NOTE_ROWS = 2
+
+        /** Step 5, part 3: the kept choice "the court image is hidden" (C). */
+        const val COURT_HIDDEN = "review-court-hidden"
 
         const val DOCK_GAP = 8
 

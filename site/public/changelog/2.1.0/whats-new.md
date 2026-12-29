@@ -10,6 +10,8 @@ The second look takes extra time. For a faster run with less precision, open **M
 
 ## It can use your graphics card
 
+![A tennis ball above a glowing computer chip](gpu.png)
+
 On both Windows and Mac, the detection can now run on the graphics card. In our tests, it took about 50 % less time. If the graphics card doesn't work well, the app uses the processor.
 
 ## Who serves, and from which side

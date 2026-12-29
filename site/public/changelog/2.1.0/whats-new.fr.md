@@ -10,6 +10,8 @@ Ce deuxième passage prend plus de temps. Pour aller plus vite, avec moins de pr
 
 ## Elle peut utiliser votre carte graphique
 
+![Une balle de tennis au-dessus d’une puce électronique lumineuse](gpu.png)
+
 Sur Windows comme sur Mac, la détection peut maintenant tourner sur la carte graphique. Dans nos tests, elle a pris environ 50 % de temps en moins. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
 
 ## Qui sert, et de quel côté

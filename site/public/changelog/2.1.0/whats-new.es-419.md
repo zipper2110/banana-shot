@@ -10,6 +10,8 @@ Esta segunda revisión tarda más. Para ir más rápido, con menos precisión, a
 
 ## Puede usar tu tarjeta de video
 
+![Una pelota de tenis sobre un chip de computadora que brilla](gpu.png)
+
 Tanto en Windows como en Mac, la detección ahora puede funcionar en la tarjeta de video. En nuestras pruebas, tardó cerca de un 50 % menos. Si la tarjeta de video no funciona bien, la app usa el procesador.
 
 ## Quién saca, y desde qué lado

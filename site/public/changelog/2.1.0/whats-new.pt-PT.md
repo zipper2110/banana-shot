@@ -10,6 +10,8 @@ Esta segunda passagem demora mais tempo. Para uma execução mais rápida, com m
 
 ## Pode usar a sua placa gráfica
 
+![Uma bola de ténis por cima de um chip de computador brilhante](gpu.png)
+
 Tanto no Windows como no Mac, a deteção pode agora correr na placa gráfica. Nos nossos testes, demorou cerca de 50 % menos tempo. Se a placa gráfica não funcionar bem, a aplicação usa o processador.
 
 ## Quem serve, e de que lado

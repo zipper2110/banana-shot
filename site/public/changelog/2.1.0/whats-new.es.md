@@ -10,6 +10,8 @@ Esta segunda mirada tarda más. Para ir más rápido, con menos precisión, abre
 
 ## Puede usar tu tarjeta gráfica
 
+![Una pelota de tenis sobre un chip de ordenador que brilla](gpu.png)
+
 Tanto en Windows como en Mac, la detección ahora puede funcionar en la tarjeta gráfica. En nuestras pruebas, tardó cerca de un 50 % menos. Si la tarjeta gráfica no funciona bien, la app usa el procesador.
 
 ## Quién saca, y desde qué lado

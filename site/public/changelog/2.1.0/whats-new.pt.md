@@ -10,6 +10,8 @@ Essa segunda olhada leva mais tempo. Para uma execução mais rápida, com menos
 
 ## Ela pode usar sua placa de vídeo
 
+![Uma bola de tênis acima de um chip de computador brilhante](gpu.png)
+
 Tanto no Windows quanto no Mac, a detecção agora pode rodar na placa de vídeo. Nos nossos testes, ela levou cerca de 50 % menos tempo. Se a placa de vídeo não funcionar bem, o app usa o processador.
 
 ## Quem saca, e de qual lado

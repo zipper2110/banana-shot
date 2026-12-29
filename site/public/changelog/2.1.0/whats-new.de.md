@@ -10,6 +10,8 @@ Der zweite Blick braucht mehr Zeit. Für einen schnelleren Lauf mit weniger Gena
 
 ## Sie kann deine Grafikkarte nutzen
 
+![Ein Tennisball über einem leuchtenden Computerchip](gpu.png)
+
 Unter Windows und auf dem Mac kann die Erkennung jetzt auf der Grafikkarte laufen. In unseren Tests brauchte sie etwa 50 % weniger Zeit. Wenn die Grafikkarte nicht gut funktioniert, nutzt die App den Prozessor.
 
 ## Wer aufschlägt, und von welcher Seite

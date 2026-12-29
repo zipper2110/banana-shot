@@ -18,13 +18,15 @@ import kotlin.concurrent.thread
  * start with the same values continues: it uses the Basic result, and the script continues from its work files. If the
  * script fails, the run ends with the Basic result and a warning ([ADVANCED_FAILED_WARNING]): the user keeps the clips.
  *
- * [advancedAllowed] is the gate at the start (the paid app, and the lab can run): with false, an Advanced run is a Basic
- * run. [now] is the clock (tests).
+ * [advancedAllowed] is the gate (decision 2: the paid app). With false the runner has no [advancedLevel] (the tab shows
+ * no cards) and an Advanced run is a Basic run. [python] is null on a PC with no lab tools: the paid app then shows
+ * Advanced off with the reason. [hasCuda] tells if the PC has an NVIDIA GPU with CUDA. [now] is the clock (tests).
  */
 class AdvancedRunner(
     private val basic: DetectEngine,
-    private val python: DetectRunner,
+    private val python: DetectRunner?,
     private val advancedAllowed: () -> Boolean,
+    private val hasCuda: () -> Boolean = ::cudaDriver,
     private val now: () -> Long = System::currentTimeMillis,
 ) : DetectEngine {
     private val logger = KotlinLogging.logger {}
@@ -56,7 +58,28 @@ class AdvancedRunner(
 
     init {
         basic.listen(::onBasic)
-        python.listen(::onScript)
+        python?.listen(::onScript)
+    }
+
+    private val level = object : AdvancedLevel {
+        override fun off(video: DetectVideo, format: String?): AdvancedOff? = offFor(video.files.size, format)
+
+        override fun addedSeconds(seconds: Double): Double = seconds * SCRIPT_SECONDS_PER_SECOND
+
+        override fun basicReady(projectDir: File, video: File, settings: DetectSettings, rangeMs: LongRange?): Boolean =
+            readyBasic(projectDir, video, settings, rangeMs) != null
+    }
+
+    /** The cards of the levels show only in the paid app (decision 2 of the plan). */
+    override val advancedLevel: AdvancedLevel? get() = level.takeIf { advancedAllowed() }
+
+    /** Why Advanced is off for a video of [files] files in a match of [format], or null. */
+    private fun offFor(files: Int, format: String?): AdvancedOff? = when {
+        python == null -> AdvancedOff(AdvancedOff.Kind.NO_LAB)
+        !hasCuda() -> AdvancedOff(AdvancedOff.Kind.NO_CUDA)
+        files > 1 -> AdvancedOff(AdvancedOff.Kind.SEVERAL_FILES, files)
+        format == DetectSettings.FORMAT_DOUBLES -> AdvancedOff(AdvancedOff.Kind.DOUBLES)
+        else -> null
     }
 
     override val state: DetectState get() = own ?: basic.state
@@ -100,7 +123,9 @@ class AdvancedRunner(
         rangeMs: LongRange?,
     ): Boolean {
         if (isRunning) return false
-        if (settings.level != DetectLevel.ADVANCED || !advancedAllowed()) {
+        // The gate again at the start (decision 2), and the off states (step 4, part 5)
+        val script = python
+        if (settings.level != DetectLevel.ADVANCED || !advancedAllowed() || script == null || offFor(1, settings.format) != null) {
             return startBasic { basic.start(projectDir, workName, video, settings.basic(), videoSeconds, rangeMs) }
         }
         val ready = readyBasic(projectDir, video, settings, rangeMs)
@@ -112,7 +137,7 @@ class AdvancedRunner(
         }
         run = first
         own = null
-        val started = basic.start(projectDir, workName, video, settings.copy(level = DetectLevel.BASIC), videoSeconds, rangeMs)
+        val started = basic.start(projectDir, workName, video, settings.basic(), videoSeconds, rangeMs)
         if (!started) run = null
         return started
     }
@@ -125,7 +150,7 @@ class AdvancedRunner(
     }
 
     private fun startScript(r: Run): Boolean {
-        val started = python.startWithPlan(
+        val started = python!!.startWithPlan(
             r.projectDir, r.workName, r.video, r.settings.copy(level = DetectLevel.ADVANCED), r.videoSeconds, r.rangeMs, rows = r.basicResult,
         )
         if (!started) {
@@ -142,7 +167,7 @@ class AdvancedRunner(
             return
         }
         run = r.copy(stopped = true)
-        if (r.part == Part.BASIC) basic.stop() else python.stop()
+        if (r.part == Part.BASIC) basic.stop() else python?.stop()
     }
 
     @Synchronized
@@ -151,7 +176,7 @@ class AdvancedRunner(
         run = null
         own = null
         basic.reset()
-        python.reset()
+        python?.reset()
     }
 
     private fun onBasic(state: DetectState) {
@@ -240,8 +265,18 @@ class AdvancedRunner(
          */
         val SCRIPT_STAGES: List<DetectStage> = DetectProgress.stages(ballPass = true)
 
-        /** The settings of a Basic run: an Advanced choice that the gate refuses runs as Basic. */
-        internal fun DetectSettings.basic(): DetectSettings = if (level == DetectLevel.ADVANCED) copy(level = DetectLevel.BASIC) else this
+        /** The settings of a Basic run: an Advanced choice runs as Basic Rough (no ball stages), as the release wizard sets it. */
+        internal fun DetectSettings.basic(): DetectSettings =
+            if (level == DetectLevel.ADVANCED) copy(level = DetectLevel.BASIC, mode = DetectMode.ROUGH, ballPass = false).normalized() else this
+
+        /**
+         * True when the PC has the NVIDIA driver with CUDA (Windows: nvcuda.dll in the system folder; else libcuda). A
+         * file check only: it starts no process and no GPU work.
+         */
+        fun cudaDriver(): Boolean {
+            val windows = System.getenv("SystemRoot")?.let { File(it, "System32/nvcuda.dll") }
+            return listOfNotNull(windows, File("/usr/lib/x86_64-linux-gnu/libcuda.so.1"), File("/usr/lib64/libcuda.so.1")).any { it.isFile }
+        }
 
         /**
          * The newest Basic result in [projectDir] for [video], [rangeMs] and the [settings] that change the clips (the deep

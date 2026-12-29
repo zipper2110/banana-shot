@@ -18,6 +18,7 @@ import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.LeftTime
 import org.litvin.autodetect.VideoIdentity
 import org.litvin.i18n.tr
+import org.litvin.shared.util.Edition
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Html
@@ -108,14 +109,19 @@ internal class RoughWizard(
      * "More options" block, closed by default ([OptionsGroup]).
      */
     private fun playersPage(): JComponent {
-        val players = playersStep ?: PlayersStep(
-            host.playersScore, host::savePlayersScore, initialFormat(),
-            onFormat = ::formatPicked,
-            settings = OptionsGroup(padBefore, padAfter, deepSearch.takeIf { hasDeep() }, useGpu).also {
+        val players = playersStep ?: run {
+            val group = OptionsGroup(padBefore, padAfter, deepSearch.takeIf { hasDeep() }, useGpu).also {
                 it.gpuView = gpuView
                 options = it
-            },
-        ).also { playersStep = it }
+            }
+            PlayersStep(
+                host.playersScore, host::savePlayersScore, initialFormat(),
+                onFormat = ::formatPicked,
+                // Step 4 (auto-detect): the level cards over "More options", only with an Advanced level (the paid app)
+                settings = levels?.let { cards -> Stack(gap = 22).apply { add(cards); add(group) } } ?: group,
+            )
+        }.also { playersStep = it }
+        showLevelOff()
         estimate()
         return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))
     }
@@ -123,7 +129,29 @@ internal class RoughWizard(
     /** The user picked singles or doubles: Start of the players step is on now. */
     private fun formatPicked() {
         if (step == Step.PLAYERS) setButtons()
+        showLevelOff()
     }
+
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the level cards of the runner with an Advanced level (the paid
+     * app), or null: the page of 2.1.0.
+     */
+    private val levels: LevelCards? = engine.advancedLevel?.let { LevelCards { showTime() } }
+
+    /** True when the Basic result of this match is ready, so Advanced adds only its part ([estimate]). */
+    private var basicReady = false
+
+    /** Step 4, part 5: Advanced is off for doubles, a video of several files, or a PC with no lab tools or CUDA. */
+    private fun showLevelOff() {
+        val cards = levels ?: return
+        val level = engine.advancedLevel ?: return
+        val video = host.detectVideo ?: return
+        cards.off = level.off(video, playersStep?.format ?: initialFormat())
+        showTime()
+    }
+
+    /** The level cards. For the tests. */
+    internal val levelCards: LevelCards? get() = levels
 
     /**
      * The user (2026-12-14, "Singles or doubles, no names (user)"): the singles or doubles choice that the project saved
@@ -1089,7 +1117,15 @@ internal class RoughWizard(
             estimating = true
             showTime()
         }
+        // Step 4 (auto-detect): with the level cards, the estimate also looks for a ready Basic result of this match
+        val readyCheck = levels?.let { _ ->
+            val dir = host.projectDir
+            val file = video.single
+            val now = settings()
+            if (dir == null || file == null) null else { -> engine.advancedLevel?.basicReady(dir, file, now, range) == true }
+        }
         thread(name = "autodetect-rough-estimate", isDaemon = true) {
+            val ready = readyCheck?.let { runCatching { it() }.getOrDefault(false) } ?: false
             val seconds = runCatching { engine.estimateSeconds(video, range, deepSearch = true) }.getOrNull()
             val noDeep = if (hasDeep()) runCatching { engine.estimateSeconds(video, range, deepSearch = false) }.getOrNull() else seconds
             EventQueue.invokeLater {
@@ -1098,6 +1134,7 @@ internal class RoughWizard(
                 estimatedFor = range
                 runSeconds = seconds
                 runSecondsNoDeep = noDeep
+                basicReady = ready
                 showTime()
             }
         }
@@ -1109,7 +1146,16 @@ internal class RoughWizard(
      */
     private fun showTime() {
         val estimate = if (!hasDeep() || deepSearch.isSelected) runSeconds else runSecondsNoDeep ?: runSeconds
-        val seconds = estimate ?: computerCheck?.roughSeconds
+        val basicSeconds = estimate ?: computerCheck?.roughSeconds
+        // Step 4 (auto-detect): the level cards show the time of each level; the Start button the time of the selected one
+        val added = levels?.let { detectSeconds()?.let { s -> engine.advancedLevel?.addedSeconds(s) } }
+        levels?.showTimes(basicSeconds, added, basicReady, estimating)
+        val seconds = when {
+            levels?.advancedSelected != true -> basicSeconds
+            added == null -> null
+            basicReady -> added
+            else -> basicSeconds?.let { it + added }
+        }
         timeText.text = when {
             estimating -> tr("detect.level.estimating")
             seconds != null -> tr("detect.time.about", "time" to DetectTexts.duration(seconds.toLong()))
@@ -1154,7 +1200,8 @@ internal class RoughWizard(
      * of the project (the names of the players step, which writes them into the project before this step).
      */
     private fun settings(): DetectSettings = DetectSettings(
-        level = DetectLevel.BASIC,
+        // Step 4 (auto-detect): Advanced only when its card is selected (the paid app); the runner checks the gate again
+        level = if (levels?.advancedSelected == true && Edition.isPaid) DetectLevel.ADVANCED else DetectLevel.BASIC,
         mode = DetectMode.ROUGH,
         padBeforeMs = padBefore.selectedItem as? Int ?: 0,
         padAfterMs = padAfter.selectedItem as? Int ?: 0,

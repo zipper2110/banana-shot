@@ -12,6 +12,7 @@ import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -66,6 +67,27 @@ class DetectSetupTest {
     }
 
     @Test
+    fun `step 4 - the free app has no Advanced level, the paid app has it, and with no lab it is off with the reason`() = withRoot { root ->
+        val paid = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
+        try {
+            System.clearProperty(org.litvin.shared.util.Edition.PROPERTY)
+            // The free app with no lab: the released detection as in 2.1.0
+            assertNull(LabDetectSetups.load(root, basic(root)))
+            labFile(root)
+            assertNull(assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root))).engine.advancedLevel)
+            System.setProperty(org.litvin.shared.util.Edition.PROPERTY, "true")
+            assertNotNull(assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root))).engine.advancedLevel)
+            File(root, DetectLab.FILE_NAME).delete()
+            val noLab = assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root)))
+            assertTrue(noLab.roughOnly)
+            val off = noLab.engine.advancedLevel!!.off(org.litvin.autodetect.DetectVideo.of(File(root, "v.mp4")), "singles")
+            assertEquals(org.litvin.autodetect.AdvancedOff.Kind.NO_LAB, off?.kind)
+        } finally {
+            if (paid == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY) else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid)
+        }
+    }
+
+    @Test
     fun `step 4 - with no released detection, the lab alone gives no setup`() = withRoot { root ->
         labFile(root)
         assertNull(LabDetectSetups.load(root, null))
@@ -78,6 +100,6 @@ class DetectSetupTest {
         val lab = assertIs<LabDetectSetup>(LabDetectSetups.load(root, basic(root)))
         lab.prefs.saveOverlayLayers(setOf("FAST_REVIEW"))
         assertEquals(setOf("FAST_REVIEW"), org.litvin.autodetect.DetectPrefs(root).loadOverlayLayers())
-        assertEquals(setOf("FAST_REVIEW"), lab.runner.loadOverlayLayers())
+        assertEquals(setOf("FAST_REVIEW"), lab.runner!!.loadOverlayLayers())
     }
 }

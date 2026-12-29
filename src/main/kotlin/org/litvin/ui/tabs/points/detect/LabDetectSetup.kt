@@ -3,6 +3,7 @@ package org.litvin.ui.tabs.points.detect
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.points.components.PointsDispatcher
 import org.litvin.autodetect.AdvancedRunner
+import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.DetectPrefs
 import org.litvin.autodetect.DetectRunner
@@ -15,15 +16,21 @@ import java.io.File
  * The detection of the lab (A197). Step 4 of the advanced detection plan (auto-detect): the released detection [basic]
  * stays the base, and the lab adds the Advanced run ([AdvancedRunner]: Basic, then the lab script [runner] with `rows`).
  * The Detect tab of the release shows both ([RoughSetup.tab] on the [AdvancedRunner]). The old lab wizard window
- * ([DetectWizard]) does not open from the normal way any more.
+ * ([DetectWizard]) does not open from the normal way any more. [runner] is null in the paid app on a PC with no lab
+ * tools: the tab then shows Advanced off with the reason.
  */
-internal class LabDetectSetup(val runner: DetectRunner, private val basic: DetectSetup, appDataRoot: File) : DetectSetup {
+internal class LabDetectSetup(val runner: DetectRunner?, private val basic: DetectSetup, appDataRoot: File) : DetectSetup {
     /** The runner of the tab: Basic as released, and Advanced for the paid app ([advancedAllowed]). */
     val advanced = AdvancedRunner(basic.engine, runner, advancedAllowed = { advancedAllowed() })
 
-    override val engine get() = advanced
+    override val engine: DetectEngine get() = advanced
+
+    /** An Advanced run sends no new values: the analytics see the Basic runner only. */
+    override val analyticsEngine: DetectEngine get() = basic.engine
     override val prefs: DetectPrefs get() = basic.prefs
-    override val roughOnly: Boolean get() = runner.lab.roughOnly
+
+    /** Decision 5 of the plan: the lab review tools only with labTools; the paid app with no lab has the release review. */
+    override val roughOnly: Boolean get() = runner?.lab?.roughOnly ?: true
 
     private val release = RoughSetup(advanced, File(appDataRoot, DetectSetups.WORK_FOLDER), prefs)
 
@@ -48,12 +55,17 @@ internal object LabDetectSetups : DetectSetupSource {
     /** With no released detection there is no base for the lab: the lab alone does not run any more (step 4). */
     override fun load(appDataRoot: File): DetectSetup? = null
 
+    /**
+     * The lab setup on top of [basic]: with the lab tools, or in the paid app with no lab tools (Advanced shows off with
+     * the reason). The free app with no lab tools gets null: the released detection as in 2.1.0.
+     */
     override fun load(appDataRoot: File, basic: DetectSetup?): DetectSetup? {
-        val lab = DetectLab.load(appDataRoot) ?: return null
         if (basic == null) {
-            logger.warn { "Lab detection: no released detection on this PC, so no Advanced run" }
+            if (DetectLab.load(appDataRoot) != null) logger.warn { "Lab detection: no released detection on this PC, so no Advanced run" }
             return null
         }
-        return LabDetectSetup(DetectRunner(lab, appDataRoot), basic, appDataRoot)
+        val lab = DetectLab.load(appDataRoot)
+        if (lab == null && !LabDetectSetup.advancedAllowed()) return null
+        return LabDetectSetup(lab?.let { DetectRunner(it, appDataRoot) }, basic, appDataRoot)
     }
 }

@@ -302,7 +302,8 @@ object SwingApplicationFactory {
             val detectSetup = org.litvin.ui.tabs.points.detect.DetectSetups.load(services.paths.root)
                 ?.also { setup -> closeActions += setup.engine::stop }
             // A196: the detection runs report their facts to the analytics. The exit counts an active run as interrupted.
-            val detectAnalytics = detectSetup?.let { DetectAnalytics.attach(it.engine, analytics) }
+            // Step 4 (auto-detect): an Advanced run reports only its Basic part (DetectSetup.analyticsEngine)
+            val detectAnalytics = detectSetup?.let { DetectAnalytics.attach(it.analyticsEngine, analytics) }
 
             // Exports report their facts to the analytics (B-9). The exit stops this before the exports stop.
             val renderAnalytics = RenderAnalytics(analytics)

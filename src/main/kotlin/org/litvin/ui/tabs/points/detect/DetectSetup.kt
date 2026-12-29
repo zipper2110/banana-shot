@@ -20,6 +20,12 @@ import java.io.File
  */
 internal interface DetectSetup {
     val engine: DetectEngine
+
+    /**
+     * Step 4 of the advanced detection plan (auto-detect): the runner that the analytics listen to. An Advanced run sends
+     * no new values: the analytics see only its Basic part. The default is [engine].
+     */
+    val analyticsEngine: DetectEngine get() = engine
     val prefs: DetectPrefs
 
     /** True: the view of the first release (Basic Rough only, no winners). */

@@ -74,6 +74,16 @@ class AdvancedRunnerTest {
     }
 
     @Test
+    fun `the Basic settings of an Advanced choice are Basic Rough with no ball stages`() {
+        val basic = with(AdvancedRunner) { DetectSettings(level = DetectLevel.ADVANCED).normalized().basic() }
+        assertEquals(DetectLevel.BASIC, basic.level)
+        assertEquals(DetectMode.ROUGH, basic.mode)
+        assertFalse(basic.ballPass)
+        val plain = DetectSettings(level = DetectLevel.BASIC).normalized()
+        assertEquals(plain, with(AdvancedRunner) { plain.basic() })
+    }
+
+    @Test
     fun `no result file, no ready Basic result`() {
         val root = Files.createTempDirectory("advanced-runner").toFile()
         try {

@@ -20,10 +20,15 @@ La detección ahora lee el sacador y el lado del saque en muchos más puntos. En
 
 ¿Quieres terminar el vídeo en otro editor? En la pestaña Exportar, elige **Solo puntos** o **Solo favoritos**, haz clic en la flecha junto a **Exportar** y elige **Exportar puntos como vídeos separados**. Cada punto se guarda en su propio archivo, con el marcador y los comentarios si están activados.
 
+## Archivos de vídeo diferentes en un mismo partido
+
+Nos lo pidieron nuestros usuarios. Los archivos de vídeo de un partido ahora pueden tener otro número de fotogramas por segundo (por ejemplo, 30 y 50 fps), otro sonido o ningún sonido. La exportación puede usar el valor más alto de los archivos. Si un archivo tiene otro tamaño de imagen, otra rotación u otro formato de vídeo, la app te dice cuál es.
+
+No tenemos archivos de vídeo así. Si tienes alguno, pruébalo y cuéntanos qué tal funciona: abre **Más**, luego **Contacto**, y haz clic en **Enviar opinión**.
+
 ## Pequeñas mejoras y correcciones
 
 - Los vídeos con puntos que encontró la detección ahora llevan una pequeña marca de agua de BananaShot. Así más gente conoce la app. Puedes quitarla cuando quieras, gratis, en **Ajustes del marcador**.
-- Varios archivos de vídeo de un partido ahora pueden tener otro número de fotogramas por segundo (por ejemplo, 30 y 50 fps), otro sonido o ningún sonido. La exportación puede usar el valor más alto de los archivos. Si un archivo tiene otro tamaño de imagen, otra rotación u otro formato de vídeo, la app te dice cuál es.
 - **Más opciones** en la pestaña Detectar: el tiempo antes y después de cada peloteo, **Buscar puntos perdidos** y **Usar la GPU**. Si eres nuevo en la app, cada punto empieza 0,5 s antes del peloteo.
 - El tiempo del botón **Iniciar detección** cambia con lo que eliges.
 - Si una detección sale mal, la app puede preguntarte qué falló. No se envía nada hasta que haces clic en **Enviar**.

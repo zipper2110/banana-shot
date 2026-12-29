@@ -20,10 +20,15 @@ A deteção agora lê o servidor e o lado do serviço em muito mais pontos. Nos 
 
 Quer terminar o vídeo noutro editor? No separador Exportar, selecione **Só pontos** ou **Só favoritos**, clique na seta ao lado de **Iniciar exportação** e selecione **Exportar pontos como vídeos separados**. Cada ponto passa a ser um ficheiro separado, com o marcador e os comentários se estiverem ligados.
 
+## Ficheiros de vídeo diferentes no mesmo jogo
+
+Os nossos utilizadores pediram isto. Os ficheiros de vídeo de uma partida podem agora ter outra taxa de fotogramas (por exemplo, 30 e 50 fps), outro som ou nenhum som. A exportação pode usar a maior taxa de fotogramas dos ficheiros. Se um ficheiro tiver outro tamanho de imagem, outra rotação ou outro formato de vídeo, a aplicação diz qual é.
+
+Não temos ficheiros de vídeo assim. Se tiver alguns, experimente-os e diga-nos como funciona: abra **Mais**, depois **Contacto**, e clique em **Enviar feedback**.
+
 ## Pequenas melhorias e correções
 
 - Os vídeos com pontos encontrados pela deteção têm agora uma pequena marca de água do BananaShot. Ajuda mais pessoas a conhecer a aplicação. Pode desativá-la a qualquer momento, gratuitamente, em **Definições do marcador**.
-- Vários ficheiros de vídeo de uma partida podem agora ter outra taxa de fotogramas (por exemplo, 30 e 50 fps), outro som ou nenhum som. A exportação pode usar a maior taxa de fotogramas dos ficheiros. Se um ficheiro tiver outro tamanho de imagem, outra rotação ou outro formato de vídeo, a aplicação diz qual é.
 - **Mais opções** no separador Detetar: o tempo antes e depois de cada troca de bola, **Procurar pontos perdidos** e **Usar a GPU**. Se é novo na aplicação, cada ponto começa 0,5 s antes da troca de bola.
 - O tempo no botão **Iniciar deteção** muda com as suas escolhas.
 - Se uma deteção correr mal, a aplicação pode perguntar-lhe o que falhou. Nada é enviado até clicar em **Enviar**.

@@ -20,10 +20,15 @@ Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr P
 
 Du willst das Video in einem anderen Editor fertig machen? Wähle im Tab Export **Nur Punkte** oder **Nur Favoriten**, klicke auf den Pfeil neben **Export starten** und wähle **Punkte als einzelne Videos exportieren**. Jeder Punkt wird eine eigene Datei, mit der Spielstandsanzeige und den Kommentaren, wenn sie an sind.
 
+## Verschiedene Videodateien in einem Match
+
+Danach haben unsere Nutzer gefragt. Die Videodateien eines Matches können jetzt eine andere Bildrate (zum Beispiel 30 und 50 fps), anderen Ton oder keinen Ton haben. Der Export kann die höchste Bildrate der Dateien verwenden. Wenn eine Datei eine andere Bildgröße, Drehung oder ein anderes Videoformat hat, sagt dir die App, welche.
+
+Solche Videodateien haben wir selbst nicht. Wenn du welche hast, probiere sie bitte aus und sag uns, wie es klappt: Öffne **Mehr**, dann **Kontakt**, und klicke auf **Feedback senden**.
+
 ## Kleine Verbesserungen und Korrekturen
 
 - Videos mit Punkten, die die Erkennung gefunden hat, haben jetzt ein kleines BananaShot-Wasserzeichen. So finden mehr Leute die App. Du kannst es jederzeit kostenlos in den **Einstellungen der Spielstandsanzeige** ausschalten.
-- Mehrere Videodateien eines Matches können jetzt eine andere Bildrate (zum Beispiel 30 und 50 fps), anderen Ton oder keinen Ton haben. Der Export kann die höchste Bildrate der Dateien verwenden. Wenn eine Datei eine andere Bildgröße, Drehung oder ein anderes Videoformat hat, sagt dir die App, welche.
 - **Weitere Optionen** im Tab Erkennen: die Zeit vor und nach jedem Ballwechsel, **Nach verpassten Punkten suchen** und **GPU verwenden**. Wenn du neu in der App bist, beginnt jeder Punkt 0,5 s vor dem Ballwechsel.
 - Die Zeit auf der Schaltfläche **Erkennung starten** ändert sich mit deiner Auswahl.
 - Wenn eine Erkennung schlecht läuft, kann die App dich fragen, was schiefging. Nichts wird gesendet, bevor du auf **Senden** klickst.

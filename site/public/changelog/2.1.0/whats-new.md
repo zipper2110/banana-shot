@@ -20,10 +20,15 @@ The detection now reads the server and the serve side in many more points. In ou
 
 Want to finish the video in another editor? On the Export tab, select **Only points** or **Only favorites**, click the arrow next to **Start export**, and select **Export points as separate videos**. Each point becomes its own file, with the scoreboard and the comments if they are on.
 
+## Different video files in one match
+
+Our users asked for this one. The video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.
+
+We don't have video files like these ourselves. If you have some, please try them and let us know how it works: open **More**, then **Contact**, and click **Send feedback**.
+
 ## Minor updates and fixes
 
 - Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the **Scoreboard settings**.
-- Several video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.
 - **More options** in the Detect tab: the time before and after each rally, **Look for missed points**, and **Use the GPU**. If you're new to the app, each point starts 0.5 s before the rally.
 - The time on the **Start detection** button changes with your choices.
 - If a detection goes badly, the app can ask you what went wrong. Nothing is sent until you click **Send**.

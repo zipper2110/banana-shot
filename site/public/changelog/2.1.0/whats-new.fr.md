@@ -20,10 +20,15 @@ La détection lit maintenant le serveur et le côté du service dans beaucoup pl
 
 Vous voulez finir la vidéo dans un autre logiciel de montage ? Dans l’onglet Export, choisissez **Points seulement** ou **Favoris seulement**, cliquez sur la flèche à côté de **Lancer l’export**, puis choisissez **Exporter les points en vidéos séparées**. Chaque point devient un fichier à part, avec le tableau de score et les commentaires s’ils sont activés.
 
+## Des fichiers vidéo différents dans un même match
+
+Nos utilisateurs nous l’ont demandé. Les fichiers vidéo d’un match peuvent maintenant avoir une autre fréquence d’images (par exemple 30 et 50 fps), un autre son, ou pas de son. L’export peut utiliser la fréquence d’images la plus élevée des fichiers. Si un fichier a une autre taille d’image, une autre rotation ou un autre format vidéo, l’app vous dit lequel.
+
+Nous n’avons pas nous-mêmes de fichiers vidéo de ce type. Si vous en avez, essayez-les et dites-nous comment ça marche : ouvrez **Plus**, puis **Contact**, et cliquez sur **Envoyer un avis**.
+
 ## Petites améliorations et corrections
 
 - Les vidéos avec des points trouvés par la détection ont maintenant un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans **Réglages du tableau de score**.
-- Plusieurs fichiers vidéo d’un match peuvent maintenant avoir une autre fréquence d’images (par exemple 30 et 50 fps), un autre son, ou pas de son. L’export peut utiliser la fréquence d’images la plus élevée des fichiers. Si un fichier a une autre taille d’image, une autre rotation ou un autre format vidéo, l’app vous dit lequel.
 - **Plus d’options** dans l’onglet Détecter : le temps avant et après chaque échange, **Chercher les points manqués** et **Utiliser le GPU**. Si l’app est nouvelle pour vous, chaque point commence 0,5 s avant l’échange.
 - Le temps affiché sur le bouton **Lancer la détection** suit vos choix.
 - Si une détection se passe mal, l’app peut vous demander ce qui n’a pas marché. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.

@@ -14,7 +14,7 @@ Tanto no Windows quanto no Mac, a detecção agora pode rodar na placa de vídeo
 
 ## Quem saca, e de qual lado
 
-A detecção agora lê o sacador e o lado do saque em muito mais pontos. Numa partida de teste, ela encontrou o sacador em 149 de 150 pontos (98 na 2.0.0). Quando o saque não bate com o placar, a revisão mostra onde o erro pode estar.
+A detecção agora lê o sacador e o lado do saque em muito mais pontos. Nos nossos testes, ela agora encontra o sacador em cerca de 98 % dos pontos, contra cerca de 65 % na 2.0.0. Quando o saque não bate com o placar, a revisão mostra onde o erro pode estar.
 
 ## Cada ponto em um vídeo separado
 

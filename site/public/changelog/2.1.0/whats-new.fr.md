@@ -14,7 +14,7 @@ Sur Windows comme sur Mac, la détection peut maintenant tourner sur la carte gr
 
 ## Qui sert, et de quel côté
 
-La détection lit maintenant le serveur et le côté du service dans beaucoup plus de points. Dans un match de test, elle a trouvé le serveur dans 149 points sur 150 (98 dans la 2.0.0). Quand le service ne correspond pas au score, la revue vous indique où l’erreur peut se trouver.
+La détection lit maintenant le serveur et le côté du service dans beaucoup plus de points. Dans nos tests, elle trouve maintenant le serveur dans environ 98 % des points, contre environ 65 % dans la 2.0.0. Quand le service ne correspond pas au score, la revue vous indique où l’erreur peut se trouver.
 
 ## Chaque point dans sa propre vidéo
 

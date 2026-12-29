@@ -14,7 +14,7 @@ Tanto no Windows como no Mac, a deteção pode agora correr na placa gráfica. N
 
 ## Quem serve, e de que lado
 
-A deteção agora lê o servidor e o lado do serviço em muito mais pontos. Num jogo de teste, encontrou o servidor em 149 de 150 pontos (98 na 2.0.0). Quando o serviço não condiz com o resultado, a revisão mostra onde o erro pode estar.
+A deteção agora lê o servidor e o lado do serviço em muito mais pontos. Nos nossos testes, encontra agora o servidor em cerca de 98 % dos pontos, contra cerca de 65 % na 2.0.0. Quando o serviço não condiz com o resultado, a revisão mostra onde o erro pode estar.
 
 ## Cada ponto num vídeo separado
 

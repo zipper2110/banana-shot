@@ -14,7 +14,7 @@ Tanto en Windows como en Mac, la detección ahora puede funcionar en la tarjeta 
 
 ## Quién saca, y desde qué lado
 
-La detección ahora lee el sacador y el lado del saque en muchos más puntos. En un partido de prueba, encontró el sacador en 149 de 150 puntos (98 en la 2.0.0). Cuando el saque no encaja con el marcador, la revisión te dice dónde puede estar el error.
+La detección ahora lee el sacador y el lado del saque en muchos más puntos. En nuestras pruebas, ahora encuentra al sacador en cerca del 98 % de los puntos, frente a cerca del 65 % en la 2.0.0. Cuando el saque no encaja con el marcador, la revisión te dice dónde puede estar el error.
 
 ## Cada punto en su propio vídeo
 

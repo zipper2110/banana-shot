@@ -14,7 +14,7 @@ On both Windows and Mac, the detection can now run on the graphics card. In our 
 
 ## Who serves, and from which side
 
-The detection now reads the server and the serve side in many more points. In one test match, it found the server in 149 of 150 points (98 in 2.0.0). When the serve doesn't fit the score, the review tells you where the mistake can be.
+The detection now reads the server and the serve side in many more points. In our tests, the server is now found in about 98 % of the points, up from about 65 % in 2.0.0. When the serve doesn't fit the score, the review tells you where the mistake can be.
 
 ## Each point as its own video
 

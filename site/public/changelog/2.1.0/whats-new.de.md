@@ -14,7 +14,7 @@ Unter Windows und auf dem Mac kann die Erkennung jetzt auf der Grafikkarte laufe
 
 ## Wer aufschlägt, und von welcher Seite
 
-Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr Punkten. In einem Testmatch fand sie den Aufschläger in 149 von 150 Punkten (98 in 2.0.0). Wenn der Aufschlag nicht zum Spielstand passt, zeigt dir die Durchsicht, wo der Fehler liegen kann.
+Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr Punkten. In unseren Tests findet sie den Aufschläger jetzt in etwa 98 % der Punkte, in 2.0.0 waren es etwa 65 %. Wenn der Aufschlag nicht zum Spielstand passt, zeigt dir die Durchsicht, wo der Fehler liegen kann.
 
 ## Jeder Punkt als eigenes Video
 

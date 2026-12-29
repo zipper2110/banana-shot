@@ -31,5 +31,6 @@
   "License": "Лицензия",
   "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "Лицензия BananaShot — <a>Elastic License 2.0</a>. В приложение также входят FFmpeg, libmpv и среда Java. У каждого из них своя лицензия. Список есть в файле <code>THIRD-PARTY-NOTICES.txt</code> приложения и в разделе «Ещё → О приложении».",
   "Microsoft Store": "Microsoft Store",
-  "The Microsoft Store installs the app for you. With the setup file, do these steps:": "Microsoft Store сам установит приложение. Если вы скачали установщик, сделайте так:"
+  "The Microsoft Store installs the app for you. With the setup file, do these steps:": "Microsoft Store сам установит приложение. Если вы скачали установщик, сделайте так:",
+  "Download from the": "Скачать из"
 }

@@ -6,7 +6,7 @@
 #                          dependencies are linked statically into it.
 #   mpv/libmpv.dylib       A link to libmpv.2.dylib. JNA loads libmpv with the name "mpv".
 #   mpv/libMoltenVK.dylib  The Vulkan driver of mpv (vo=gpu-next, gpu-api=vulkan).
-#   ffmpeg/bin/ffmpeg      GPL FFmpeg with libx264, libass, and VideoToolbox. The export
+#   ffmpeg/bin/ffmpeg      GPL FFmpeg with libx264, libass, dav1d, and VideoToolbox. The export
 #   ffmpeg/bin/ffprobe     runs these programs as separate processes.
 #   mpv/LICENSES, ffmpeg/LICENSES, and BUILD-INFO.txt in each folder.
 #
@@ -51,6 +51,8 @@ TARBALLS=(
   "lcms2|2.19.1|https://downloads.sourceforge.net/project/lcms/lcms/2.19.1/lcms2-2.19.1.tar.gz|bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8|MIT"
   "glslang|16.6.0|https://github.com/KhronosGroup/glslang/archive/refs/tags/16.6.0.tar.gz|9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2|BSD-3-Clause AND Apache-2.0 AND MIT AND GPL-3.0-or-later WITH Bison-exception-2.2"
   "Vulkan-Headers|1.4.363.0|https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz|4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e|Apache-2.0 OR MIT"
+  # FFmpeg decodes AV1 only with a hardware decoder, and only the M3 and newer have one. dav1d decodes AV1 on each Mac.
+  "dav1d|1.6.0|https://code.videolan.org/videolan/dav1d/-/archive/1.6.0/dav1d-1.6.0.tar.bz2|5df52713ac44bb3465aa423ff6000974a783ff09d6b0bff4099488ea30bdc061|BSD-2-Clause"
   "ffmpeg|9.0.2|https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz|8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e|LGPL-2.1-or-later (libmpv), GPL-2.0-or-later (programs)"
   "mpv|0.41.0|https://github.com/mpv-player/mpv/archive/refs/tags/v0.41.0.tar.gz|ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209|LGPL-2.1-or-later (-Dgpl=false)"
   # The KhronosGroup release build. Building MoltenVK needs Xcode, so we use the release file.
@@ -111,7 +113,7 @@ archive_file() {
   local name="$2" version="$3"
   local ext="${url##*/}"
   case "$ext" in
-    *.tar.xz) ext="tar.xz" ;; *.tar.gz) ext="tar.gz" ;; *.tar) ext="tar" ;;
+    *.tar.xz) ext="tar.xz" ;; *.tar.gz) ext="tar.gz" ;; *.tar.bz2) ext="tar.bz2" ;; *.tar) ext="tar" ;;
     *) echo "Unknown archive type: $url" >&2; exit 1 ;;
   esac
   echo "$SRC/$name-$version.$ext"
@@ -214,6 +216,11 @@ build_lcms2() {
     -Dfastfloat=false -Dthreaded=false
 }
 
+build_dav1d() {
+  local src; src="$(unpack dav1d)"
+  meson_static "$src" "$DEPS" -Denable_asm=true -Denable_tools=false -Denable_tests=false
+}
+
 build_glslang() {
   local src; src="$(unpack glslang)"
   # No SPIRV-Tools optimizer (ENABLE_OPT=OFF). libplacebo does not need it.
@@ -277,6 +284,7 @@ FFMPEG_COMMON=(
   # No automatic detection: only the features below. Threads are also in the automatic list.
   --disable-autodetect --enable-pthreads
   --enable-videotoolbox --enable-audiotoolbox --enable-zlib --enable-bzlib --enable-iconv
+  --enable-libdav1d
   # configure finds iconv in libc, but on macOS iconv is in the system library libiconv.
   --extra-libs=-liconv
   --arch=arm64 --cc=clang --cxx=clang++
@@ -360,7 +368,7 @@ assemble() {
 }
 
 copy_licenses() {
-  # The libraries in both folders: libass and its font libraries.
+  # The libraries in both folders: libass and its font libraries, and dav1d.
   local l
   for l in "$OUT/mpv/LICENSES" "$OUT/ffmpeg/LICENSES"; do
     cp "$BUILD/ffmpeg-9.0.2/LICENSE.md" "$l/FFmpeg-LICENSE.md"
@@ -368,6 +376,7 @@ copy_licenses() {
     cp "$BUILD/freetype-2.15.0/docs/FTL.TXT" "$l/FreeType-FTL.txt"
     cp "$BUILD/fribidi-1.0.18/COPYING" "$l/FriBidi-LGPL-2.1.txt"
     cp "$BUILD/harfbuzz-15.0.0/COPYING" "$l/HarfBuzz-MIT.txt"
+    cp "$BUILD/dav1d-1.6.0/COPYING" "$l/dav1d-BSD-2-Clause.txt"
   done
   l="$OUT/mpv/LICENSES"
   cp "$BUILD/mpv-0.41.0/LICENSE.LGPL" "$l/mpv-LGPL-2.1.txt"
@@ -395,8 +404,8 @@ write_build_info() {
     echo
     echo "libmpv (mpv/libmpv.2.dylib): LGPL-2.1-or-later. mpv -Dgpl=false. It contains FFmpeg"
     echo "(LGPL, no --enable-gpl), libplacebo, libass, FreeType, FriBidi, HarfBuzz, Little CMS,"
-    echo "and glslang as static libraries. mpv/libMoltenVK.dylib: Apache-2.0."
-    echo "ffmpeg/bin/ffmpeg and ffprobe: GPL-2.0-or-later (--enable-gpl, libx264, libass)."
+    echo "dav1d, and glslang as static libraries. mpv/libMoltenVK.dylib: Apache-2.0."
+    echo "ffmpeg/bin/ffmpeg and ffprobe: GPL-2.0-or-later (--enable-gpl, libx264, libass, dav1d)."
     echo
     echo "Sources (name, version, URL or repository, SHA-256 or Git commit, license):"
     for entry in "${TARBALLS[@]}" "${GIT_SOURCES[@]}"; do
@@ -424,10 +433,10 @@ Binaries:
 - libmpv-v0.41.0-macos-arm64.tar.xz
   mpv/libmpv.2.dylib: libmpv 0.41.0 (-Dgpl=false). License: LGPL-2.1-or-later.
   It contains FFmpeg 9.0.2 (LGPL, no --enable-gpl), libplacebo, libass, FreeType,
-  FriBidi, HarfBuzz, Little CMS, and glslang as static libraries.
+  FriBidi, HarfBuzz, Little CMS, dav1d, and glslang as static libraries.
   mpv/libMoltenVK.dylib: MoltenVK 1.4.2, the KhronosGroup release build. License: Apache-2.0.
 - ffmpeg-9.0.2-macos-arm64.tar.xz
-  ffmpeg/bin/ffmpeg and ffprobe: FFmpeg 9.0.2 with libx264, libass, and VideoToolbox.
+  ffmpeg/bin/ffmpeg and ffprobe: FFmpeg 9.0.2 with libx264, libass, dav1d, and VideoToolbox.
   License: GPL-2.0-or-later.
 
 Corresponding source:
@@ -503,6 +512,11 @@ verify() {
   grep -qw "subtitles" <<<"$filters" || { echo "No subtitles filter." >&2; failed=1; }
   grep -qw "libx264" <<<"$encoders" || { echo "No libx264 encoder." >&2; failed=1; }
   grep -qw "h264_videotoolbox" <<<"$encoders" || { echo "No VideoToolbox encoder." >&2; failed=1; }
+  # One gray AV1 picture of 64 x 64 pixels. Without dav1d, FFmpeg cannot decode it on a Mac older than the M3.
+  local av1="EgAKCgAAAAKv/5tfIAgyCxAA5AAAAsAAAAhg"
+  if ! base64 -d <<<"$av1" | "$OUT/ffmpeg/bin/ffmpeg" -v error -c:v libdav1d -f obu -i - -f null -; then
+    echo "FFmpeg does not decode AV1." >&2; failed=1
+  fi
   if grep -q -- "--enable-nonfree" <<<"$("$OUT/ffmpeg/bin/ffmpeg" -hide_banner -buildconf)"; then
     echo "FFmpeg must not have --enable-nonfree." >&2; failed=1
   fi
@@ -512,6 +526,7 @@ verify() {
   text="$(strings "$OUT/mpv/libmpv.2.dylib")"
   grep -q -- "-Dgpl=false" <<<"$text" || { echo "libmpv is not built with -Dgpl=false." >&2; failed=1; }
   grep -q "LGPL version 2.1 or later" <<<"$text" || { echo "The FFmpeg in libmpv is not LGPL." >&2; failed=1; }
+  grep -q "libdav1d" <<<"$text" || { echo "libmpv has no AV1 decoder (dav1d)." >&2; failed=1; }
   # The H.264 decoder reads the x264 version in files, so look for the encoder, not for the word x264.
   if grep -qE "^libx264$|x264_encoder_open" <<<"$text"; then
     echo "libmpv contains the x264 encoder." >&2; failed=1
@@ -543,7 +558,7 @@ PY
 # --- Main --------------------------------------------------------------------------------------
 log "Sources"
 fetch_sources
-for stage in freetype fribidi harfbuzz libass lcms2 glslang vulkan libplacebo ffmpeg_lgpl x264 ffmpeg_gpl mpv; do
+for stage in freetype fribidi harfbuzz libass lcms2 dav1d glslang vulkan libplacebo ffmpeg_lgpl x264 ffmpeg_gpl mpv; do
   if done_stamp "$stage"; then
     echo "Skip $stage (done)"
     continue

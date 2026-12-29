@@ -14,8 +14,9 @@ yet.
   their dependencies are static libraries in it. `mpv/libmpv.dylib` is a link
   to it. JNA loads libmpv with the name `mpv`.
 - `mpv/libMoltenVK.dylib`: the Vulkan driver of the preview.
-- `ffmpeg/bin/ffmpeg` and `ffprobe`: GPL FFmpeg with libx264, libass, and
-  VideoToolbox. The export runs them as separate processes.
+- `ffmpeg/bin/ffmpeg` and `ffprobe`: GPL FFmpeg with libx264, libass, dav1d
+  (the AV1 decoder), and VideoToolbox. The export runs them as separate
+  processes.
 
 The app is not GPL. libmpv runs in the process of the app, so libmpv must
 not contain GPL code. Only the FFmpeg programs contain GPL code (x264).

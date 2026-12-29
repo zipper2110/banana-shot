@@ -56,10 +56,11 @@ License: GNU Lesser General Public License version 2.1 or later. mpv is built
 with -Dgpl=false. The FFmpeg libraries are built without --enable-gpl,
 --enable-version3 and --enable-nonfree. libmpv.2.dylib also contains these
 libraries as static libraries: libass (ISC), FreeType (FTL), FriBidi (LGPL
-2.1 or later), HarfBuzz (MIT), Little CMS (MIT), and glslang (BSD-3-Clause,
-Apache 2.0, MIT, and GPL 3.0 or later with the Bison exception). FreeType is
-used under the FreeType License (FTL). Portions of this software are
-copyright (c) The FreeType Project (www.freetype.org). All rights reserved.
+2.1 or later), HarfBuzz (MIT), Little CMS (MIT), dav1d (BSD-2-Clause), and
+glslang (BSD-3-Clause, Apache 2.0, MIT, and GPL 3.0 or later with the Bison
+exception). FreeType is used under the FreeType License (FTL). Portions of
+this software are copyright (c) The FreeType Project (www.freetype.org). All
+rights reserved.
 natives/macos-arm64/mpv/libMoltenVK.dylib is MoltenVK 1.4.2, the release
 build of https://github.com/KhronosGroup/MoltenVK, under the Apache License
 2.0. natives/macos-arm64/mpv/LICENSES contains each license text.
@@ -72,9 +73,9 @@ FFmpeg 9.0.2, static build for macOS arm64
 Copyright FFmpeg developers and dependency authors.
 License: GNU General Public License version 2 or later. The build is
 configured with --enable-gpl and contains x264 (GPL 2.0 or later), libass,
-FreeType, FriBidi, and HarfBuzz. BananaShot runs FFmpeg only as separate
-programs (ffmpeg and ffprobe). The programs remain replaceable in the
-installation directory. natives/macos-arm64/ffmpeg/LICENSES contains each
+FreeType, FriBidi, HarfBuzz, and dav1d (BSD-2-Clause). BananaShot runs FFmpeg
+only as separate programs (ffmpeg and ffprobe). The programs remain
+replaceable in the installation directory. natives/macos-arm64/ffmpeg/LICENSES contains each
 license text.
 
 The corresponding source code of the macOS files (each source archive, the

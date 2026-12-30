@@ -1,6 +1,5 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.litvin.EdlIO
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.autodetect.ChainShot
 import org.litvin.autodetect.DetectImport
@@ -20,6 +19,7 @@ import org.litvin.media.MediaScreen
 import org.litvin.media.OverlayShape
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
+import org.litvin.points.EdlIO
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO

@@ -11,10 +11,12 @@ review.json: {"<point>": {"verdict": "good" | "wrong object" | "still lost" | "n
 With no after.json (or no overlay-after.json) the old data is also the new data: a test of the page.
 
 Usage:
-  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 960] [--budget 290]
+  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 1920] [--crf 18] [--budget 290]
   python ball_round_page.py page <round> [--project <app project folder>] [--points 7,10,43] [--min 0.02]
   python ball_round_page.py serve <round> [--port 8794] [--no-browser]
 --pics can hold each n-th picture only (for example each 4th): the clip then has 60/n pictures in each second.
+--replace: make the clips again (for example --width 1920 --crf 18) with the same pictures, and swap each one in one step
+when it is complete, also while the page is open. A clip of each n-th picture needs --pics, a full clip --video.
 --budget: the clip step starts no new point when the estimated end is after this many seconds.
 --project: the app project of the match (edl.json, score.json, read only): the player names, near player and winner.
 The page has a short list (the worse points, the 8 largest gains and 4 random points) and a switch to all points.
@@ -84,7 +86,18 @@ def pick_points(rd, given, least):
 
 # ---- Clips ---------------------------------------------------------------------------------------------------------
 
-def cut_clips(rd, video, pics, pts_file, points, width, budget):
+def swap_in(new, old):
+    """Replace old by new in one step. The server can hold old open for a moment: then try again."""
+    for k in range(50):
+        try:
+            os.replace(new, old)
+            return
+        except PermissionError:
+            time.sleep(0.2)
+    raise SystemExit(f"cannot replace {old}: the file stays in use")
+
+
+def cut_clips(rd, video, pics, pts_file, points, width, budget, replace=False, crf=24, preset="veryfast"):
     import numpy as np
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import platform_cfg
@@ -101,10 +114,25 @@ def cut_clips(rd, video, pics, pts_file, points, width, budget):
         i0, i1 = np.searchsorted(pts, r["start"] - PAD_S), np.searchsorted(pts, r["end"] + PAD_S)
         fps, idx = 60, list(range(i0, i1))
         mp4, info = os.path.join(out, f"p{n}.mp4"), os.path.join(out, f"p{n}.json")
-        if os.path.exists(mp4) and os.path.exists(info):
+        old = load(info)
+        if replace:
+            # A new clip of the same pictures (the same times, so that the marks of the open page fit), only wider or better
+            if not old or not os.path.exists(mp4):
+                print(f"point {n}: no clip to replace", flush=True)
+                continue
+            if old.get("width", 960) == width and old.get("crf", 24) == crf:
+                print(f"point {n}: done before", flush=True)
+                continue
+            use_pics = old["fps"] < 60
+            if use_pics and not pics or not use_pics and not video:
+                print(f"point {n}: the clip has {old['fps']} pictures a second; it needs {'--pics' if use_pics else '--video'}", flush=True)
+                continue
+        elif os.path.exists(mp4) and old:
             print(f"point {n}: done before", flush=True)
             continue
-        if pics:
+        else:
+            use_pics = bool(pics)
+        if use_pics:
             folder = os.path.join(pics, str(n))
             if not os.path.isdir(folder):
                 print(f"point {n}: no pictures in {folder}", flush=True)
@@ -119,23 +147,37 @@ def cut_clips(rd, video, pics, pts_file, points, width, budget):
             open(lst, "w").write("".join(f"file '{os.path.join(folder, '%06d.jpg' % i).replace(os.sep, '/')}'\nduration {1 / fps:.6f}\n" for i in have))
             src = ["-f", "concat", "-safe", "0", "-i", lst]
         else:
-            if done_s and time.time() - t_start + (i1 - i0) * done_s / done_pics > budget:
-                print(f"stop before point {n}: the time budget of {budget} s is used", flush=True)
-                break
             # -ss half a picture before the first picture: ffmpeg gives the first picture at or after it
             src = ["-hwaccel", "cuda", "-ss", "%.4f" % (pts[i0] - .008), "-i", video]
+        times = [round(float(pts[i]), 4) for i in idx]
+        if replace and (fps != old["fps"] or times != old["times"]):
+            print(f"point {n}: the new clip has other pictures than the old one; not replaced", flush=True)
+            continue
+        if done_s and time.time() - t_start + len(idx) * done_s / done_pics > budget:
+            print(f"stop before point {n}: the time budget of {budget} s is used", flush=True)
+            break
         # Each picture once, at k/60 s. A key picture each 10 pictures, so that a step back in the page is fast.
         t0 = time.time()
+        target = os.path.join(out, f"p{n}.new.mp4") if replace else mp4
         subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-y", *src, "-frames:v", str(len(idx)), "-an",
-                        "-vf", f"setpts=N/{fps}/TB,scale={width}:-2", "-r", str(fps), "-fps_mode", "cfr",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "10", "-pix_fmt", "yuv420p",
-                        "-movflags", "+faststart", mp4], check=True)
+                        "-vf", f"setpts=N/{fps}/TB,scale={width}:-2:flags=lanczos", "-r", str(fps), "-fps_mode", "cfr",
+                        "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-g", "10", "-pix_fmt", "yuv420p",
+                        "-movflags", "+faststart", target], check=True)
+        got = int(subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                                  "stream=nb_read_frames", "-of", "csv=p=0", target], capture_output=True, text=True).stdout.strip() or 0)
+        if got != len(idx):
+            print(f"point {n}: the new clip has {got} pictures in place of {len(idx)}; not used", flush=True)
+            os.remove(target)
+            continue
+        if replace:
+            swap_in(target, mp4)
         # The json last: a clip with its json is complete, so that a stopped run can continue
-        json.dump({"point": n, "fps": fps, "times": [round(float(pts[i]), 4) for i in idx]}, open(info, "w"))
-        if pics:
+        tmp = info + ".tmp"
+        json.dump({"point": n, "fps": fps, "width": width, "crf": crf, "times": times}, open(tmp, "w"))
+        os.replace(tmp, info)
+        if use_pics:
             os.remove(lst)
-        else:
-            done_pics, done_s = done_pics + len(idx), done_s + time.time() - t0
+        done_pics, done_s = done_pics + len(idx), done_s + time.time() - t0
         print(f"point {n}: {len(idx)} pictures at {fps} a second, {os.path.getsize(mp4) / 1e6:.1f} MB, {time.time() - t0:.1f} s", flush=True)
 
 
@@ -191,7 +233,7 @@ def point_data(n, b, a, ob, oa, repairs, rd, app):
             "repair": plain(repairs.get(str(n), "")), "app": app.get(n), "old": side(b, ob), "new": side(a, oa)}
 
 
-def make_page(rd, points, least, project):
+def make_page(rd, points, least, project, out=None):
     import numpy as np
     f = files(rd)
     app, names = app_points(project)
@@ -208,8 +250,11 @@ def make_page(rd, points, least, project):
     head = {"round": os.path.basename(os.path.normpath(rd)), "same": same, "points": len(before), "players": names,
             "meanBefore": float(np.mean([r["flight"] for r in before])), "meanAfter": float(np.mean([r["flight"] for r in after]))}
     html = PAGE.replace("/*DATA*/null", json.dumps({"head": head, "points": data}, separators=(",", ":")))
-    open(os.path.join(rd, "index.html"), "w", encoding="utf-8").write(html)
-    print(f"{os.path.join(rd, 'index.html')}: {len(data)} points")
+    # Write a new page in one step: the user can have the page open
+    target = os.path.join(out or rd, "index.html")
+    open(target + ".tmp", "w", encoding="utf-8").write(html)
+    os.replace(target + ".tmp", target)
+    print(f"{target}: {len(data)} points")
 
 
 # ---- Server: the page and review.json ------------------------------------------------------------------------------
@@ -293,8 +338,8 @@ PAGE = r"""<!DOCTYPE html>
 .worse{color:var(--bad)}.better{color:var(--good)}.tag{float:right;font-size:11.5px;padding:1px 6px;border-radius:8px;background:var(--line)}
 #main{flex:1;display:flex;flex-direction:column;min-width:0;padding:12px;gap:10px;overflow:auto}
 #title{font-size:17px;font-weight:600}#sub{color:var(--fg2)}
-#views{display:flex;gap:10px;align-items:flex-start}.view{position:relative;flex:1;min-width:0}
-.view video{width:100%;display:block;background:#000}.view canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#views{display:flex;gap:10px;align-items:flex-start}.view{position:relative;flex:1;min-width:0;overflow:hidden;cursor:zoom-in}.zoomed .view{cursor:grab}
+.view video{width:100%;display:block;background:#000;transform-origin:0 0}.view canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .view .lab{position:absolute;left:8px;top:6px;font-weight:600;padding:2px 8px;border-radius:6px;background:#000a;z-index:2}
 #bars{position:relative}#bars canvas{width:100%;height:58px;display:block;cursor:pointer;background:var(--panel);border-radius:6px}
 #ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -313,6 +358,7 @@ button.on{border-color:var(--lime);color:var(--lime)}kbd{font-size:11px;color:va
  <div id="help"><b>Marks:</b> &#9679; larger white dot = the ball that the app sees now, small white dots = its last half second &middot; small orange or blue dots = where the app expects the ball (they do not count)
   &middot; <span style="color:#ffd84a">&#9650;</span> hit &middot; <span style="color:#7dff7d">&#10006;</span> bounce.
   <b>Bar:</b> color = the app sees the ball, dark = the app does not see it while the ball is in play, lime strip = ball in play, no fill = not in play.
+  <b>Zoom:</b> mouse wheel or Z / X at the mouse place, drag to move, double-click for the full picture; 1 or 2 shows one side at full width.
   <b>Keys:</b> Space play &middot; &larr; &rarr; one picture &middot; S slow &middot; G next gap &middot; H hide or show the marks &middot; N / P next or previous point &middot;
   Q good &middot; W wrong object &middot; E still lost &middot; R no ball to see. Each answer and comment saves at once.</div>
  <div><div id="title"></div><div id="sub"></div></div>
@@ -392,6 +438,7 @@ function buildViews() {
     `<canvas></canvas></div>`).join("");
   vids = [...document.querySelectorAll(".view")].map((e, k) => ({side: sides[k], v: e.querySelector("video"), c: e.querySelector("canvas")}));
   vids.forEach(o => { if (o.v) { o.v.addEventListener("loadeddata", draw); o.v.addEventListener("seeked", draw); } });
+  applyZoom();
   // The clip as a blob: the small server has no byte ranges, and a video without them cannot seek
   if (p.clip) clipUrl(p.clip).then(u => { const t = keep;
     vids.forEach(o => { if (o.v && POINTS[cur] === p) { o.v.src = u; o.v.playbackRate = slow ? 0.25 : 1; o.v.currentTime = t; } }); });
@@ -403,6 +450,30 @@ const blobs = {};
 function clipUrl(path) { return blobs[path] || (blobs[path] = fetch(path).then(r => r.blob()).then(b => URL.createObjectURL(b))); }
 const main = () => vids[0] && vids[0].v;
 let hideMarks = false;
+// The zoom of all views: picture place x shows at x * z + f * (view size); f is from 1 - z to 0
+const zoom = {z: 1, fx: 0, fy: 0};
+let mouse = null, drag = null;
+function zoomTo(z, mx, my) {
+  z = Math.max(1, Math.min(12, z));
+  const fx = mx - (mx - zoom.fx) * z / zoom.z, fy = my - (my - zoom.fy) * z / zoom.z;
+  zoom.z = z; zoom.fx = Math.max(1 - z, Math.min(0, fx)); zoom.fy = Math.max(1 - z, Math.min(0, fy)); applyZoom();
+}
+function applyZoom() {
+  vids.forEach(o => o.v && (o.v.style.transform = `translate(${zoom.fx * 100}%, ${zoom.fy * 100}%) scale(${zoom.z})`));
+  $("views").classList.toggle("zoomed", zoom.z > 1); draw();
+}
+// The mouse place as a part (0 to 1) of the view under the mouse
+function placeIn(e) { const v = e.target.closest && e.target.closest(".view"); if (!v) return null; const r = v.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; }
+$("views").addEventListener("wheel", e => { const m = placeIn(e); if (!m) return; e.preventDefault();
+  zoomTo(zoom.z * (e.deltaY < 0 ? 1.25 : 0.8), m[0], m[1]); }, {passive: false});
+$("views").addEventListener("mousemove", e => { mouse = placeIn(e);
+  if (drag && mouse) { zoom.fx = Math.max(1 - zoom.z, Math.min(0, drag[2] + (mouse[0] - drag[0]))); zoom.fy = Math.max(1 - zoom.z, Math.min(0, drag[3] + (mouse[1] - drag[1]))); applyZoom(); } });
+$("views").addEventListener("mousedown", e => { const m = placeIn(e); if (m && zoom.z > 1) { drag = [m[0], m[1], zoom.fx, zoom.fy]; e.preventDefault(); } });
+window.addEventListener("mouseup", () => drag = null);
+$("views").addEventListener("mouseleave", () => mouse = null);
+$("views").addEventListener("dblclick", () => { zoom.z = 1; zoom.fx = zoom.fy = 0; applyZoom(); });
+function zoomKey(f) { const m = mouse || [0.5, 0.5]; zoomTo(zoom.z * f, m[0], m[1]); }
 // The time of the video for the playhead: the clip starts at the first picture of times
 function pictureAt(s) { const p = POINTS[cur]; return Math.max(0, Math.min(p.times.length - 1, Math.floor(s * p.fps + 1e-3))); }
 function now() { const p = POINTS[cur], v = main(); return p.times && v ? p.times[pictureAt(v.currentTime)] : p.start; }
@@ -424,17 +495,19 @@ function drawSide(o, t) {
   c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio;
   const g = c.getContext("2d"), k = c.width / W;
   g.clearRect(0, 0, c.width, c.height);
-  const col = o.side === "old" ? "#ff9d4a" : "#4ad8ff";
+  // The marks follow the zoom of the video, and keep their size on the screen
+  g.setTransform(zoom.z, 0, 0, zoom.z, zoom.fx * c.width, zoom.fy * c.height);
+  const u = devicePixelRatio / zoom.z, col = o.side === "old" ? "#ff9d4a" : "#4ad8ff";
   // Predicted places of 0.5 s before to 0.15 s after: small dots
   if (hideMarks) return; g.fillStyle = col;
-  d.pred.forEach(q => { if (q[0] > t - 0.5 && q[0] < t + 0.15) { g.beginPath(); g.arc(q[1] * k, q[2] * k, 1.6 * devicePixelRatio, 0, 7); g.fill(); } });
+  d.pred.forEach(q => { if (q[0] > t - 0.5 && q[0] < t + 0.15) { g.beginPath(); g.arc(q[1] * k, q[2] * k, 1.6 * u, 0, 7); g.fill(); } });
   // Seen places: a trail of 0.5 s, and the place of this picture larger
   d.seen.forEach(q => { if (q[0] > t - 0.5 && q[0] <= t + 0.004) { const a = 1 - (t - q[0]) / 0.5; g.fillStyle = `rgba(255,255,255,${0.25 + 0.6 * a})`;
-    g.beginPath(); g.arc(q[1] * k, q[2] * k, 1.6 * devicePixelRatio, 0, 7); g.fill(); } });
+    g.beginPath(); g.arc(q[1] * k, q[2] * k, 1.6 * u, 0, 7); g.fill(); } });
   const here = d.seen.find(q => Math.abs(q[0] - t) < 0.009);
-  if (here) { g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = devicePixelRatio; g.beginPath(); g.arc(here[1] * k, here[2] * k, 3 * devicePixelRatio, 0, 7); g.fill(); g.stroke(); }
+  if (here) { g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = u; g.beginPath(); g.arc(here[1] * k, here[2] * k, 3 * u, 0, 7); g.fill(); g.stroke(); }
   // Hits and bounces of the last 0.6 s
-  d.events.forEach(e => { if (e.t > t - 0.6 && e.t <= t + 0.004) { const x = e.x * k, y = e.y * k, r = 8 * devicePixelRatio; g.lineWidth = 2.5 * devicePixelRatio;
+  d.events.forEach(e => { if (e.t > t - 0.6 && e.t <= t + 0.004) { const x = e.x * k, y = e.y * k, r = 8 * u; g.lineWidth = 2.5 * u;
     if (e.kind === "hit") { g.strokeStyle = "#ffd84a"; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y + r * .8); g.lineTo(x - r, y + r * .8); g.closePath(); g.stroke(); }
     else { g.strokeStyle = "#7dff7d"; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); } } });
 }
@@ -485,7 +558,7 @@ document.querySelectorAll("#verdict [data-v]").forEach(b => b.onclick = () => sa
 
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
-  const k = e.key.toLowerCase(), act = {" ": play, s: () => $("slow").click(), arrowleft: () => step(-1), arrowright: () => step(1), g: nextGap, h: () => { hideMarks = !hideMarks; draw(); },
+  const k = e.key.toLowerCase(), act = {" ": play, s: () => $("slow").click(), arrowleft: () => step(-1), arrowright: () => step(1), g: nextGap, h: () => { hideMarks = !hideMarks; draw(); }, z: () => zoomKey(1.5), x: () => zoomKey(1 / 1.5),
     n: () => show(cur + 1), p: () => show(cur - 1), "1": () => $("vOld").click(), "2": () => $("vNew").click(), "3": () => $("vBoth").click(),
     q: () => save("good"), w: () => save("wrong object"), e: () => save("still lost"), r: () => save("no ball to see")}[k];
   if (act) { e.preventDefault(); act(); }
@@ -503,13 +576,14 @@ window.addEventListener("resize", draw);
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["clips", "page", "serve"]); ap.add_argument("round")
-    ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=960)
+    ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--min", type=float, default=0.02); ap.add_argument("--port", type=int, default=8794)
-    ap.add_argument("--budget", type=float, default=290); ap.add_argument("--project"); ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--replace", action="store_true"); ap.add_argument("--crf", type=int, default=18); ap.add_argument("--preset", default="fast")
+    ap.add_argument("--budget", type=float, default=290); ap.add_argument("--project"); ap.add_argument("--no-browser", action="store_true"); ap.add_argument("--out")
     o = ap.parse_args()
     if o.cmd == "clips":
-        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width, o.budget)
+        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width, o.budget, o.replace, o.crf, o.preset)
     elif o.cmd == "page":
-        make_page(o.round, [int(x) for x in o.points.split(",")] if o.points else None, o.min, o.project)
+        make_page(o.round, [int(x) for x in o.points.split(",")] if o.points else None, o.min, o.project, o.out)
     else:
         serve(o.round, o.port, not o.no_browser)

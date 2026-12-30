@@ -16,6 +16,7 @@ import numpy as np
 import cv2
 from scipy.optimize import least_squares
 import lab
+import ball_guard
 from ball_tracks import link, moving
 from ball_events import select, kinks, court_H, Scale
 
@@ -745,6 +746,8 @@ def event_kinks(kk, fls):
 # Ball round 1 (2026-12-30), off by default: with FLIGHT_NEAR=5, a segment of 5 to 7 finds at most 12 pictures (0.2 s) from a
 # segment of 8 finds or more gets a fit too.
 FLIGHT_NEAR = int(os.environ.get("FLIGHT_NEAR", "0"))
+# Ball round 2 (2026-12-30), off by default: FLIGHT_GUARD=1 rejects loose balls and rackets (ball_guard.py).
+GUARD = os.environ.get("FLIGHT_GUARD", "0") == "1"
 
 
 def flights(path, kk, P, Hm=None, min_pts=8, free=None):
@@ -832,12 +835,17 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     P, f, C = camera(Hm)
     if STILL_MASK:                                       # A189
         rows = rows[still_mask(rows)]
-    path = select(moving(link(rows)))
-    kk = more_kinks(path, kinks(path, Scale(Hm)), P, Scale(Hm))
-    if FLIGHT_SPLIT:                                     # A184
-        kk = split_kinks(path, kk, P, Scale(Hm), log=SPLIT_LOG)
-    free = [] if EVENTS else None
-    raw = flights(path, kk, P, Hm, free=free)
+    for turn in range(ball_guard.ROUNDS if GUARD else 1):
+        path = select(moving(link(rows)))
+        kk = more_kinks(path, kinks(path, Scale(Hm)), P, Scale(Hm))
+        if FLIGHT_SPLIT:                                 # A184
+            kk = split_kinks(path, kk, P, Scale(Hm), log=SPLIT_LOG)
+        free = [] if EVENTS else None
+        raw = flights(path, kk, P, Hm, free=free)
+        marks = ball_guard.judge(raw, P) if GUARD else []
+        if not any(marks) or turn == ball_guard.ROUNDS - 1:
+            break
+        rows = ball_guard.drop(rows, path, raw, marks)   # ball round 2: the path again, without the rejected finds
     evs = []
     if EVENTS:
         import ball_bounce

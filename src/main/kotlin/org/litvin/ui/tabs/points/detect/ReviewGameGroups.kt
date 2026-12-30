@@ -6,7 +6,10 @@ import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
 import java.awt.Color
+import java.awt.Font
+import java.awt.FontMetrics
 import java.awt.Graphics
+import java.awt.Rectangle
 import javax.swing.Icon
 
 /**
@@ -77,6 +80,92 @@ internal object ReviewGameGroups {
         before ?: return emptySet()
         val was = before.groups.associate { it.key to it.fits }
         return now.groups.filter { it.fits && was[it.key] == false }.map { it.key }.toSet()
+    }
+
+    // ---- The message of a game to check ---------------------------------------------------------------
+
+    /** A button of the message: its [text]; [main] has the accent look. */
+    data class NoteButton(val text: String, val main: Boolean)
+
+    /** The places of the parts of a message in its cell: the text lines and the buttons. */
+    class NoteLayout(val lines: List<String>, val buttons: List<Rectangle>, val height: Int)
+
+    private const val NOTE_X = 18
+    private const val NOTE_Y = 8
+    private const val NOTE_LINE = 17
+    private const val NOTE_GAP = 6
+    private const val NOTE_BUTTON_HEIGHT = 26
+    private const val NOTE_BUTTON_PAD = 9
+    private const val NOTE_ARC = 8
+    val NOTE_FONT: Font get() = UiKit.font(12.5f)
+    val NOTE_BUTTON_FONT: Font get() = UiKit.font(12.5f, UiKit.Weight.SEMIBOLD)
+
+    /**
+     * The layout of a message of a game to check in a cell of [width] px (the mockup: the text, then the buttons in one
+     * line; a button that does not fit goes to the next line). [metrics] gives the metrics of a font.
+     */
+    fun noteLayout(text: String, buttons: List<NoteButton>, width: Int, metrics: (Font) -> FontMetrics): NoteLayout {
+        val inner = (width - 2 * NOTE_X).coerceAtLeast(60)
+        val lines = wrap(text, metrics(NOTE_FONT), inner)
+        var y = NOTE_Y + lines.size * NOTE_LINE + NOTE_GAP
+        var x = NOTE_X
+        val font = metrics(NOTE_BUTTON_FONT)
+        val boxes = buttons.map { button ->
+            val w = (font.stringWidth(button.text) + 2 * NOTE_BUTTON_PAD).coerceAtMost(inner)
+            if (x > NOTE_X && x + w > NOTE_X + inner) {
+                x = NOTE_X
+                y += NOTE_BUTTON_HEIGHT + NOTE_GAP
+            }
+            Rectangle(x, y, w, NOTE_BUTTON_HEIGHT).also { x += w + NOTE_GAP }
+        }
+        val bottom = if (boxes.isEmpty()) y else y + NOTE_BUTTON_HEIGHT
+        return NoteLayout(lines, boxes, bottom + NOTE_Y + 2)
+    }
+
+    /** The lines of [text] in [width] px: at the spaces, or at any character for a text with no spaces. */
+    private fun wrap(text: String, metrics: FontMetrics, width: Int): List<String> {
+        val words = if (' ' in text) text.split(' ').map { "$it " } else text.map(Char::toString)
+        val lines = ArrayList<String>()
+        var line = ""
+        words.forEach { word ->
+            if (line.isNotEmpty() && metrics.stringWidth((line + word).trimEnd()) > width) {
+                lines += line.trimEnd()
+                line = ""
+            }
+            line += word
+        }
+        if (line.isNotBlank()) lines += line.trimEnd()
+        return lines
+    }
+
+    /** Paints a message with its [layout] in a cell of [width] x [height]: a dark yellow band, the text and the buttons. */
+    fun paintNote(g: Graphics, buttons: List<NoteButton>, layout: NoteLayout, width: Int, height: Int) {
+        val g2 = UiKit.smooth(g)
+        try {
+            g2.color = Palette.GAME_NOTE_ROW
+            g2.fillRect(0, 0, width, height)
+            g2.color = Palette.YELLOW
+            g2.fillRect(0, 0, EDGE, height)
+            g2.font = NOTE_FONT
+            g2.color = Palette.YELLOW_TEXT
+            val text = g2.fontMetrics
+            layout.lines.forEachIndexed { i, line ->
+                g2.drawString(line, NOTE_X, NOTE_Y + i * NOTE_LINE + (NOTE_LINE + text.ascent - text.descent) / 2)
+            }
+            g2.font = NOTE_BUTTON_FONT
+            val metrics = g2.fontMetrics
+            buttons.zip(layout.buttons).forEach { (button, box) ->
+                g2.color = Palette.RAISED
+                g2.fillRoundRect(box.x, box.y, box.width, box.height, NOTE_ARC, NOTE_ARC)
+                g2.color = if (button.main) Palette.LIME else Palette.LINE_5
+                g2.drawRoundRect(box.x, box.y, box.width - 1, box.height - 1, NOTE_ARC, NOTE_ARC)
+                g2.color = if (button.main) Palette.LIME else Palette.FG
+                val shown = UiKit.ellipsize(button.text, NOTE_BUTTON_FONT, (box.width - 2 * NOTE_BUTTON_PAD).toFloat())
+                g2.drawString(shown, box.x + (box.width - metrics.stringWidth(shown)) / 2, box.y + (box.height + metrics.ascent - metrics.descent) / 2)
+            }
+        } finally {
+            g2.dispose()
+        }
     }
 
     // ---- The header row ------------------------------------------------------------------------------

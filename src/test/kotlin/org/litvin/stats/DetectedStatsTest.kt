@@ -96,28 +96,34 @@ class DetectedStatsTest {
     }
 
     @Test
-    fun `a speed shows from 10 values rounded to 5 km per hour, else a dash with the count`() {
+    fun `a speed shows from 1 value rounded to 5 km per hour, with a note below 10 values`() {
         val ten = (1..10).fold(Average()) { a, _ -> a + 147.4 }
         val nine = (1..9).fold(Average()) { a, _ -> a + 120.0 }
         val row = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(ten, nine)))
         val values = assertNotNull(row.values)
         assertTrue(values.p1.text.startsWith("145"), values.p1.text)
-        assertEquals("—", values.p2.text)
-        assertNull(row.bar)                                         // no bar with one side too few
-        val none = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(nine, nine)))
+        assertTrue(values.p2.text.startsWith("120"), values.p2.text)
+        assertNotNull(row.bar)
+        assertEquals(StatCoverage(CoverageKind.FEW_VALUES, 9), row.coverage)    // "Only 9 values"
+        val enough = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(ten, ten)))
+        assertNull(enough.coverage)
+        val one = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(Average(), Average(130.0, 1))))
+        assertEquals("—", assertNotNull(one.values).p1.text)        // a dash only for no value
+        assertNull(one.bar)
+        val none = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(Average(), Average())))
         assertNotNull(none.unavailableReason)
         assertEquals(150, DetectedRules.roundSpeed(147.5))
         assertEquals(145, DetectedRules.roundSpeed(147.4))
     }
 
     @Test
-    fun `the points won after a serve direction show only from 20 serves`() {
+    fun `the points won after a serve direction show from 1 serve`() {
         val few = ServeDirections(wide = ZoneServes(12, 6), t = ZoneServes(8, 4))
         val many = ServeDirections(wide = ZoneServes(20, 15), t = ZoneServes(10, 5))
         val row = DetectedRows.row(MatchStat.SERVES_WIDE, DetectedStats(serveDirections = PerPlayer(few, many)))
         val values = assertNotNull(row.values)
         assertTrue(values.p1.text.startsWith("60"), values.p1.text)  // 12 of 20
-        assertTrue("75" !in values.p1.detail.orEmpty() && "50" !in values.p1.detail.orEmpty(), values.p1.detail)
+        assertTrue("50" in values.p1.detail.orEmpty(), values.p1.detail)       // won 6 of 12
         assertTrue("75" in values.p2.detail.orEmpty(), values.p2.detail)  // won 15 of 20
     }
 
@@ -205,10 +211,14 @@ class DetectedStatsTest {
     }
 
     @Test
-    fun `a length group shows the points won only from 20 points of that length`() {
+    fun `a length group shows the points won from 1 point, with "Only N points" below 20`() {
         val few = DetectedRows.row(MatchStat.POINTS_WON_1_4_SHOTS, DetectedStats(lengthGroups = List(3) { PerPlayer(Ratio(10, 19), Ratio(9, 19)) }))
-        assertNotNull(few.unavailableReason)
+        assertEquals("10/19", assertNotNull(few.values).p1.detail)
+        assertEquals(StatCoverage(CoverageKind.FEW_POINTS, 19), few.coverage)
         val enough = DetectedRows.row(MatchStat.POINTS_WON_5_8_SHOTS, DetectedStats(lengthGroups = List(3) { PerPlayer(Ratio(15, 20), Ratio(5, 20)) }))
         assertTrue(assertNotNull(enough.values).p1.text.startsWith("75"))
+        assertNull(enough.coverage)
+        val none = DetectedRows.row(MatchStat.POINTS_WON_9_SHOTS, DetectedStats(lengthGroups = List(3) { PerPlayer(Ratio(0, 0), Ratio(0, 0)) }))
+        assertNotNull(none.unavailableReason)
     }
 }

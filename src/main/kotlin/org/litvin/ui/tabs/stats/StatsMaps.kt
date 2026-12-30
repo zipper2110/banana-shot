@@ -41,7 +41,7 @@ internal enum class MapKind(val componentName: String, val card: CardMap) {
 /**
  * A map of the tab with the Advanced numbers: a panel with a title, a line with the filter or a note, the courts of the
  * two players side by side, a caption under each court, and a legend. With too few values of a player, the court of
- * that player shows no dots and a "Too few" box ([DetectedMaps.MIN_BOUNCES], [DetectedMaps.MIN_POINTS]). The filter of
+ * that player shows a box that says so. A court draws its dots from 1 value on, with the count in its caption (the user). The filter of
  * the bounces and of the positions is one setting: the tab shows the same value in the two panels.
  */
 internal class CourtMapPanel(
@@ -251,15 +251,15 @@ internal class CourtMapPanel(
 
     /** The count of the values of [player] for this map, and the count that the map needs. */
     private fun counts(player: Int): Pair<Int, Int> = when (kind) {
-        MapKind.SERVE -> (directions?.get(player)?.total ?: 0) to DetectedRules.MIN_VALUES
-        MapKind.BOUNCES -> (maps?.bounces?.get(player)?.inCount ?: 0) to DetectedMaps.MIN_BOUNCES
-        MapKind.POSITIONS -> (maps?.places?.get(player)?.points ?: 0) to DetectedMaps.MIN_POINTS
+        MapKind.SERVE -> (directions?.get(player)?.total ?: 0) to 1
+        MapKind.BOUNCES -> (maps?.bounces?.get(player)?.inCount ?: 0) to 1
+        MapKind.POSITIONS -> (maps?.places?.get(player)?.points ?: 0) to 1
     }
 
     private fun tooFewText(count: Int, min: Int): String = when (kind) {
-        MapKind.SERVE -> tr("stats.map.serve.few", "count" to count, "min" to min)
-        MapKind.BOUNCES -> tr("stats.map.bounces.few", "count" to count, "min" to min)
-        MapKind.POSITIONS -> tr("stats.map.positions.few", "count" to count, "min" to min)
+        MapKind.SERVE -> tr("stats.map.serve.none")
+        MapKind.BOUNCES -> tr("stats.map.bounces.none")
+        MapKind.POSITIONS -> tr("stats.map.positions.none")
     }
 
     /** The caption under the court of [player]: the first part bold. */
@@ -459,7 +459,7 @@ internal class CourtMapPanel(
 
     private fun paintZoneTexts(g2: Graphics2D, x: Double, y: Double, w: Double, h: Double, share: Double, zone: ZoneServes?) {
         val big = DisplayFormats.percent((share * 100).roundToInt())
-        val won = zone?.takeIf { it.serves >= DetectedRules.MIN_POINTS_FOR_WIN }?.let {
+        val won = zone?.takeIf { it.serves > 0 }?.let {
             tr("stats.map.serve.won", "percent" to DisplayFormats.percent(Ratio(it.won, it.serves).percent ?: 0))
         }
         val bigFont = UiKit.font(24f, UiKit.Weight.BOLD)

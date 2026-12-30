@@ -927,6 +927,8 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
             CoverageKind.DETAILED_POINTS -> tr("stats.coverage.detailedPoints", "count" to coverage.count)
             CoverageKind.ERRORS_WITH_KIND -> tr("stats.coverage.errorKinds", "count" to coverage.count)
             CoverageKind.ERRORS_NOT_CLEAR -> tr("stats.coverage.errorsNotClear", "count" to coverage.count)
+            CoverageKind.FEW_POINTS -> tr("stats.coverage.fewPoints", "count" to coverage.count)
+            CoverageKind.FEW_VALUES -> tr("stats.coverage.fewValues", "count" to coverage.count)
         }
 
         /**

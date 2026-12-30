@@ -117,15 +117,15 @@ internal object StatsCardMaps {
     }
 
     private fun counts(page: CardMapPage, player: Int): Pair<Int, Int> = when (page.map) {
-        CardMap.SERVE -> page.directions[player].total to DetectedRules.MIN_VALUES
-        CardMap.BOUNCES -> page.maps.bounces[player].inCount to DetectedMaps.MIN_BOUNCES
-        CardMap.POSITIONS -> page.maps.places[player].points to DetectedMaps.MIN_POINTS
+        CardMap.SERVE -> page.directions[player].total to 1
+        CardMap.BOUNCES -> page.maps.bounces[player].inCount to 1
+        CardMap.POSITIONS -> page.maps.places[player].points to 1
     }
 
     private fun tooFew(page: CardMapPage, count: Int, minimum: Int): String = when (page.map) {
-        CardMap.SERVE -> tr("stats.map.serve.few", "count" to count, "min" to minimum)
-        CardMap.BOUNCES -> tr("stats.map.bounces.few", "count" to count, "min" to minimum)
-        CardMap.POSITIONS -> tr("stats.map.positions.few", "count" to count, "min" to minimum)
+        CardMap.SERVE -> tr("stats.map.serve.none")
+        CardMap.BOUNCES -> tr("stats.map.bounces.none")
+        CardMap.POSITIONS -> tr("stats.map.positions.none")
     }
 
     private fun caption(page: CardMapPage, player: Int): Pair<String, String> = when (page.map) {

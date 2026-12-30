@@ -243,6 +243,12 @@ enum class CoverageKind {
 
     /** The endings from the detection that are not clear: the hitter of the last ball out won the point ([DetectedStats.errorsNotClear]). */
     ERRORS_NOT_CLEAR,
+
+    /** A row from the detection with few points: "Only N points" ([DetectedRules]). */
+    FEW_POINTS,
+
+    /** A row from the detection with few values for a player: "Only N values" ([DetectedRules]). */
+    FEW_VALUES,
 }
 
 /**

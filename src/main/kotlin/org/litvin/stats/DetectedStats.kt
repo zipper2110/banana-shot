@@ -223,9 +223,10 @@ data class DetectedStats(
 }
 
 /**
- * The show rules of the numbers from the detection (E507; gap-program.md): a speed is the average of at least
- * [MIN_VALUES] values, rounded to [SPEED_STEP] km/h; a win percentage needs [MIN_POINTS_FOR_WIN] points. With too few
- * values, the row shows a dash and the reason, never a guess.
+ * The show rules of the numbers from the detection: a speed is rounded to [SPEED_STEP] km/h. A row shows each value
+ * that it has, from 1 value on (the user, 2026-12-31: "here I suggest we still show the numbers"), with the count. Below
+ * [MIN_VALUES] values (or [MIN_POINTS_FOR_WIN] points for a win percentage), a short note says "Only N", so the user
+ * can judge the number. A dash is only for no value.
  */
 object DetectedRules {
     const val MIN_VALUES = 10
@@ -260,28 +261,30 @@ object DetectedRows {
     /** The rows of the error kinds: the kinds of the user, and the kinds from the detection for the other errors. */
     val ERROR_ROWS = setOf(MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE)
 
-    /** One value for both players: the average shots in a point, from [DetectedRules.MIN_VALUES] points. */
+    /** One value for both players: the average shots in a point, from 1 point on. */
     private fun rallyRow(stat: MatchStat, detected: DetectedStats): StatRow {
         val length = detected.rallyLength
-        if (length.count < DetectedRules.MIN_VALUES) {
-            return StatRow(stat, unavailableReason = tr("stats.reason.fewRallies", "min" to DetectedRules.MIN_VALUES))
-        }
+        if (length.count == 0) return StatRow(stat, unavailableReason = tr("stats.reason.noRallies"))
+        // The shared value has no note line: "Only N points" is in its detail line (the count is there already)
         val detail = tr("stats.detected.rally", "count" to length.count, "longest" to detected.longestRally)
-        return StatRow(stat, shared = StatValue(DisplayFormats.decimal(length.mean ?: 0.0, 1), detail))
+        return StatRow(stat, shared = StatValue(tr("stats.detected.shots", "value" to DisplayFormats.decimal(length.mean ?: 0.0, 1)), detail))
     }
 
-    /** The points won of a length group, from [DetectedRules.MIN_POINTS_FOR_WIN] points of that length. */
+    /** "Only N points" under a row with fewer than [min] points, or null. */
+    private fun fewPoints(count: Int, min: Int): StatCoverage? =
+        StatCoverage(CoverageKind.FEW_POINTS, count).takeIf { count in 1 until min }
+
+    /** The points won of a length group, from 1 point of that length on. */
     private fun lengthRow(stat: MatchStat, won: PerPlayer<Ratio>): StatRow {
         val total = won.p1.total
-        if (total < DetectedRules.MIN_POINTS_FOR_WIN) {
-            return StatRow(stat, unavailableReason = tr("stats.reason.fewLengthPoints", "count" to total, "min" to DetectedRules.MIN_POINTS_FOR_WIN))
-        }
+        if (total == 0) return StatRow(stat, unavailableReason = tr("stats.reason.noLengthPoints"))
         fun value(player: Int) = StatValue(DisplayFormats.percent(won[player].percent ?: 0), "${won[player].won}/${won[player].total}")
         return StatRow(
             stat,
             values = PerPlayer(value(1), value(2)),
             bar = PerPlayer((won.p1.percent ?: 0).toDouble(), (won.p2.percent ?: 0).toDouble()),
             barMax = 100.0,
+            coverage = fewPoints(total, DetectedRules.MIN_POINTS_FOR_WIN),
         )
     }
 
@@ -302,9 +305,9 @@ object DetectedRows {
     }
 
     /**
-     * A row with a value for each player that has at least [DetectedRules.MIN_VALUES] values ([counts]). A player with
-     * fewer values gets a dash and the count, and the row has no bar. When both players have too few, the row has no
-     * value and gives [reason].
+     * A row with a value for each player that has a value ([counts] above 0). A player with no value gets a dash, and
+     * the row has no bar. When no player has a value, the row gives [reason]. Below [DetectedRules.MIN_VALUES] values,
+     * a note under the bar says "Only N".
      */
     private fun rowOf(
         stat: MatchStat,
@@ -315,18 +318,17 @@ object DetectedRows {
         barMax: Double? = null,
         lowerIsBetter: Boolean = false,
     ): StatRow {
-        val enough = PerPlayer(counts.p1 >= DetectedRules.MIN_VALUES, counts.p2 >= DetectedRules.MIN_VALUES)
-        if (!enough.p1 && !enough.p2) return StatRow(stat, unavailableReason = reason)
-        fun side(player: Int) =
-            if (enough[player]) value(player)
-            else StatValue("—", tr("stats.detected.few", "count" to counts[player], "min" to DetectedRules.MIN_VALUES))
-        val both = enough.p1 && enough.p2
+        val has = PerPlayer(counts.p1 > 0, counts.p2 > 0)
+        if (!has.p1 && !has.p2) return StatRow(stat, unavailableReason = reason)
+        fun side(player: Int) = if (has[player]) value(player) else StatValue("—")
+        val few = listOf(counts.p1, counts.p2).filter { it in 1 until DetectedRules.MIN_VALUES }.minOrNull()
         return StatRow(
             stat,
             values = PerPlayer(side(1), side(2)),
-            bar = if (both) PerPlayer(bar(1), bar(2)) else null,
+            bar = if (has.p1 && has.p2) PerPlayer(bar(1), bar(2)) else null,
             barMax = barMax,
             lowerIsBetter = lowerIsBetter,
+            coverage = few?.let { StatCoverage(CoverageKind.FEW_VALUES, it) },
         )
     }
 
@@ -335,7 +337,7 @@ object DetectedRows {
         return rowOf(
             stat,
             PerPlayer(speeds.p1.count, speeds.p2.count),
-            tr(if (serves) "stats.reason.fewServeSpeeds" else "stats.reason.fewShotSpeeds", "min" to DetectedRules.MIN_VALUES),
+            tr(if (serves) "stats.reason.noServeSpeeds" else "stats.reason.noShotSpeeds"),
             value = { player ->
                 val count = speeds[player].count
                 StatValue(
@@ -350,12 +352,12 @@ object DetectedRows {
     private fun directionRow(stat: MatchStat, directions: PerPlayer<ServeDirections>): StatRow = rowOf(
         stat,
         PerPlayer(directions.p1.total, directions.p2.total),
-        tr("stats.reason.fewServeDirections", "min" to DetectedRules.MIN_VALUES),
+        tr("stats.reason.noServeDirections"),
         value = { player ->
             val all = directions[player]
             val zone = all.of(stat)
             val share = Ratio(zone.serves, all.total)
-            val detail = if (zone.serves >= DetectedRules.MIN_POINTS_FOR_WIN) {
+            val detail = if (zone.serves > 0) {
                 tr("stats.detected.zoneWon", "percent" to DisplayFormats.percent(Ratio(zone.won, zone.serves).percent ?: 0), "count" to zone.serves)
             } else {
                 tr("stats.detected.serves", "count" to zone.serves)
@@ -369,7 +371,7 @@ object DetectedRows {
     private fun depthRow(stat: MatchStat, depth: PerPlayer<Average>): StatRow = rowOf(
         stat,
         PerPlayer(depth.p1.count, depth.p2.count),
-        tr("stats.reason.fewDepths", "min" to DetectedRules.MIN_VALUES),
+        tr("stats.reason.noDepths"),
         value = { player ->
             StatValue(
                 tr("unit.metres", "value" to DisplayFormats.decimal(depth[player].mean ?: 0.0, 1)),
@@ -384,7 +386,7 @@ object DetectedRows {
     private fun deepRow(stat: MatchStat, deep: PerPlayer<Ratio>): StatRow = rowOf(
         stat,
         PerPlayer(deep.p1.total, deep.p2.total),
-        tr("stats.reason.fewDepths", "min" to DetectedRules.MIN_VALUES),
+        tr("stats.reason.noDepths"),
         value = { player -> StatValue(DisplayFormats.percent(deep[player].percent ?: 0), "${deep[player].won}/${deep[player].total}") },
         bar = { player -> (deep[player].percent ?: 0).toDouble() },
         barMax = 100.0,

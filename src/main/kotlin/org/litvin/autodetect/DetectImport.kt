@@ -138,9 +138,12 @@ data class PointDetection(
      * True when the bounds [startMs] to [endMs] of the point are not the bounds of the import (the rally and the clip
      * times, to [BOUNDS_SAME_MS]): the user moved a bound. The same bounds keep the saved outcome of the result.
      */
-    fun movedBounds(startMs: Long, endMs: Long): Boolean =
-        kotlin.math.abs(startMs - (Math.round(rally.start * 1000) - padBeforeMs)) > BOUNDS_SAME_MS ||
+    fun movedBounds(startMs: Long, endMs: Long): Boolean {
+        // The import starts an Advanced clip at its first hit ([DetectImport.clipStartMs]); a project of before has the start
+        val starts = listOf(Math.round(rally.start * 1000), DetectImport.clipStartMs(rally, advanced = true))
+        return starts.none { kotlin.math.abs(startMs - (it - padBeforeMs)) <= BOUNDS_SAME_MS } ||
             kotlin.math.abs(endMs - (Math.round(rally.end * 1000) + padAfterMs)) > BOUNDS_SAME_MS
+    }
 
     companion object {
         /** The import rounds a bound to 10 ms. */
@@ -249,7 +252,9 @@ object DetectImport {
         val s = settings.normalized()
         val videoEndMs = if (result.videoSeconds > 0) result.videoSeconds * 1000L else Long.MAX_VALUE
         val order = importRallies(result).withIndex().sortedBy { it.value.start }
-        val rawStart = order.map { (it.value.start * 1000).roundToLong() }
+        // The manager (2026-12-30): a point of an Advanced result contains its first hit ([clipStartMs])
+        val advancedResult = levelOf(result) == DetectLevel.ADVANCED
+        val rawStart = order.map { clipStartMs(it.value, advancedResult, rangeMs?.first) }
         val rawEnd = order.map { (it.value.end * 1000).roundToLong() }
         val points = ArrayList<PointV1>()
         val updated = ArrayList<PointV1>()
@@ -547,6 +552,23 @@ object DetectImport {
      * The level of [result] for the import and the review. Step 4 (auto-detect, decision 2 of the plan): the free app
      * reads an Advanced result as a Basic one. It keeps the file and the data: it does not change or delete them.
      */
+    /** The first hit of an Advanced rally is at most this long before its start, else the start stays. */
+    const val FIRST_HIT_MAX_MS = 1_000L
+
+    /**
+     * The start of the clip of [rally] before the padding, in ms (the manager, 2026-12-30): the start of the rally, or,
+     * for a rally of an [advanced] result, the hit of the first shot of its chain when that hit is before the start, but
+     * at most [FIRST_HIT_MAX_MS] before it (the serve is often up to 1 s before the start of the clip). Not before
+     * [rangeStartMs] (the match range).
+     */
+    fun clipStartMs(rally: DetectedRally, advanced: Boolean, rangeStartMs: Long? = null): Long {
+        val start = (rally.start * 1000).roundToLong()
+        if (!advanced) return start
+        val hit = rally.chain?.shots?.firstOrNull()?.t?.let { (it * 1000).roundToLong() } ?: return start
+        if (hit >= start || hit < start - FIRST_HIT_MAX_MS) return start
+        return maxOf(hit, rangeStartMs ?: hit, 0L)
+    }
+
     fun levelOf(result: DetectResult, paid: Boolean = Edition.isPaid): DetectLevel =
         DetectLevel.ofResult(result.settings).let { if (it == DetectLevel.ADVANCED && !paid) DetectLevel.BASIC else it }
 

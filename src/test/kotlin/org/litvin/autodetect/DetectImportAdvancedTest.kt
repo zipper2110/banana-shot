@@ -55,6 +55,32 @@ class DetectImportAdvancedTest {
     }
 
     @Test
+    fun `a point of an Advanced result starts at its first hit when the hit is up to 1 s before the clip start`() {
+        // The manager (2026-12-30): 14 points of the lab matches started after their serve
+        fun chain(vararg t: Double) = ShotChain(shots = t.map { ChainShot(t = it) })
+        val rallies = listOf(
+            clip.copy(start = 10.0, end = 18.0, chain = chain(9.3, 11.0), fault = null),       // the serve 0.7 s before: the clip starts at it
+            clip.copy(start = 30.0, end = 38.0, chain = chain(28.5, 31.0), fault = null),      // 1.5 s before: the start stays
+            clip.copy(start = 50.0, end = 58.0, chain = chain(50.4), fault = null),            // after the start: the start stays
+        )
+        val settings = DetectSettings(level = DetectLevel.ADVANCED, padBeforeMs = 500)
+        fun starts(level: DetectLevel) = withPaid(true) {
+            var n = 0
+            DetectImport.plan(DetectResult(version = 2, settings = mapOf("level" to level.code), rallies = rallies), emptyList(),
+                advanced = true, settings = settings, newId = { "id${n++}" }).points.map { it.startMs }
+        }
+        assertEquals(listOf(8_800, 29_500, 49_500), starts(DetectLevel.ADVANCED))
+        assertEquals(listOf(9_500, 29_500, 49_500), starts(DetectLevel.BASIC), "a Basic import does not change")
+        // The match range: not before its start
+        assertEquals(9_600L, DetectImport.clipStartMs(rallies[0], advanced = true, rangeStartMs = 9_600))
+        // A start that the user did not move: no new judge of the point
+        val d = PointDetection(rallies[0], swapped = false, rallyIndex = 0, padBeforeMs = 500)
+        assertFalse(d.movedBounds(8_800, 18_000))
+        assertFalse(d.movedBounds(9_500, 18_000), "a project of before")
+        assertTrue(d.movedBounds(9_000, 18_000))
+    }
+
+    @Test
     fun `basic scoring makes no serve fault clip, also from an Advanced result (A84)`() {
         val plan = withPaid(true) {
             DetectImport.plan(result(DetectLevel.ADVANCED), emptyList(), advanced = false, settings = DetectSettings(level = DetectLevel.ADVANCED))

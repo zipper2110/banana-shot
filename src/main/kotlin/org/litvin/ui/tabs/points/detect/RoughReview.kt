@@ -3347,6 +3347,9 @@ internal class RoughReview(
         reload()
     }
 
+    /** For tests: the warning text of the point [id] (server, serve side, ends), or null. */
+    internal fun warningTextForTest(id: String): String? = gameWarnings[id]
+
     /** For tests: the point of the first-server question, or null. */
     internal val endsAskId: String? get() = endsAskPoint
 

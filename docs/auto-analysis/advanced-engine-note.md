@@ -471,6 +471,9 @@ Calculated from the stage rates of `detect_plan.py` (the slower of two old runs)
 
 ## 16. The first real advanced run: the user, on Oksana (links 1 to 3, written during the run, before any result)
 
+**Correction (2026-12-30):** Dima won point 74 (48:17) of the Oksana match, as detected. The original project was wrong there. So the detection has 90 right, 16 wrong and 6 with no winner,
+not 89, 17 and 6. See "The first real review" in part 20. The text below keeps the old numbers.
+
 The user started the run in the app on 2026-12-30 at 00:56: a new project, range 696 to 4176 s (58 min), video 6688 s, commit 4d3df3c5. At the start, 5.5 GB of commit memory was free. When this text was written, the project had no result file.
 
 **Kind:** full verification on a match that no model and no winner rule learned from. Oksana was kept as the clean match for a later test. It is used now.
@@ -565,6 +568,9 @@ The formula 0.46 and 1.80 is the table, rounded up: 156 min.
 **Not checked:** faults and serve speeds (no truth), possible points, the review of the user in the app, other courts and cameras.
 
 ## 17. The server changes as game borders, to correct the winners (links 1 to 3, written before the count)
+
+**Correction (2026-12-30):** point 74 of the Oksana match was detected right (part 20). In each table below, the detection has 1 right winner more and 1 wrong winner less for
+Oksana and for the total (69 wrong or missing winners, not 70; 58 in the games to check, not 59). No rule changed this winner, so the differences between the rules stay.
 
 Idea of the user (2026-12-30): "we could check if the server changes at the moment where we think the game ends based on the score." The manager tried it on Oksana first: 88 to 99 right winners of 111 (not independent).
 
@@ -738,6 +744,9 @@ The numbers for that decision (part 20; Igor, Edvard, Oksana; 25 games where all
 All winners of the game are right after the change in 15 of the 25 games. The three matches also made the game check, so count it again on new matches before the decision.
 
 ## 18. The bounds of a point and the winner (2026-12-30, quick check on saved results; links 1 to 4 written before the count)
+
+**Correction (2026-12-30):** point 74 of the Oksana match was detected right (part 20). Each row of the first table has 1 right winner more and 1 wrong winner less. All bounds in this
+table give this point the same winner, so the changes stay.
 
 **Question (the user).** A shot counts only when its hit is inside the bounds of the point. The end of the last such shot (bounce, net, out) counts also
 after the end. What does this do to the winners?
@@ -939,7 +948,8 @@ give both game winners, look at the last point first: its winner wins the game.
    fewer, or not fewer marks.
 2. **Expected:** 46 finds (42 to 50) with 100 marks (90 to 110). `probable`: 27 finds with 37 marks. The most probable change is right in 14 of 23 games.
 3. **Impact:** it decides which points the list marks, and if the app could set a winner itself.
-4. **What was run:** `ws\s5\advanced\flips\flips.py` on the saved results of Igor, Edvard and Oksana: the 37 games with the reason WINNER, 263 points, 59 wrong or missing winners.
+4. **What was run:** `ws\s5\advanced\flips\flips.py` on the saved results of Igor, Edvard and Oksana: the 37 games with the reason WINNER, 263 points, 58 wrong or missing winners
+   (59 before the correction of point 74 of Oksana).
    The count of the manager (36 games) agrees in each game that is in both counts.
 5. **Result:**
 
@@ -958,7 +968,7 @@ give both game winners, look at the last point first: its winner wins the game.
    **If the app sets the most probable change itself** (25 games with the same game winner; not built, and the user decided against it): 17 winners become right, and 8 right winners
    become wrong. All winners are right after it in 15 games. The game winner is right in 23, before in 19. With exactly one change: 10 of 12 right; with more: 7 of 13.
 6. **Interpretation:** the hypothesis is false: the finds are the same, but the marks are not fewer. A game of 6 points at 3:3 often has 4 changes, and they include sure winners
-   that rule e does not mark. In 9 games with 23 wrong winners, no single change helps; these games keep rule e.
+   that rule e does not mark. In 9 games with 22 wrong winners, no single change helps; these games keep rule e.
    The first form also marked the last point in these 9 games: 4 more marks (115) and no find. The manager removed it (2026-12-30).
 7. **New knowledge:** the score gives the game winner with good sureness (23 of 25), but not the wrong point: between 2 or more changes, the most probable one is right in about
    half of the games. In the 3 games with both game winners, the most probable change is never the wrong point.
@@ -996,35 +1006,43 @@ With the detected winners, 0 of 3 last games fit, so there is no wrong winner in
 
 **Verdict: partly reliable.** The rule comes from the score rules, but only three last games are counted, and the example of Oksana gave the idea.
 
-### The first real review of a match (2026-12-30, Oksana; comparison of the manager, the state saved at 16:57)
+### The first real review of a match (2026-12-30, Oksana; corrected after the user finished)
 
-This is a match of the counts above, so it proves the way of working, not the rule. The reference is the original project of the user.
+This is a match of the counts above, so it proves the way of working, not the rule. The reference is the original project of the user, with one correction: **Dima won point 74 (48:17),
+as detected.** The original project is wrong there, and it stays as it is. **Points 87 and 88 are open:** the review and the original disagree, and nobody looked at them. They are no truth.
 
-| | Right | Wrong | No winner |
-|---|---|---|---|
-| Detected | 89 | 17 | 6 |
-| After the review | 108 | 4 | 0 |
+| | Right | Wrong | No winner | Open (87, 88) |
+|---|---|---|---|---|
+| Detected | 90 | 14 | 6 | 2 |
+| After the first pass (the state saved at 16:57) | 109 | 1 (point 73) | 0 | 2 |
+| After the correction of the user | 110 | 0 | 0 | 2 |
 
-- All 16 game winners and the set scores (6-4, 4-2) are right. The user changed 19 winners, all to the right one.
-- The user handled 53 of the 112 points: 43 have the mark "accepted", and 10 more have a new winner without this mark. All 53 are right. Of the 59 points that the user did not
-  touch, 55 are right.
+With the winners of the original project for 87 and 88, the detection has 90 right, 16 wrong and 6 with no winner.
+
+- In the first pass, the user changed 19 winners, all to the right one. The user handled 53 of the 112 points, all right: 43 have the mark "accepted", and 10 more have a new winner
+  without this mark. Of the 59 points that the user did not touch, 56 are right, 1 is wrong and 2 are open.
 - The 4 games that were green from the start have no wrong winner.
-- The 4 wrong winners are 2 pairs that cancel each other: points 73 and 74 (game 11), 87 and 88 (game 13). Both games turned green after the user corrected the other wrong winners.
-- **Points 73 and 74 are no truth for now.** The detection is sure of both (0.96 and 0.88) and says the opposite of the original. The user looks at them.
+- **Case "the players lost the score" (game 11, points 71 to 78):** Dima won this game at point 76. But the players took it for deuce at 2-1 in games, and they played points 77 and 78. The server
+  run is real, and no right winners can fit it. The user typed the score after point 76: games 2-1, 40-40. The final score with it is 6-4, 6-3.
+- After the first pass, game 11 was green only because point 73 was wrong. So a green game can hide a wrong winner when the players lost the score.
 
-**Does the sureness with the score show such a pair?** (Quick check; the prediction was written before the count: 3 or 4 games with a pair, a third of their points under 0.85.)
-**No.** The table has the points that the user did not look at, in the games that turned green after a correction. The simulation has 37 games of Igor, Edvard and Oksana, and the user gives the marked winner.
+**A typed score (`SCORE_SET`).** A game with a typed score inside it has the state NOT_CHECKED, with no marked points, and its sureness is the one of the detection. The games beside it are
+checked as before. A typed score at the last point leaves a game that fits. The other games of the three matches do not change.
+
+**Does the sureness with the score show the wrong winners that stay in a green game?** (Quick check; the prediction was written before the first count: 3 or 4 games with a pair, a third of
+their points under 0.85.) **No.** The table has the points that the user did not look at, in the games that turned green after a correction. The simulation has 37 games of Igor, Edvard and Oksana, and
+the user gives the marked winner. Point 74 is corrected, and 87 and 88 do not count.
 
 | Case | Green games | Games with an unseen wrong winner | Unseen points: wrong / right | Under 0.85: wrong / right |
 |---|---|---|---|---|
-| Simulation, the user looks at all marked points | 36 | 3 | 5 / 135 | 1 / 3 |
-| Simulation, one point after the other until the game is green | 36 | 4 | 7 / 179 | 1 / 13 |
-| The real review, without points 73 and 74 | 12 | 1 | 2 / 36 | 1 / 5 |
+| Simulation, the user looks at all marked points | 36 | 2 | 2 / 136 | 0 / 3 |
+| Simulation, one point after the other until the game is green | 36 | 3 | 4 / 180 | 0 / 13 |
 | Games that are green from the start (three matches) | 21 | 0 | 0 / 123 | 0 / 5 |
 
-- The wrong winners of the pairs have a sureness of 0.80 to 0.99, the same as the right points beside them. A limit of 0.95 finds 4 of the 7, but it also marks 53 right points.
-- Reason: two wrong winners that cancel each other fit the score, so the score makes both more sure. Points 73 and 74 have 0.97 each.
-- What the numbers show: a game that turned green after a correction is a weaker proof (3 or 4 of 36 games have a wrong winner) than a game that was green from the start (0 of 21).
-  The user has fewer such games when they look at all marked points of the game, and not only until it is green (5 against 7 wrong winners, 123 against 77 looks).
+- **The first text of this part said that the review has 2 pairs of wrong winners that cancel each other. That is not proven:** 73 and 74 are no pair, because 74 was right, and 87 and 88 are open.
+  One real pair stays in the simulation: Igor 94:34, points 1 and 5 of the game (0.86 and 0.93).
+- The other 2 games are special: Edvard 64:28 has a missing mark, and Oksana 47:02 is the game of the lost score. In both, the right winners do not fit the server change.
+- The 4 wrong winners have a sureness of 0.86 to 0.97, like the right points beside them. Reason: a wrong winner in a game that fits agrees with the score, so the score makes it more sure.
+- A game that turned green after a correction is a weaker proof (2 or 3 of 36 have a wrong winner) than a game that was green from the start (0 of 21).
 
-**Verdict: partly reliable.** The counts are right, but 7 wrong winners in 4 games are few, and the matches are the same three.
+**Verdict: partly reliable.** The counts are right, but 4 wrong winners in 3 games are few, and the matches are the same three.

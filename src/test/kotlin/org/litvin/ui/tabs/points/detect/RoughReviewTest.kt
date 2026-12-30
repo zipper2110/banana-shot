@@ -1575,8 +1575,14 @@ class RoughReviewTest {
                     key("Q")
                     assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
                     // b shows its warning: R answers it
+                    window.selectPoint("b")
+                    val warning = window.warningTextForTest("b")
+                    assertTrue(warning != null, "b shows a warning before R")
                     key("R")
-                    assertFalse("b" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertFalse(
+                        "b" in window.gameWarningIds,
+                        "before R: $warning; after R: ${window.warningTextForTest("b")}; heads ${window.gameHeadTexts}; selected ${window.selectedPointId}",
+                    )
                     assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
                 }
                 // The answer is saved: a new review of the project keeps the warning of b closed, and c keeps its warning

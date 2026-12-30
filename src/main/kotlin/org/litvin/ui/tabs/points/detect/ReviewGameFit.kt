@@ -103,7 +103,7 @@ internal object ReviewGameFit {
      * [suspects]: all points of [State.CHECK] that the list highlights at the same time (the user, 2026-12-30), the most
      * probable one first; empty for the other states. [Reason.WINNER] with [changes]: their points, and the points with no
      * winner. With no change: [pointId], and the other points with no winner or with a sureness that is not sure
-     * ([AdvancedReview.checkWinner]). On three matches (37 games), these were 111 of 263 points, with 48 of the 59 wrong or
+     * ([AdvancedReview.checkWinner]). On three matches (37 games), these were 111 of 263 points, with 48 of the 58 wrong or
      * missing winners (part 20 of the note).
      * [Reason.MISSING]: the points beside the break; [afterId] is in the game before when the break is at the start of the game.
      *

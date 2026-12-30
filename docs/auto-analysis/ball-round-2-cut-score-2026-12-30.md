@@ -40,10 +40,10 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
 
    | Version | Build 22 points (mean) | Unstudied 72: raw coverage | Gain (95 % range) | Igor 11 | Gain |
    |---|---|---|---|---|---|
-   | far (control) | 72.3 | 82.8 | - | 87.3 | - |
-   | cut | 76.1 | 84.3 | +1.53 (+1.01 .. +2.14), 19 better, 0 worse | 88.5 | +1.19 (+0.57 .. +1.98) |
-   | score | 73.4 | 82.9 | +0.05 (0.00 .. +0.13), 1 better | 87.3 | 0.00 |
-   | both | 77.4 | 84.4 | +1.56 (+1.03 .. +2.15), 20 better, 0 worse | 88.5 | +1.19 |
+   | far (control) | 72.3 | 82.7 | - | 87.3 | - |
+   | cut | 76.1 | 84.3 | +1.55 (+1.02 .. +2.15), 19 better, 0 worse | 88.5 | +1.19 (+0.57 .. +1.98) |
+   | score | 73.4 | 82.8 | +0.05 (0.00 .. +0.13), 1 better | 87.3 | 0.00 |
+   | both | 77.4 | 84.3 | +1.58 (+1.05 .. +2.20), 20 better, 0 worse | 88.5 | +1.19 |
 
    - **Removed kinks (limit c: at most 1 of 30): FAILED.** Both readers saw a hit at 3 of 30: point 39 at 1888.005
      (far player), point 73 at 2869.885 (near player), and point 79 at 3142.976 (near player). No kept kink is within
@@ -60,6 +60,8 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
      run with 60 places.
    - The 2 racket places of round 1 (point 4 at 858.73, point 104 at 3879.33) are in pieces that today's rules keep.
      The score does not touch them, and its test rejects both pieces.
+   - CORRECTION (later, same day): the first count of this table had 73 points, because point 85 was still in the
+     file (`final.py`). Point 85 has a gain of 0 in all versions. The table above has the 72 points (`final72.txt`).
    - Hand check from the raw output: point 11 (6.07 s in play) has flight 55.9 % -> 67.1 % and missing
      2.68 s -> 2.0 s. This agrees.
 6. **Interpretation.** The cut does what it must do for coverage. The gain is inside the expected range and over 0.
@@ -95,3 +97,29 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
 Changes of the plan before the measure: points 67, 85, 88 out of the unstudied set (S2). add_cuts was tried on the
 build set and switched off (see 7). The kink check pages were made again: the first version showed the ring in the
 wrong picture for gap kinks (reader report). The readers' first answers were thrown away before the key was opened.
+
+## Round 3 build: the cut with an audio guard (S3, 2026-12-30, later)
+
+Kind: build only, no proof. Build data: all 95 Oksana points, the 30 read kinks of round 2, the hand labels (labels v2).
+Switches in `ball_score.py` (off by default): `FLIGHT_AUDIO` (a kink with an audio hit of 9 dB or more from 0.08 s
+before the last find before it to 0.08 s after the first find after it stays), `FLIGHT_NOISE` (the px limits are
+1.75 and 2.9 times the fit noise of the window: the median fit error of the clean pieces, Oksana 1.71 px, Igor 1.81 px).
+The find coordinates must stay in 1920 px, as in the whole ball chain. The noise switch takes a change of precision.
+
+| Version | Removed kinks (72 points) | 30 read kinks: sure hits removed | One-reader events removed | Flights removed | Coverage, 95 points (gain, 95 % range) |
+|---|---|---|---|---|---|
+| cut | 101 | 3 of 3 | 5 of 5 | 22 of 22 | +2.06 (+1.38 .. +2.80) |
+| cut + audio | 51 | 0 of 3 | 2 of 5 | 13 of 22 | +1.11 (+0.63 .. +1.71) |
+| cut + audio + noise | 51 | 0 of 3 | 2 of 5 | 13 of 22 | +1.23 (+0.71 .. +1.85) |
+
+- No point is worse by 2 points or more. Hand labels (flight segments, wrong places): Vika 144 of 162 (0), Iliya 96 of
+  107 (0), Edvard 162 of 172 (0), Vlad 1602 of 1928 (3; far 2). Vlad has no audio file, so the guard does nothing there.
+- The guard was tuned on 3 sure hits. Only a new match can prove it.
+- Known limit: the window time is w0 + frame / 60. A dropped video frame inside a window moves the audio window
+  (Oksana: 5 drops, one of them a jump of about 1 s).
+- Proof plan (no run; it waits for the finds of S5's high resolution test): Yana, `D:\PXL_20261219_1_Yana.mp4`.
+  Control, cut, cut + audio + noise. Raw coverage (paired bootstrap), blind kink check (30 removed + 10 kept), blind
+  place check (60 new places). "Yes" = gain of +0.8 or more with the 95 % range over 0, at most 1 of 30 removed kinks
+  a hit or bounce for both readers, 90 % or more of the new places are the ball, and the control works (6 or more of
+  10). Expected: +1.0 (0.5 to 1.7). Details: `D:\bananashot-lab\ws\s3\r2\plan.md`.
+- The list of removed kinks at a real hit (for the work on late shots): `D:\bananashot-lab\ws\s3\r2\gap-hits.md`.

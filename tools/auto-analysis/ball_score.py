@@ -83,26 +83,84 @@ CUT_MAX_F = 150         # pictures (1/60 s) of one piece, at most (2.5 s); a lon
 MIN_PTS = 8             # ball_3d.flights: a segment with fewer finds gets no flight
 
 
-def piece_cost(P, path, a, b, cache, across):
+def piece_cost(P, path, a, b, cache, across, s0=None, rmax=None):
     """The cost of one piece: the finds between the cuts a and b (as ball_3d.flights: frame > a + 1 and < b - 1).
-    across: the piece goes across a kink of today (then its fit error must be CUT_RMAX or less)."""
+    across: the piece goes across a kink of today (then its fit error must be rmax or less). s0, rmax: px (default
+    CUT_S0, CUT_RMAX)."""
+    s0 = CUT_S0 if s0 is None else s0
+    rmax = CUT_RMAX if rmax is None else rmax
     key = (a, b)
     if key not in cache:
         seg = path[(path[:, 0] > a + 1) & (path[:, 0] < b - 1)]
         n = len(seg)
         rms = gravity_fit(P, seg)[0] if n >= 4 else 0.0
-        cache[key] = (rms, n * np.log(rms * rms + CUT_S0 * CUT_S0) + CUT_LAMBDA + (CUT_SHORT * n if n < MIN_PTS else 0.0))
+        cache[key] = (rms, n * np.log(rms * rms + s0 * s0) + CUT_LAMBDA + (CUT_SHORT * n if n < MIN_PTS else 0.0))
     rms, c = cache[key]
-    return np.inf if across and rms > CUT_RMAX else c
+    return np.inf if across and rms > rmax else c
 
 
-def cut(path, kk, P, log=None):
+# Round 3 (S3, 2026-12-30). Two changes of the cut, switches off by default:
+# FLIGHT_NOISE=1: the px limits come from the fit noise of the window, so they do not depend on the scale or the
+#   precision of the finds. noise = the median gravity rms of the segments between today's kinks with NOISE_MIN finds
+#   or more (at least 3 segments; else NOISE_MIN_SHORT finds; else NOISE_PX). s0 = CUT_S0_K * noise, rmax =
+#   CUT_RMAX_K * noise. The factors keep the px values of round 2 at the median noise of Oksana (1.71 px; Igor 1.81).
+# FLIGHT_AUDIO=1: a kink with an audio hit near it is not removed. Round 2 kink check: 3 of 30 removed kinks were a sure
+#   hit; the joined fit (0.65 to 2.3 px), the kink size and the 3D place did not separate them from flights. An audio hit
+#   (AUD_DB or more, hits.npy as ball_3d.phys_hits) from AUD_W s before the last find before the kink to AUD_W s after
+#   the first find after it: 3 of 3 sure hits, 3 of 5 one-reader events, 7 of 22 flights (tuned on these 30).
+NOISE = os.environ.get("FLIGHT_NOISE") == "1"
+AUDIO = os.environ.get("FLIGHT_AUDIO") == "1"
+CUT_S0_K, CUT_RMAX_K = 1.75, 2.9
+NOISE_MIN, NOISE_MIN_SHORT, NOISE_PX = 20, 8, 1.71
+AUD_DB, AUD_W = 9.0, 0.08
+
+
+def noise(path, kk, P):
+    """The fit noise (px) of the window: see FLIGHT_NOISE."""
+    cuts = [-1e9] + [float(k[0]) for k in kk.reshape(-1, 10)] + [1e9]
+    segs = [path[(path[:, 0] > a + 1) & (path[:, 0] < b - 1)] for a, b in zip(cuts[:-1], cuts[1:])]
+    for m in (NOISE_MIN, NOISE_MIN_SHORT):
+        r = [gravity_fit(P, x)[0] for x in segs if len(x) >= m]
+        if len(r) >= 3:
+            return float(np.median(r))
+    return NOISE_PX
+
+
+def cut_args(path, kk, P, mid=None, w0=None):
+    """The keyword arguments of cut() for the switches FLIGHT_NOISE and FLIGHT_AUDIO (mid, w0: the window; the audio
+    guard needs them)."""
+    args = {}
+    if NOISE:
+        nz = noise(path, kk, P)
+        args.update(s0=CUT_S0_K * nz, rmax=CUT_RMAX_K * nz)
+    if AUDIO and mid is not None:
+        import ball_3d
+        args["fixed"] = audio_kept(path, kk, ball_3d.phys_hits(mid), w0)
+    return args
+
+
+def audio_kept(path, kk, hits, w0):
+    """True for each kink of kk with an audio hit near it (see FLIGHT_AUDIO). hits: sorted times (s); w0: the time (s) of
+    frame 0 of the window."""
+    out = np.zeros(len(kk), bool)
+    f = path[:, 0]
+    for i, k in enumerate(kk.reshape(-1, 10)):
+        jb = max(0, int(np.searchsorted(f, k[0], side="right")) - 1)
+        ja = min(len(f) - 1, jb + 1) if f[jb] < k[0] else jb
+        t0, t1 = w0 + float(f[jb]) / 60.0 - AUD_W, w0 + float(f[ja]) / 60.0 + AUD_W
+        a = int(np.searchsorted(hits, t0))
+        out[i] = a < len(hits) and hits[a] <= t1
+    return out
+
+
+def cut(path, kk, P, log=None, s0=None, rmax=None, fixed=None):
     """The subset of the kinks kk (rows as ball_events.kinks) with the lowest total cost. log: a list; each kink adds
-    (frame, kept)."""
+    (frame, kept). s0, rmax: px limits (default CUT_S0, CUT_RMAX). fixed: True for each kink that must stay."""
     kk = kk.reshape(-1, 10)
     if len(kk) == 0 or len(path) < 2:
         return kk
     m = len(kk)
+    fixed = np.zeros(m, bool) if fixed is None else np.asarray(fixed, bool)
     cuts = [-1e9] + [float(k[0]) for k in kk] + [1e9]       # cut 0 and cut m + 1: the ends of the path
     cache = {}
     best = [0.0] + [np.inf] * (m + 1)
@@ -111,12 +169,14 @@ def cut(path, kk, P, log=None):
         for i in range(max(0, j - CUT_SPAN - 1), j):
             if i > 0 and j < m + 1 and cuts[j] - cuts[i] > CUT_MAX_F and j - i > 1:
                 continue
+            if j - i > 1 and fixed[i:j - 1].any():           # a fixed kink (kink index i .. j - 2) must stay
+                continue
             if j - i > 1:                                    # a piece across a kink: also the time limit at the ends
                 a0 = cuts[i] if i > 0 else float(path[0, 0]) - 2
                 b0 = cuts[j] if j < m + 1 else float(path[-1, 0]) + 2
                 if b0 - a0 > CUT_MAX_F:
                     continue
-            c = best[i] + piece_cost(P, path, cuts[i], cuts[j], cache, j - i > 1)
+            c = best[i] + piece_cost(P, path, cuts[i], cuts[j], cache, j - i > 1, s0, rmax)
             if c < best[j]:
                 best[j], prev[j] = c, i
     keep, j = [], prev[m + 1]
@@ -270,7 +330,7 @@ def _more_kinks(path, kk, P, sc, *a, **k):
     out = _ORIG["more_kinks"](path, kk, P, sc, *a, **k)
     if not CUT:
         return out
-    out = cut(path, out, P)
+    out = cut(path, out, P, **cut_args(path, out, P, CTX.get("mid"), CTX.get("w0")))
     return add_cuts(path, out, P, sc) if ADD else out
 
 
@@ -289,4 +349,5 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     import ball_3d, ball_events
     install()
     CTX["P"] = ball_3d.camera(ball_events.court_H(mid, t_ref))[0]
+    CTX["mid"], CTX["w0"] = mid, float(w0)
     return ball_3d.fit_window(mid, rows, w0, w1, t_ref, debug)

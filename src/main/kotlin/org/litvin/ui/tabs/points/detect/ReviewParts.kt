@@ -239,13 +239,25 @@ internal class SplitLine(private val left: JComponent, private val right: JCompo
 /**
  * Small parts on a line, with a gap between them, inside the border. A part that does not fit goes on the next line.
  * The parts of a line are centered on it.
+ *
+ * With [flex] (the manager, 2026-12-30): the parts stay on one line with the same height. Only [flex] gets narrower when
+ * there is not enough space (an [org.litvin.ui.commons.EllipsisLabel] then ends with "…"); no part moves to a next
+ * line. Only when the other parts alone do not fit, the parts go on more lines.
  */
-internal class ChipLine : JPanel(null), HeightForWidth {
+internal class ChipLine(private val flex: Component? = null) : JPanel(null), HeightForWidth {
     init {
         isOpaque = false
     }
 
     private fun shown(): List<Component> = components.filter { it.isVisible }
+
+    /** With [flex]: the width of [flex] on one line in [inner], or null when the other parts alone do not fit. */
+    private fun flexWidth(shown: List<Component>, inner: Int): Int? {
+        val flex = flex?.takeIf { it in shown } ?: return null
+        val others = shown.filter { it !== flex }.sumOf { it.preferredSize.width } + GAP * (shown.size - 1)
+        val room = inner - others
+        return if (room >= MIN_FLEX) minOf(flex.preferredSize.width, room) else null
+    }
 
     /** Puts the parts into [width], and gives the height. With [apply], it also sets the bounds of the parts. */
     private fun place(width: Int, apply: Boolean): Int {
@@ -254,8 +266,14 @@ internal class ChipLine : JPanel(null), HeightForWidth {
         val insets = insets
         val inner = (width.toLong() - insets.left - insets.right).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
         val lines = ArrayList<MutableList<Pair<Component, Dimension>>>()
+        flexWidth(shown, inner)?.let { flexWidth ->
+            lines += shown.map { part ->
+                val size = part.preferredSize
+                part to if (part === flex) Dimension(flexWidth, size.height) else size
+            }.toMutableList()
+        }
         var x = 0
-        shown.forEach { part ->
+        if (lines.isEmpty()) shown.forEach { part ->
             val size = part.preferredSize
             if (lines.isEmpty() || (x > 0 && x + size.width > inner)) {
                 lines += ArrayList<Pair<Component, Dimension>>()
@@ -291,6 +309,9 @@ internal class ChipLine : JPanel(null), HeightForWidth {
     private companion object {
         const val GAP = 14
         const val LINE_GAP = 4
+
+        /** [flex] narrower than this: the parts go on more lines. */
+        const val MIN_FLEX = 80
     }
 }
 

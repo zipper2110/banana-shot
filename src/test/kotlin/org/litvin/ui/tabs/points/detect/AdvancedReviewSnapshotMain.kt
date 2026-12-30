@@ -307,6 +307,19 @@ object AdvancedReviewSnapshotMain {
                         lay(review)
                     }
                 }
+                // -Dreview.longDetected=true: the longest text beside the winner buttons (a changed winner, counting again,
+                // and "The game fits if …"), to check that the line keeps one row
+                if (System.getProperty("review.longDetected") == "true") {
+                    review.setDetectedTextForTest(
+                        org.litvin.i18n.tr("detect.review.winnerChanged", "from" to host.players.name(1), "to" to host.players.name(2)) +
+                            " · " + org.litvin.i18n.tr("detect.review.judging") +
+                            " · " + org.litvin.i18n.tr("review.games.fitsIf", "name" to host.players.name(1)),
+                    )
+                    lay(review)
+                }
+                val line = review.advancedLinePanelForTest
+                val parts = line.components.filter { it.isVisible }
+                println("line: height=${line.height} tops=${parts.map { it.y }} widths=${parts.map { "${it.width}/${it.preferredSize.width}" }}")
                 val problems = WizardFit.fitProblems(review)
                 found = problems.size
                 println("$code ${review.width}x${review.height}: " + if (problems.isEmpty()) "all fits" else problems.joinToString("; "))

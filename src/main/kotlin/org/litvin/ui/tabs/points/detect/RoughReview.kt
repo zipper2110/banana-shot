@@ -754,7 +754,15 @@ internal class RoughReview(
     ) { showSwapMenu() }
 
     /** Step 5, part 2: the winner that the detection found, with the "sure" bars and "likely" or "not sure". */
-    private val detectedLabel = FullTextLabel().apply {
+    private val detectedLabel = object : EllipsisLabel() {
+        // The manager (2026-12-30): a long text ends with "…", and the tooltip gives the full text
+        override fun getToolTipText(): String? {
+            val tip = super.getToolTipText()
+            val full = text.orEmpty()
+            if (width <= 0 || fittedText() == full) return tip
+            return Html.wrappedTooltip(listOfNotNull(full, tip).joinToString("\n"), 360)
+        }
+    }.apply {
         name = "review-detected"
         font = UiKit.font(12.5f)
         foreground = Palette.FG_2
@@ -772,7 +780,7 @@ internal class RoughReview(
     ) { toggleBall() }
 
     /** Step 5, part 2: the line over the winner buttons; it shows only for a point of an Advanced result. */
-    private val advancedLine = ChipLine().apply {
+    private val advancedLine = ChipLine(flex = detectedLabel).apply {
         name = "review-advanced-line"
         // The same band as the markup under it: its background, its side space, and space above and below
         isOpaque = true
@@ -4299,6 +4307,15 @@ internal class RoughReview(
     /** The games to check, with their numbers in the list. For the snapshot program. */
     internal val checkGamesForTest: List<Pair<Int, ReviewGameFit.Game>>
         get() = gameLayout?.groups.orEmpty().filter { it.game.state == ReviewGameFit.State.CHECK }.map { it.number to it.game }
+
+    /** Sets the text beside the winner buttons. For the snapshot program (the longest texts). */
+    internal fun setDetectedTextForTest(text: String) {
+        detectedLabel.text = text
+        advancedLine.revalidate()
+    }
+
+    /** The line over the winner buttons. For the snapshot program. */
+    internal val advancedLinePanelForTest: java.awt.Container get() = advancedLine
 
     /** The ids of the suspicious point rows of the games that do not fit, in list order, and their reasons. For the tests. */
     internal val suspectRows: List<Pair<String, String>>

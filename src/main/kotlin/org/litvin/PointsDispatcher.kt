@@ -206,6 +206,23 @@ class PointsDispatcher {
     }
 
     /**
+     * Sets [AutoMarkV1.gameAccepted] of the automatic clips with [ids] that the user did not check to [accepted] (the
+     * review of a detection, a game that fits the score). Returns the ids of the changed clips.
+     */
+    fun setGameAccepted(ids: Collection<String>, accepted: Boolean): Set<String> {
+        val changed = LinkedHashSet<String>()
+        points.forEachIndexed { index, point ->
+            val mark = point.auto ?: return@forEachIndexed
+            if (point.id in ids && !mark.checked && mark.gameAccepted != accepted) {
+                points[index] = point.copy(auto = mark.copy(gameAccepted = accepted))
+                changed += point.id
+            }
+        }
+        if (changed.isNotEmpty()) onPointsChanged?.invoke()
+        return changed
+    }
+
+    /**
      * Gives the automatic clips with [ids] the other player at the near end (the review of a detection, "Swap
      * players"). [fallback] gives the player at the near end for a clip that does not have it in its mark.
      */

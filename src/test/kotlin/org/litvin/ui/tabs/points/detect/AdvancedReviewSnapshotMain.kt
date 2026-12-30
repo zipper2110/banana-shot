@@ -61,6 +61,7 @@ import javax.swing.SwingUtilities
  * only. It selects the first point with a winner that is not sure and 3 bounces, and writes
  * `<out>/advanced-review-real-<size>-<lang>.png`. Use a COPY of a project of the user, never the project itself. With
  * -Dreview.start=true the review selects its own start point (the first open point of a game to check).
+ * -Dreview.swapped and -Dreview.lookSwaps give the players of the import of the project (its import-*.json).
  */
 object AdvancedReviewSnapshotMain {
     @JvmStatic
@@ -159,7 +160,10 @@ object AdvancedReviewSnapshotMain {
         // The ball data of the same run, for the ball on the video
         File(source.parentFile, source.name.replaceFirst("result-", "overlay-")).takeIf { it.isFile }
             ?.let { it.copyTo(File(resultFile.parentFile, it.name)) }
-        DetectImport.apply(dir, resultFile, DetectSettings())
+        // -Dreview.swapped=true and -Dreview.lookSwaps=true,true: the players of the import of the user's project
+        val swapped = System.getProperty("review.swapped") == "true"
+        val lookSwaps = System.getProperty("review.lookSwaps")?.split(",")?.map { it.trim() == "true" }
+        DetectImport.apply(dir, resultFile, DetectSettings(), swapped = swapped, lookSwaps = lookSwaps)
         val result = DetectResult.read(resultFile)
         val record = DetectImport.newestRun(dir)!!.first
         val points = EdlIO.readForProjectDir(dir.path).points

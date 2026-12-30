@@ -1,4 +1,5 @@
 package org.litvin.ui.tabs.export
+import org.litvin.points.reviewed
 import org.litvin.projects.ProjectSource
 import org.litvin.media.SourceVideo
 import org.litvin.ui.commons.ErrorTexts
@@ -460,7 +461,7 @@ class SwingExportPanel(
         val projectDir = if (manifestPath != null) EdlIO.projectDirFromManifest(manifestPath) else null
         val edl = try { if (projectDir != null) EdlIO.readForProjectDir(projectDir) else null } catch (_: Throwable) { null }
         // The points of a detection that are not reviewed: the user chooses before the export starts
-        val notReviewed = edl?.points.orEmpty().count { it.auto?.checked == false }
+        val notReviewed = edl?.points.orEmpty().count { it.auto?.reviewed == false }
         if (notReviewed > 0) {
             when (exportReviewAsk.ask(this, notReviewed, edl?.points.orEmpty().size)) {
                 org.litvin.ui.commons.ExportReviewChoice.EXPORT -> Unit

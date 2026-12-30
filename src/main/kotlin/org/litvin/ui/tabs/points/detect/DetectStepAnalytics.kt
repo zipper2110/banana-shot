@@ -23,8 +23,8 @@ internal object DetectStepAnalytics {
         ReviewGameMarks.ServeProblem.SIDE -> AnalyticsEvent.DetectReviewWarn.SIDE
     }
 
-    /** The action of an undo step of the review: each user action that Ctrl+Z can undo has one. */
-    fun reviewAction(step: RoughReview.UndoStep): AnalyticsEvent.DetectReviewAct = when (step) {
+    /** The action of an undo step of the review, or null for the marks of the games that fit (they send no event). */
+    fun reviewAction(step: RoughReview.UndoStep): AnalyticsEvent.DetectReviewAct? = when (step) {
         is RoughReview.UndoStep.Deleted -> AnalyticsEvent.DetectReviewAct.DELETED
         is RoughReview.UndoStep.Added -> AnalyticsEvent.DetectReviewAct.ADDED
         is RoughReview.UndoStep.BroughtBack -> AnalyticsEvent.DetectReviewAct.RESTORED_RULE
@@ -33,6 +33,8 @@ internal object DetectStepAnalytics {
             if (step.pointId != null) AnalyticsEvent.DetectReviewAct.RESTORED_DECLINED else AnalyticsEvent.DetectReviewAct.GAP_CLOSED
         is RoughReview.UndoStep.Kept -> AnalyticsEvent.DetectReviewAct.GAP_CLOSED
         is RoughReview.UndoStep.EndsDismissed -> AnalyticsEvent.DetectReviewAct.DISMISSED
+        // The marks of the games that fit (2026-12-30) send no event: the sent data stays as it was
+        is RoughReview.UndoStep.GameAccepted, is RoughReview.UndoStep.Unaccepted -> null
     }
 
     /** The share of the detected points that the user looked at, in percent, or null with no detected point. */

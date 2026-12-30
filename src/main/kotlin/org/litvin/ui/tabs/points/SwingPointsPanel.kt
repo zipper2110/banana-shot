@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points
 
+import org.litvin.points.reviewed
 import org.litvin.projects.ProjectSource
 import org.litvin.media.SourceVideo
 import org.litvin.ui.commons.ErrorTexts
@@ -347,6 +348,8 @@ class SwingPointsPanel internal constructor(
 
         override fun hasServerMark() = scoring.serverMarkIds().isNotEmpty()
 
+        override fun serverMarks() = scoring.serverMarkIds().mapNotNull { id -> scoring.serverOf(id)?.let { id to it } }.toMap()
+
         override fun gamePlaces() = scoring.gamePlaces()
 
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
@@ -411,6 +414,8 @@ class SwingPointsPanel internal constructor(
         override fun setNote(pointId: String, text: String) {
             detectLab?.setNote(pointId, text)
         }
+
+        override fun setGameAccepted(pointIds: Collection<String>, accepted: Boolean) = dispatcher.setGameAccepted(pointIds, accepted)
 
         override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
             scoring.setPoints(dispatcher.getCompletedPoints())
@@ -618,7 +623,7 @@ class SwingPointsPanel internal constructor(
                 label = point.label,
                 flags = emptySet(),
                 favorite = point.favorite,
-                autoNote = point.auto?.takeIf { detect != null && !it.checked }?.let { org.litvin.ui.tabs.points.detect.DetectTexts.rowNote(it, detectRough) },
+                autoNote = point.auto?.takeIf { detect != null && !it.reviewed }?.let { org.litvin.ui.tabs.points.detect.DetectTexts.rowNote(it, detectRough) },
                 autoWeak = point.auto?.isWeak(detectRough) == true,
                 replays = point.replays.mapIndexed { index, replay ->
                     ReplayRowDto(
@@ -1657,7 +1662,7 @@ class SwingPointsPanel internal constructor(
      * the window is open, it uses the video, and this player shows a note.
      */
     /** The count of the points of a detection that are not reviewed yet ([org.litvin.points.AutoMarkV1.checked]). */
-    private fun notReviewed(points: List<PointV1>) = points.count { it.auto?.checked == false }
+    private fun notReviewed(points: List<PointV1>) = points.count { it.auto?.reviewed == false }
 
     /**
      * The dialog for a detection review that is not complete (the author, 2026-12-18): "Go to review" opens the review,
@@ -1675,7 +1680,7 @@ class SwingPointsPanel internal constructor(
         when (reviewIncompleteAsk.ask(this, open, points.size)) {
             org.litvin.ui.commons.ReviewIncompleteChoice.REVIEW -> goToReview()
             org.litvin.ui.commons.ReviewIncompleteChoice.ACCEPT -> {
-                dispatcher.markChecked(points.filter { it.auto?.checked == false }.map { it.id })
+                dispatcher.markChecked(points.filter { it.auto?.reviewed == false }.map { it.id })
                 saveNow()
             }
             org.litvin.ui.commons.ReviewIncompleteChoice.DISMISS -> Unit

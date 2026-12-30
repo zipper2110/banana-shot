@@ -3,6 +3,7 @@ package org.litvin.ui.tabs.points.detect
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.i18n.tr
+import org.litvin.points.PointV1
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
 import java.awt.Color
@@ -80,6 +81,33 @@ internal object ReviewGameGroups {
         before ?: return emptySet()
         val was = before.groups.associate { it.key to it.fits }
         return now.groups.filter { it.fits && was[it.key] == false }.map { it.key }.toSet()
+    }
+
+    // ---- The mark "accepted with its game" ------------------------------------------------------------
+
+    /**
+     * The ids of the open automatic clips of the games that fit in [layout], or of the game [only]: the clips that
+     * "Accept all points of this game" and the end of the review mark ([org.litvin.points.AutoMarkV1.gameAccepted]).
+     */
+    fun toAccept(layout: Layout, points: List<PointV1>, only: Group? = null): Set<String> =
+        points.filter { point ->
+            val mark = point.auto ?: return@filter false
+            val group = layout.groupOf(point.id) ?: return@filter false
+            !mark.checked && !mark.gameAccepted && group.fits && (only == null || group.key == only.key)
+        }.map { it.id }.toSet()
+
+    /**
+     * The manager (2026-12-30): the ids of the clips that lose the mark, because their game fitted in [before] and does
+     * not fit [now] any more (a change of a winner, a server or a point). Else the review skips a game that needs a look.
+     * A game that did not fit before keeps its marks: a change in the Points tab after the end of the review does not
+     * open the review again.
+     */
+    fun toUnaccept(before: Layout?, now: Layout, points: List<PointV1>): Set<String> {
+        before ?: return emptySet()
+        return points.filter { point ->
+            val mark = point.auto ?: return@filter false
+            mark.gameAccepted && !mark.checked && before.groupOf(point.id)?.fits == true && now.groupOf(point.id)?.fits != true
+        }.map { it.id }.toSet()
     }
 
     // ---- The message of a game to check ---------------------------------------------------------------

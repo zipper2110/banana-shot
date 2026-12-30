@@ -62,6 +62,15 @@ internal interface ReviewPoints {
     /** A197 item 19: the server (1 or 2) of the clip in the project score, or null when the score has no server. */
     fun serverOf(pointId: String): Int? = null
 
+    /**
+     * Sets the mark "accepted with its game" of the clips [pointIds] that the user did not check
+     * ([org.litvin.points.AutoMarkV1.gameAccepted]). Returns the ids of the changed clips.
+     */
+    fun setGameAccepted(pointIds: Collection<String>, accepted: Boolean): Set<String> = emptySet()
+
+    /** The server marks of the project score: the server (1 or 2) of each clip with a mark, by clip id. */
+    fun serverMarks(): Map<String, Int> = emptyMap()
+
     /** The manager (2026-12-18): true when the project score has a server mark (the user said who serves at a point). */
     fun hasServerMark(): Boolean = false
 

@@ -12,6 +12,7 @@ import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.ResultFormat
 import org.litvin.i18n.tr
 import org.litvin.points.PointV1
+import org.litvin.points.reviewed
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
@@ -100,7 +101,7 @@ internal object FocusPages {
      * review in progress ("12 of 38", "points reviewed", and the bar), or not reviewed ("38", "points, not reviewed yet").
      */
     fun earlierCount(auto: List<PointV1>): ClipsCount {
-        val reviewed = auto.count { it.auto?.checked == true }
+        val reviewed = auto.count { it.auto?.reviewed == true }
         return when (reviewed) {
             auto.size -> ClipsCount(auto.size.toString(), FocusTexts.clipsAll(auto.size))
             0 -> ClipsCount(auto.size.toString(), FocusTexts.clipsNone(auto.size))
@@ -111,7 +112,7 @@ internal object FocusPages {
     /** The line under the title of step 0: what the run did, or how far the review is. */
     fun earlierLede(run: EarlierRun, auto: List<PointV1>): String {
         val stage = run.openStage?.let(DetectTexts::stage)
-        val reviewed = auto.count { it.auto?.checked == true }
+        val reviewed = auto.count { it.auto?.reviewed == true }
         return when {
             run.finished && !run.imported -> run.rallies?.let { tr("detect.focus.earlier.notAddedCount", "rallies" to WizardTexts.rallies(it)) }
                 ?: tr("detect.focus.earlier.notAdded")

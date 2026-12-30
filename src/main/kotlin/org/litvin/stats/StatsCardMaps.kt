@@ -6,6 +6,7 @@ import org.litvin.export.scoreboard.ScenePoint
 import org.litvin.export.scoreboard.TextAnchor
 import org.litvin.i18n.tr
 import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.Ratio
 import org.litvin.i18n.DisplayFormats
 import kotlin.math.PI
 import kotlin.math.cos
@@ -16,6 +17,7 @@ import kotlin.math.sin
 /** A map of the Stats tab that the video card can show on a page of its own. [key] is its key in [StatsSettingsV1.videoMaps]. */
 enum class CardMap(val key: String) {
     SERVE("serve_direction"),
+    SERVE_PLACE("serve_placement"),
     BOUNCES("bounces"),
     POSITIONS("positions"),
     ;
@@ -23,6 +25,7 @@ enum class CardMap(val key: String) {
     val title: String
         get() = when (this) {
             SERVE -> tr("stats.map.serve.title")
+            SERVE_PLACE -> tr("stats.map.servePlace.title")
             BOUNCES -> tr("stats.map.bounces.title")
             POSITIONS -> tr("stats.map.positions.title")
         }
@@ -93,6 +96,16 @@ internal object StatsCardMaps {
             val enough = count >= minimum
             when (page.map) {
                 CardMap.SERVE -> items += serveBox(page.directions[player], x, courtsTop, columnWidth, color, palette.muted, enough)
+                CardMap.SERVE_PLACE -> items += court(x, courtsTop, columnWidth, height, baselineTop = true, zones = true) { scale, toX, toY ->
+                    if (!enough) return@court emptyList()
+                    page.maps.serves[player].dots.flatMap { d ->
+                        val r = BOUNCE_RADIUS * scale
+                        val cx = toX(d.x)
+                        val cy = toY(Court.HALF - d.fromNet)
+                        if (!d.fault) listOf(circle(cx, cy, r + 2, DOT_EDGE, 0.5), circle(cx, cy, r, color, 0.9))
+                        else listOf(ring(cx, cy, r, (0.07 * scale).coerceAtLeast(3.0), palette.error))
+                    }
+                }
                 CardMap.BOUNCES -> items += court(x, courtsTop, columnWidth, height, baselineTop = true) { scale, toX, toY ->
                     if (!enough) return@court emptyList()
                     page.maps.bounces[player].bounces.flatMap { b ->
@@ -121,18 +134,28 @@ internal object StatsCardMaps {
 
     private fun counts(page: CardMapPage, player: Int): Pair<Int, Int> = when (page.map) {
         CardMap.SERVE -> page.directions[player].total to 1
+        CardMap.SERVE_PLACE -> page.maps.serves[player].total to 1
         CardMap.BOUNCES -> page.maps.bounces[player].inCount to 1
         CardMap.POSITIONS -> page.maps.places[player].points to 1
     }
 
     private fun tooFew(page: CardMapPage, count: Int, minimum: Int): String = when (page.map) {
         CardMap.SERVE -> tr("stats.map.serve.none")
+        CardMap.SERVE_PLACE -> tr("stats.map.servePlace.none")
         CardMap.BOUNCES -> tr("stats.map.bounces.none")
         CardMap.POSITIONS -> tr("stats.map.positions.none")
     }
 
     private fun caption(page: CardMapPage, player: Int): Pair<String, String> = when (page.map) {
         CardMap.SERVE -> tr("stats.map.serve.caption", "count" to page.directions[player].total) to ""
+        CardMap.SERVE_PLACE -> page.maps.serves[player].let { s ->
+            // The shares of all found serves: in, net and out, then the faults of a kind that is not known
+            fun share(count: Int) = DisplayFormats.percent(Ratio(count, s.total).percent ?: 0)
+            listOf(
+                tr("stats.map.servePlace.captionIn", "percent" to share(s.inCount)),
+                tr("stats.map.servePlace.caption", "net" to share(s.net), "out" to share(s.out)),
+            ).joinToString(" · ") to tr("stats.map.servePlace.captionUnknown", "percent" to share(s.unknown))
+        }
         CardMap.BOUNCES -> page.maps.bounces[player].let { b ->
             tr("stats.map.bounces.captionDeep", "percent" to DisplayFormats.percent(b.deep.percent ?: 0)) to tr(
                 "stats.map.bounces.caption",
@@ -158,6 +181,8 @@ internal object StatsCardMaps {
         width: Double,
         height: Double,
         baselineTop: Boolean,
+        /** The dashed lines of wide, body and T in the service boxes, in place of the line 3 m from the baseline. */
+        zones: Boolean = false,
         dots: (Double, (Double) -> Double, (Double) -> Double) -> List<SceneItem>,
     ): List<SceneItem> {
         val scale = min(width / AREA_WIDTH, height / AREA_LENGTH)
@@ -184,7 +209,28 @@ internal object StatsCardMaps {
         line(Court.SINGLES_LEFT, service, Court.SINGLES_RIGHT, service)
         line(Court.WIDTH / 2, service, Court.WIDTH / 2, Court.HALF)
         line(Court.WIDTH / 2, 0.0, Court.WIDTH / 2, CENTER_MARK)
-        if (baselineTop) {
+        fun dashed(x1: Double, b1: Double, x2: Double, b2: Double) {
+            val length = kotlin.math.hypot(x2 - x1, b2 - b1)
+            var m = 0.0
+            while (m < length) {
+                val end = min(m + DASH, length)
+                val f1 = m / length
+                val f2 = end / length
+                items += SceneItem.Polyline(
+                    listOf(
+                        ScenePoint(toX(x1 + (x2 - x1) * f1), toY(b1 + (b2 - b1) * f1)),
+                        ScenePoint(toX(x1 + (x2 - x1) * f2), toY(b1 + (b2 - b1) * f2)),
+                    ),
+                    line, WHITE, opacity = 0.55,
+                )
+                m += DASH + DASH_GAP
+            }
+        }
+        if (zones) {
+            for (offset in listOf(-ServePlaces.BODY_LIMIT, -ServePlaces.T_LIMIT, ServePlaces.T_LIMIT, ServePlaces.BODY_LIMIT)) {
+                dashed(ServePlaces.CENTER + offset, service, ServePlaces.CENTER + offset, Court.HALF)
+            }
+        } else if (baselineTop) {
             // The dashed line 3 m from the baseline
             var m = 0.0
             while (m < Court.WIDTH) {

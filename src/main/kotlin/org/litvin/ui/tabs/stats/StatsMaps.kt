@@ -36,8 +36,8 @@ import kotlin.math.roundToInt
 internal enum class MapKind(val componentName: String, val card: CardMap?) {
     SERVE("stats-map-serve", CardMap.SERVE),
 
-    /** Each serve as a dot in the service boxes (the user: "can we also have serve map?"). Not on the card yet. */
-    SERVE_PLACE("stats-map-serve-place", null),
+    /** Each serve as a dot in the service boxes (the user: "can we also have serve map?"). */
+    SERVE_PLACE("stats-map-serve-place", CardMap.SERVE_PLACE),
     BOUNCES("stats-map-bounces", CardMap.BOUNCES),
     POSITIONS("stats-map-positions", CardMap.POSITIONS),
 }

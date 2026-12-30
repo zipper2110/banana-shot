@@ -8,9 +8,10 @@ file: the shirt colors stay out (chain.evidence colors=False), and the player at
 result.
 
 The rule (the user, 2026-12-30; S5, advanced-engine-note.md part 18): a shot counts only when its hit is inside the
-bounds of the point. The rally end model selects the last shot in the window of the row, with the later of the
-detected end and the new end; a hit after the new end goes with all its data. The bounce (or net, or out) of the last
-shot counts up to the time cut of the rules (2.5 s) after the end (chain.cut_point).
+bounds of the point. A hit after the new end goes with all its data; the bounce (or net, or out) of the last shot
+counts up to the time cut of the rules (2.5 s) after the end (chain.cut_point). A later end (judge()): when the point
+was over at the detected end (over()), the result of the detected end stays; else the rally end model selects the last
+shot again with the new end.
 
 Usage:
   python one_clip.py --work <folder> --result <result.json> --index <i> --start <s> --end <s> [--pad-before <s>]
@@ -41,6 +42,53 @@ def setup(work):
     return cfg
 
 
+def over(ev, t_last):
+    """S5 (part 18, "The point was over"): True if the last shot of the chain evidence ev ended the point: its end is
+    the net, out or the own side, the ball stopped at the net before t_last, or it has 2 bounces or more."""
+    import chain
+    li = ev.get("last")
+    if li is None:
+        return False
+    sh = ev["shots"][li]
+    return chain.sc.shot_end(sh)[0] in ("net", "out", "own") or chain.sc.net_stop(sh, t_last) or len(sh["bounces"]) >= 2
+
+
+def evidence(row, a, t_model, t_from, t_to, prob, full, serves):
+    """chain.evidence of the row with start a (s) and end t_model for the rally end model, cut to t_from..t_to, and the
+    shot chain evidence of its rally with the time of its last flights (pt end + time cut), or None."""
+    import chain, given_rows
+    got = []
+    ev0 = chain.sc.evidence
+
+    def keep(pt, nets, t_cut, p=None, *args, **kw):
+        ev = ev0(pt, nets, t_cut, p, *args, **kw)
+        if p is not None:                             # the chain of the rally (not of a fault before it)
+            got.append((ev, pt["end"] + t_cut))
+        return ev
+    chain.sc.evidence = keep
+    try:
+        seg = [given_rows.seg(dict(row, start=a, end=t_model), prob)]
+        r = chain.evidence(MID, seg, full, serves, prob=prob, given=[given_rows.serve(row)], colors=False,
+                           cut=[(t_from, t_to)])[0]
+    finally:
+        chain.sc.evidence = ev0
+    return r, (got[-1] if got else None)
+
+
+def judge(row, a, t_from, end, prob, full, serves):
+    """The chain result (chain.evidence) of the row for the bounds t_from..end (s); a: the start of the rally of the
+    chain. An end that is not later than the end of the row cuts the point (S5 rule 1 to 3). A later end (S5, part
+    18): judge with the end of the row first; when the point was over there, that result stays, and no added hit
+    counts. Else the rally end model selects the last shot with the new end."""
+    t_row = row["end"]
+    if end <= t_row + SAME_S:
+        return evidence(row, a, t_row, t_from, end, prob, full, serves)[0]
+    r, ev = evidence(row, a, t_row, t_from, t_row, prob, full, serves)
+    if ev is not None and over(*ev):
+        return r
+    return evidence(row, a, end, t_from, end, prob, full, serves)[0]
+
+
 def clip(work, result, index, start, end, pad_before=0.0):
     """The new values of the row index of result (a dict of result.json) for the bounds start to end (s) of the point."""
     import detect, lab, chain, given_rows, confidence
@@ -51,14 +99,11 @@ def clip(work, result, index, start, end, pad_before=0.0):
     full = json.load(open(os.path.join(work, "fullflights_s0.35.json")))
     rng = detect.match_range(cfg.get("range"), n)
     _, serves = chain.segments(prob, full, cfg) if rng is None else chain.segments(prob, full, cfg, *rng)
-    # The rally of the chain: the row of the detection (a later start and a later end move it; S5 rule 4), with the
-    # rally end model of the run
+    # The rally of the chain: the row of the detection (a later start moves it), with the rally end model of the run.
     # A start that is not later than the start of the import (the row start minus the pad) cuts nothing at the start.
     later = start + pad_before > row["start"] + SAME_S
     a = min(start + pad_before, end) if later else row["start"]
-    seg = [given_rows.seg(dict(row, start=a, end=max(row["end"], end)), prob)]
-    r = chain.evidence(MID, seg, full, serves, prob=prob, given=[given_rows.serve(row)], colors=False,
-                       cut=[(start if later else float("-inf"), end)])[0]
+    r = judge(row, a, start if later else float("-inf"), end, prob, full, serves)
     pp = r["pBall"]
     p1_near = row.get("p1Near")
     near_wins = None if abs(pp - 0.5) < 0.02 else bool(pp > 0.5)

@@ -4,6 +4,7 @@ import inspect
 import unittest
 from unittest import mock
 import chain
+import one_clip
 
 
 def fl(t0, t1, bounce=None):
@@ -47,6 +48,41 @@ class CutPoint(unittest.TestCase):
         pt, _ = chain.cut_point(w, [], float("-inf"), 15.0, 8.0)
         self.assertEqual(pt["flights"], w["flights"])
         self.assertEqual(pt["end"], 15.0)
+
+
+class LaterEnd(unittest.TestCase):
+    """S5 (part 18, "The point was over"): a later end judges with the end of the row first."""
+    row = {"start": 10.0, "end": 15.0}
+
+    def calls(self, over):
+        seen = []
+
+        def ev(row, a, t_model, t_from, t_to, *rest):
+            seen.append((t_model, t_to))
+            return {"pBall": t_model}, ({"last": 0}, 17.5)
+        with mock.patch.object(one_clip, "evidence", ev), mock.patch.object(one_clip, "over", lambda e, t: over):
+            r = one_clip.judge(self.row, 10.0, float("-inf"), 17.0, None, None, None)
+        return r["pBall"], seen
+
+    def test_a_point_that_was_over_keeps_the_result_of_the_row_end(self):
+        self.assertEqual(self.calls(True), (15.0, [(15.0, 15.0)]))
+
+    def test_a_point_that_was_not_over_runs_the_end_model_with_the_new_end(self):
+        self.assertEqual(self.calls(False), (17.0, [(15.0, 15.0), (17.0, 17.0)]))
+
+    def test_an_earlier_end_keeps_the_row_end_for_the_end_model(self):
+        with mock.patch.object(one_clip, "evidence", lambda row, a, tm, tf, tt, *r: ({"m": (tm, tt)}, None)):
+            self.assertEqual(one_clip.judge(self.row, 10.0, float("-inf"), 13.0, None, None, None)["m"], (15.0, 13.0))
+
+    def test_over(self):
+        def shot(end="bounce", bounces=1):
+            return {"last": 0, "shots": [{"end": end, "bounces": [None] * bounces, "net": None}]}
+        with mock.patch.object(chain.sc, "shot_end", lambda sh: (sh["end"],)), \
+                mock.patch.object(chain.sc, "net_stop", lambda sh, t: False):
+            self.assertTrue(one_clip.over(shot("out"), 17.5))
+            self.assertTrue(one_clip.over(shot(bounces=2), 17.5))
+            self.assertFalse(one_clip.over(shot(), 17.5))
+            self.assertFalse(one_clip.over({"last": None, "shots": []}, 17.5))
 
 
 class Defaults(unittest.TestCase):

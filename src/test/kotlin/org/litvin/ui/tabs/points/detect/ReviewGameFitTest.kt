@@ -126,6 +126,55 @@ class ReviewGameFitTest {
     }
 
     @Test
+    fun `the last game must not end before its last point`() {
+        // 0:3, then a point with no winner: with player 2 the game ends there, and player 2 serves 4 more points.
+        val none = check(match("1111", "222-1122")).games[1]
+        assertEquals(State.CHECK to Reason.WINNER, none.state to none.reason)
+        assertEquals(listOf(Change("g2p4", 1)), none.changes)
+        assertEquals("g2p4" to 1, none.pointId to none.newWinner)
+        assertEquals(listOf("g2p4") to listOf("g2p4"), none.suspects to none.probable)
+        assertTrue(none.open)
+        assertNull(none.gameWinner)
+        assertNull(none.scoreEndId)
+
+        // The winners end the game at point 4, and there is a point 5. Point 5 cannot repair it.
+        val early = check(match("1111", "22221").change("g2p2") { it.copy(p1Wins = 0.4) }).games[1]
+        assertEquals("g2p4", early.scoreEndId)
+        assertEquals(listOf("g2p2", "g2p1", "g2p3", "g2p4"), early.changes.map { it.pointId })
+        assertEquals(false to null, early.lastPointFirst to early.gameWinner)
+        // The user decided the last point: it still does not give the game winner.
+        assertNull(check(match("1111", "22221").change("g2p5") { it.copy(decided = true) }).games[1].gameWinner)
+    }
+
+    @Test
+    fun `the last game never fits, and it is not checked when nothing breaks it`() {
+        listOf("1", "22", "2222", "2212", "221122", "2211212").forEach { last ->
+            val result = check(match("1111", last))
+            assertEquals(State.NOT_CHECKED to Reason.OPEN, result.games[1].let { it.state to it.reason }, last)
+            assertEquals(0.9, result.sureness.getValue("g2p1"), 1e-9)
+        }
+        // The score says nothing about this point: both players can win it.
+        val either = check(match("1111", "22-1")).games[1]
+        assertEquals(State.CHECK, either.state)
+        assertEquals(emptyList(), either.changes)
+        assertNull(either.newWinner)
+        assertEquals(listOf("g2p3") to listOf("g2p3"), either.suspects to either.probable)
+        // The user decided all points.
+        assertEquals(Reason.USER, check(match("1111", "22221").map { it.copy(decided = true) }).games[1].reason)
+    }
+
+    @Test
+    fun `with a doubt about its start the last game is not checked`() {
+        val reason = { points: List<Point> -> check(points).games.last().let { it.state to it.reason } }
+        val open = State.NOT_CHECKED to Reason.OPEN
+        assertEquals(open, reason(match("22221")))
+        assertEquals(open, reason(match("1111", "22", "11112")))
+        assertEquals(open, reason(match("1111", "22221").change("g1p4") { it.copy(detectedServer = null) }))
+        assertEquals(open, reason(match("1111", "22221").change("g2p3") { it.copy(side = ServeSide.AD) }))
+        assertEquals(State.CHECK to Reason.WINNER, reason(match("1111", "22221")))
+    }
+
+    @Test
     fun `a winner of the user is no suspect, and a point of the user with no winner is one`() {
         val user = match("1112", "1").change("g1p4") { it.copy(decided = true) }
         assertTrue("g1p4" !in check(user).games[0].suspects)

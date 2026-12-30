@@ -11,17 +11,21 @@ review.json: {"<point>": {"verdict": "good" | "wrong object" | "still lost" | "n
 With no after.json (or no overlay-after.json) the old data is also the new data: a test of the page.
 
 Usage:
-  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 960]
-  python ball_round_page.py page <round> [--points 7,10,43] [--min 0.02]
-  python ball_round_page.py serve <round> [--port 8794]
+  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 960] [--budget 290]
+  python ball_round_page.py page <round> [--project <app project folder>] [--points 7,10,43] [--min 0.02]
+  python ball_round_page.py serve <round> [--port 8794] [--no-browser]
+--pics can hold each n-th picture only (for example each 4th): the clip then has 60/n pictures in each second.
+--budget: the clip step starts no new point when the estimated end is after this many seconds.
+--project: the app project of the match (edl.json, score.json, read only): the player names, near player and winner.
+The page has a short list (the worse points, the 8 largest gains and 4 random points) and a switch to all points.
+serve takes the next port when the port is in use, and opens the page in the browser.
 clips makes the clips of the points (0.4 s before the serve hit to 0.4 s after the end) from the pictures that are on
 the disk already (--pics: <dir>/<point>/<frame index>.jpg), or it decodes only these pieces of the video (--video).
 Run it with the heavy lock. With no --points, the changed points (by --min of coverage, or a changed path) get a clip.
 Picture k of a clip shows at k/60 s of the clip, and its video time is times[k] (pts.npy), also for a video with a
 changing picture rate.
 """
-import argparse, datetime, http.server, json, os, re, shutil, subprocess, sys
-import numpy as np
+import argparse, datetime, http.server, json, os, random, re, shutil, subprocess, sys, time, webbrowser
 
 PAD_S = 0.4
 MIN_FREE_GB = 10.0
@@ -61,19 +65,31 @@ def changed(before, after, least):
     return sorted([r for r in rows if r[1] < 0], key=lambda r: r[1]) + sorted([r for r in rows if r[1] >= 0], key=lambda r: -r[1])
 
 
+def short_list(order_rows):
+    """The points for a quick look: all worse points, the 8 largest gains, 4 random points of the rest (always the same)."""
+    worse = [r[0] for r in order_rows if r[1] < 0]
+    gains = [r[0] for r in order_rows if r[1] >= 0][:8]
+    rest = sorted(r[0] for r in order_rows if r[0] not in worse and r[0] not in gains)
+    return worse + gains + sorted(random.Random(1).sample(rest, min(4, len(rest))))
+
+
 def pick_points(rd, given, least):
     f = files(rd)
     if given:
         return [int(x) for x in given.split(",")]
-    return [r[0] for r in changed(load(f["before"]), load(f["after"]), least)]
+    rows = changed(load(f["before"]), load(f["after"]), least)
+    first = short_list(rows)
+    return first + [r[0] for r in rows if r[0] not in first]
 
 
 # ---- Clips ---------------------------------------------------------------------------------------------------------
 
-def cut_clips(rd, video, pics, pts_file, points, width):
+def cut_clips(rd, video, pics, pts_file, points, width, budget):
+    import numpy as np
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import platform_cfg
     pts = np.load(pts_file)
+    t_start, done_pics, done_s = time.time(), 0, 0.0
     rows = {r["point"]: r for r in load(files(rd)["before"])}
     out = os.path.join(rd, "clips")
     os.makedirs(out, exist_ok=True)
@@ -83,28 +99,44 @@ def cut_clips(rd, video, pics, pts_file, points, width):
             sys.exit(f"stop: only {free:.1f} GB free on the disk of {out}")
         r = rows[n]
         i0, i1 = np.searchsorted(pts, r["start"] - PAD_S), np.searchsorted(pts, r["end"] + PAD_S)
+        fps, idx = 60, list(range(i0, i1))
         mp4, info = os.path.join(out, f"p{n}.mp4"), os.path.join(out, f"p{n}.json")
         if os.path.exists(mp4) and os.path.exists(info):
             print(f"point {n}: done before", flush=True)
             continue
         if pics:
             folder = os.path.join(pics, str(n))
+            if not os.path.isdir(folder):
+                print(f"point {n}: no pictures in {folder}", flush=True)
+                continue
             have = sorted(int(f[:-4]) for f in os.listdir(folder) if f.endswith(".jpg"))
-            i0, i1 = have[0], have[-1] + 1
-            if len(have) != i1 - i0:
-                sys.exit(f"point {n}: {i1 - i0 - len(have)} pictures are missing in {folder}")
-            src = ["-framerate", "60", "-start_number", str(i0), "-i", os.path.join(folder, "%06d.jpg")]
+            k = have[1] - have[0] if len(have) > 1 else 1
+            if have != list(range(have[0], have[-1] + 1, k)) or 60 % k:
+                sys.exit(f"point {n}: the pictures in {folder} are not each {k}-th picture")
+            fps, idx = 60 // k, have
+            # The pictures as one list, so that a step of k in the file numbers is no problem
+            lst = os.path.join(out, f"p{n}.txt")
+            open(lst, "w").write("".join(f"file '{os.path.join(folder, '%06d.jpg' % i).replace(os.sep, '/')}'\nduration {1 / fps:.6f}\n" for i in have))
+            src = ["-f", "concat", "-safe", "0", "-i", lst]
         else:
+            if done_s and time.time() - t_start + (i1 - i0) * done_s / done_pics > budget:
+                print(f"stop before point {n}: the time budget of {budget} s is used", flush=True)
+                break
             # -ss half a picture before the first picture: ffmpeg gives the first picture at or after it
             src = ["-hwaccel", "cuda", "-ss", "%.4f" % (pts[i0] - .008), "-i", video]
         # Each picture once, at k/60 s. A key picture each 10 pictures, so that a step back in the page is fast.
-        subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-y", *src, "-frames:v", str(i1 - i0), "-an",
-                        "-vf", f"setpts=N/60/TB,scale={width}:-2", "-r", "60", "-fps_mode", "cfr",
+        t0 = time.time()
+        subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-y", *src, "-frames:v", str(len(idx)), "-an",
+                        "-vf", f"setpts=N/{fps}/TB,scale={width}:-2", "-r", str(fps), "-fps_mode", "cfr",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "10", "-pix_fmt", "yuv420p",
                         "-movflags", "+faststart", mp4], check=True)
         # The json last: a clip with its json is complete, so that a stopped run can continue
-        json.dump({"point": n, "fps": 60, "times": [round(float(t), 4) for t in pts[i0:i1]]}, open(info, "w"))
-        print(f"point {n}: {i1 - i0} pictures, {os.path.getsize(mp4) / 1e6:.1f} MB", flush=True)
+        json.dump({"point": n, "fps": fps, "times": [round(float(pts[i]), 4) for i in idx]}, open(info, "w"))
+        if pics:
+            os.remove(lst)
+        else:
+            done_pics, done_s = done_pics + len(idx), done_s + time.time() - t0
+        print(f"point {n}: {len(idx)} pictures at {fps} a second, {os.path.getsize(mp4) / 1e6:.1f} MB, {time.time() - t0:.1f} s", flush=True)
 
 
 # ---- Page ----------------------------------------------------------------------------------------------------------
@@ -118,29 +150,61 @@ def overlay_part(o, a, z):
     return {"pred": sorted(pred), "events": ev}
 
 
-def point_data(n, b, a, ob, oa, repairs, rd):
+PLAIN = [("WORSE: ", "Worse: "), ("Closer look at the far half: ", "The closer look at the far half found "),
+         ("mostly: no find", "mostly the app did not find the ball"), ("mostly: no flight curve", "mostly the app found the ball, but made no flight of it"),
+         ("mostly: found but not joined to the path", "mostly the app found the ball, but did not join it to the path"),
+         ("mostly: other path", "mostly the app followed a different object"), ("Wrong place found in the check: ", "A wrong place in the check: ")]
+
+
+def plain(s):
+    for a, b in PLAIN:
+        s = s.replace(a, b)
+    return s
+
+
+def app_points(project):
+    """{point number of the app: {near, far, winner}} from the app project (read only)."""
+    if not project:
+        return {}, None
+    pts = sorted(load(os.path.join(project, "edl.json"))["points"], key=lambda p: p["startMs"])
+    sc = load(os.path.join(project, "score.json"), {})
+    names = {1: sc.get("player1Name") or "Player 1", 2: sc.get("player2Name") or "Player 2"}
+    out = {}
+    for i, p in enumerate(pts, 1):
+        near = (p.get("auto") or {}).get("nearPlayer")
+        won = (sc.get("outcomes") or {}).get(p["id"])
+        out[i] = {"near": names.get(near), "far": names.get(3 - near) if near else None, "winner": names.get({"P1": 1, "P2": 2}.get(won)),
+                  "startMs": p["startMs"], "endMs": p["endMs"]}
+    return out, names
+
+
+def point_data(n, b, a, ob, oa, repairs, rd, app):
     times = (load(os.path.join(rd, "clips", f"p{n}.json")) or {}).get("times")
     lo, hi = (times[0], times[-1]) if times else (b["start"] - PAD_S, b["end"] + PAD_S)
     # S5: the seen ball is "seen" of the coverage rows; in a round a seen place can have no flight
     side = lambda r, o: dict(overlay_part(o, lo, hi), seen=[s for s in r["seen"] if lo <= s[0] <= hi], flight=r["flight"], longest=r["longest"],
-                             gaps=[[g["t0"], g["t1"]] for g in r["gaps"]], tracked=[s[0] for s in r["seen"]])
+                             gaps=[[g["t0"], g["t1"]] for g in r["gaps"]], tracked=[s[0] for s in r["seen"]],
+                             play=r.get("play") or [[r["start"], r["end"]]], missing=r.get("missing"))
     fps = (load(os.path.join(rd, "clips", f"p{n}.json")) or {}).get("fps", 60)
     return {"point": n, "start": b["start"], "end": b["end"], "clip": f"clips/p{n}.mp4" if times else None, "times": times, "fps": fps,
-            "repair": repairs.get(str(n), ""), "old": side(b, ob), "new": side(a, oa)}
+            "repair": plain(repairs.get(str(n), "")), "app": app.get(n), "old": side(b, ob), "new": side(a, oa)}
 
 
-def make_page(rd, points, least):
+def make_page(rd, points, least, project):
+    import numpy as np
     f = files(rd)
+    app, names = app_points(project)
     before, after = load(f["before"]), load(f["after"])
     ob, oa = load(f["overlayBefore"]), load(f["overlayAfter"])
     repairs = load(os.path.join(rd, "repairs.json"), {})
-    order = [r[0] for r in changed(before, after, least)]
+    rows = changed(before, after, least)
+    order, short = [r[0] for r in rows], short_list(rows)
     if points:
         order = [p for p in order if p in points] + [p for p in points if p not in order]
     bb, aa = {r["point"]: r for r in before}, {r["point"]: r for r in after}
-    data = [point_data(n, bb[n], aa[n], ob, oa, repairs, rd) for n in order]
+    data = [dict(point_data(n, bb[n], aa[n], ob, oa, repairs, rd, app), short=short.index(n) if n in short else None) for n in order]
     same = f["after"] == f["before"] and f["overlayAfter"] == f["overlayBefore"]
-    head = {"round": os.path.basename(os.path.normpath(rd)), "same": same, "points": len(before),
+    head = {"round": os.path.basename(os.path.normpath(rd)), "same": same, "points": len(before), "players": names,
             "meanBefore": float(np.mean([r["flight"] for r in before])), "meanAfter": float(np.mean([r["flight"] for r in after]))}
     html = PAGE.replace("/*DATA*/null", json.dumps({"head": head, "points": data}, separators=(",", ":")))
     open(os.path.join(rd, "index.html"), "w", encoding="utf-8").write(html)
@@ -149,7 +213,7 @@ def make_page(rd, points, least):
 
 # ---- Server: the page and review.json ------------------------------------------------------------------------------
 
-def serve(rd, port):
+def serve(rd, port, browser=True):
     path = os.path.join(rd, "review.json")
 
     class H(http.server.SimpleHTTPRequestHandler):
@@ -184,8 +248,26 @@ def serve(rd, port):
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
             self.wfile.write(b'{"ok":true}')
 
-    print(f"http://localhost:{port}/  (review: {path})", flush=True)
-    http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+    if not os.path.exists(os.path.join(rd, "index.html")):
+        sys.exit(f"No page in {rd}. Make it first: python ball_round_page.py page {rd}")
+    srv = None
+    for p in range(port, port + 20):
+        try:
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", p), H)
+            break
+        except OSError:
+            print(f"Port {p} is in use. I try port {p + 1}.", flush=True)
+    if srv is None:
+        sys.exit(f"Ports {port} to {port + 19} are all in use.")
+    url = f"http://localhost:{srv.server_address[1]}/"
+    print(f"The review page is open at {url}", flush=True)
+    print(f"Your answers go to {path}. Close this window (or press Ctrl+C) to stop the page.", flush=True)
+    if browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
 PAGE = r"""<!DOCTYPE html>
@@ -194,7 +276,7 @@ PAGE = r"""<!DOCTYPE html>
 :root{--bg:#15171a;--panel:#1e2125;--line:#30343a;--fg:#e8eaed;--fg2:#a6abb3;--lime:#cde84a;--old:#ff9d4a;--new:#4ad8ff;--seen:#ffffff;--bad:#ff6b6b;--good:#6bdc8b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif;display:flex;height:100vh}
 #list{width:300px;overflow:auto;border-right:1px solid var(--line);flex:none}
-#list .head{padding:12px;color:var(--fg2);font-size:12.5px;border-bottom:1px solid var(--line)}
+#list .head{padding:12px;color:var(--fg2);font-size:12.5px;border-bottom:1px solid var(--line)}#list .head button{margin-top:8px;width:100%}
 .item{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}.item:hover{background:var(--panel)}
 .item.sel{background:#2a2f1a;border-left:3px solid var(--lime)}.item .n{font-weight:600}.item .d{color:var(--fg2);font-size:12.5px;margin-top:2px}
 .worse{color:var(--bad)}.better{color:var(--good)}.tag{float:right;font-size:11.5px;padding:1px 6px;border-radius:8px;background:var(--line)}
@@ -212,58 +294,74 @@ button.on{border-color:var(--lime);color:var(--lime)}kbd{font-size:11px;color:va
 #verdict{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
 #verdict textarea{flex:1;min-width:260px;height:52px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}
 #saved{color:var(--fg2);font-size:12.5px;align-self:center}
+#help{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:12.5px;color:var(--fg2);line-height:1.5}#help b{color:var(--fg)}
 .note{color:var(--fg2);font-size:12.5px}
 </style></head><body>
 <div id="list"></div>
 <div id="main">
+ <div id="help"><b>Marks:</b> &#9679; white dot = the ball that the app sees &middot; &#9675; ring = where the app expects the ball (it does not count)
+  &middot; <span style="color:#ffd84a">&#9650;</span> hit &middot; <span style="color:#7dff7d">&#10006;</span> bounce.
+  <b>Bar:</b> color = the app sees the ball, dark = the app does not see it while the ball is in play, lime strip = ball in play, no fill = not in play.
+  <b>Keys:</b> Space play &middot; &larr; &rarr; one picture &middot; S slow &middot; G next gap &middot; N / P next or previous point &middot;
+  Q good &middot; W wrong object &middot; E still lost &middot; R no ball to see. Each answer and comment saves at once.</div>
  <div><div id="title"></div><div id="sub"></div></div>
  <div id="ctl">
-  <button id="vOld">Old<kbd>1</kbd></button><button id="vNew">New<kbd>2</kbd></button><button id="vBoth">Side by side<kbd>3</kbd></button>
+  <button id="vOld">Before<kbd>1</kbd></button><button id="vNew">After<kbd>2</kbd></button><button id="vBoth">Side by side<kbd>3</kbd></button>
   <button id="play">Play<kbd>Space</kbd></button><button id="slow">Slow<kbd>S</kbd></button>
   <button id="back">&#9664; Picture<kbd>&larr;</kbd></button><button id="fwd">Picture &#9654;<kbd>&rarr;</kbd></button>
   <button id="gap">Next gap<kbd>G</kbd></button><span id="clock"></span>
  </div>
  <div id="views"></div>
  <div id="bars"><canvas id="bar" height="58"></canvas></div>
- <div id="legend"><span>&#9679; seen ball</span><span>&#9675; predicted place (never counts)</span><span style="color:#ffd84a">&#9650; hit</span><span style="color:#7dff7d">&#10006; bounce</span><span>Bar: top row old, bottom row new; light = ball seen, dark = gap; the lime line is the playhead</span></div>
  <div id="verdict">
   <button data-v="good">Good<kbd>Q</kbd></button><button data-v="wrong object">Wrong object<kbd>W</kbd></button><button data-v="still lost">Still lost<kbd>E</kbd></button><button data-v="no ball to see">No ball to see<kbd>R</kbd></button>
-  <textarea id="comment" placeholder="Comment (optional)"></textarea><button id="save">Save</button><span id="saved"></span>
+  <textarea id="comment" placeholder="Comment (optional). It saves at once."></textarea><span id="saved"></span>
  </div>
- <div class="note">Keys: N / P next or previous point. The answers go to review.json in the round folder (with the server of the tool), else to this browser only.</div>
+ <div class="note">Good = the new ball is right. Wrong object = the app follows something that is not the ball. Still lost = you can see the ball, but the app does not.
+  No ball to see = the ball is hidden or out of the picture. The answers go to review.json in the round folder.</div>
 </div>
 <script>
 const DATA = /*DATA*/null;
 const W = 1920, H = 1080;
-let cur = 0, view = "both", slow = false, reviews = {}, server = location.protocol.startsWith("http");
+let cur = 0, view = "both", slow = false, reviews = {}, server = location.protocol.startsWith("http"), quick = true, POINTS = [];
 const $ = id => document.getElementById(id);
 const fmt = t => Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
+const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+const ss = s => s.length ? s[0].toUpperCase() + s.slice(1) : s;
+function players(p) { const a = p.app; return a && a.near ? `${a.near} near, ${a.far} far` : ""; }
+function pickPoints() { POINTS = quick ? DATA.points.filter(p => p.short !== null).sort((a, b) => a.short - b.short) : DATA.points; }
 const pct = v => (100 * v).toFixed(0) + " %";
 
 function listHtml() {
   const h = DATA.head;
-  let s = `<div class="head">Round ${h.round}: ${DATA.points.length} changed points of ${h.points}. Mean coverage ${pct(h.meanBefore)} &rarr; ${pct(h.meanAfter)}.` +
-    (h.same ? "<br><b>Test: the old path is also the new path.</b>" : "") + `</div>`;
-  DATA.points.forEach((p, i) => {
-    const d = p.new.flight - p.old.flight, r = reviews[p.point];
-    s += `<div class="item${i === cur ? " sel" : ""}" data-i="${i}"><span class="tag">${r ? r.verdict : "open"}</span>` +
-      `<div class="n">Point ${p.point} <span class="${d < 0 ? "worse" : d > 0 ? "better" : ""}">${d >= 0 ? "+" : ""}${(100 * d).toFixed(0)} %</span></div>` +
-      `<div class="d">${fmt(p.start)} &middot; ${pct(p.old.flight)} &rarr; ${pct(p.new.flight)}${p.repair ? " &middot; " + p.repair : ""}</div></div>`;
+  const done = POINTS.filter(p => (reviews[p.point] || {}).verdict).length;
+  let s = `<div class="head">The app sees the ball in ${pct(h.meanBefore)} of the play time before, and in ${pct(h.meanAfter)} after the change` +
+    ` (all ${h.points} points). ${quick ? `Quick look: ${POINTS.length} points (the worse ones, the largest gains and 4 random ones).` : `All ${POINTS.length} changed points.`}` +
+    ` ${done} of ${POINTS.length} have an answer.` + (h.same ? "<br><b>Test: the old path is also the new path.</b>" : "") +
+    `<button id="mode">${quick ? `Show all ${DATA.points.length} changed points` : "Show the quick look only"}</button></div>`;
+  POINTS.forEach((p, i) => {
+    const d = p.new.flight - p.old.flight, r = reviews[p.point] || {};
+    s += `<div class="item${i === cur ? " sel" : ""}" data-i="${i}"><span class="tag">${r.verdict || (r.comment ? "comment" : "open")}</span>` +
+      `<div class="n">Point ${p.point} &middot; ${mmss(p.start)} <span class="${d < 0 ? "worse" : d > 0 ? "better" : ""}">${d < 0 ? "worse" : "better"} ${d >= 0 ? "+" : ""}${(100 * d).toFixed(0)} %</span></div>` +
+      `<div class="d">${players(p)}${players(p) ? " &middot; " : ""}ball seen ${pct(p.old.flight)} &rarr; ${pct(p.new.flight)}</div></div>`;
   });
   $("list").innerHTML = s;
   document.querySelectorAll(".item").forEach(e => e.onclick = () => show(+e.dataset.i));
+  $("mode").onclick = () => { const n = POINTS[cur] && POINTS[cur].point; quick = !quick; pickPoints();
+    const j = POINTS.findIndex(p => p.point === n); show(j < 0 ? 0 : j); };
 }
 
 let vids = [];
 function show(i) {
-  cur = Math.max(0, Math.min(DATA.points.length - 1, i));
-  const p = DATA.points[cur];
-  $("title").textContent = `Point ${p.point} at ${fmt(p.start)} (${(p.end - p.start).toFixed(1)} s)`;
-  $("sub").textContent = `Coverage ${pct(p.old.flight)} \u2192 ${pct(p.new.flight)} \u00b7 longest gap ${p.old.longest} \u2192 ${p.new.longest} s` +
-    (p.repair ? ` \u00b7 repaired by: ${p.repair}` : "");
+  saveComment();
+  cur = Math.max(0, Math.min(POINTS.length - 1, i));
+  const p = POINTS[cur], a = p.app || {};
+  $("title").textContent = `Point ${p.point} of the app \u00b7 video time ${mmss(p.start)}` + (a.near ? ` \u00b7 ${players(p)}` : "") + (a.winner ? ` \u00b7 won by ${a.winner}` : "");
+  $("sub").textContent = `The app sees the ball in ${pct(p.old.flight)} of the play time before, ${pct(p.new.flight)} after.` +
+    ` Longest gap: ${p.old.longest} s before, ${p.new.longest} s after.` + (p.repair ? " " + ss(p.repair) : "");
   const r = reviews[p.point] || {};
-  $("comment").value = r.comment || "";
-  $("saved").textContent = r.verdict ? `Saved: ${r.verdict} (${r.at || "this browser"})` : "";
+  $("comment").value = r.comment || ""; typed = false;
+  $("saved").textContent = r.verdict || r.comment ? `Saved${r.verdict ? ": " + r.verdict : ""} (${r.at || "this browser"})` : "";
   document.querySelectorAll("#verdict [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === r.verdict));
   buildViews();
   listHtml();
@@ -271,18 +369,18 @@ function show(i) {
 
 let shownPoint = -1;
 function buildViews() {
-  const p = DATA.points[cur];
+  const p = POINTS[cur];
   // A new view of the same point keeps the picture
-  const keep = shownPoint === cur && main() ? main().currentTime : 0; shownPoint = cur; pause();
+  const keep = shownPoint === p.point && main() ? main().currentTime : 0; shownPoint = p.point; pause();
   const sides = view === "both" ? ["old", "new"] : [view];
-  $("views").innerHTML = sides.map(s => `<div class="view"><span class="lab" style="color:var(--${s})">${s === "old" ? "Old" : "New"}</span>` +
+  $("views").innerHTML = sides.map(s => `<div class="view"><span class="lab" style="color:var(--${s})">${s === "old" ? "Before" : "After"}</span>` +
     (p.clip ? `<video muted playsinline preload="auto"></video>` : `<div style="padding:40px;color:var(--fg2)">No clip for this point</div>`) +
     `<canvas></canvas></div>`).join("");
   vids = [...document.querySelectorAll(".view")].map((e, k) => ({side: sides[k], v: e.querySelector("video"), c: e.querySelector("canvas")}));
   vids.forEach(o => { if (o.v) { o.v.addEventListener("loadeddata", draw); o.v.addEventListener("seeked", draw); } });
   // The clip as a blob: the small server has no byte ranges, and a video without them cannot seek
   if (p.clip) clipUrl(p.clip).then(u => { const t = keep;
-    vids.forEach(o => { if (o.v && DATA.points[cur] === p) { o.v.src = u; o.v.playbackRate = slow ? 0.25 : 1; o.v.currentTime = t; } }); });
+    vids.forEach(o => { if (o.v && POINTS[cur] === p) { o.v.src = u; o.v.playbackRate = slow ? 0.25 : 1; o.v.currentTime = t; } }); });
   ["vOld", "vNew", "vBoth"].forEach(id => $(id).classList.toggle("on", id === {old: "vOld", new: "vNew", both: "vBoth"}[view]));
   $("slow").classList.toggle("on", slow);
 }
@@ -291,22 +389,22 @@ const blobs = {};
 function clipUrl(path) { return blobs[path] || (blobs[path] = fetch(path).then(r => r.blob()).then(b => URL.createObjectURL(b))); }
 const main = () => vids[0] && vids[0].v;
 // The time of the video for the playhead: the clip starts at the first picture of times
-function pictureAt(s) { const p = DATA.points[cur]; return Math.max(0, Math.min(p.times.length - 1, Math.floor(s * p.fps + 1e-3))); }
-function now() { const p = DATA.points[cur], v = main(); return p.times && v ? p.times[pictureAt(v.currentTime)] : p.start; }
-function frameIndex(t) { const ts = DATA.points[cur].times || []; let lo = 0, hi = ts.length - 1;
+function pictureAt(s) { const p = POINTS[cur]; return Math.max(0, Math.min(p.times.length - 1, Math.floor(s * p.fps + 1e-3))); }
+function now() { const p = POINTS[cur], v = main(); return p.times && v ? p.times[pictureAt(v.currentTime)] : p.start; }
+function frameIndex(t) { const ts = POINTS[cur].times || []; let lo = 0, hi = ts.length - 1;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= t + 1e-4) lo = m; else hi = m - 1; } return lo; }
-function seekTo(t) { const p = DATA.points[cur]; if (!p.times) return;
+function seekTo(t) { const p = POINTS[cur]; if (!p.times) return;
   const k = frameIndex(t), x = (k + 0.5) / p.fps; vids.forEach(o => o.v && (o.v.currentTime = x)); }
-function step(d) { const p = DATA.points[cur]; if (!p.times) return; pause(); const k = frameIndex(now()) + d;
+function step(d) { const p = POINTS[cur]; if (!p.times) return; pause(); const k = frameIndex(now()) + d;
   seekTo(p.times[Math.max(0, Math.min(p.times.length - 1, k))]); }
 function pause() { vids.forEach(o => o.v && o.v.pause()); $("play").classList.remove("on"); }
 function play() { const v = main(); if (!v) return; if (v.paused) { vids.forEach(o => o.v && o.v.play()); $("play").classList.add("on"); } else pause(); }
-function nextGap() { const p = DATA.points[cur], t = now(); pause();
+function nextGap() { const p = POINTS[cur], t = now(); pause();
   const g = [...p.old.gaps, ...p.new.gaps].map(x => x[0]).sort((a, b) => a - b).find(x => x > t + 0.02);
   seekTo(g === undefined ? (p.old.gaps[0] || p.new.gaps[0] || [p.start])[0] : g); }
 
 function drawSide(o, t) {
-  const p = DATA.points[cur], d = p[o.side], c = o.c, v = o.v;
+  const p = POINTS[cur], d = p[o.side], c = o.c, v = o.v;
   if (!v) return;
   c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio;
   const g = c.getContext("2d"), k = c.width / W;
@@ -327,43 +425,48 @@ function drawSide(o, t) {
 }
 
 function drawBar(t) {
-  const p = DATA.points[cur], c = $("bar"), ts = p.times;
+  const p = POINTS[cur], c = $("bar"), ts = p.times;
   c.width = c.clientWidth * devicePixelRatio; c.height = 58 * devicePixelRatio;
   const g = c.getContext("2d"), a = ts ? ts[0] : p.start - 0.4, z = ts ? ts[ts.length - 1] : p.end + 0.4, X = s => (s - a) / (z - a) * c.width;
-  const rowH = 18 * devicePixelRatio, top = [8 * devicePixelRatio, 32 * devicePixelRatio];
+  const rowH = 18 * devicePixelRatio, top = [10 * devicePixelRatio, 34 * devicePixelRatio];
+  // The lime strip: the ball is in play. Only a gap in play counts; after the rally no ball is normal.
+  g.fillStyle = "#cde84a"; p.new.play.forEach(q => g.fillRect(X(q[0]), 2 * devicePixelRatio, X(q[1]) - X(q[0]), 5 * devicePixelRatio));
   ["old", "new"].forEach((s, r) => {
     const d = p[s], y = top[r], col = s === "old" ? "#ff9d4a" : "#4ad8ff";
-    g.fillStyle = "#30343a"; g.fillRect(X(p.start), y, X(p.end) - X(p.start), rowH);
+    g.fillStyle = "#0b0c0e"; d.play.forEach(q => g.fillRect(X(q[0]), y, X(q[1]) - X(q[0]), rowH));
     g.fillStyle = col; const w = Math.max(1, c.width / ((z - a) * 60));
     d.tracked.forEach(q => g.fillRect(X(q), y, w, rowH));
-    g.fillStyle = "#e8eaed"; g.font = `${11 * devicePixelRatio}px system-ui`; g.fillText(s === "old" ? "old" : "new", 4, y + rowH - 5 * devicePixelRatio);
+    g.fillStyle = "#e8eaed"; g.font = `${11 * devicePixelRatio}px system-ui`; g.fillText(s === "old" ? "before" : "after", 4, y + rowH - 5 * devicePixelRatio);
   });
   g.fillStyle = "#cde84a"; g.fillRect(X(t) - devicePixelRatio, 0, 2 * devicePixelRatio, c.height);
 }
 
 function draw() { const t = now(); vids.forEach(o => drawSide(o, t)); drawBar(t);
-  const ts = DATA.points[cur].times; $("clock").textContent = `${fmt(t)} \u00b7 picture ${ts ? frameIndex(t) + 1 : 0} of ${ts ? ts.length : 0}` + (slow ? " \u00b7 0.25\u00d7" : ""); }
+  const ts = POINTS[cur].times; $("clock").textContent = `${fmt(t)} \u00b7 picture ${ts ? frameIndex(t) + 1 : 0} of ${ts ? ts.length : 0}` + (slow ? " \u00b7 0.25\u00d7" : ""); }
 function loop() { const v = main(); if (v && !v.paused) { if (vids[1] && vids[1].v && Math.abs(vids[1].v.currentTime - v.currentTime) > 0.04) vids[1].v.currentTime = v.currentTime; draw(); }
   requestAnimationFrame(loop); }
 
-$("bar").onclick = e => { const p = DATA.points[cur], ts = p.times; if (!ts) return; pause();
+$("bar").onclick = e => { const p = POINTS[cur], ts = p.times; if (!ts) return; pause();
   const r = e.target.getBoundingClientRect(); seekTo(ts[0] + (e.clientX - r.left) / r.width * (ts[ts.length - 1] - ts[0])); };
 $("vOld").onclick = () => { view = "old"; buildViews(); }; $("vNew").onclick = () => { view = "new"; buildViews(); }; $("vBoth").onclick = () => { view = "both"; buildViews(); };
 $("play").onclick = play; $("slow").onclick = () => { slow = !slow; vids.forEach(o => o.v && (o.v.playbackRate = slow ? 0.25 : 1)); $("slow").classList.toggle("on", slow); draw(); };
 $("back").onclick = () => step(-1); $("fwd").onclick = () => step(1); $("gap").onclick = nextGap;
 
-async function save(verdict) {
-  const p = DATA.points[cur], old = reviews[p.point] || {};
+let typed = false, timer = 0;
+function saveComment() { clearTimeout(timer); if (typed) { typed = false; save(undefined, true); } }
+$("comment").addEventListener("input", () => { typed = true; $("saved").textContent = "Typing\u2026"; clearTimeout(timer); timer = setTimeout(saveComment, 700); });
+$("comment").addEventListener("blur", saveComment);
+async function save(verdict, quiet) {
+  const p = POINTS[cur], old = reviews[p.point] || {};
   const entry = {point: p.point, verdict: verdict || old.verdict || "", comment: $("comment").value};
-  if (!entry.verdict) { $("saved").textContent = "Select a verdict first."; return; }
   if (server) { try { await fetch("review", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(entry)}); entry.at = new Date().toLocaleString(); }
     catch (e) { server = false; } }
   reviews[p.point] = {verdict: entry.verdict, comment: entry.comment, at: entry.at};
   localStorage.setItem("ballReview-" + DATA.head.round, JSON.stringify(reviews));
+  if (quiet) { $("saved").textContent = `Saved (${entry.at || "this browser"})`; listHtml(); return; }
   show(cur);
 }
 document.querySelectorAll("#verdict [data-v]").forEach(b => b.onclick = () => save(b.dataset.v));
-$("save").onclick = () => save();
 
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
@@ -377,7 +480,7 @@ window.addEventListener("resize", draw);
 (async () => {
   reviews = JSON.parse(localStorage.getItem("ballReview-" + DATA.head.round) || "{}");
   if (server) { try { reviews = Object.assign(reviews, await (await fetch("review.json", {cache: "no-store"})).json()); } catch (e) { server = false; } }
-  show(0); requestAnimationFrame(loop);
+  pickPoints(); show(0); requestAnimationFrame(loop);
 })();
 </script></body></html>
 """
@@ -387,10 +490,11 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=["clips", "page", "serve"]); ap.add_argument("round")
     ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=960)
     ap.add_argument("--min", type=float, default=0.02); ap.add_argument("--port", type=int, default=8794)
+    ap.add_argument("--budget", type=float, default=290); ap.add_argument("--project"); ap.add_argument("--no-browser", action="store_true")
     o = ap.parse_args()
     if o.cmd == "clips":
-        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width)
+        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width, o.budget)
     elif o.cmd == "page":
-        make_page(o.round, [int(x) for x in o.points.split(",")] if o.points else None, o.min)
+        make_page(o.round, [int(x) for x in o.points.split(",")] if o.points else None, o.min, o.project)
     else:
-        serve(o.round, o.port)
+        serve(o.round, o.port, not o.no_browser)

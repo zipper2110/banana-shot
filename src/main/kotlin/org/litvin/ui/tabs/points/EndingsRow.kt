@@ -150,7 +150,7 @@ internal class EndingsRow(
      * can be 1 px wider than the measure of the tab ("Point for Player 1" at 1280 px).
      */
     private fun shownWidth(label: JLabel, text: String): Int =
-        max(ceil(UiKit.textWidth(text, label.font)).toInt(), BasicGraphicsUtils.getStringWidth(label, label.getFontMetrics(label.font), text))
+        max(ceil(UiKit.textWidth(text, label.font)).toInt(), ceil(BasicGraphicsUtils.getStringWidth(label, label.getFontMetrics(label.font), text)).toInt())
 
     private fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 

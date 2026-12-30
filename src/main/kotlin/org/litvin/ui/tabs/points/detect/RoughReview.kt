@@ -1897,11 +1897,13 @@ internal class RoughReview(
                     index + 1, point, winners[index], gaps[index], gameLayout?.groupOf(point.id)?.game?.server ?: servers[point.id],
                     point.id in gameWarnings,
                     sides[index], overlaps[index].orEmpty().map { it + 1 },
-                    sure = rally?.takeIf { open }?.let(AdvancedReview::sureOf),
+                    sure = rally?.takeIf { open }?.let { sureFor(point.id, it) },
                     ending = rally?.let { markup?.endingOf(point.id) }?.let { AdvancedReview.listEnding(it, checked = !open) },
                 )
             }
-            notSureCount = rows.count { it.sure?.notSure == true }
+            // The manager (2026-12-30): the count and the filter leave out the games that fit, as the progress does
+            val toCheck = { row: Row -> row.sure?.notSure == true && gameLayout?.groupOf(row.point.id)?.fits != true }
+            notSureCount = rows.count(toCheck)
             if (notSureCount == 0) notSureOnly = false
             // A gap row goes between the two points of its gap (A92).
             val gapsBefore = gapRows.associateBy { it.afterIndex }
@@ -1916,7 +1918,7 @@ internal class RoughReview(
             val layout = gameLayout
             val items = if (notSureOnly) {
                 // Step 5, part 1: only the points with a winner that is not sure, with no other rows
-                rows.filter { it.sure?.notSure == true }.map(::PointItem)
+                rows.filter(toCheck).map(::PointItem)
             } else if (layout != null) {
                 // The user (2026-12-30): a header for each game, and the rows of the open games. A row to check goes into
                 // the game of the point after it. The header shows the game, so the list has no game rows of the score.
@@ -2126,7 +2128,7 @@ internal class RoughReview(
         nearLabel.icon = near?.let { AdvancedReview.PlayerDot(host.players.color(it)) }
         swapButton.isEnabled = points.any { it.auto != null && advancedRally(it.id) != null }
         val winner = AdvancedReview.detectedWinner(point, detection)
-        val sure = AdvancedReview.sureOf(rally!!)
+        val sure = sureFor(point.id, rally!!)
         detectedLabel.text = when {
             winner == null -> tr("detect.review.detected.none")
             sure == null -> tr("detect.review.detected.name", "name" to host.players.name(winner))
@@ -3939,6 +3941,7 @@ internal class RoughReview(
      * Advanced result of the paid app, out of label mode, with rules that [ReviewGameFit] knows. Null: no groups.
      */
     private fun gameLayoutOf(winners: List<Outcome?>): ReviewGameGroups.Layout? {
+        gameSureness = emptyMap()
         if (labelDir != null || points.isEmpty()) return null
         val rules = host.matchRules() ?: return null
         if (points.none { advancedRally(it.id) != null }) return null
@@ -3963,7 +3966,21 @@ internal class RoughReview(
         }
         // An Advanced result is never a doubles match (the run is off for doubles)
         val fit = ReviewGameFit.check(input, rules, doubles = false) ?: return null
+        gameSureness = fit.sureness
         return ReviewGameGroups.layout(points.map { it.id }, fit.games)
+    }
+
+    /** The probability of the winner of each point with the score of its game ([ReviewGameFit.Result.sureness]). */
+    private var gameSureness: Map<String, Double> = emptyMap()
+
+    /**
+     * The "sure" value of the point [pointId] (the user, 2026-12-30): in a list grouped by games, the probability with
+     * the score of the game, with the same limit ([AdvancedReview.NOT_SURE_BELOW]); else, or with no such value, the
+     * value of the detection, as before.
+     */
+    private fun sureFor(pointId: String, rally: org.litvin.autodetect.DetectedRally): AdvancedReview.Sure? {
+        if (gameLayout != null && rally.winner != null) gameSureness[pointId]?.let { return AdvancedReview.sureOf(it) }
+        return AdvancedReview.sureOf(rally)
     }
 
     /** The items of a grouped list: a header for each game, and the rows of [flat] of the open games. */

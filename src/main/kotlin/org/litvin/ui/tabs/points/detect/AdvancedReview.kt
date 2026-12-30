@@ -56,6 +56,12 @@ internal object AdvancedReview {
      */
     fun checkWinner(probability: Double): Boolean = probability < NOT_SURE_BELOW
 
+    /**
+     * The "sure" value of a winner probability (0 to 1): the bars and the yellow mark of the same value. The user
+     * (2026-12-30): in a list grouped by games the probability comes from the score of the game (ReviewGameFit).
+     */
+    fun sureOf(probability: Double): Sure = Sure(BAR_CONFIDENCE.count { probability >= it }, checkWinner(probability))
+
     /** ⚠ Provisional, two matches; check on the next match. A winner probability under this value needs a check. */
     const val NOT_SURE_BELOW = 0.85
 

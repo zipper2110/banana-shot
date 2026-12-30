@@ -2016,7 +2016,7 @@ class RoughReviewTest {
      * Bea at point 8 makes it fit), and Anna serves
      * points 9 to 12 (the last game: no check). [winners] has the winner of each point.
      */
-    private fun gamesProject(block: (File, List<PointV1>, Map<String, Outcome>) -> Unit) {
+    private fun gamesProject(pNearWins: Boolean = false, block: (File, List<PointV1>, Map<String, Outcome>) -> Unit) {
         val dir = Files.createTempDirectory("advanced-games").toFile()
         try {
             val points = (0 until 12).map { rough("g$it", 10_000 + it * 20_000) }
@@ -2026,6 +2026,8 @@ class RoughReviewTest {
                 org.litvin.autodetect.DetectedRally(
                     start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P${won[i]}", confidence = 0.9, confidentLevel = 3,
                     p1Near = true, server = servers[i],
+                    // Player 1 is at the near end: the detection gives each winner 0.9
+                    pNearWins = if (!pNearWins) null else if (won[i] == 1) 0.9 else 0.1,
                 )
             }
             val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
@@ -2144,6 +2146,28 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `a winner change that breaks a good game removes the marks, and the old winner makes it a good game again with no mark`() {
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                window.toggleGameForTest(1)
+                window.runGameNoteForTest(1, 0)
+                assertEquals(4, host.points().count { it.auto?.gameAccepted == true })
+                // E: Bea wins point 2. Game 1 does not fit any more: its points are to review again, with no mark.
+                window.selectPoint("g1")
+                key("E")
+                assertEquals(Outcome.P2, host.winners["g1"])
+                assertTrue(host.points().none { it.auto?.gameAccepted == true })
+                assertEquals("To review: 12 of 12 points", text("review-count"))
+                // Q: the old winner again. The game fits again, and its points leave the progress, also with no mark.
+                key("Q")
+                assertEquals(Outcome.P1, host.winners["g1"])
+                assertTrue(host.points().none { it.auto?.gameAccepted == true })
+                assertEquals("To review: 8 of 8 points", text("review-count"))
+            }
+        }
+    }
+
+    @Test
     fun `a review that ends with good games not looked at sends as before - the marked points count in no sent value`() {
         gamesProject { dir, points, winners ->
             val analytics = org.litvin.analytics.RecordingAnalytics()
@@ -2181,6 +2205,25 @@ class RoughReviewTest {
                 assertEquals(listOf(true, true, true, true), listOf("g0", "g1", "g2", "g3").map { now.getValue(it).auto!!.gameAccepted })
                 assertEquals(listOf(false, false, false, false), listOf("g0", "g1", "g2", "g3").map { now.getValue(it).auto!!.checked })
                 assertTrue((4 until 12).all { now.getValue("g$it").auto!!.checked })
+            }
+        }
+    }
+
+    @Test
+    fun `in a list grouped by games the bars and the not sure count use the probability with the score of the game`() {
+        gamesProject(pNearWins = true) { dir, points, winners ->
+            // Each winner of the detection has 0.9 (3 bars, sure). The score of game 2 makes a winner of that game not sure.
+            advancedReview(points, dir, paid = true, setup = { this.winners += winners }) {
+                assertEquals(null, window.notSureText, "no rules: no games, the values of the detection")
+            }
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                val text = window.notSureText
+                assertTrue(text != null, "the game to check has a winner that is not sure")
+                window.toggleNotSure()
+                assertTrue(window.notSureOnly)
+                val notSure = window.shownPointIds
+                assertTrue(notSure.isNotEmpty() && notSure.all { it in setOf("g4", "g5", "g6", "g7") }, notSure.toString())
+                assertTrue(window.rowSure.all { it?.notSure == true })
             }
         }
     }

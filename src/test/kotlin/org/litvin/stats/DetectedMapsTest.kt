@@ -71,6 +71,30 @@ class DetectedMapsTest {
     }
 
     @Test
+    fun `with the servers of the score, serving plus returning gives all points, also with no detected serve`() {
+        val clips = listOf(clip(1), clip(2))
+        val facts = DetectionFacts(
+            shots = listOf(
+                // No serve is detected in the two points
+                shot(11.0, near = true, x = 5.0, y = 20.0),
+                shot(12.0, near = false, x = 5.0, y = 4.0),
+                shot(21.0, near = true, x = 5.0, y = 20.0),
+                shot(22.0, near = false, x = 6.0, y = 5.0),
+            ),
+        )
+        val outcomes = mapOf("c1" to Outcome.P1, "c2" to Outcome.P2)
+        fun counts(filter: MapFilter) = DetectedMaps.of(facts, clips, outcomes, emptyMap(), clips.indices, filter, listOf(1, 2))
+            .bounces.let { it.p1.bounces.size to it.p2.bounces.size }
+
+        val all = counts(MapFilter.ALL)
+        val serving = counts(MapFilter.ON_SERVE)
+        val returning = counts(MapFilter.ON_RETURN)
+        assertEquals(2 to 2, all)
+        assertEquals(1 to 1, serving)                                   // player 1 serves point 1, player 2 point 2
+        assertEquals(all, (serving.first + returning.first) to (serving.second + returning.second))
+    }
+
+    @Test
     fun `a point with no serve in the facts has no places`() {
         val clips = listOf(clip(1))
         val facts = DetectionFacts(positions = listOf(FactPositions(10.5, near = CourtPlace(5.0, 1.0), far = CourtPlace(5.0, 23.0))))

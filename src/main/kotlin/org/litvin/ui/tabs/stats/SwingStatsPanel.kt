@@ -462,7 +462,7 @@ class SwingStatsPanel(
             displayName(score.player2Name, score.sport.defaultSideName(2)),
         )
         val range = scopeRange(report)
-        val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter) }
+        val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter, report.timeline.serverOfPoint) }
         val directions = facts?.let { DetectedStats.of(it, report.points, score.outcomes, score.details, range).serveDirections }
         table.showMaps(names, colors, maps, directions, mapFilter, settings::inVideo)
     }

@@ -186,7 +186,14 @@ internal class CourtMapPanel(
 
     /** The filter with its note, or the note of the serve direction. */
     private fun paintLine(g2: Graphics2D, geo: Geometry) {
-        val note = if (kind == MapKind.SERVE) tr("stats.map.serve.note") else tr("stats.map.filter.note")
+        // The note says what the present choice shows (the user did not see the difference of the choices)
+        val places = kind == MapKind.POSITIONS
+        val note = when (filterChoice?.selected) {
+            null -> tr("stats.map.serve.note")
+            MapFilter.ON_SERVE -> if (places) tr("stats.map.note.places.serve") else tr("stats.map.note.shots.serve")
+            MapFilter.ON_RETURN -> if (places) tr("stats.map.note.places.return") else tr("stats.map.note.shots.return")
+            else -> if (places) tr("stats.map.note.places.all") else tr("stats.map.note.shots.all")
+        }
         val x = geo.innerX + (filterChoice?.preferredSize?.width?.plus(8) ?: 0)
         g2.font = UiKit.font(11.5f)
         g2.color = Palette.FG_3

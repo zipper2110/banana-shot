@@ -85,6 +85,8 @@ data class DetectedMaps(
             details: Map<String, PointDetailV1>,
             range: IntRange,
             filter: MapFilter = MapFilter.ALL,
+            /** The server of each point of [points] from the score ([ScoringEngine.Timeline.serverOfPoint]), or null. */
+            scoreServers: List<Int?> = emptyList(),
         ): DetectedMaps {
             val clips = range.mapNotNull { points.getOrNull(it) }.filter { clip ->
                 details[clip.id]?.ending != Ending.SERVE_FAULT && outcomes[clip.id].let { it == Outcome.P1 || it == Outcome.P2 }
@@ -93,8 +95,14 @@ data class DetectedMaps(
                 val ms = seconds * 1000
                 return clips.firstOrNull { ms >= it.startMs && ms <= it.endMs }
             }
-            // The server of each point: the hitter of a serve inside it. The play starts at the serve that is not a fault.
+            // The server of each point: the server of the score first, else the hitter of a detected serve inside it
+            // (the manager: a point with no detected serve fell out of both filters). The play starts at the serve
+            // that is not a fault.
             val servers = HashMap<String, Int>()
+            for (index in range) {
+                val clip = points.getOrNull(index) ?: continue
+                scoreServers.getOrNull(index)?.let { servers[clip.id] = it }
+            }
             val playStart = HashMap<String, Double>()
             for (shot in facts.shots) {
                 if (!shot.isServe) continue

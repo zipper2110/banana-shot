@@ -1,12 +1,16 @@
 # Ball tracking, round 2: best cut into flights and flight score (S3, 2026-12-30)
 
-**The best cut gives more coverage, but it loses real hits. Both ideas stay off. The app does not change.**
-**Reliability:** partly reliable. The kink check and the raw coverage are valid. The blind check of the new places
-(limit b) did not run, because the kink check (limit c) already decides "no".
+**The best cut gives more coverage. Its effect on the hits is not decided. The score gives nothing. Both stay off. The app does not change.**
+**Reliability:** partly reliable. The raw coverage is valid. The kink check is valid, but its 0.1 s rule was too tight
+(review of S2, see the CORRECTION in 5). The blind check of the new places (limit b) did not run.
+
+⚠ CORRECTION (2026-12-30, later; review of S2, `D:\bananashot-lab\ws\s2\ball\review-r2-result\result-review.md`): the
+first version of this record said "the cut loses real hits" and "about 7 lost hits". That is false. Each of the 3 hit
+kinks has a kept kink of the same contact 0.13 to 0.15 s earlier. My check of the kept kinks read the wrong column.
 
 Kind: full verification. The build set was 22 Oksana points (the 20 studied points, plus 67 and 88 from the round-1
-review). The measure set was 72 unstudied Oksana points (85 is out, because the round-1 review looked at it) and 11
-Igor points (held out). Module: `tools/auto-analysis/ball_score.py`. Commits: 92553480, 86b8a03f, cb05e851. All
+review). The measure set was meant to be 72 unstudied Oksana points (without 85, because the round-1 review looked at it).
+The first measure had 73 points (85 was still in the file); the table in 5 is the recount with 72. Igor: 11 points (held out). Module: `tools/auto-analysis/ball_score.py`. Commits: 92553480, 86b8a03f, cb05e851. All
 switches are off by default: `FLIGHT_CUT`, `FLIGHT_ADD`, `BALL_SCORE`. The S5 ball files did not change. Plan and
 limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 setup review:
 `D:\bananashot-lab\ws\s2\ball\review-r2-setup\setup-review.md`.
@@ -45,16 +49,23 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
    | score | 73.4 | 82.8 | +0.05 (0.00 .. +0.13), 1 better | 87.3 | 0.00 |
    | both | 77.4 | 84.3 | +1.58 (+1.05 .. +2.20), 20 better, 0 worse | 88.5 | +1.19 |
 
-   - **Removed kinks (limit c: at most 1 of 30): FAILED.** Both readers saw a hit at 3 of 30: point 39 at 1888.005
-     (far player), point 73 at 2869.885 (near player), and point 79 at 3142.976 (near player). No kept kink is within
-     0.6 s of these 3, so these hits are lost. One reader saw an event at 5 more (hit 3, bounce 2; the other reader
-     said flight or no ball). Both readers said flight at 22. Control: both readers saw an event at 7 of the 10 kept
-     kinks. Estimate: about 7 lost hits in the 72 points (3 of 30, times 74), up to about 20 if all 8 are true.
+   - **Removed kinks (limit c: at most 1 of 30): NOT DECIDED (corrected; the first version said "failed").** Both
+     readers saw a hit at 3 of 30: point 39 at 1888.005 (far player), point 73 at 2869.885 (near player), and point
+     79 at 3142.976 (near player). Each has a kept kink of the same contact 0.13 to 0.15 s earlier (1887.871,
+     2869.735, 3142.826; the ball is hidden behind the player at the contact), and the cut run has a "hit" event
+     there (1887.878, 2869.773, 3142.841). So the removed kink is the second kink of the same contact, and the hit is
+     not lost. The 0.1 s rule of limit c was too tight where a gap covers the contact. One reader saw an event at 5
+     more (hit 3, bounce 2): 3 of them also have a cut "hit" event 0.13 to 0.17 s away; point 41 at 1938.53 and point
+     6 at 892.994 have no event within 0.25 s (S2). Both readers said flight at 22. Control: both readers saw an event
+     at 7 of the 10 kept kinks.
+   - Events (S2's count, in play, no truth), far -> cut: hit 121 -> 145, bounce 223 -> 229, other 323 -> 196. 1 hit
+     with no other event near goes (point 104 at 3887.991). The kinds change much, and the winner rules read them.
    - Removed kinks with a kept kink of the same event within 0.1 s: 27 of 101. These do not lose an event.
    - Hand labels, flight segments, far -> cut: Vika 139 -> 144 of 162 balls, Iliya 96 -> 96 of 107, Edvard
      160 -> 160 of 172. Wrong places: 0 -> 0. Vlad 1436 -> 1595 of 1924 balls. Counted wrong places: 2 -> 7. In the
      pictures, 4 of the 5 new ones are the ball (window 1290, pictures 93 to 96, wrongly labeled "no ball"). The
-     fifth one is on a dark box on a pole (window 1307), so true wrong places are 2 -> 3 (**limit d: fail by
+     fifth one (window 1307) is 11.7 px from the labeled ball, and in the picture it is on a dark box on a pole next
+     to the ball, not on the ball (`vlad1307.jpg`). So true wrong places are 2 -> 3 (**limit d: fail by
      1 place**). The score changes no label.
    - The score adds 23 new places in the 72 points (4 places if they must be 0.1 s apart). So its blind check cannot
      run with 60 places.
@@ -65,20 +76,15 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
    - Hand check from the raw output: point 11 (6.07 s in play) has flight 55.9 % -> 67.1 % and missing
      2.68 s -> 2.0 s. This agrees.
 6. **Interpretation.** The cut does what it must do for coverage. The gain is inside the expected range and over 0.
-   Igor gives the same direction. But the hypothesis is false by limit c): the cut joins flights across real hits.
-   The joined fit has an error under 5 px, because the gravity fit has a free depth. A slow ball at a far-player
-   hit, or a near-player hit with few finds, then looks like one arc. This is the risk that S2 named before the
-   run. The 27 % of removed kinks that are near a kept kink were safe. CORRECTION (later, same day): the risk is not
-   mainly in the kinks in a gap between two tracks. In the 30 read kinks, 2 of 8 kinks with no gap are a sure hit,
-   and 1 of 22 kinks in a gap. The joined fit (0.65 to 2.3 px over 47 to 67 finds), the kink size and the 3D place of
-   the fit do not separate the 3 hits from the flights. An audio hit (9 dB or more) within 0.08 s of the kink keeps 3
-   of 3 sure hits, and also 7 of 22 flight kinks. The score is false by limit a): +0.05. It has almost
+   Igor gives the same direction. The effect on the hits is not decided (corrected): the 3 removed kinks at a hit
+   are second kinks of a contact that keeps its first kink, so the hit stays, but its time can move. Only a check on
+   events (lost, new and moved hits, and the time error) can decide. The event kinds change much (S2), so the winner
+   rules must be checked too. The score is false by limit a): +0.05. It has almost
    nothing to add on these points, because the far finds already fill most of the gaps that it could fill. The
    expected +0.5 was too high: I took it from 2 build points (+17 and +6).
 7. **New knowledge.**
-   - The gravity fit error alone cannot tell a smooth flight from a hit: a hit that sends the ball along the
-     camera view looks smooth in the picture, and the free depth of the fit takes it. The cut must also look at other
-     evidence of a hit, for example the sound.
+   - A contact with a hidden ball often has two kinks 0.13 to 0.15 s apart (before and after the hidden part). The
+     cut removes the second one. A check on kinks must count these as one contact.
    - add_cuts (a new kink where one fit goes over two arcs) repairs point 67 (+12). But in the hand labels it put 2 of
      2 new kinks in the middle of a serve toss (a false event). Neither the fit of the parts nor the speed jump in the
      picture (toss 0.56 and 1.16 px per frame, lost kink of 67: 0.7) separates them. It stays off (`FLIGHT_ADD`).
@@ -88,9 +94,8 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
    - Side finding (not proven): ball_3d already has `split_kinks` (A184), the same idea as add_cuts.
 8. **Action points.**
    - Cut and score stay off. Nothing goes to the app.
-   - Follow-up (hit work): the cut with an audio guard (a kink with an audio hit near it stays). Value: part of the
-     +1.5 can stay without lost hits (a guess). Cost: about 1 day. The 30 read kinks are a ready test set
-     (`private/kinkkey.json` + 2 reader files). The list of removed kinks at a hit: `D:\bananashot-lab\ws\s3\r2\gap-hits.md`.
+   - Follow-up: a check on events with a rule written first (plain cut, cut + audio guard, today), then the winners.
+     The proof is on Yana. The list of removed kinks at a contact: `D:\bananashot-lab\ws\s3\r2\gap-hits.md`.
    - Labels: the 4 Vlad labels in window 1290 are corrected in `tools/auto-analysis/ball_labels_e27v2.json` (7074f1ca).
    - Not checked: the blind check of the new places (limit b). The pages are half made (`check/places.json`).
 
@@ -114,7 +119,9 @@ The find coordinates must stay in 1920 px, as in the whole ball chain. The noise
 
 - No point is worse by 2 points or more. Hand labels (flight segments, wrong places): Vika 144 of 162 (0), Iliya 96 of
   107 (0), Edvard 162 of 172 (0), Vlad 1602 of 1928 (3; far 2). Vlad has no audio file, so the guard does nothing there.
-- The guard was tuned on 3 sure hits. Only a new match can prove it.
+- The guard was tuned on 3 sure hits. CORRECTION: these 3 are second kinks of contacts that keep their first kink
+  (see 5), so the guard saves no lost hit there; it keeps a second kink of the same contact. 9 dB and 0.08 s are now
+  frozen (manager). Only a new match can prove the guard.
 - Known limit: the window time is w0 + frame / 60. A dropped video frame inside a window moves the audio window
   (Oksana: 5 drops, one of them a jump of about 1 s).
 - Proof plan (no run; it waits for the finds of S5's high resolution test): Yana, `D:\PXL_20261219_1_Yana.mp4`.

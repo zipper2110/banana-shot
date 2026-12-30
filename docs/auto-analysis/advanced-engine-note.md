@@ -592,3 +592,90 @@ Idea of the user (2026-12-30): "we could check if the server changes at the mome
 **Truth:** the user's marks; the true borders from `sides.json` (Igor, Edvard) and from the score (Oksana). One clip for one point, overlap of half of the shorter one or more. **Gate:** before the correction the count must be 167 / 22 / 6 (Igor), 128 / 13 / 6 (Edvard), 89 / 17 / 6 (Oksana).
 
 **What it cannot show:** a tie-break (none in the marks), doubles, no-ad games. Edvard was used to make the Basic model and the chain rules.
+
+### Result of the server check (links 4 to 8, 2026-12-30)
+
+**4. What was run:** `ws\s5\advanced\server\fit.py` (the plan), `explore.py` and `flags.py` (both written after the first result). Saved results only, some seconds of CPU. The gate held in the three matches.
+**Changes of the plan:** (1) my first match rule gave Edvard 127 / 14 / 6: one clip covers two points (75:38 and 75:48). I took the rule of the older counts before I saw a corrected number of Edvard. (2) "A tie keeps the winner of today" is a variant from after the result of Igor. (3) Rules H and M are from after the first result.
+
+**5. Actual result (measured)**
+
+The detected server changes are at all 64 true game borders (Igor 29, Edvard 20, Oksana 15), with none missing and none extra.
+
+| Rule F, as planned | Igor (195) | Edvard (147) | Oksana (112) |
+|---|---|---|---|
+| Right / wrong / none before | 167 / 22 / 6 | 128 / 13 / 6 | 89 / 17 / 6 |
+| Right / wrong / none after | 168 / 20 / 7 | 131 / 16 / 0 | 95 / 11 / 6 |
+| Net right, and the limit | **+1** (4 or more) | **+3** (3 or more) | +6 |
+| New right / new wrong or lost | 12 / 14 | 7 / 5 | 12 / 7 |
+| Net, when a tie keeps the winner of today (after the result) | +7 | +3 | +9 |
+| Rule M, net (after the result) | +9 | +4 | +10 |
+| Rule M, new right / new wrong or lost | 11 / 4 | 6 / 3 | 12 / 3 |
+| Rule G (guarded), net | +1 | +1 | +3 |
+| Winner of the closed games right (F) | 25 of 29 | 19 of 20 | 13 of 15 |
+
+- **New right, F:** Igor points 12, 40, 59, 78, 88, 107, 123, 130, 167, 169, 187, 190. Edvard 40, 64, 84, 106, 116, 117, 145. Oksana 15, 25, 30, 39, 66, 79, 83, 90, 99, 103, 104, 109.
+- **New wrong, F:** Igor 16, 43, 53, 134, 148, 175, 185. Edvard 22, 35, 78, 95, 147. Oksana 10, 20, 46. **Ties (no winner now):** Igor 117, 119, 143, 144, 156, 157, 160. Oksana 32, 34, 76, 77.
+- The manager's count on Oksana (99 of 111) takes one of the two answers of a tie by accident, and it misses one mark. My count with "a tie keeps the winner": 98 of 112.
+
+- **Rule M** takes for each point the winner with the larger probability over all possible courses of the game, not the winners of the one best course. It has no ties. In the three matches: 70 points wrong or with no winner before, 47 after. It meets the limits of hypothesis 1, but it came after the result, on the same matches.
+
+**The sureness (three matches together, 454 points, 70 of them wrong or with no winner).** Form H = the winner of today stays, and its sureness is its probability with the score of the game.
+
+| The user looks at the n least sure points | 30 | 60 | 100 | 150 | 217 (all under 0.85 today) |
+|---|---|---|---|---|---|
+| Unseen wrong or none: today | 49 | 44 | 33 | 26 | 16 |
+| F, as planned | 38 | 26 | 19 | 11 | 3 |
+| M: corrected winner, new sureness (after the result) | 33 | 25 | 19 | 11 | 3 |
+| H: winner of today, new sureness (after the result) | 41 | 29 | 19 | 10 | 4 |
+
+- With the same limit of 0.85, H marks 147 points in place of 217, and finds 60 of the 70 in place of 54.
+- Of 60 closed games with a possible length, the winners of today end exactly at the border in 22. **None of these 22 games has a wrong winner.**
+- **The review, simulated** (the user looks at the least sure point first and gives the right winner; the sum of the three matches). Points that stay wrong or with no winner after a look at:
+
+| | 0 % | 10 % | 20 % | 30 % | 40 % of the points |
+|---|---|---|---|---|---|
+| Today | 70 | 47 | 38 | 30 | 20 |
+| H | 70 | 34 | 21 | 12 | 8 |
+| H, each answer goes back into the game | 70 | 33 | 13 | 7 | 3 |
+| M, each answer goes back into the game | 47 | 19 | 11 | 5 | 3 |
+
+**Faults, one at a time (mean net right against no correction):** F +0.3 to +5.9, but -0.2 on Igor when a border is not there (lowest single place -5). G +0.8 to +2.6 for each fault (lowest -2).
+
+**More faults at the same time (100 random draws, sum of the three matches).** Wrong or none in all; in brackets the unseen ones after a look at 40 % of the points:
+
+| | Today | F | G | M | H |
+|---|---|---|---|---|---|
+| No fault | 70 (20) | 51 (9) | 61 (14) | 47 (9) | 70 (8) |
+| 2 % of the servers wrong | 70 (20) | 57 (12) | 64 (15) | 53 (12) | 70 (11) |
+| 5 % | 70 (20) | 65 (17) | 66 (17) | 62 (17) | 70 (13) |
+| 10 % | 70 (20) | 75 (23) | 68 (19) | 72 (23) | 70 (17) |
+| 20 % | 70 (20) | 84 (30) | 70 (20) | 83 (30) | 70 (21) |
+| 10 % of the points missing, 10 % false | 63 (18) | 61 (17) | 63 (18) | 59 (17) | 63 (14) |
+
+F and G in this table keep the winner of today in a tie. The wrong servers are independent of each other here; real ones can come in groups.
+
+**6. Interpretation**
+- **Hypothesis 1 is not decided, nearer to "no":** the net limit fails on Igor, and the new wrong ones are more than half of the new right ones in both matches. My predictions were wrong: +8 to +14 for Igor, +4 to +9 for Edvard, and 26 right games for Igor. Reason: the probabilities have only some values (0.75, 0.83), so many games have two equal answers. And the end of a game says that one winner is wrong, but not which one. In 21 of 454 points, rule F makes a right winner wrong or takes it away.
+- **Hypothesis 2 is not false** for one fault at a time. G is safe, but it gives little.
+- **Hypothesis 3 is not false, and the effect is large:** 16 to 3 unseen.
+- **The score is a good check. As a judge, it depends on the rule:** the planned rule F gives little, and rule M repairs a third of the wrong points and damages 6 right ones. Only a new match can show if M is really better than F. The check is the form of the user's idea. It also agrees with the decision of 26 November (E142: the score does not change a winner; score checks later, when the events are reliable). What changed since then is the server: right at all 64 borders.
+
+**7. New knowledge**
+- In a game whose winners fit the server change, all winners were right: 22 games of 22, about 1 game of 3. By chance, up to 13 % of such games can still hold a wrong winner.
+- F and M become worse than today at about 10 % wrong servers. H changes no winner. Its order of the review is about the same as today at 20 % (21 against 20).
+- In 2 closed games (Igor game 3, Edvard game 15) the true winners do not end at the border, because a mark or a clip is missing. So a missing point is a real case.
+- Special cases: a tie-break gives runs of 1 or 2 points, and these have an impossible length, so all rules leave them. After a tie-break, its last points can join the next game when the same player serves; the side check then finds most cases. The last open game says only that the game did not end earlier. **These cases come from the rules, not from a test.** No-ad games and doubles need their own rule for the game end.
+
+**8. Action points (proposal; nothing is built)**
+1. **No automatic change of a winner now.** Use H: the new sureness gives the order of the review and the "not sure" mark. M can later show a suggestion ("the score says the other player"): 39 points have a sureness under 0.5, and 33 of them are wrong or have no winner.
+2. **Place: the app.** The sureness must be counted again after each answer, each deleted and each added point, and the app knows the match rules (`rules`: deuce, tie-break) and the servers that the user corrected. The script can stay as it is, because `pNearWins` and `server` are in the result.
+3. **When not to use it for a game:** the length is impossible; the read sides do not agree with the count; a clip with no server is in it or beside it; the match has no-ad games or doubles, until these have a rule. Then the sureness of today stays. With these limits, H marks 150 points and finds 59 of the 70 (count of the reviewer).
+4. **Before it ships:** the lab record asks for a check of a patent (Wingfield US11908190B2) by a patent attorney before a score decoder ships (README, note to E14). This is a question for the user.
+5. Next test, on the next match that the user reviews, with nothing tuned. Limits written now: H with the limit 0.85 marks fewer points than today and finds at least as many wrong ones. M gives 4 or more net right winners for each 150 points, and the new wrong ones are not more than half of the new right ones.
+
+**Review of the result** by a second agent with its own code (all courses by brute force): the same borders, the same counts of F and H, the same 22 of 60 games. It found two faults, now corrected: the simulated review used the winners of M under the name H (the first text said 18 and 11 for H), and a tie lost its summed probability. It found no truth in a rule. But the server rule of the lab was made with clips of Igor (E224), so the 29 borders of Igor are not independent. It did not count G and the random faults again.
+
+**Verdict:** F reliable (the planned rule: not decided). G partly reliable (its safety has a weak test). H and M partly reliable: the counts are right, but both rules came after the result.
+
+**Not checked:** a match with bad server reads (real, not made), a tie-break, no-ad, doubles, the possible points in the list, and the time that the user really saves. H and the simulated review come after the first result, on the same three matches, so a new match must confirm them.

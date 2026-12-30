@@ -393,6 +393,10 @@ internal class RoughReview(
 
         /** Runs the action of the star or of the card button at the press, and tells if there was one. */
         private fun runPressAction(event: MouseEvent): Boolean {
+            headAt(event.x, event.y)?.let { group ->
+                toggleGame(group)
+                return true
+            }
             starAt(event.x, event.y)?.let { id ->
                 toggleFavorite(id)
                 return true
@@ -429,7 +433,7 @@ internal class RoughReview(
         addMouseMotionListener(object : MouseAdapter() {
             override fun mouseMoved(event: MouseEvent) {
                 hoverAt(event.point)
-                val onButton = gapActionAt(event.x, event.y) != null || starAt(event.x, event.y) != null
+                val onButton = gapActionAt(event.x, event.y) != null || starAt(event.x, event.y) != null || headAt(event.x, event.y) != null
                 cursor = if (onButton) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else Cursor.getDefaultCursor()
             }
         })
@@ -453,6 +457,18 @@ internal class RoughReview(
 
     /** A197 item 20: the game check text of the selected point, by point id, from the last [reload]. */
     private var gameWarnings: Map<String, String> = emptyMap()
+
+    /**
+     * The games of the list of an Advanced result (the user, 2026-12-30, [ReviewGameGroups]), from the last [reload], or
+     * null: the list is not grouped (Basic results, label mode, a manual score, no-ad, or no detected server).
+     */
+    private var gameLayout: ReviewGameGroups.Layout? = null
+
+    /** The games that the user opened or closed. */
+    private val gameOpen = ReviewGameGroups.Opened()
+
+    /** The keys of the games that started to fit in this window: the header says "Score fits now". */
+    private val fitsNow = HashSet<String>()
 
     /** A197 item 33: the first-server question, under the heading: the text, the two players and Skip. */
     private val endsAskText = JLabel().apply {
@@ -1173,7 +1189,9 @@ internal class RoughReview(
         player.applyPreviewAdjustments(adjustments)
         player.setRate(SessionSettings.toRate(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex)))
         reload()
-        reviewStartPoint(points, selectId)?.let { select(it.id, play = false) }
+        // The user (2026-12-30): the review starts in a game to check, not in a game that fits
+        (points.firstOrNull { it.id == selectId } ?: reviewStartPoint(pointsToLookAt(), null) ?: reviewStartPoint(points, null))
+            ?.let { select(it.id, play = false) }
         // After the first selection: the point that the window selects at the open is not a point that the user looked at
         openStats()
         if (labelDir != null) {
@@ -1583,6 +1601,7 @@ internal class RoughReview(
         bind("G") { nextLongGap() }
         bind("C") { toggleCourt() }
         bind("B") { toggleBall() }
+        bind("T") { toggleSelectedGame() }
         bind(AppShortcuts.TOGGLE_FAVORITE.keyStroke) { toggleFavoriteSelected() }
         // On macOS also Backspace: the delete key of a Mac keyboard (the user, 2026-12-18)
         AppShortcuts.deleteStrokes().forEach { stroke ->
@@ -1808,6 +1827,16 @@ internal class RoughReview(
             }
             // Idea 6: the possible point of each warning gap, live: it goes when its warning goes
             removedRows = (removedRows + candidateRows()).sortedBy { it.pointStartMs }
+            // The user (2026-12-30): the list of an Advanced result grouped by games. A game that fits shows no possible
+            // point and no removed point; they come back when the game does not fit any more.
+            val layoutBefore = gameLayout
+            gameLayout = gameLayoutOf(winners)
+            gameLayout?.let { layout ->
+                fitsNow += ReviewGameGroups.nowFitting(layoutBefore, layout)
+                val starts = points.map { it.startMs.toLong() to it.id }
+                removedRows = removedRows.filter { ReviewGameGroups.groupAt(it.pointStartMs.toLong(), starts, layout)?.fits != true }
+                gapRows = gapRows.filter { gap -> points.getOrNull(gap.afterIndex)?.let { layout.groupOf(it.id)?.fits } != true }
+            }
             if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap } &&
                 removedRows.none { removedKey(it) == selectedGap }
             ) {
@@ -1836,9 +1865,19 @@ internal class RoughReview(
             val extra = (labelOpen.map { it.startMs to LabelRowItem(it) } + removedRows.map { it.pointStartMs.toLong() to RemovedItem(it) })
                 .sortedBy { it.first }
             var nextExtra = 0
+            val layout = gameLayout
             val items = if (notSureOnly) {
                 // Step 5, part 1: only the points with a winner that is not sure, with no other rows
                 rows.filter { it.sure?.notSure == true }.map(::PointItem)
+            } else if (layout != null) {
+                // The user (2026-12-30): a header for each game, and the rows of the open games. A row to check goes into
+                // the game of the point after it. The header shows the game, so the list has no game rows of the score.
+                val flat = rows.flatMapIndexed { index, row ->
+                    val label = ArrayList<Item>()
+                    while (nextExtra < extra.size && extra[nextExtra].first <= row.point.startMs) label += extra[nextExtra++].second
+                    label + listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row))
+                } + extra.drop(nextExtra).map { it.second }
+                gameItems(flat, layout)
             } else {
                 rows.flatMapIndexed { index, row ->
                     val label = ArrayList<Item>()
@@ -2310,6 +2349,7 @@ internal class RoughReview(
         is LabelRowItem -> item.row.key
         is RemovedItem -> removedKey(item.row)
         is GameItem -> null
+        is GameHeadItem -> "game:${item.group.key}"
     }
 
     /**
@@ -2366,8 +2406,12 @@ internal class RoughReview(
                     is LabelRowItem -> selectedGap != null && item.row.key == selectedGap
                     is RemovedItem -> selectedGap != null && removedKey(item.row) == selectedGap
                     is PointItem -> selectedGap == null && item.row.point.id == selectedId
-                    is GameItem -> false
+                    is GameItem, is GameHeadItem -> false
                 }
+            } ?: closedGameIndex()
+            if (index == null && openGameOfSelectedRow()) {
+                reload()
+                return
             }
             if (index == null) {
                 list.clearSelection()
@@ -2390,6 +2434,8 @@ internal class RoughReview(
         selectedGap = null
         gapView = null
         say("")
+        // The user (2026-12-30): going to a point of a closed game opens the game
+        if (openGameOf(id)) reload()
         syncListSelection()
         refresh()
         val start = playStart(point)
@@ -2551,7 +2597,8 @@ internal class RoughReview(
         val next = if (notSureOnly) {
             notSurePoints().let { shown -> shown.firstOrNull { it.startMs >= current.startMs } ?: shown.firstOrNull() }
         } else {
-            nextAfterAccept(points, current.id)
+            // The user (2026-12-30): R jumps over the games that fit
+            nextAfterAccept(pointsToLookAt(current.id), current.id)
         }
         if (next != null) select(next.id, play = true) else say(tr("detect.review.allDone"))
     }
@@ -3750,6 +3797,142 @@ internal class RoughReview(
     /** A197 item 19: a game row after the last point of a game: the game score, or the set score after a set. */
     private data class GameItem(val mark: ReviewGameMarks.Mark) : Item
 
+    /**
+     * The header of a game of a grouped list (the user, 2026-12-30): [count] points, [open] or closed. [fitsNow]: the game
+     * started to fit in this window.
+     */
+    private data class GameHeadItem(val group: ReviewGameGroups.Group, val open: Boolean, val count: Int, val fitsNow: Boolean) : Item
+
+    /** The texts of the game headers of the list, in list order (title, detail, state, open or closed). For the tests. */
+    internal val gameHeadTexts: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? GameHeadItem)?.let(::headText) }
+
+    /** Opens or closes the game [number] (from 1), as a click on its header. For the tests. */
+    internal fun toggleGameForTest(number: Int) {
+        gameLayout?.groups?.firstOrNull { it.number == number }?.let(::toggleGame)
+    }
+
+    /**
+     * The points that the user must look at: all points, but not the points of a game that fits (the user, 2026-12-30),
+     * and [keep] (the point of now) in all cases.
+     */
+    private fun pointsToLookAt(keep: String? = null): List<PointV1> {
+        val layout = gameLayout ?: return points
+        return points.filter { it.id == keep || layout.groupOf(it.id)?.fits != true }
+    }
+
+    /** The ids of the point rows that the list shows, in list order. For the tests. */
+    internal val shownPointIds: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.point?.id }
+
+    private fun headTitle(item: GameHeadItem) =
+        ReviewGameGroups.title(item.group, host.players::name, item.group.game.pointIds.lastOrNull()?.let { host.gameMarks()[it] })
+    private fun headDetail(item: GameHeadItem) = ReviewGameGroups.detail(item.group, item.count, host.players::name)
+    private fun headState(item: GameHeadItem) = ReviewGameGroups.stateText(item.group, item.fitsNow)
+    private fun headText(item: GameHeadItem) = ReviewGameGroups.accessibleText(headTitle(item), headDetail(item), headState(item), item.open)
+
+    /**
+     * The games of the list ([ReviewGameGroups.layout]) from the points, their [winners] and the detection: only for an
+     * Advanced result of the paid app, out of label mode, with rules that [ReviewGameFit] knows. Null: no groups.
+     */
+    private fun gameLayoutOf(winners: List<Outcome?>): ReviewGameGroups.Layout? {
+        if (labelDir != null || points.isEmpty()) return null
+        val rules = host.matchRules() ?: return null
+        if (points.none { advancedRally(it.id) != null }) return null
+        val seen = seenServes()
+        val input = points.mapIndexed { index, point ->
+            val detection = detections[point.id]
+            ReviewGameFit.Point(
+                id = point.id,
+                winner = when (winners[index]) {
+                    Outcome.P1 -> 1
+                    Outcome.P2 -> 2
+                    else -> null
+                },
+                decided = point.auto?.checked != false,
+                p1Wins = detection?.takeIf { advancedRally(point.id) != null }?.let { ReviewGameFit.probability(point, it) },
+                detectedServer = detection?.let { org.litvin.autodetect.DetectImport.serverPlayer(it.rally, it.swapped) },
+                side = seen[point.id]?.side,
+                noPoint = winners[index] == Outcome.NONE,
+            )
+        }
+        // An Advanced result is never a doubles match (the run is off for doubles)
+        val fit = ReviewGameFit.check(input, rules, doubles = false) ?: return null
+        return ReviewGameGroups.layout(points.map { it.id }, fit.games)
+    }
+
+    /** The items of a grouped list: a header for each game, and the rows of [flat] of the open games. */
+    private fun gameItems(flat: List<Item>, layout: ReviewGameGroups.Layout): List<Item> {
+        val byGroup = layout.groups.associate { it.number to ArrayList<Item>() }
+        val pending = ArrayList<Item>()
+        flat.forEach { item ->
+            if (item is PointItem) {
+                val rows = byGroup[layout.groupOf(item.row.point.id)?.number] ?: return@forEach
+                rows += pending
+                pending.clear()
+                rows += item
+            } else {
+                pending += item
+            }
+        }
+        layout.groups.lastOrNull()?.let { byGroup[it.number]?.addAll(pending) }
+        return layout.groups.flatMap { group ->
+            val open = gameOpen.isOpen(group)
+            val count = byGroup[group.number].orEmpty().count { it is PointItem }
+            listOf(GameHeadItem(group, open, count, group.key in fitsNow)) + if (open) byGroup[group.number].orEmpty() else emptyList()
+        }
+    }
+
+    /** The list index of the header of the closed game of the selected point, or null. */
+    private fun closedGameIndex(): Int? {
+        if (selectedGap != null) return null
+        val group = selectedId?.let { gameLayout?.groupOf(it) } ?: return null
+        return (0 until model.size).firstOrNull { (model[it] as? GameHeadItem)?.takeIf { head -> !head.open }?.group?.key == group.key }
+    }
+
+    /** Opens the game of the point [id] when it is closed. True: it was closed. */
+    private fun openGameOf(id: String): Boolean {
+        val group = gameLayout?.groupOf(id) ?: return false
+        if (gameOpen.isOpen(group)) return false
+        gameOpen.set(group, true)
+        return true
+    }
+
+    /** Opens the closed game of the selected row to check, when it has one. True: a game opened. */
+    private fun openGameOfSelectedRow(): Boolean {
+        val key = selectedGap ?: return false
+        val layout = gameLayout ?: return false
+        val starts = points.map { it.startMs.toLong() to it.id }
+        val group = removedRows.firstOrNull { removedKey(it) == key }?.let { ReviewGameGroups.groupAt(it.pointStartMs.toLong(), starts, layout) }
+            ?: gapRows.firstOrNull { it.key == key }?.let { points.getOrNull(it.afterIndex)?.id }?.let(layout::groupOf)
+            ?: return false
+        if (gameOpen.isOpen(group)) return false
+        gameOpen.set(group, true)
+        return true
+    }
+
+    /** A click on a game header: opens or closes the game. The selection stays. */
+    private fun toggleGame(group: ReviewGameGroups.Group) {
+        gameOpen.set(group, !gameOpen.isOpen(group))
+        reload()
+    }
+
+    /** T: opens or closes the game of the selected point (the game headers with the keyboard). */
+    internal fun toggleSelectedGame() {
+        val id = selectedId ?: return
+        val group = gameLayout?.groupOf(id) ?: return
+        selectedGap = null
+        toggleGame(group)
+    }
+
+    /** The game header at [x], [y] of the list, or null. */
+    private fun headAt(x: Int, y: Int): ReviewGameGroups.Group? {
+        val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
+        val item = model.getElementAt(index) as? GameHeadItem ?: return null
+        val cell = list.getCellBounds(index, index)?.takeIf { y >= it.y && y < it.y + it.height } ?: return null
+        return item.group.takeIf { x >= cell.x }
+    }
+
     /** The texts of the game rows of the list, in list order. For the tests. */
     internal val gameRowTexts: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? GameItem)?.mark?.let(::gameText) }
@@ -3855,12 +4038,17 @@ internal class RoughReview(
             getAccessibleContext().accessibleName = if (value is GapItem || value is LabelRowItem || value is RemovedItem) cardOf(value).accessibleName else null
             // The winner of a point row is only a color bar; the hover tip says it in words
             toolTipText = (value as? PointItem)?.row?.let(::winnerTip)
+            if (value is GameHeadItem) {
+                getAccessibleContext().accessibleName = headText(value)
+                toolTipText = tr("review.games.toggleTip")
+            }
             return this
         }
 
         override fun getPreferredSize(): Dimension = when (val current = item) {
             is GapItem, is LabelRowItem, is RemovedItem -> Dimension(1, cardLayout(current, false).height)
             is GameItem -> Dimension(1, GameRowPaint.height(current.mark))
+            is GameHeadItem -> Dimension(1, ReviewGameGroups.HEIGHT)
             else -> Dimension(1, ROW_HEIGHT)
         }
 
@@ -3873,6 +4061,9 @@ internal class RoughReview(
                 }
                 is GameItem -> GameRowPaint.paint(
                     g, current.mark, width, height, host.players.name(current.mark.winner), host.players.color(current.mark.winner),
+                )
+                is GameHeadItem -> ReviewGameGroups.paint(
+                    g, current.group, width, height, current.open, headTitle(current), headDetail(current), headState(current), selected,
                 )
                 null -> Unit
             }

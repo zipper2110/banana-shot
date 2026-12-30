@@ -68,6 +68,12 @@ internal interface ReviewPoints {
     /** A197 item 20: the game of each clip in the project score, and its point in a tie-break ([ReviewGameMarks.places]). */
     fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
 
+    /**
+     * The rules of the match of the project score, or null when the host has no score. The review groups the list of an
+     * Advanced result by games only for the rules that [ReviewGameFit] knows.
+     */
+    fun matchRules(): org.litvin.scoring.MatchRulesV1? = null
+
     /** A197 item 23: the serve side of the clip in the project score ([PointsScoring.serveSideOf]), or null. */
     fun serveSideOf(pointId: String): ServeSide? = null
 

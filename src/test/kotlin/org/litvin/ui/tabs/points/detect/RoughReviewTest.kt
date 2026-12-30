@@ -105,6 +105,9 @@ class RoughReviewTest {
         override fun hasServerMark() = scoring?.serverMarkIds()?.isNotEmpty() == true
         override fun gamePlaces() = scoring?.gamePlaces().orEmpty()
         override fun serveSideOf(pointId: String) = scoring?.serveSideOf(pointId)
+        /** The rules of the score: with them, the list of an Advanced result is grouped by games. */
+        var rules: org.litvin.scoring.MatchRulesV1? = null
+        override fun matchRules() = rules
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             if (endMs <= startMs) return false
             list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
@@ -1966,20 +1969,22 @@ class RoughReviewTest {
      * The review of [points] in [dir] in the paid app ([paid]) or in the free app. The edition property is set too: the
      * import reads an Advanced result as a Basic one in the free app (DetectImport.levelOf).
      */
-    private fun advancedReview(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, block: Opened.() -> Unit) {
+    private fun advancedReview(
+        points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, setup: Host.() -> Unit = {}, block: Opened.() -> Unit,
+    ) {
         val edition = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
         System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid.toString())
         try {
-            advancedReviewOf(points, dir, paid, labTools, block)
+            advancedReviewOf(points, dir, paid, labTools, setup, block)
         } finally {
             if (edition == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY)
             else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, edition)
         }
     }
 
-    private fun advancedReviewOf(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean, block: Opened.() -> Unit) {
+    private fun advancedReviewOf(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean, setup: Host.() -> Unit, block: Opened.() -> Unit) {
         SwingUtilities.invokeAndWait {
-            val host = Host(points)
+            val host = Host(points).apply(setup)
             val player = Player()
             lateinit var opened: Opened
             val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }, labTools = labTools) {
@@ -1990,6 +1995,87 @@ class RoughReviewTest {
                 opened.block()
             } finally {
                 window.close()
+            }
+        }
+    }
+
+    /**
+     * An Advanced result of 12 points in [dir] for the games list: Anna serves points 1 to 4 and wins them (a game that
+     * fits), Bea serves points 5 to 8 and the winners do not end the game there (a game to check), and Anna serves
+     * points 9 to 12 (the last game: no check). [winners] has the winner of each point.
+     */
+    private fun gamesProject(block: (File, List<PointV1>, Map<String, Outcome>) -> Unit) {
+        val dir = Files.createTempDirectory("advanced-games").toFile()
+        try {
+            val points = (0 until 12).map { rough("g$it", 10_000 + it * 20_000) }
+            val servers = listOf("P1", "P1", "P1", "P1", "P2", "P2", "P2", "P2", "P1", "P1", "P1", "P1")
+            val won = listOf(1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1)
+            val rallies = points.indices.map { i ->
+                org.litvin.autodetect.DetectedRally(
+                    start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P${won[i]}", confidence = 0.9, confidentLevel = 3,
+                    p1Near = true, server = servers[i],
+                )
+            }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-30T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rallies.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            block(dir, points, points.indices.associate { points[it].id to if (won[it] == 1) Outcome.P1 else Outcome.P2 })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the list of an Advanced result has a header for each game, a game that fits is closed, and T, a click and a selection open it`() {
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                val heads = window.gameHeadTexts
+                assertEquals(3, heads.size, heads.toString())
+                assertTrue(heads[0].startsWith("Game 1 · Anna") && heads[0].contains("Anna serves · 4 points · Score fits · closed"), heads[0])
+                assertEquals("Game 2 · Bea serves · 4 points · Check · open", heads[1])
+                assertEquals("Game 3 · Anna serves · 4 points · Not checked · open", heads[2])
+                // The game that fits is closed; the review starts in the first game to check
+                assertEquals((4 until 12).map { "g$it" }, window.shownPointIds)
+                assertEquals("g4", window.selectedPointId)
+                // R jumps over the game that fits: after the last point, the first open point of the other games
+                window.selectPoint("g11")
+                key("R")
+                assertEquals("g4", window.selectedPointId)
+                // A click on the header opens the game, and another click closes it. The selection stays.
+                window.toggleGameForTest(1)
+                assertEquals((0 until 12).map { "g$it" }, window.shownPointIds)
+                assertTrue(window.gameHeadTexts[0].endsWith("· open"))
+                window.toggleGameForTest(1)
+                assertEquals((4 until 12).map { "g$it" }, window.shownPointIds)
+                // T closes and opens the game of the selected point; the closed game keeps the selection on its header
+                key("T")
+                assertEquals((8 until 12).map { "g$it" }, window.shownPointIds)
+                assertEquals("g4", window.selectedPointId)
+                assertEquals(1, list.selectedIndex)
+                key("T")
+                assertEquals((4 until 12).map { "g$it" }, window.shownPointIds)
+                // Going to a point of a closed game opens the game
+                window.selectPoint("g1")
+                assertEquals((0 until 12).map { "g$it" }, window.shownPointIds)
+                assertEquals("g1", window.selectedPointId)
+            }
+            // Without the rules of the score (no project score), the list is not grouped
+            advancedReview(points, dir, paid = true) {
+                assertEquals(emptyList(), window.gameHeadTexts)
+                assertEquals(12, window.shownPointIds.size)
+            }
+            // The free app: no groups
+            advancedReview(points, dir, paid = false, setup = { rules = org.litvin.scoring.MatchRulesV1() }) {
+                assertEquals(emptyList(), window.gameHeadTexts)
             }
         }
     }

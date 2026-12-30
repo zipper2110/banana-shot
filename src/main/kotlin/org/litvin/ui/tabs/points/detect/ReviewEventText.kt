@@ -6,8 +6,8 @@ import org.litvin.autodetect.DetectedRally
 import kotlin.math.roundToInt
 
 /**
- * The texts of the court panel of the review window (A82): the last event of the point before the play time, in plain
- * words, and the "2nd serve" chip.
+ * The texts of the court image of the review (A82): the last event of the point before the play time in plain words,
+ * the labels of the last hit and the last bounce, and the test for the "2nd serve" chip of the review.
  */
 internal object ReviewEventText {
     val NEAR get() = tr("detect.shot.who.near")
@@ -131,17 +131,5 @@ internal object ReviewEventText {
     fun secondServe(rally: DetectedRally?): Boolean {
         val fault = rally?.fault ?: return false
         return fault.t < rally.start
-    }
-
-    /** The end of the first serve, when the detection saw it: for example "1st serve: net". Null: not seen. */
-    fun firstServeEnd(rally: DetectedRally?): String? {
-        if (!secondServe(rally)) return null
-        val serve = rally?.fault?.chain?.shots?.firstOrNull() ?: return null
-        val end = serve.end?.takeIf { it != "none" } ?: serve.predicted?.end
-        return when (end) {
-            "net" -> tr("detect.event.firstNet")
-            "out" -> tr("detect.event.firstOut")
-            else -> null
-        }
     }
 }

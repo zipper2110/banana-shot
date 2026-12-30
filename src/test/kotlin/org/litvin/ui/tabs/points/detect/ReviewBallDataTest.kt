@@ -63,6 +63,33 @@ class ReviewBallDataTest {
     }
 
     @Test
+    fun `a bounce is a cross in the color of its place, and the end of a shot of the point has the color of that end`() {
+        fun bounce(t: Double, court: List<Double>?) = OverlayEvent(t = t, kind = "bounce", px = listOf(960.0, 540.0), court = court)
+        val events = listOf(bounce(10.0, listOf(1.0, 5.0)), bounce(20.0, listOf(4.5, 5.0)), bounce(30.0, null))
+        val overlay = ReviewBallData.overlayOf(DetectOverlayData(events = events)) { null }
+        val small = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        fun cross(t: Double) = overlay.shapes(t, small).filterIsInstance<OverlayShape.Line>()
+        // In the singles court: green. Out of it: red. No place on the court: yellow.
+        assertEquals(listOf(Palette.GREEN, Palette.GREEN), cross(10.1).map { it.color })
+        assertEquals(listOf(Palette.RED, Palette.RED), cross(20.1).map { it.color })
+        assertEquals(listOf(Palette.YELLOW, Palette.YELLOW), cross(30.1).map { it.color })
+        // Two lines of the same length through the bounce, 2 px wide at the reference size.
+        val (across, down) = cross(10.1)
+        assertEquals(640.0, (across.x1 + across.x2) / 2, 0.01)
+        assertEquals(across.x2 - across.x1, down.y2 - down.y1, 0.01)
+        assertEquals(2.0, across.width, 1e-9)
+        // A bounce at the end of a shot of the selected point: the color of that end (an own-side bounce is red, also
+        // in the court).
+        val rally = org.litvin.autodetect.DetectedRally(start = 9.0, end = 12.0, chain = org.litvin.autodetect.ShotChain(shots = listOf(
+            org.litvin.autodetect.ChainShot(t = 9.5, near = true, how = "first", end = "own", court = listOf(1.0, 5.0), tEnd = 10.0),
+        )))
+        val shots = ShotViews.of(rally, 1, org.litvin.ui.tabs.points.ui.ScorePlayers("Anna", "Bea"))
+        overlay.shotStarts = { shots }
+        assertEquals(listOf(shots.single().endColor, shots.single().endColor), cross(10.1).map { it.color })
+        assertEquals(Palette.RED, shots.single().endColor)
+    }
+
+    @Test
     fun `without the bounce events, the landing of a seen bounce shows`() {
         val overlay = overlay().apply { layers = setOf(OverlayLayer.LANDINGS) }
         assertEquals(listOf(10.5), overlay.landingsAt(10.8).map { it.landT })

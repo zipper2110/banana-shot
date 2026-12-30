@@ -1537,7 +1537,11 @@ class RoughReviewTest {
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
-            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P1", confidence = 0.9, confidentLevel = 3) }
+            ).mapIndexed { i, r ->
+                // Only a has a detected server: the game of b, c and d is not checked (a point with no server), so its
+                // warnings show
+                r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P1", confidence = 0.9, confidentLevel = 3, server = if (i == 0) "P1" else null)
+            }
             val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
             org.litvin.autodetect.DetectJson.mapper.writeValue(
                 File(folder, "result-1.json"),
@@ -2196,20 +2200,23 @@ class RoughReviewTest {
         } finally {
             dir.deleteRecursively()
         }
-        // The same game as the last game of a list with games: it ends exactly at its last point when the fourth point is
-        // Bea's, so it turns green and closes, and the review has no more points to look at (the manager, 2026-12-30)
-        gamesProject(won = listOf(1, 1, 1, 0, 2, 2, 1, 1), servers = List(8) { "P1" }, checked = setOf(4)) { dir, points, winners ->
+        // The same game as the last game of a list with games (after a game of Bea): it ends exactly at its last point when
+        // its fourth point is Bea's, so it turns green and closes, and the review has no more points to look at (the
+        // manager, 2026-12-30). The last game is checked only after a game with a server change.
+        gamesProject(
+            won = listOf(2, 2, 2, 2) + listOf(1, 1, 1, 0, 2, 2, 1, 1), servers = List(4) { "P2" } + List(8) { "P1" }, checked = setOf(8),
+        ) { dir, points, winners ->
             advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
-                assertEquals(listOf("g3"), window.probableRowIds)
-                assertEquals("No winner found. Select who won this point.", window.suspectRows.toMap()["g3"])
-                assertFalse("g4" in window.gameWarningIds)
-                assertFalse("g4" in window.suspectRows.map { it.first })
-                window.selectPoint("g3")
+                assertEquals(listOf("g7"), window.probableRowIds)
+                assertEquals("No winner found. Select who won this point.", window.suspectRows.toMap()["g7"])
+                assertFalse("g8" in window.gameWarningIds)
+                assertFalse("g8" in window.suspectRows.map { it.first })
+                window.selectPoint("g7")
                 key("E")
-                val head = window.gameHeadTexts.single()
+                val head = window.gameHeadTexts.last()
                 assertTrue(head.contains("Score fits") && head.endsWith("closed"), head)
                 assertEquals(emptyList(), window.probableRowIds)
-                assertEquals("All 8 points are reviewed", text("review-count"))
+                assertEquals("All 12 points are reviewed", text("review-count"))
             }
         }
     }

@@ -21,6 +21,11 @@ MAX_GAP, MIN_LEN, MIN_PATH, MIN_SPEED = 4, 8, 60.0, 2.5
 TURN = os.environ.get("TURN", "1") == "1"
 LEN_TIME = os.environ.get("LEN_TIME", "1") == "1"
 TURN_K, MIN_SAMPLES = 1.2, 5
+# Ball round 1 (2026-12-30), off by default. KEEP_NEAR: a piece that moving() drops (short, or slow in the picture: a far
+# ball, a ball along the line of sight) stays when its end touches the end of a kept piece in time and place. A slow
+# object with no kept piece next to it (a loose ball, a rolling ball) stays out.
+KEEP_NEAR = os.environ.get("BALL_KEEP_NEAR", "0") == "1"
+NEAR_GAP = 12          # pictures between the two pieces (0.2 s)
 
 
 def link(d, max_disp=90.0):
@@ -63,7 +68,32 @@ def link(d, max_disp=90.0):
     return [np.array(t, np.float32) for t in done + open_]
 
 
+def touches(a, b):
+    """True if piece b starts at most NEAR_GAP pictures after the end of piece a, at a place where the ball can be: near
+    the line of a or of b through the gap, or (a turn at a bounce or a hit) not farther than the ball moves in that time."""
+    gap = b[0, 0] - a[-1, 0]
+    if not 0 < gap <= NEAR_GAP:
+        return False
+    va = (a[-1, 1:3] - a[-min(5, len(a)), 1:3]) / max(1.0, a[-1, 0] - a[-min(5, len(a)), 0])
+    vb = (b[min(4, len(b) - 1), 1:3] - b[0, 1:3]) / max(1.0, b[min(4, len(b) - 1), 0] - b[0, 0])
+    d, speed = b[0, 1:3] - a[-1, 1:3], max(np.hypot(*va), np.hypot(*vb))
+    return min(np.hypot(*(d - va * gap)), np.hypot(*(d - vb * gap))) < 10.0 + 0.3 * speed * gap or np.hypot(*d) < 6.0 + speed * gap
+
+
 def moving(tracks):
+    out = _moving(tracks)
+    if KEEP_NEAR and out:
+        ids = {id(t) for t in out}
+        rest = [t for t in tracks if id(t) not in ids and len(t) >= MIN_SAMPLES]
+        more = True
+        while more and rest:
+            more = [t for t in rest if any(touches(t, k) or touches(k, t) for k in out)]
+            out += more
+            rest = [t for t in rest if not any(t is m for m in more)]
+    return out
+
+
+def _moving(tracks):
     out = []
     for t in tracks:
         if LEN_TIME:

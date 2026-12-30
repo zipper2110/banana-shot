@@ -8,6 +8,7 @@ import org.litvin.stats.CoverageKind
 import org.litvin.stats.MatchStat
 import org.litvin.stats.StatCoverage
 import org.litvin.stats.StatGroup
+import org.litvin.stats.StatSection
 import org.litvin.stats.StatRow
 import org.litvin.stats.StatValue
 import org.litvin.stats.StatsSettingsV1
@@ -78,6 +79,17 @@ internal fun paintLane(g: Graphics, x: Int, width: Int, height: Int, selected: B
     g.fillRect(x, 0, 1, height)
 }
 
+/**
+ * The x and the width of the rows in a table of [width]: the full width after [StatsTable.PAD_LEFT], or at most
+ * [maxWidth] in the center. The tab with the Advanced numbers keeps the two values and the bar close together this way
+ * (design/stats-advanced/options-3.html: a row is at most 684 px wide and stays in the center).
+ */
+internal fun rowArea(width: Int, maxWidth: Int?): Pair<Int, Int> {
+    val inner = (width - StatsTable.PAD_LEFT).coerceAtLeast(0)
+    if (maxWidth == null || inner <= maxWidth) return StatsTable.PAD_LEFT to inner
+    return StatsTable.PAD_LEFT + (inner - maxWidth) / 2 to maxWidth
+}
+
 /** The player colors of the table, with enough contrast for the surface of the theme ([Palette.readableOnSurface]). */
 internal typealias PlayerColors = PerPlayer<Color>
 
@@ -89,6 +101,15 @@ internal class StatsTableHeader : JPanel(null) {
     private val names = PerPlayer(nameLabel("stats-player-1"), nameLabel("stats-player-2"))
     private var colors: PlayerColors = PerPlayer(Palette.FG, Palette.FG)
     private val laneIcon = UiKit.icon(Material2OutlinedMZ.MOVIE, 15, Palette.SAGE)
+
+    /** The largest width of the rows, or null for the full width ([rowArea]). */
+    var maxRowWidth: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
 
     init {
         isOpaque = true
@@ -116,11 +137,12 @@ internal class StatsTableHeader : JPanel(null) {
 
     override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH + StatsTable.PAD_LEFT, HEIGHT)
 
-    private val columns get() = StatsColumns.of(width - StatsTable.PAD_LEFT)
+    private val area get() = rowArea(width, maxRowWidth)
+    private val columns get() = StatsColumns.of(area.second)
 
     override fun doLayout() {
         val cols = columns
-        val left = StatsTable.PAD_LEFT
+        val left = area.first
         val nameWidth = (cols.sideWidth - PAD - DOT - DOT_GAP).coerceAtLeast(0)
         val h = names.p1.preferredSize.height
         val y = (height - 1 - h) / 2
@@ -134,7 +156,7 @@ internal class StatsTableHeader : JPanel(null) {
         val g2 = UiKit.smooth(g)
         try {
             val cols = columns
-            val left = StatsTable.PAD_LEFT
+            val left = area.first
             val centerY = (height - 1) / 2.0
             fun dot(x: Int, color: Color) {
                 g2.color = color
@@ -198,28 +220,42 @@ internal fun captionLines(caption: String, room: Float, font: Font): List<String
 }
 
 /**
- * The fixed part above the scrolled rows: the [StatsTableHeader] and, under it, the Match / Set control.
- * Both stay at the top while the table scrolls. The control is hidden for a match with one set.
+ * The fixed part above the scrolled rows: the [StatsTableHeader], the row of group names ([jumpRow], only in the tab
+ * with the Advanced numbers) and the Match / Set control. All stay at the top while the table scrolls. The control is
+ * hidden for a match with one set.
  */
-internal class StatsTableTop(private val header: StatsTableHeader, private val scopeRow: ScopeRow) : JPanel(null) {
+internal class StatsTableTop(
+    private val header: StatsTableHeader,
+    private val scopeRow: ScopeRow,
+    private val jumpRow: SectionJumpRow? = null,
+) : JPanel(null) {
     init {
         isOpaque = true
         background = Palette.BG
         add(header)
+        jumpRow?.let { add(it) }
         add(scopeRow)
     }
 
-    private fun scopeHeight(width: Int) = if (scopeRow.isVisible) scopeRow.heightForWidth(width - StatsTable.PAD_LEFT) else 0
+    private fun area(width: Int) = rowArea(width, header.maxRowWidth)
+
+    private fun scopeHeight(width: Int) = if (scopeRow.isVisible) scopeRow.heightForWidth(area(width).second) else 0
+
+    private fun jumpHeight(width: Int) = jumpRow?.takeIf { it.isVisible }?.heightForWidth(area(width).second) ?: 0
 
     override fun getPreferredSize(): Dimension {
         val headerSize = header.preferredSize
-        return Dimension(headerSize.width, headerSize.height + scopeHeight(if (width > 0) width else headerSize.width))
+        val w = if (width > 0) width else headerSize.width
+        return Dimension(headerSize.width, headerSize.height + jumpHeight(w) + scopeHeight(w))
     }
 
     override fun doLayout() {
         val headerHeight = header.preferredSize.height
         header.setBounds(0, 0, width, headerHeight)
-        scopeRow.setBounds(StatsTable.PAD_LEFT, headerHeight, (width - StatsTable.PAD_LEFT).coerceAtLeast(0), scopeHeight(width))
+        val (x, w) = area(width)
+        val jump = jumpHeight(width)
+        jumpRow?.setBounds(x, headerHeight, w, jump)
+        scopeRow.setBounds(x, headerHeight + jump, w, scopeHeight(width))
     }
 }
 
@@ -305,22 +341,32 @@ internal class MomentumRow(private val chart: MomentumChart, private val check: 
 
 /**
  * The title of a group, between two lines, and the count of its rows in the video ("2 of 4") in the last column.
+ * A group with only numbers from the detection ([detection]) has a small spark after its title.
  */
-internal class GroupHeaderRow(val group: StatGroup) : JPanel(null), HeightForWidth {
+internal class GroupHeaderRow(
+    componentName: String,
+    private val titleOf: () -> String,
+    private val detection: Boolean = false,
+) : JPanel(null), HeightForWidth {
+    constructor(group: StatGroup) : this("stats-group-${group.name.lowercase()}", { group.title })
+
+    /** A group of the tab with the Advanced numbers that the classic tab does not have, for example Return. */
+    constructor(section: StatSection) : this("stats-section-${section.name.lowercase()}", { section.title }, section.detection)
+
     /** The count in the "In video" column, for example "2 of 4". */
     var countText: String = ""
         private set
     private var hasSelected = false
 
     init {
-        name = "stats-group-${group.name.lowercase()}"
+        name = componentName
         isOpaque = false
     }
 
     fun showCount(selected: Int, total: Int) {
         countText = tr("stats.table.groupCount", "selected" to selected, "total" to total)
         hasSelected = selected > 0
-        getAccessibleContext().accessibleName = tr("stats.table.groupCount.accessible", "group" to group.title, "count" to countText)
+        getAccessibleContext().accessibleName = tr("stats.table.groupCount.accessible", "group" to titleOf(), "count" to countText)
         repaint()
     }
 
@@ -333,8 +379,9 @@ internal class GroupHeaderRow(val group: StatGroup) : JPanel(null), HeightForWid
         try {
             val cols = StatsColumns.of(width)
             paintLane(g2, cols.lane, width, height)
-            val title = DisplayFormats.upper(group.title)
-            val titleWidth = UiKit.textWidth(title, TITLE_FONT)
+            val title = DisplayFormats.upper(titleOf())
+            val spark = if (detection) SparkIcon.SIZE + GAP / 2 else 0
+            val titleWidth = UiKit.textWidth(title, TITLE_FONT) + spark
             val lineTop = PAD_TOP.toFloat()
             val free = (cols.lane - PAD_X * 2 - titleWidth - GAP * 2).coerceAtLeast(0f)
             val before = min(BEFORE_MAX, free / 2)
@@ -343,6 +390,10 @@ internal class GroupHeaderRow(val group: StatGroup) : JPanel(null), HeightForWid
             g2.fillRect(PAD_X, lineY, before.toInt(), 1)
             val titleX = PAD_X + before + GAP
             UiKit.drawText(g2, title, TITLE_FONT, Palette.SAGE, titleX, lineTop, LINE.toFloat())
+            if (detection) {
+                val sparkX = (titleX + titleWidth - SparkIcon.SIZE).toInt()
+                SparkIcon(Palette.LIME).paintIcon(this, g2, sparkX, (lineTop + (LINE - SparkIcon.SIZE) / 2f).toInt())
+            }
             val afterX = (titleX + titleWidth + GAP).toInt()
             g2.color = Palette.LINE_2
             g2.fillRect(afterX, lineY, (cols.lane - PAD_X - afterX).coerceAtLeast(0), 1)
@@ -812,7 +863,22 @@ internal class StatsTable(
     )
     val rows: Map<MatchStat, StatRowView> = MatchStat.entries.associateWith { StatRowView(it, onInVideo, onOpenPoint) }
     val groups: Map<StatGroup, GroupHeaderRow> = StatGroup.entries.associateWith { GroupHeaderRow(it) }
+
+    /**
+     * The group titles of the tab with the Advanced numbers. A group with the same title as a classic group uses the
+     * same component.
+     */
+    val sections: Map<StatSection, GroupHeaderRow> =
+        StatSection.entries.associateWith { section -> section.classic?.let { groups.getValue(it) } ?: GroupHeaderRow(section) }
     private val limitsRow = LimitsRow(LimitsBox(shortLimit, longLimit)).apply { name = "stats-point-limits" }
+    private val momentumRow = MomentumRow(chart, momentumCheck)
+
+    /** True for the tab with the Advanced numbers: other groups, and one column of rows in the center. */
+    var advanced = false
+        private set
+
+    /** The largest width of a row, or null for the full width. */
+    val maxRowWidth: Int? get() = if (advanced) ADVANCED_ROW_WIDTH else null
 
     private val hoverListener = AWTEventListener { event -> if (event is MouseEvent) updateHover(event) }
 
@@ -820,7 +886,20 @@ internal class StatsTable(
         name = "stats-table"
         isOpaque = true
         background = Palette.BG
-        add(MomentumRow(chart, momentumCheck))
+        addRows()
+    }
+
+    /** Adds the children in the order of the classic tab, or of the tab with the Advanced numbers. */
+    private fun addRows() {
+        add(momentumRow)
+        if (advanced) {
+            for (section in StatSection.entries) {
+                add(sections.getValue(section))
+                if (section == StatSection.POINT_LENGTH) add(limitsRow)
+                StatSection.ORDER.filter { StatSection.of(it) == section }.forEach { add(rows.getValue(it)) }
+            }
+            return
+        }
         for (group in StatGroup.entries) {
             val groupRows = MatchStat.entries.filter { it.group == group }
             if (groupRows.isEmpty()) continue
@@ -829,6 +908,25 @@ internal class StatsTable(
             groupRows.forEach { add(rows.getValue(it)) }
         }
     }
+
+    /**
+     * Shows the tab with the Advanced numbers ([on]) or the classic tab. The row components stay the same, so a
+     * control keeps its state.
+     */
+    fun useAdvancedLayout(on: Boolean) {
+        if (advanced == on) return
+        advanced = on
+        removeAll()
+        addRows()
+        revalidate()
+        repaint()
+    }
+
+    /** The groups of the tab with the Advanced numbers that have a shown row, in display order. */
+    fun shownSections(): List<StatSection> = if (!advanced) emptyList() else StatSection.entries.filter { sections.getValue(it).isVisible }
+
+    /** The top of the title of [section] in the table, or null when the title is not shown. */
+    fun sectionTop(section: StatSection): Int? = sections.getValue(section).takeIf { it.isVisible && it.parent === this }?.y
 
     /** Shows the Match / Set control for two sets or more. With [games], the control shows table tennis games. */
     fun showScopes(setScores: List<String>, scope: Int, games: Boolean = false) {
@@ -844,7 +942,11 @@ internal class StatsTable(
      */
     fun showStats(shown: Collection<MatchStat>) {
         for ((stat, view) in rows) view.isVisible = stat in shown
-        for ((group, header) in groups) header.isVisible = shown.any { it.group == group }
+        if (advanced) {
+            for ((section, header) in sections) header.isVisible = shown.any { StatSection.of(it) == section }
+        } else {
+            for ((group, header) in groups) header.isVisible = shown.any { it.group == group }
+        }
         // A project with no short and long point rows, for example table tennis, has no limits either.
         limitsRow.isVisible = MatchStat.SHORT_POINTS_WON in shown || MatchStat.LONG_POINTS_WON in shown
         revalidate()
@@ -852,6 +954,13 @@ internal class StatsTable(
 
     /** Shows the count of rows in the video in each group title. Only the shown rows count. */
     fun showGroupCounts(inVideo: (MatchStat) -> Boolean) {
+        if (advanced) {
+            for ((section, header) in sections) {
+                val sectionStats = MatchStat.entries.filter { StatSection.of(it) == section && rows.getValue(it).isVisible }
+                header.showCount(sectionStats.count(inVideo), sectionStats.size)
+            }
+            return
+        }
         for ((group, header) in groups) {
             val groupStats = MatchStat.entries.filter { it.group == group && rows.getValue(it).isVisible }
             header.showCount(groupStats.count(inVideo), groupStats.size)
@@ -860,21 +969,19 @@ internal class StatsTable(
 
     private val shown get() = components.filter { it.isVisible }
 
-    private fun contentWidth(width: Int) = (width - PAD_LEFT).coerceAtLeast(0)
-
     override fun getPreferredSize(): Dimension {
         val viewportWidth = (parent as? JViewport)?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: MIN_WIDTH
         val width = max(viewportWidth, MIN_WIDTH)
-        val inner = contentWidth(width)
+        val inner = rowArea(width, maxRowWidth).second
         return Dimension(width, shown.sumOf { it.heightAt(inner) } + PAD_BOTTOM)
     }
 
     override fun doLayout() {
-        val inner = contentWidth(width)
+        val (x, inner) = rowArea(width, maxRowWidth)
         var y = 0
         for (child in shown) {
             val h = child.heightAt(inner)
-            child.setBounds(PAD_LEFT, y, inner, h)
+            child.setBounds(x, y, inner, h)
             y += h
         }
     }
@@ -933,5 +1040,11 @@ internal class StatsTable(
         const val PAD_LEFT = 16
         private const val PAD_BOTTOM = 24
         const val MIN_WIDTH = StatsColumns.MIN_WIDTH + PAD_LEFT
+
+        /**
+         * The largest width of a row in the tab with the Advanced numbers: the 684 px of the mockup, with the wider
+         * "In video" column of the app in place of the 34 px column of the mockup.
+         */
+        const val ADVANCED_ROW_WIDTH = 684 - 34 + StatsColumns.LANE
     }
 }

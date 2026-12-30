@@ -10,10 +10,12 @@ import org.litvin.projects.ManifestIO
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Sport
+import org.litvin.stats.AdvancedStats
 import org.litvin.stats.CardStyle
 import org.litvin.stats.MatchStat
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
+import org.litvin.stats.StatSection
 import org.litvin.stats.StatsCard
 import org.litvin.stats.StatsIO
 import org.litvin.stats.StatsReport
@@ -27,14 +29,19 @@ import org.litvin.ui.commons.applyDarkScrollbar
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.Color
+import java.awt.Component
+import java.awt.Container
 import java.awt.Dimension
 import java.awt.GridLayout
+import java.awt.LayoutManager
+import java.awt.Point
 import java.io.File
 import javax.swing.BorderFactory
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.ScrollPaneConstants
+import javax.swing.SwingUtilities
 import org.litvin.i18n.AppLanguage
 import org.litvin.i18n.I18n
 import org.litvin.projects.ProjectVideoLanguage
@@ -48,6 +55,10 @@ import org.litvin.i18n.tr
  * and the rows in groups, each with an "In video" checkbox in the last column.
  * The right side shows the statistics card of the exported video. The two sides have the same width.
  * The layout comes from design/stats-redesign/final.html.
+ *
+ * In the paid app, a project with an Advanced result shows the tab with the Advanced numbers
+ * (design/stats-advanced/options-3.html): 60 % numbers and 40 % card, the rows in one column in the center, other
+ * groups, and a row of group names under the player names. Without an Advanced result the tab stays the classic tab.
  *
  * The tab reads edl.json and score.json each time it opens, so it always shows the latest scoring.
  */
@@ -75,6 +86,9 @@ class SwingStatsPanel(
     /** 0 is the full match. 1 and more are the sets. */
     private var scope = 0
 
+    /** True when the tab shows the Advanced numbers ([AdvancedStats.applies]). */
+    private var advanced = false
+
     private val cards = CardLayout()
     private val body = JPanel(cards)
     private val header = StatsTableHeader()
@@ -89,6 +103,12 @@ class SwingStatsPanel(
         onLongLimit = { value -> setPointLimits(settings.copy(longPointMinSeconds = value)) },
         onOpenPoint = { pointId -> onOpenPoint(pointId) },
     )
+    private val jumpRow = SectionJumpRow(::jumpTo).apply { isVisible = false }
+    private lateinit var tableScroll: JScrollPane
+    private lateinit var sides: JPanel
+
+    /** The group of the last click in the row of group names, and the scroll place that the click gave. */
+    private var jump: Pair<StatSection, Int>? = null
     private val preview = StatsCardPreview()
     private val cardColumn = StatsCardColumn(preview, ::showPreviewPage, ::setCardTransparency, ::setCompactCard, ::setCardGroupTitles, ::setCardStyle, ::setLightCard)
     private val emptyView = StatsEmptyView { onOpenPoints() }
@@ -123,6 +143,12 @@ class SwingStatsPanel(
             return showEmpty(StatsEmptyView.Kind.ERROR, tr("stats.error.read"), ErrorTexts.of(failure))
         }
         report = loaded
+        advanced = try {
+            AdvancedStats.applies(File(dir))
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot read the detection result of $dir" }
+            false
+        }
         if (!loaded.hasScoredPoints) {
             return showEmpty(
                 StatsEmptyView.Kind.NO_SCORED_POINTS,
@@ -147,13 +173,15 @@ class SwingStatsPanel(
             background = Palette.BG
             viewport.background = Palette.BG
             // The header with the player names and the Match / Set control stay at the top while the table scrolls.
-            setColumnHeaderView(StatsTableTop(header, table.scopeRow))
+            setColumnHeaderView(StatsTableTop(header, table.scopeRow, jumpRow))
             columnHeader.background = Palette.BG
             setCorner(ScrollPaneConstants.UPPER_RIGHT_CORNER, HeaderCorner())
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
             verticalScrollBar.unitIncrement = 16
             try { applyDarkScrollbar(this, Palette.BG) } catch (_: Throwable) { }
+            viewport.addChangeListener { markSectionInView() }
         }
+        tableScroll = scroll
         // The notes are above the table, so they stay visible. Each visible note is a separate box.
         val notes = object : JPanel(null) {
             private fun shown() = listOf(coverage, overridesNote).filter { it.isVisible }
@@ -196,12 +224,88 @@ class SwingStatsPanel(
             verticalScrollBar.unitIncrement = 16
             try { applyDarkScrollbar(this, Palette.CARD) } catch (_: Throwable) { }
         }
-        // The two sides have the same width.
-        return JPanel(GridLayout(1, 2)).apply {
+        // The two sides have the same width. The tab with the Advanced numbers gives 60 % to the numbers (setSides).
+        sides = JPanel(GridLayout(1, 2)).apply {
             background = Palette.BG
             add(left)
             add(right)
         }
+        return sides
+    }
+
+    /** Sets the layout of the two sides: the same width, or 60 % numbers and 40 % card for the Advanced numbers. */
+    private fun setSides(advanced: Boolean) {
+        if ((sides.layout is AdvancedSides) == advanced) return
+        sides.layout = if (advanced) AdvancedSides() else GridLayout(1, 2)
+        sides.revalidate()
+    }
+
+    /** The two sides of the tab with the Advanced numbers: 60 % numbers on the left, 40 % card on the right. */
+    private class AdvancedSides : LayoutManager {
+        override fun addLayoutComponent(name: String?, comp: Component?) = Unit
+        override fun removeLayoutComponent(comp: Component?) = Unit
+
+        private fun size(parent: Container, of: (Component) -> Dimension): Dimension {
+            val parts = parent.components.map(of)
+            val insets = parent.insets
+            val width = parts.maxOfOrNull { it.width }?.let { it * 2 } ?: 0
+            return Dimension(width + insets.left + insets.right, (parts.maxOfOrNull { it.height } ?: 0) + insets.top + insets.bottom)
+        }
+
+        override fun preferredLayoutSize(parent: Container) = size(parent) { it.preferredSize }
+        override fun minimumLayoutSize(parent: Container) = size(parent) { it.minimumSize }
+
+        override fun layoutContainer(parent: Container) {
+            val insets = parent.insets
+            val width = parent.width - insets.left - insets.right
+            val height = parent.height - insets.top - insets.bottom
+            val parts = parent.components
+            if (parts.size < 2) return
+            val left = Math.round(width * NUMBERS_SHARE).toInt()
+            parts[0].setBounds(insets.left, insets.top, left, height)
+            parts[1].setBounds(insets.left + left, insets.top, width - left, height)
+        }
+
+        private companion object {
+            const val NUMBERS_SHARE = 0.6
+        }
+    }
+
+    /** Scrolls the rows to the group [section] after a click on its name. */
+    private fun jumpTo(section: StatSection) {
+        val top = table.sectionTop(section) ?: return
+        val viewport = tableScroll.viewport
+        val max = (table.height - viewport.extentSize.height).coerceAtLeast(0)
+        val y = top.coerceIn(0, max)
+        jump = section to y
+        jumpRow.select(section)
+        viewport.viewPosition = Point(viewport.viewPosition.x, y)
+    }
+
+    /**
+     * Marks the name of the group in view: the last group whose title is at the top of the rows or above it. At the end of
+     * the rows, the last group. After a click on a name, the clicked name stays marked until the rows scroll again.
+     */
+    private fun markSectionInView() {
+        if (!advanced) return
+        val sections = table.shownSections()
+        if (sections.isEmpty()) return
+        val viewport = tableScroll.viewport
+        val y = viewport.viewPosition.y
+        jump?.let { (section, jumpY) ->
+            if (y == jumpY) {
+                jumpRow.select(section)
+                return
+            }
+        }
+        jump = null
+        var current = sections.first()
+        for (section in sections) {
+            val top = table.sectionTop(section) ?: continue
+            if (top - y <= SECTION_MARK_OFFSET) current = section
+        }
+        if (y > 0 && y + viewport.extentSize.height >= table.height - 2) current = sections.last()
+        jumpRow.select(current)
     }
 
     /** The corner above the vertical scroll bar, next to the table header. */
@@ -223,6 +327,10 @@ class SwingStatsPanel(
         )
         val colors = PerPlayer(parseColor(score.player1ColorHex), parseColor(score.player2ColorHex))
         header.show(names, colors)
+        table.useAdvancedLayout(advanced)
+        header.maxRowWidth = table.maxRowWidth
+        jumpRow.isVisible = advanced
+        setSides(advanced)
         // One set is the same as the match, so the Match / Set control shows only when there are two sets or more.
         if (report.sets.size < 2) scope = 0
         table.showScopes(report.setScores(), scope, report.hasRallyGames)
@@ -256,12 +364,15 @@ class SwingStatsPanel(
         table.longLimit.show(normalized.longPointMinSeconds)
         val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport)
         table.showStats(rows.map { it.stat })
+        jumpRow.show(table.shownSections())
         for (row in rows) {
             table.rows[row.stat]?.show(row, description(row.stat, report.score.sport), settings.inVideo(row.stat), colors)
         }
         table.showGroupCounts(settings::inVideo)
         table.revalidate()
         table.repaint()
+        tableScroll.columnHeader?.view?.revalidate()
+        if (advanced) SwingUtilities.invokeLater { markSectionInView() }
     }
 
     private fun playerColors(): PerPlayer<Color> {
@@ -478,5 +589,7 @@ class SwingStatsPanel(
         const val CARD_EMPTY = "empty"
         /** The space between two notes above the table. */
         const val NOTE_GAP = 8
+        /** A group is in view when its title is at most this far under the top of the rows (the mockup: 40 px). */
+        const val SECTION_MARK_OFFSET = 40
     }
 }

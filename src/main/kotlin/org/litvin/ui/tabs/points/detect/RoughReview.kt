@@ -4224,7 +4224,12 @@ internal class RoughReview(
                     val server = game.server?.let { host.players.name(it) } ?: tr("review.games.theServer")
                     val reason = game.scoreEndId?.let { end ->
                         tr("review.games.endsEarly", "end" to number(end), "name" to server, "last" to number(last))
-                    } ?: tr("review.games.notEnded", "last" to number(last), "name" to server)
+                    } ?: if (game.open) {
+                        // S5 (2026-12-30): the end of the last game is not known; a point with no winner is the reason
+                        tr("review.games.openTip")
+                    } else {
+                        tr("review.games.notEnded", "last" to number(last), "name" to server)
+                    }
                     val noWinner = layout.idsOf(group).filter { id -> index[id]?.let { winners[it] } == null }
                     // The manager (2026-12-30): the triangle only on the most probable faults (rule c of S5,
                     // ReviewGameFit.Game.probable). The others: "the winner is not sure".
@@ -4547,7 +4552,9 @@ internal class RoughReview(
             if (value is GameNoteItem) getAccessibleContext().accessibleName = value.text
             if (value is GameHeadItem) {
                 getAccessibleContext().accessibleName = headText(value)
-                toolTipText = tr("review.games.toggleTip")
+                // The manager (2026-12-30): the last game that the score cannot check says why
+                val open = value.group.game.takeIf { it.state == ReviewGameFit.State.NOT_CHECKED && it.reason == ReviewGameFit.Reason.OPEN }
+                toolTipText = listOfNotNull(open?.let { tr("review.games.openTip") }, tr("review.games.toggleTip")).joinToString(" ")
             }
             return this
         }

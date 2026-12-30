@@ -294,6 +294,9 @@ object AdvancedReviewSnapshotMain {
                 }
                 lay(review)
                 frame.validate()
+                // The scroll to the selected row waits for the layout of the list ([RoughReview.scrollForTest])
+                review.scrollForTest()
+                lay(review)
                 if (start) {
                     review.gameHeadTexts.forEach { println("game: $it") }
                     val number = { id: String? -> id?.let { host.points().indexOfFirst { p -> p.id == it } + 1 } }

@@ -42,6 +42,7 @@ data class DetectedRally(
     val id: String? = null,
     val kind: String = "rally",
     val prob: Double? = null,
+    @get:JsonProperty("pNotPoint") @param:JsonAlias("pnotPoint")
     val pNotPoint: Double? = null,
     val winner: String? = null,
     val confidence: Double? = null,
@@ -55,8 +56,12 @@ data class DetectedRally(
      * The probability that the player at the near end wins. [pBall]: the evidence of the rally (the ball rule, the
      * shot chain, the net). [pNearWins]: the winner that the result uses; it is [pBall], or the posterior of the score
      * decoder in a result of the lab setting CHAIN_DECODER=1 or of a run before E142.
+     * The JSON names are "pBall" and "pNearWins" also when the app writes the row: else Jackson writes "pball" and
+     * "pnearWins" (a small letter, then a capital) and reads them back as null. The other names are read too.
      */
+    @get:JsonProperty("pBall") @param:JsonAlias("pball")
     val pBall: Double? = null,
+    @get:JsonProperty("pNearWins") @param:JsonAlias("pnearWins")
     val pNearWins: Double? = null,
     /** True when the server is at the near end. Null when the detection does not know the server. */
     val serverNear: Boolean? = null,
@@ -89,7 +94,8 @@ data class DetectedRally(
  * [p] is the measured share of right decisions of that rule. [doubt] is the reason why the detection is not sure of
  * the winner (A101, chain.doubt; the rally then has confidence level 0): "a" = the ball is not tracked after the
  * bounce of the last shot, "b" = the rally goes on after the bounce of a serve that is in, "c" = the bounce was not seen
- * and the fit of the flight lands near a line (A104, case "pred_line"). Null: no such reason.
+ * and the fit of the flight lands near a line (A104, case "pred_line"). Null: no such reason. [last] is the index in
+ * [shots] of the shot that decides (null: none); the shots after it are ball handling that the rules do not use.
  */
 data class ShotChain(
     val case: String? = null,
@@ -97,6 +103,7 @@ data class ShotChain(
     val p: Double? = null,
     val shots: List<ChainShot> = emptyList(),
     val doubt: String? = null,
+    val last: Int? = null,
 )
 
 /**
@@ -176,6 +183,7 @@ data class LastShot(
     val nearWins: Boolean? = null,
     val case: String? = null,
     val t: Double? = null,
+    @get:JsonProperty("tRel") @param:JsonAlias("trel")
     val tRel: Double? = null,
     val toFar: Boolean = false,
     val speed: Double? = null,

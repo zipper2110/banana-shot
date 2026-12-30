@@ -2,8 +2,9 @@
 
 > **STATE: STOPPED, NOT FINISHED (the user: only the ball now).** The independent review is not worked in yet.
 > **Known fault:** section 2 is wrong where it says that 1 picture a second loses about 10 %, and the factor 1.1 is wrong. The reference there (a mean of 0.5 s) is
-> mathematically the same as 2 readings a second. The better measure (hips at the near end; `plan_step.md`, `step2.py`, `step2.log`): 1/s with the factor 0.92 gives a match
-> total of 0.96 to 1.02 of the reference on 5 matches, and denser smoothed poses are not better. The absolute distance is not proven.
+> mathematically the same as 2 readings a second. A second measure (hips at the near end; `plan_step.md`, `step2.py`, `step2.log`) is **not a proof either**: the length of the
+> reference changes with the smoothing and with the height of the hips, so the factor is 0.9 to 1.05 by choice. Valid is only: the ratio of the two methods is stable between the
+> matches (0.95 to 1.07), and the match total gets no better with denser poses. For **one point**, 10/s is better (90 % of the points within 10 to 12 %, 1/s: 19 to 23 %).
 >
 > **The independent review (own code, `players/review`): the arithmetic agrees, these claims do not hold:**
 > - "Fair, 1.5 % at most" is true for the end error only. The bounds change the ratio of the players more: with 1 s less at the start and the end, Stas 1.11 to 1.17, Edvard 1.00 to 1.05.

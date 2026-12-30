@@ -89,7 +89,8 @@ data class DetectedRally(
  * [p] is the measured share of right decisions of that rule. [doubt] is the reason why the detection is not sure of
  * the winner (A101, chain.doubt; the rally then has confidence level 0): "a" = the ball is not tracked after the
  * bounce of the last shot, "b" = the rally goes on after the bounce of a serve that is in, "c" = the bounce was not seen
- * and the fit of the flight lands near a line (A104, case "pred_line"). Null: no such reason.
+ * and the fit of the flight lands near a line (A104, case "pred_line"). Null: no such reason. [last] is the index in
+ * [shots] of the shot that decides (null: none); the shots after it are ball handling that the rules do not use.
  */
 data class ShotChain(
     val case: String? = null,
@@ -97,6 +98,7 @@ data class ShotChain(
     val p: Double? = null,
     val shots: List<ChainShot> = emptyList(),
     val doubt: String? = null,
+    val last: Int? = null,
 )
 
 /**

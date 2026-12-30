@@ -1,33 +1,59 @@
-"""Tests of the cut of one_clip.py (the user, 2026-12-30): only the flights with their hit inside the bounds of the
-point count, and the end of the last one counts up to a limit after the end (chain.cut_flights).
+"""Tests of the rule of a point with moved bounds (one_clip.py, chain.cut_point; S5, advanced-engine-note.md part 18).
 Usage: python -m unittest test_one_clip"""
 import inspect
-import math
 import unittest
+from unittest import mock
 import chain
 
 
-def flight(t0, t1, ev1=7, land_t=None):
-    return {"t0": t0, "t1": t1, "ev0": 6, "ev1": ev1, "bounceEv": ev1, "bounce": [1.0, 5.0],
-            "land": [1.0, 5.0], "landT": t1 if land_t is None else land_t, "landSigma": 0.1}
+def fl(t0, t1, bounce=None):
+    return {"t0": t0, "t1": t1, "bounceEv": bounce}
 
 
-class CutFlights(unittest.TestCase):
-    def test_a_hit_before_the_start_or_after_the_end_does_not_count(self):
-        fls = [flight(9.5, 10.2), flight(10.5, 11.0), flight(12.0, 12.6), flight(13.1, 13.5)]
-        out = chain.cut_flights(fls, 10.0, 13.0, 2.0)
-        self.assertEqual([f["t0"] for f in out], [10.5, 12.0])
+def window():
+    """Shots at 10, 12 (bounce at 12.8, event 1) and 14 (bounce at 14.7, event 2); the detection end is 15."""
+    events = [{"t": 10.6, "kind": "bounce"}, {"t": 12.8, "kind": "bounce"}, {"t": 14.7, "kind": "bounce"}]
+    flights = [fl(10.0, 10.6, 0), fl(12.0, 12.8, 1), fl(14.0, 14.7, 2)]
+    return {"start": 10.0, "end": 15.0, "flights": flights, "kinks": [[12.5], [14.5]], "events": events}
 
-    def test_the_end_of_the_last_flight_counts_up_to_the_limit(self):
-        out = chain.cut_flights([flight(12.0, 13.5)], 10.0, 13.0, 1.0)
-        self.assertEqual((out[0]["ev1"], out[0]["bounceEv"], out[0]["t1"]), (7, 7, 13.5))
 
-    def test_a_later_end_is_not_known(self):
-        f = flight(12.0, 14.5)
-        out = chain.cut_flights([f], 10.0, 13.0, 1.0)
-        self.assertEqual((out[0]["ev1"], out[0]["bounceEv"], out[0]["bounce"], out[0]["t1"]), (None, None, None, 14.0))
-        self.assertTrue(math.isnan(out[0]["landT"]) and math.isnan(out[0]["land"][0]))
-        self.assertEqual(f["ev1"], 7, "the flights file stays as it is")
+def build(flights, events, nets, min_speed, **k):
+    """A stand-in of shot_chain.build: one shot for each flight."""
+    return [{"t": f["t0"], "fl": [f]} for f in flights]
+
+
+class CutPoint(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.object(chain.sc, "build", build)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_hit_after_the_new_end_goes_with_its_data_and_the_bounce_before_it_stays(self):
+        nets = [{"t": 12.9}, {"t": 14.3}]
+        pt, ns = chain.cut_point(window(), nets, 15.0, float("-inf"), 13.0, 8.0)
+        self.assertEqual([f["t0"] for f in pt["flights"]], [10.0, 12.0])
+        self.assertEqual(pt["flights"][1]["bounceEv"], 1, "the bounce of the last shot after the end stays")
+        self.assertEqual(pt["events"][2]["kind"], "cut")
+        self.assertEqual([k[0] for k in pt["kinks"]], [12.5])
+        self.assertEqual(ns, [{"t": 12.9}])
+        self.assertEqual(pt["end"], 15.0, "no added part: the end of the detection selects the last shot")
+
+    def test_a_hit_in_the_added_part_counts_and_moves_the_end(self):
+        w = window()
+        w["flights"].append(fl(16.0, 16.5))
+        pt, _ = chain.cut_point(w, [], 15.0, float("-inf"), 17.0, 8.0)
+        self.assertEqual(len(pt["flights"]), 4)
+        self.assertAlmostEqual(pt["end"], 16.0 - chain.T_CUT_E2E + 0.1)
+
+    def test_a_later_start_leaves_out_the_shots_before_it(self):
+        pt, _ = chain.cut_point(window(), [{"t": 10.5}], 15.0, 11.0, 15.0, 8.0)
+        self.assertEqual([f["t0"] for f in pt["flights"]], [12.0, 14.0])
+
+    def test_the_window_stays_when_the_bounds_cut_nothing(self):
+        w = window()
+        pt, _ = chain.cut_point(w, [], 15.0, float("-inf"), 15.0, 8.0)
+        self.assertEqual(pt["flights"], w["flights"])
+        self.assertEqual(pt["end"], 15.0)
 
 
 class Defaults(unittest.TestCase):

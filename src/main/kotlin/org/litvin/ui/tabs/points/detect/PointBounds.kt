@@ -9,6 +9,9 @@ import org.litvin.ui.tabs.points.ui.ScorePlayers
  * marks, the court image and the ball on the video take the shots and the ball of the point from here, with the bounds
  * that the point has now (also during a drag of a bound).
  *
+ * In the detected clip, the shots after the shot that decides ([org.litvin.autodetect.ShotChain.last]) are ball handling
+ * after the point: they do not show either (S5, 2026-12-30). A new judge of the point (ClipJudge) gives a new decided shot.
+ *
  * The shots come from the shot chain of the detected rally ([DetectedRally.chain]). The chain can have shots after the
  * end of the detected clip: when the user makes the point longer, these shots are shots of the point. The bounce of
  * the last shot inside the point counts also after the end (the user: "for the bounce we might still track it beyond
@@ -23,7 +26,12 @@ internal object PointBounds {
     fun shots(rally: DetectedRally, near: Int?, players: ScorePlayers, startMs: Long, endMs: Long): List<ShotView> {
         // The end of the point is the end of the rally: a shot inside the bounds is a shot of the point (not "after").
         val all = ShotViews.of(rally.copy(end = endMs / 1000.0), near, players)
-        return all.filter { inside(it.startMs, startMs, endMs) }.mapIndexed { index, shot ->
+        // S5 (2026-12-30): in the detected clip, the shots after the shot that decides are ball handling. A shot after the
+        // end of the clip is a shot of the point when the user made the point longer.
+        val last = rally.chain?.last
+        val clipEndMs = Math.round(rally.end * 1000)
+        fun handling(i: Int, shot: ShotView) = last != null && i > last && shot.startMs <= clipEndMs
+        return all.filterIndexed { i, it -> inside(it.startMs, startMs, endMs) && !handling(i, it) }.mapIndexed { index, shot ->
             val endAfter = shot.endMs != null && shot.endMs > endMs
             shot.copy(
                 number = index + 1,

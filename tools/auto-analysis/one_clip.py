@@ -7,9 +7,10 @@ work folder: the flights, the events, the net events, the audio hits and the pos
 file: the shirt colors stay out (chain.evidence colors=False), and the player at the near end comes from the row of the
 result.
 
-The rule (the user, 2026-12-30): a shot counts only when its hit is inside the bounds of the point. For the last shot
-that counts, its bounce (or net, or out) counts also after the end, up to LAST_END_S (S5). A hit after the end never
-counts (chain.cut_flights).
+The rule (the user, 2026-12-30; S5, advanced-engine-note.md part 18): a shot counts only when its hit is inside the
+bounds of the point. The window of the row of the detection (its start and end, with the rally end model) selects the
+last shot; a hit after the new end goes with all its data; a hit in the part that the user added counts. The bounce
+(or net, or out) of the last shot counts up to the time cut of the rules (2.5 s) after the end (chain.cut_point).
 
 Usage:
   python one_clip.py --work <folder> --result <result.json> --index <i> --start <s> --end <s> [--pad-before <s>]
@@ -21,9 +22,8 @@ Output: one line on stdout, "@clip <json>": the new values of the row (see clip(
 import argparse, json, os, sys, time
 
 MID = "job"
+SAME_S = 0.01        # the app rounds a bound to 10 ms
 
-# The end of the last shot counts up to this time after the end of the point (s). PLACEHOLDER: S5 gives the number.
-LAST_END_S = 2.0
 
 
 def setup(work):
@@ -41,7 +41,7 @@ def setup(work):
     return cfg
 
 
-def clip(work, result, index, start, end, pad_before=0.0, limit=LAST_END_S):
+def clip(work, result, index, start, end, pad_before=0.0):
     """The new values of the row index of result (a dict of result.json) for the bounds start to end (s) of the point."""
     import detect, lab, chain, given_rows, confidence
     cfg = setup(work)
@@ -51,12 +51,13 @@ def clip(work, result, index, start, end, pad_before=0.0, limit=LAST_END_S):
     full = json.load(open(os.path.join(work, "fullflights_s0.35.json")))
     rng = detect.match_range(cfg.get("range"), n)
     _, serves = chain.segments(prob, full, cfg) if rng is None else chain.segments(prob, full, cfg, *rng)
-    # The user set the end: no rally end detector for this clip
-    chain.END_MODEL = False
-    a = min(start + pad_before, end)
-    seg = [given_rows.seg(dict(row, start=a, end=end, prob=row.get("prob")), prob)]
+    # The rally of the chain: the row of the detection (a later start moves it), with the rally end model of the run
+    # A start that is not later than the start of the import (the row start minus the pad) cuts nothing at the start.
+    later = start + pad_before > row["start"] + SAME_S
+    a = min(start + pad_before, end) if later else row["start"]
+    seg = [given_rows.seg(dict(row, start=a), prob)]
     r = chain.evidence(MID, seg, full, serves, prob=prob, given=[given_rows.serve(row)], colors=False,
-                       cut=[(start, end, limit)])[0]
+                       cut=[(start if later else float("-inf"), end)])[0]
     pp = r["pBall"]
     p1_near = row.get("p1Near")
     near_wins = None if abs(pp - 0.5) < 0.02 else bool(pp > 0.5)
@@ -80,12 +81,11 @@ def main():
     ap.add_argument("--start", type=float, required=True)
     ap.add_argument("--end", type=float, required=True)
     ap.add_argument("--pad-before", type=float, default=0.0)
-    ap.add_argument("--limit", type=float, default=LAST_END_S)
     a = ap.parse_args()
     t = time.time()
     try:
         result = json.load(open(a.result, encoding="utf-8"))
-        out = clip(os.path.abspath(a.work), result, a.index, a.start, a.end, a.pad_before, a.limit)
+        out = clip(os.path.abspath(a.work), result, a.index, a.start, a.end, a.pad_before)
     except Exception as e:
         print("@error " + str(e).replace("\n", " "), flush=True)
         sys.exit(1)

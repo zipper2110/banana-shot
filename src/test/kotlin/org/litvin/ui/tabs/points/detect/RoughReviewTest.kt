@@ -111,9 +111,13 @@ class RoughReviewTest {
         /** The rules of the score: with them, the list of an Advanced result is grouped by games. */
         var rules: org.litvin.scoring.MatchRulesV1? = null
         override fun matchRules() = rules
+        /** True: the host keeps the bounds in steps of 10 ms, as the app (PointsDispatcher.updatePoint). */
+        var round = false
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             if (endMs <= startMs) return false
-            list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
+            val s = if (round) org.litvin.shared.util.Timecode.roundTo10ms(startMs) else startMs.toInt()
+            val e = if (round) org.litvin.shared.util.Timecode.roundTo10ms(endMs) else endMs.toInt()
+            list = list.map { if (it.id == pointId) it.copy(startMs = s, endMs = e) else it }
             return true
         }
         override fun deletePoint(pointId: String) {
@@ -2047,12 +2051,13 @@ class RoughReviewTest {
      */
     private fun advancedReview(
         points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, setup: Host.() -> Unit = {},
-        analytics: org.litvin.analytics.Analytics = org.litvin.analytics.DisabledAnalytics, block: Opened.() -> Unit,
+        analytics: org.litvin.analytics.Analytics = org.litvin.analytics.DisabledAnalytics,
+        clipJudge: org.litvin.autodetect.ClipJudge? = null, block: Opened.() -> Unit,
     ) {
         val edition = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
         System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid.toString())
         try {
-            advancedReviewOf(points, dir, paid, labTools, setup, analytics, block)
+            advancedReviewOf(points, dir, paid, labTools, setup, analytics, clipJudge, block)
         } finally {
             if (edition == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY)
             else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, edition)
@@ -2061,7 +2066,7 @@ class RoughReviewTest {
 
     private fun advancedReviewOf(
         points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean, setup: Host.() -> Unit,
-        analytics: org.litvin.analytics.Analytics, block: Opened.() -> Unit,
+        analytics: org.litvin.analytics.Analytics, clipJudge: org.litvin.autodetect.ClipJudge?, block: Opened.() -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
             val host = Host(points).apply(setup)
@@ -2069,6 +2074,7 @@ class RoughReviewTest {
             lateinit var opened: Opened
             val window = RoughReview(
                 player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, analytics = analytics, paid = { paid }, labTools = labTools,
+                clipJudge = clipJudge,
             ) {
                 opened.closedCalls++
             }
@@ -2551,6 +2557,55 @@ class RoughReviewTest {
                 window.selectPoint("a")
                 assertEquals(false, window.courtShown)
                 assertEquals(emptyList(), window.shotMarksForTest)
+            }
+        }
+    }
+
+    /**
+     * The user's project (2026-12-30): I, O and the bar give the time of the player, and the project keeps the bounds in
+     * steps of 10 ms. Each way to move a bound must send the bounds that the project keeps to the judge, else its answer
+     * is thrown away. While the judge runs, the line says "counting again".
+     */
+    @Test
+    fun `I, O and a drag on the bar send the bounds that the project keeps to the judge`() {
+        advancedProject("advanced") { dir, points ->
+            val lab = File(dir, "lab").apply { mkdirs() }
+            File(lab, "detect.py").writeText("")
+            File(lab, org.litvin.autodetect.ClipJudge.SCRIPT).writeText("")
+            val resultFile = File(dir, "autodetect/result-1.json")
+            val result = org.litvin.autodetect.DetectJson.mapper.readTree(resultFile) as com.fasterxml.jackson.databind.node.ObjectNode
+            org.litvin.autodetect.DetectJson.mapper.writeValue(resultFile, result.put("work", File(dir, "work").apply { mkdirs() }.absolutePath))
+            val calls = java.util.concurrent.LinkedBlockingQueue<Pair<String, String>>()
+            val judge = org.litvin.autodetect.ClipJudge(
+                org.litvin.autodetect.DetectLab(python = "python", script = File(lab, "detect.py").absolutePath, workRoot = dir.absolutePath),
+                launch = { command, _, _ ->
+                    calls += command[command.indexOf("--start") + 1] to command[command.indexOf("--end") + 1]
+                    ProcessBuilder(if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", "exit") else listOf("true")).start()
+                },
+            )
+            advancedReview(points, dir, paid = true, setup = { round = true }, clipJudge = judge) {
+                window.setSize(1300, 780)
+                window.addNotify()
+                window.validate()
+                window.selectPoint("a")
+                fun sent(): Pair<String, String> = assertNotNull(calls.poll(5, java.util.concurrent.TimeUnit.SECONDS), "no judge")
+                fun kept() = host.points().first { it.id == "a" }.let {
+                    String.format(java.util.Locale.ROOT, "%.3f", it.startMs / 1000.0) to String.format(java.util.Locale.ROOT, "%.3f", it.endMs / 1000.0)
+                }
+                player.timeMs = 10_503
+                key("I")
+                assertEquals("10.500" to "20.000", sent())
+                assertEquals(kept(), "10.500" to "20.000")
+                assertTrue(text("review-detected").contains(tr("detect.review.judging")), text("review-detected"))
+                player.timeMs = 19_007
+                key("O")
+                assertEquals("10.500" to "19.010", sent())
+                assertEquals(kept(), "10.500" to "19.010")
+                val bar = window.find("review-bounds-bar") as ReviewBoundsBar
+                bar.dragForTest(bar.xForTest(19_010), bar.xForTest(17_333))
+                val dragged = sent()
+                assertEquals(kept(), dragged)
+                assertTrue(dragged.second.endsWith("0"), dragged.second)
             }
         }
     }

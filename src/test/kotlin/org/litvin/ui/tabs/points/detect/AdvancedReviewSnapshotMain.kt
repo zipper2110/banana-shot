@@ -79,7 +79,8 @@ object AdvancedReviewSnapshotMain {
         var problems = 0
         for (code in languages) {
             I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
-            problems += page(out, code, w, h, if (real == null) ::madeUp else { dir -> realScene(real, dir) })
+            val asIs = System.getProperty("review.asIs") == "true"
+            problems += page(out, code, w, h, if (real == null) ::madeUp else if (asIs) { dir -> asIsScene(real, dir) } else { dir -> realScene(real, dir) })
         }
         println(if (problems == 0) "ALL FITS" else "$problems FIT PROBLEMS")
         System.exit(if (problems == 0) 0 else 1)
@@ -156,6 +157,21 @@ object AdvancedReviewSnapshotMain {
     }
 
     /** A copy of a real project: its newest result is imported into [dir], a temporary copy of the project files. */
+    /**
+     * -Dreview.asIs=true: the project copy as it is, with its own import records (no new import). -Dreview.row=<i> selects
+     * the point of row i of the newest import record.
+     */
+    private fun asIsScene(copy: File, dir: File): Scene {
+        copy.copyRecursively(dir, overwrite = true)
+        val record = DetectImport.newestRun(dir)!!.first
+        val wanted = System.getProperty("review.row")!!.toInt()
+        val id = record.rows.first { it.rally == wanted }.pointId!!
+        val points = EdlIO.readForProjectDir(dir.path).points
+        val point = points.first { it.id == id }
+        println("as is: ${points.size} points, record ${record.created}; selected $id ${point.startMs}..${point.endMs}")
+        return Scene(points, id, point.startMs + 1500L, "advanced-review-asis")
+    }
+
     private fun realScene(copy: File, dir: File): Scene {
         listOf("score.json", "edl.json", "adjustments.json").map { File(copy, it) }.filter { it.isFile }.forEach { it.copyTo(File(dir, it.name)) }
         // -Dreview.asIs=true: a copy of a project after its import; the review opens it as it is, with no new import
@@ -220,7 +236,10 @@ object AdvancedReviewSnapshotMain {
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
         override fun matchRules() = scoring.matchRules
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
-            list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
+            // As the app (PointsDispatcher.updatePoint): the project keeps the bounds in steps of 10 ms
+            val s = org.litvin.shared.util.Timecode.roundTo10ms(startMs)
+            val e = org.litvin.shared.util.Timecode.roundTo10ms(endMs)
+            list = list.map { if (it.id == pointId) it.copy(startMs = s, endMs = e) else it }
             scoring.setPoints(list)
             return true
         }
@@ -280,7 +299,10 @@ object AdvancedReviewSnapshotMain {
                 SwingUtilities.invokeAndWait { busy = review.judgingForTest }
                 if (!busy) break
             }
-            if (moveEnd != null) println("judge: ${(System.nanoTime() - t0) / 1_000_000} ms; winner now ${host.winnerOf(scene.select)}")
+            if (moveEnd != null) {
+                println("judge: ${(System.nanoTime() - t0) / 1_000_000} ms; winner now ${host.winnerOf(scene.select)}")
+                println("bounds-outcomes.json: " + File(File(dir, DetectImport.FOLDER), "bounds-outcomes.json").let { if (it.isFile) it.readText() else "none" })
+            }
             SwingUtilities.invokeAndWait {
                 review.readBallNowForTest()
                 review.pointsChanged()

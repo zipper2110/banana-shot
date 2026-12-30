@@ -70,14 +70,15 @@ def link(d, max_disp=90.0):
 
 def touches(a, b):
     """True if piece b starts at most NEAR_GAP pictures after the end of piece a, at a place where the ball can be: near
-    the line of a or of b through the gap, or (a turn at a bounce or a hit) not farther than the ball moves in that time."""
+    the line of a or of b through the gap, or (a turn at a bounce or a hit, only over MAX_GAP pictures: after a fast hit
+    the circle is soon as large as the player) not farther than the ball moves in that time."""
     gap = b[0, 0] - a[-1, 0]
     if not 0 < gap <= NEAR_GAP:
         return False
     va = (a[-1, 1:3] - a[-min(5, len(a)), 1:3]) / max(1.0, a[-1, 0] - a[-min(5, len(a)), 0])
     vb = (b[min(4, len(b) - 1), 1:3] - b[0, 1:3]) / max(1.0, b[min(4, len(b) - 1), 0] - b[0, 0])
     d, speed = b[0, 1:3] - a[-1, 1:3], max(np.hypot(*va), np.hypot(*vb))
-    return min(np.hypot(*(d - va * gap)), np.hypot(*(d - vb * gap))) < 10.0 + 0.3 * speed * gap or np.hypot(*d) < 6.0 + speed * gap
+    return min(np.hypot(*(d - va * gap)), np.hypot(*(d - vb * gap))) < 10.0 + 0.3 * speed * gap or (gap <= MAX_GAP and np.hypot(*d) < 6.0 + speed * gap)
 
 
 def moving(tracks):

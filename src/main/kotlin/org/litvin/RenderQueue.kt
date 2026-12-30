@@ -334,8 +334,9 @@ object RenderQueueManager {
                 val source = org.litvin.media.SourceVideo.of(job.sourcePath)
                 val missingSource = source.missingFiles().firstOrNull()
                 if (missingSource != null) {
-                    job.status = RenderStatus.FAILED
                     job.failureReason = tr("export.failure.sourceMissing", "path" to missingSource)
+                    // The status last: an observer on another thread that sees FAILED also sees the reason
+                    job.status = RenderStatus.FAILED
                     failRun(job, RenderFailReason.SOURCE_MISSING)
                     job.stderrTail = null
                     job.updatedAtEpochMs = System.currentTimeMillis()
@@ -347,8 +348,9 @@ object RenderQueueManager {
                 }
                 // 2) The output is not the source. A saved queue can have an old job with this path (B-38 T5).
                 if (org.litvin.export.ExportOutputGuard.isSourceVideo(finalOut, job.sourcePath)) {
-                    job.status = RenderStatus.FAILED
                     job.failureReason = tr("export.failure.sameAsSource", "path" to job.outputPath)
+                    // The status last: an observer on another thread that sees FAILED also sees the reason
+                    job.status = RenderStatus.FAILED
                     failRun(job, RenderFailReason.OUTPUT_WRITE)
                     job.stderrTail = null
                     job.updatedAtEpochMs = System.currentTimeMillis()
@@ -366,12 +368,13 @@ object RenderQueueManager {
                     probe.writeText("")
                     probe.delete()
                 } catch (ex: Throwable) {
-                    job.status = RenderStatus.FAILED
                     job.failureReason = tr(
                         "export.failure.outputDirectory",
                         "path" to outDir.absolutePath,
                         "detail" to "${ex.javaClass.simpleName}: ${ex.message}",
                     )
+                    // The status last: an observer on another thread that sees FAILED also sees the reason
+                    job.status = RenderStatus.FAILED
                     failRun(job, RenderFailReason.OUTPUT_WRITE)
                     job.stderrTail = null
                     job.updatedAtEpochMs = System.currentTimeMillis()
@@ -794,7 +797,6 @@ object RenderQueueManager {
                             try { request.completedRenders.append(job) } catch (_: Throwable) { }
                         } catch (moveFailure: Throwable) {
                             logger.error(moveFailure) { "Failed to finalize output move for render job ${job.id}" }
-                            job.status = RenderStatus.FAILED
                             job.stderrTail = try {
                                 synchronized(errTail) { errTail.joinToString("\n") }
                             } catch (_: Throwable) {
@@ -804,6 +806,8 @@ object RenderQueueManager {
                                 "export.failure.move",
                                 "detail" to "${moveFailure.javaClass.simpleName}: ${moveFailure.message}",
                             )
+                            // The status last: an observer on another thread that sees FAILED also sees the reason
+                            job.status = RenderStatus.FAILED
                             failRun(job, RenderFailReason.OUTPUT_WRITE)
                             if (partOut.exists()) partOut.delete()
                             try { java.io.File(partOut.absolutePath + ".ass").delete() } catch (_: Throwable) { }
@@ -811,7 +815,6 @@ object RenderQueueManager {
                         notifyObservers()
                     }
                     else -> requestCoordinator.terminalize(request.ownerId, job.id) {
-                        job.status = RenderStatus.FAILED
                         failRun(job, RenderFailReason.FFMPEG_EXIT)
                         if (partOut.exists()) partOut.delete()
                         try { java.io.File(partOut.absolutePath + ".ass").delete() } catch (_: Throwable) { }
@@ -826,6 +829,8 @@ object RenderQueueManager {
                         } else {
                             tr("export.failure.ffmpeg.noDetail", "code" to exit.toString())
                         }
+                        // The status last: an observer on another thread that sees FAILED also sees the reason
+                        job.status = RenderStatus.FAILED
                         logger.error { "ffmpeg exited with code $exit for job ${job.id}. Stderr tail:\n$tailCopy" }
                         notifyObservers()
                     }
@@ -873,10 +878,11 @@ object RenderQueueManager {
     private fun reportStartFailure(request: RenderQueueRequest, cause: Throwable) {
         val job = request.job
         logger.error(cause) { "Failed to start ffmpeg" }
-        job.status = RenderStatus.FAILED
         failRun(job, RenderFailReason.PROCESS_START)
         job.failureReason = ExportFailureAdvice.startFailure(cause)
         job.stderrTail = null
+        // The status last: an observer on another thread that sees FAILED also sees the reason
+        job.status = RenderStatus.FAILED
         job.updatedAtEpochMs = System.currentTimeMillis()
         notifyObservers()
         clearCurrent(request)

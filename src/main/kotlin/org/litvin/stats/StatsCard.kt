@@ -134,7 +134,7 @@ object StatsCard {
         val range = range(report, scope)
         val score = report.score
         val maps = DetectedMaps.of(facts, report.points, score.outcomes, score.details, range, MapFilter.ALL,
-            report.timeline.serverOfPoint)
+            DetectedServers.of(facts, report.points, report.timeline).servers)
         val directions = DetectedStats.of(facts, report.points, score.outcomes, score.details, range).serveDirections
         return selected.map { CardMapPage(it, maps, directions) }
     }

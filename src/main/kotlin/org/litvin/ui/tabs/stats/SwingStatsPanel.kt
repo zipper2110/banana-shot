@@ -15,6 +15,7 @@ import org.litvin.stats.AdvancedStats
 import org.litvin.stats.CardStyle
 import org.litvin.stats.DetectedRules
 import org.litvin.stats.DetectedMaps
+import org.litvin.stats.DetectedServers
 import org.litvin.stats.DetectedStats
 import org.litvin.stats.MapFilter
 import org.litvin.stats.DetectionFacts
@@ -121,6 +122,17 @@ class SwingStatsPanel(
     private val coverage = CoverageNote()
     /** A separate note: the score has typed changes, so some statistics can be wrong. */
     private val overridesNote = CoverageNote("stats-overrides")
+
+    /** A separate note: the detection sees the other player serving from a point on. A click opens that point. */
+    private val serversNote = CoverageNote("stats-servers").apply {
+        cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseClicked(e: java.awt.event.MouseEvent) {
+                serversPointId?.let(onOpenPoint)
+            }
+        })
+    }
+    private var serversPointId: String? = null
     private val table = StatsTable(
         onScope = ::selectScope,
         onMomentumInVideo = ::setMomentumInVideo,
@@ -258,7 +270,7 @@ class SwingStatsPanel(
         tableScroll = scroll
         // The notes are above the table, so they stay visible. Each visible note is a separate box.
         val notes = object : JPanel(null) {
-            private fun shown() = listOf(coverage, overridesNote).filter { it.isVisible }
+            private fun shown() = listOf(coverage, overridesNote, serversNote).filter { it.isVisible }
 
             override fun getPreferredSize(): Dimension {
                 val shown = shown()
@@ -284,6 +296,7 @@ class SwingStatsPanel(
             border = BorderFactory.createEmptyBorder(12, StatsTable.PAD_LEFT, 8, 12)
             add(coverage)
             add(overridesNote)
+            add(serversNote)
         }
         val left = JPanel(BorderLayout()).apply {
             background = Palette.BG
@@ -419,6 +432,10 @@ class SwingStatsPanel(
                 .takeIf { report.pointsAfterMatchEnd > 0 },
         )
         overridesNote.lines = listOfNotNull(tr("stats.coverage.overrides").takeIf { report.hasScoreOverrides })
+        // The app only suggests: the note changes nothing in the score
+        val swapFrom = facts?.let { DetectedServers.of(it, report.points, report.timeline).swapFrom }
+        serversPointId = swapFrom?.let { report.points.getOrNull(it)?.id }
+        serversNote.lines = listOfNotNull(swapFrom?.let { tr("stats.coverage.otherServer", "point" to it + 1) })
         table.chart.names = names
         table.chart.colors = colors
         table.chart.games = report.hasRallyGames
@@ -462,7 +479,8 @@ class SwingStatsPanel(
             displayName(score.player2Name, score.sport.defaultSideName(2)),
         )
         val range = scopeRange(report)
-        val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter, report.timeline.serverOfPoint) }
+        val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter,
+            DetectedServers.of(it, report.points, report.timeline).servers) }
         val directions = facts?.let { DetectedStats.of(it, report.points, score.outcomes, score.details, range).serveDirections }
         table.showMaps(names, colors, maps, directions, mapFilter, settings::inVideo)
     }

@@ -1914,6 +1914,7 @@ internal class RoughReview(
             ) {
                 selectedGap = null
             }
+            val suspects = suspectsOf(gameLayout, winners)
             val rows = points.mapIndexed { index, point ->
                 // Step 5, part 1: the facts of a point of an Advanced result (the paid app only)
                 val rally = advancedRally(point.id)
@@ -1926,6 +1927,7 @@ internal class RoughReview(
                     sides[index], overlaps[index].orEmpty().map { it + 1 },
                     sure = rally?.takeIf { open }?.let { sureFor(point.id, it) },
                     ending = rally?.let { markup?.endingOf(point.id) }?.let { AdvancedReview.listEnding(it, checked = !open) },
+                    suspect = suspects[point.id],
                 )
             }
             // The manager (2026-12-30): the count and the filter leave out the games that fit, as the progress does
@@ -2171,6 +2173,7 @@ internal class RoughReview(
         if (from != null && winner != null) {
             detectedLabel.text = tr("detect.review.winnerChanged", "from" to outcomeName(from), "to" to host.players.name(winner))
         }
+        fitsIfText(point.id)?.let { detectedLabel.text += " · $it" }
         when (point.id) {
             in judging.pending -> detectedLabel.text += " · " + tr("detect.review.judging")
             in judging.failed -> detectedLabel.text += " · " + tr("detect.review.oldBounds")
@@ -4066,8 +4069,6 @@ internal class RoughReview(
 
     /** What a button of the message of a game does: play a point, or give a point a winner. */
     private sealed interface NoteAct {
-        data class Play(val pointId: String) : NoteAct
-        data class SetWinner(val pointId: String, val winner: Int) : NoteAct
         data class AcceptGame(val key: String) : NoteAct
     }
 
@@ -4086,7 +4087,6 @@ internal class RoughReview(
      * missing, or one of the two points beside the break is not a point.
      */
     private fun noteOf(group: ReviewGameGroups.Group): GameNoteItem? {
-        val game = group.game
         if (group.fits) {
             // The manager (2026-12-30): an open game that fits accepts its open points in one click
             val layout = gameLayout ?: return null
@@ -4097,61 +4097,63 @@ internal class RoughReview(
                 listOf(NoteAct.AcceptGame(group.key)),
             )
         }
-        if (game.state != ReviewGameFit.State.CHECK) return null
-        val number = { id: String -> points.indexOfFirst { it.id == id } + 1 }
-        val name = { player: Int -> host.players.name(player) }
-        return when (game.reason) {
-            ReviewGameFit.Reason.WINNER -> {
-                val id = game.pointId ?: return null
-                val last = game.pointIds.lastOrNull() ?: return null
-                val server = game.server?.let(name) ?: tr("review.games.theServer")
-                val first = game.scoreEndId?.let { end ->
-                    tr("review.games.endsEarly", "end" to number(end), "name" to server, "last" to number(last))
-                } ?: tr("review.games.notEnded", "last" to number(last), "name" to server)
-                val winner = game.newWinner?.takeIf { markup != null }
-                val second = if (winner != null) {
-                    tr("review.games.probably", "point" to number(id), "name" to name(winner))
-                } else {
-                    tr("review.games.lookFirst", "point" to number(id))
+        return null
+    }
+
+    /**
+     * The user (2026-12-30): the suspicious points of the games that do not fit, with the reason in one sentence. They
+     * have the warning look of a row, in place of a message with buttons: [ReviewGameFit.Game.suspects]. WINNER: the point
+     * that ReviewGameFit names, then the points with no winner or a low sureness. MISSING: the two points beside the break
+     * (the possible points between them are rows to check already). A point that the user checked is not suspicious. The map is new after each count.
+     */
+    private fun suspectsOf(layout: ReviewGameGroups.Layout?, winners: List<Outcome?>): Map<String, String> {
+        layout ?: return emptyMap()
+        val index = points.withIndex().associate { (i, point) -> point.id to i }
+        val number = { id: String -> (index[id] ?: -1) + 1 }
+        val result = LinkedHashMap<String, String>()
+        layout.groups.filter { it.game.state == ReviewGameFit.State.CHECK }.forEach { group ->
+            val game = group.game
+            val (ids, reason) = when (game.reason) {
+                ReviewGameFit.Reason.WINNER -> {
+                    val last = game.pointIds.lastOrNull() ?: return@forEach
+                    val server = game.server?.let { host.players.name(it) } ?: tr("review.games.theServer")
+                    val reason = game.scoreEndId?.let { end ->
+                        tr("review.games.endsEarly", "end" to number(end), "name" to server, "last" to number(last))
+                    } ?: tr("review.games.notEnded", "last" to number(last), "name" to server)
+                    val noWinner = layout.idsOf(group).filter { id -> index[id]?.let { winners[it] } == null }
+                    game.suspects.ifEmpty { listOfNotNull(game.pointId) + noWinner } to reason
                 }
-                val play = ReviewGameGroups.NoteButton(tr("review.games.play", "point" to number(id)), winner == null)
-                if (winner != null) {
-                    GameNoteItem(
-                        group, "$first $second",
-                        listOf(ReviewGameGroups.NoteButton(tr("review.games.set", "name" to name(winner), "point" to number(id)), true), play),
-                        listOf(NoteAct.SetWinner(id, winner), NoteAct.Play(id)),
-                    )
-                } else {
-                    GameNoteItem(group, "$first $second", listOf(play), listOf(NoteAct.Play(id)))
+                ReviewGameFit.Reason.MISSING -> {
+                    val before = game.beforeId ?: return@forEach
+                    val after = game.afterId
+                    val reason = if (after == null) {
+                        tr("review.games.missingStart", "before" to number(before))
+                    } else {
+                        tr("review.games.missing", "after" to number(after), "before" to number(before))
+                    }
+                    game.suspects.ifEmpty { listOfNotNull(after, before) } to reason
                 }
+                else -> return@forEach
             }
-            ReviewGameFit.Reason.MISSING -> {
-                val before = game.beforeId ?: return null
-                val after = game.afterId
-                val text = if (after == null) {
-                    tr("review.games.missingStart", "before" to number(before))
-                } else {
-                    tr("review.games.missing", "after" to number(after), "before" to number(before))
-                }
-                val ids = listOfNotNull(after, before)
-                GameNoteItem(
-                    group, text,
-                    ids.mapIndexed { i, id -> ReviewGameGroups.NoteButton(tr("review.games.play", "point" to number(id)), i == 0) },
-                    ids.map { NoteAct.Play(it) },
-                )
-            }
-            else -> null
+            ids.filter { id -> index[id]?.let { points[it].auto?.checked } != true }.forEach { result.putIfAbsent(it, reason) }
         }
+        return result
+    }
+
+    /**
+     * The user (2026-12-30): "The game fits if Oksana won this point." for the point that ReviewGameFit names in a game
+     * that does not fit, when one new winner makes the game fit. The user then presses Q or E as for each point.
+     */
+    private fun fitsIfText(pointId: String): String? {
+        val game = gameLayout?.groupOf(pointId)?.game?.takeIf { it.state == ReviewGameFit.State.CHECK && it.reason == ReviewGameFit.Reason.WINNER }
+        val winner = game?.takeIf { it.pointId == pointId }?.newWinner ?: return null
+        if (points.firstOrNull { it.id == pointId }?.auto?.checked == true) return null
+        return tr("review.games.fitsIf", "name" to host.players.name(winner))
     }
 
     /** Runs the button [index] of the message [note]. */
     private fun runNote(note: GameNoteItem, index: Int) {
         when (val act = note.acts.getOrNull(index) ?: return) {
-            is NoteAct.Play -> select(act.pointId, play = true)
-            is NoteAct.SetWinner -> {
-                select(act.pointId, play = false)
-                markup?.setWinner(act.pointId, if (act.winner == 1) Outcome.P1 else Outcome.P2)
-            }
             is NoteAct.AcceptGame -> acceptGame(act.key)
         }
     }
@@ -4277,6 +4279,10 @@ internal class RoughReview(
     internal val rowSides: List<ServeSide?>
         get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.side }
 
+    /** The ids of the suspicious point rows of the games that do not fit, in list order, and their reasons. For the tests. */
+    internal val suspectRows: List<Pair<String, String>>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.let { row -> row.suspect?.let { row.point.id to it } } }
+
     /** A197 item 20: the ids of the point rows with the game check warning, in list order. For the tests. */
     internal val gameWarningIds: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.midGame }?.point?.id }
@@ -4320,7 +4326,12 @@ internal class RoughReview(
         val sure: AdvancedReview.Sure? = null,
         /** Step 5, part 1: the ending that the list shows ([AdvancedReview.listEnding]), or null. */
         val ending: org.litvin.scoring.Ending? = null,
-    )
+        /** The user (2026-12-30): why the point is suspicious in a game that does not fit ([suspectsOf]), or null. */
+        val suspect: String? = null,
+    ) {
+        /** The row has the warning look: a server warning of the score, or a suspicious point of its game. */
+        val warning: Boolean get() = midGame || suspect != null
+    }
 
     /**
      * A197 item 23: the serve side of the point at [index] from the project score (the user's winners, servers and
@@ -4347,6 +4358,7 @@ internal class RoughReview(
         }
         // Step 5, part 1: the ending, and a winner that the detection is not sure of
         val parts = listOfNotNull(
+            row.suspect,
             winner,
             row.ending?.let(AdvancedReview::endingText),
             row.sure?.takeIf { it.notSure }?.let { tr("detect.review.notSure.tip") },
@@ -4451,7 +4463,7 @@ internal class RoughReview(
             try {
                 // The row of a point with a warning is dark yellow, also when it is selected (the user, 2026-12-27: the red
                 // triangle was not very noticeable; before, the row was dark red)
-                val warning = current.midGame
+                val warning = current.warning
                 // The user (2026-12-27, look D of design/review-current-row): the current point is a full lime row with
                 // dark text, also with a warning. No frame. The cards of the rows to check keep their look.
                 val lime = selected

@@ -261,6 +261,8 @@ object AdvancedReviewSnapshotMain {
                 }
                 scene.keys(::key)
                 if (!start) review.selectPoint(scene.select)
+                // -Dreview.pick=N: with review.start, the review selects point N (1 is the first point)
+                System.getProperty("review.pick")?.toInt()?.let { review.selectPoint(host.points()[it - 1].id) }
                 if (moveEnd != null) {
                     val p = host.points().first { it.id == scene.select }
                     review.moveBoundsForTest(p.startMs.toLong(), moveEnd)
@@ -294,6 +296,7 @@ object AdvancedReviewSnapshotMain {
                 frame.validate()
                 if (start) {
                     review.gameHeadTexts.forEach { println("game: $it") }
+                    review.gameFactsForTest.forEach { println("facts: $it") }
                     // -Dreview.listStart=true: the list from its first row (the first game headers)
                     if (System.getProperty("review.listStart") == "true") {
                         review.scrollListToStartForTest()

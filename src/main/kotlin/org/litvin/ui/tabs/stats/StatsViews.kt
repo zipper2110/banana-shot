@@ -130,6 +130,20 @@ internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(n
             repaint()
         }
 
+    /**
+     * False when the note is a line of a shared box (the parent paints the box): no own box, and less space above and
+     * below, so that two notes take less height (the manager, 2026-12-31).
+     */
+    var framed: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
+
+    private val padY get() = if (framed) PAD_Y else SHARED_PAD_Y
+
     init {
         name = componentName
         isOpaque = false
@@ -139,20 +153,20 @@ internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(n
 
     private fun bodyWidth(width: Int) = (width - PAD_X * 2 - icon.iconWidth - GAP).coerceAtLeast(0)
 
-    override fun heightForWidth(width: Int) = PAD_Y * 2 + max(body.heightForWidth(bodyWidth(width)), icon.iconHeight)
+    override fun heightForWidth(width: Int) = padY * 2 + max(body.heightForWidth(bodyWidth(width)), icon.iconHeight)
 
     override fun getPreferredSize() = Dimension(300, heightForWidth(if (width > 0) width else 600))
 
     override fun doLayout() {
         val w = bodyWidth(width)
-        body.setBounds(PAD_X + icon.iconWidth + GAP, PAD_Y, w, body.heightForWidth(w))
+        body.setBounds(PAD_X + icon.iconWidth + GAP, padY, w, body.heightForWidth(w))
     }
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            UiKit.paintBox(g2, 0, 0, width, height, 6, Palette.YELLOW_TINT, Palette.YELLOW_LINE)
-            icon.paintIcon(this, g2, PAD_X, PAD_Y + 1)
+            if (framed) UiKit.paintBox(g2, 0, 0, width, height, 6, Palette.YELLOW_TINT, Palette.YELLOW_LINE)
+            icon.paintIcon(this, g2, PAD_X, padY + 1)
         } finally {
             g2.dispose()
         }
@@ -161,6 +175,7 @@ internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(n
     private companion object {
         const val PAD_X = 10
         const val PAD_Y = 7
+        const val SHARED_PAD_Y = 2
         const val GAP = 8
     }
 }

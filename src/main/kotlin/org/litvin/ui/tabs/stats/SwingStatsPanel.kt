@@ -40,6 +40,7 @@ import java.awt.Color
 import java.awt.Component
 import java.awt.Container
 import java.awt.Dimension
+import java.awt.Graphics
 import java.awt.GridLayout
 import java.awt.LayoutManager
 import java.awt.Point
@@ -268,27 +269,51 @@ class SwingStatsPanel(
             viewport.addChangeListener { markSectionInView() }
         }
         tableScroll = scroll
-        // The notes are above the table, so they stay visible. Each visible note is a separate box.
+        // The notes are above the table, so they stay visible: the values below are wrong when a note applies. One note
+        // has its own box; two or more notes share one box with compact lines, so that the rows keep their room at a
+        // window height of 700 (the manager, 2026-12-31).
         val notes = object : JPanel(null) {
             private fun shown() = listOf(coverage, overridesNote, serversNote).filter { it.isVisible }
+
+            private fun shared(shown: List<CoverageNote>) = shown.size > 1
+
+            private fun notesHeight(shown: List<CoverageNote>, width: Int): Int {
+                shown.forEach { it.framed = !shared(shown) }
+                return if (shared(shown)) shown.sumOf { it.heightForWidth(width) } + SHARED_PAD * 2
+                else shown.sumOf { it.heightForWidth(width) } + NOTE_GAP * (shown.size - 1)
+            }
 
             override fun getPreferredSize(): Dimension {
                 val shown = shown()
                 if (shown.isEmpty()) return Dimension(0, 0)
                 val insets = insets
                 val width = ((parent?.width ?: 0) - insets.left - insets.right).coerceAtLeast(1)
-                val height = shown.sumOf { it.heightForWidth(width) } + NOTE_GAP * (shown.size - 1)
-                return Dimension(width, height + insets.top + insets.bottom)
+                return Dimension(width, notesHeight(shown, width) + insets.top + insets.bottom)
             }
 
             override fun doLayout() {
                 val insets = insets
                 val width = (this.width - insets.left - insets.right).coerceAtLeast(1)
-                var y = insets.top
-                for (note in shown()) {
+                val shown = shown()
+                notesHeight(shown, width)
+                var y = insets.top + if (shared(shown)) SHARED_PAD else 0
+                for (note in shown) {
                     val height = note.heightForWidth(width)
                     note.setBounds(insets.left, y, width, height)
-                    y += height + NOTE_GAP
+                    y += height + if (shared(shown)) 0 else NOTE_GAP
+                }
+            }
+
+            override fun paintComponent(g: Graphics) {
+                super.paintComponent(g)
+                if (!shared(shown())) return
+                val g2 = UiKit.smooth(g)
+                try {
+                    val insets = insets
+                    UiKit.paintBox(g2, insets.left, insets.top, width - insets.left - insets.right,
+                        height - insets.top - insets.bottom, 6, Palette.YELLOW_TINT, Palette.YELLOW_LINE)
+                } finally {
+                    g2.dispose()
                 }
             }
         }.apply {
@@ -738,6 +763,7 @@ class SwingStatsPanel(
         const val CARD_EMPTY = "empty"
         /** The space between two notes above the table. */
         const val NOTE_GAP = 8
+        const val SHARED_PAD = 4
         /** A group is in view when its title is at most this far under the top of the rows (the mockup: 40 px). */
         const val SECTION_MARK_OFFSET = 40
     }

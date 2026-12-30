@@ -433,9 +433,11 @@ def load_pose10(mid, out):
     return np.load(f) if os.path.exists(f) else None
 
 
-def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None):
+def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=True):
     """The evidence of each rally of seg (start, end, prob). p: the parameters of the old ball rule. prob: the GRU
-    probability of each second, for the rally end detector (None: the evidence uses the GRU end). given: see winners()."""
+    probability of each second, for the rally end detector (None: the evidence uses the GRU end). given: see winners().
+    colors False (one_clip.py): no shirt colors, so no picture read and no write of the color cache; "color" and
+    "flip" of each row are None."""
     out = lab.mdir(mid)
     n = lab.n_seconds(mid)
     pose = lab.pose_by_second(out, n)                # the poses of the picture of each second (G2)
@@ -540,7 +542,9 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None):
             spg = serve_pose_gap(pose, court_H(mid, a), srv, max(prev_end + 1.0, a - 22.0), a - MIN_GAP)
         # shirt color: near minus far (cached: the image reads are the slow part)
         key = f"{int(a)}_{int(b)}"
-        if key not in cache:
+        if not colors:
+            pass
+        elif key not in cache:
             cols = []
             for s in range(int(a) + 1, min(n, int(b))):
                 r, fr = near_far(pose[s])
@@ -552,7 +556,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None):
                     cols.append((c1 - c2).tolist())
             cache[key] = cols
             dirty = True
-        cols = [np.array(c) for c in cache[key]]
+        cols = [np.array(c) for c in cache[key]] if colors else []
         feats.append(np.median(cols, 0) if len(cols) >= 2 else None)
         last = None
         if q is not None:

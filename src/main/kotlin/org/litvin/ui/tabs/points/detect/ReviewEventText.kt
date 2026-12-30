@@ -28,6 +28,59 @@ internal object ReviewEventText {
     }
 
     /**
+     * The label of the last hit at or before [timeMs] (the release review, the user, 2026-12-30), for example
+     * "Hit: Dima, 33 km/h". The first shot is the serve: "Serve: Dima, 120 km/h". Null: no shot started yet.
+     */
+    fun hitLabel(shots: List<ShotView>, timeMs: Long): String? {
+        val shot = shots.lastOrNull { !it.afterPoint && it.startMs <= timeMs } ?: return null
+        return hitLabel(shot)
+    }
+
+    /** The hit label of [shot]: the hitter in the shortest form, and the speed when it is valid. */
+    fun hitLabel(shot: ShotView): String {
+        val speed = speedText(shot.kmh)?.let { tr("detect.event.speedPart", "speed" to it) }.orEmpty()
+        val value = shortHitter(shot) + speed
+        return if (shot.number == 1) tr("detect.event.label.serve", "value" to value) else tr("detect.event.label.hit", "value" to value)
+    }
+
+    /**
+     * The label of the last bounce (or net touch) at or before [timeMs], for example "Bounce: in". Null: no shot ended
+     * yet, or the detection did not see the end.
+     */
+    fun bounceLabel(shots: List<ShotView>, timeMs: Long): String? =
+        shots.lastOrNull { !it.afterPoint && it.endMs != null && it.endMs <= timeMs && shortEnd(it) != null }?.let(::bounceLabel)
+
+    /** The bounce label of [shot], or null when the detection did not see its end. */
+    fun bounceLabel(shot: ShotView): String? = shortEnd(shot)?.let { tr("detect.event.label.bounce", "value" to it) }
+
+    /** The hitter in the shortest form: the player name, else the end of the court, else "A player". */
+    private fun shortHitter(shot: ShotView): String {
+        val name = shot.who.takeIf { shot.near != null && it != NEAR && it != FAR && it.isNotBlank() }
+        return name ?: when (shot.near) {
+            true -> NEAR
+            false -> FAR
+            null -> tr("detect.event.aPlayer")
+        }
+    }
+
+    /** The end of [shot] in a few words, for example "out" or "in (predicted)". Null: not seen. */
+    private fun shortEnd(shot: ShotView): String? {
+        if (shot.playedOn) {
+            val m = shot.outBy?.let { DisplayFormats.decimal(it, 1) } ?: return tr("detect.event.short.tooClosePlayedOn")
+            return tr(if (shot.sureOut) "detect.event.short.outPlayedOn" else "detect.event.short.closeOutPlayedOn", "m" to m)
+        }
+        val text = when (shot.end) {
+            "in" -> tr("detect.event.short.in")
+            "out" -> tr("detect.event.short.out")
+            "own" -> tr("detect.event.short.own")
+            "net" -> tr("detect.event.short.net")
+            "line" -> tr("detect.event.short.line")
+            else -> return null
+        }
+        return if (shot.predicted) tr("detect.event.short.predicted", "end" to text) else text
+    }
+
+    /**
      * The ball speed as text, for example "72 km/h". Null for no speed, and for a speed under [MIN_KMH] or over
      * [MAX_KMH]: the accuracy of the speed is not measured yet (M6-I1).
      */

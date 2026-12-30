@@ -89,6 +89,26 @@ class ReviewEventTextTest {
     }
 
     @Test
+    fun `the hit and bounce labels are short and each keeps the last event of its kind`() {
+        val shots = views(
+            ChainShot(t = 10.5, near = false, how = "first", end = "in", tEnd = 11.0),
+            ChainShot(t = 12.0, near = true, how = "hit", end = "none"),
+            ChainShot(t = 13.0, near = null, how = "hit", end = "net", tEnd = 13.4),
+        )
+        assertNull(ReviewEventText.hitLabel(shots, 10_000))
+        assertNull(ReviewEventText.bounceLabel(shots, 10_000))
+        assertEquals("Serve: Bea", ReviewEventText.hitLabel(shots, 10_800))
+        assertNull(ReviewEventText.bounceLabel(shots, 10_800))
+        assertEquals("Bounce: in", ReviewEventText.bounceLabel(shots, 11_500))
+        // The second shot has no end: the bounce label keeps the bounce of the serve.
+        assertEquals("Hit: Anna", ReviewEventText.hitLabel(shots, 12_500))
+        assertEquals("Bounce: in", ReviewEventText.bounceLabel(shots, 12_500))
+        // With no known player, the label says "A player".
+        assertEquals("Hit: A player", ReviewEventText.hitLabel(shots, 13_200))
+        assertEquals("Bounce: net", ReviewEventText.bounceLabel(shots, 13_500))
+    }
+
+    @Test
     fun `the short court of the release review is 1_25 times less tall and keeps its width`() {
         val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
         val full = ReviewCourtOverlay.CourtMap.place(area, 20.0)

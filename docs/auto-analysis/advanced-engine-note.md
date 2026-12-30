@@ -693,3 +693,47 @@ checks a point, it gives the same results as the Python count (67 games):
   changes, the most probable one is right in 7 of 16. So the class names a new winner only in the first case. This rule was
   made after a look at these three matches: count it again on the next match.
 - 4 games have one break of the serve sides. A missing point and a clip that is no point look the same there.
+
+## 18. The bounds of a point and the winner (2026-12-30, quick check on saved results; links 1 to 4 written before the count)
+
+**Question (the user).** A shot counts only when its hit is inside the bounds of the point. The end of the last such shot (bounce, net, out) counts also
+after the end. What does this do to the winners?
+
+**Expected.** Deciding events after the clip end in 5 % of the points or less. "No hit after the end": 5 changed winners or fewer. "Each hit inside
+the bounds counts": about 40 changed winners, net -5 to -30. Limits: use the first reading for points that were not moved if the net is -2 or better; do not
+use the second reading if the net is -5 or worse.
+
+**Run.** The winner rules on the saved inputs of Igor, Edvard and Oksana: 457 clips, 454 with a marked winner. Gate: the form of today is equal to the
+saved result on all clips. Scripts and logs: `D:\bananashot-lab\ws\s5\advanced\bounds\`.
+
+| Bounds | Rule | Right | Wrong | None | Changed winners |
+|---|---|---|---|---|---|
+| not moved | today | 384 | 52 | 18 | |
+| not moved | today, and no hit after the end | 385 | 51 | 18 | 1 (wrong to right) |
+| not moved | each hit inside counts, the last one decides | 357 | 62 | 35 | 53 |
+| end 0.5 s after the last event | the last-shot model runs again | 380 | 52 | 22 | 29 |
+| end 0.5 s after the last event | the last shot of the detection stays | 386 | 50 | 18 | 2 (wrong to right) |
+| end 0.5 s after the last event | `one_clip.py` of 85c99489 (no model, cut 2.5 s before the new end) | 353 | 85 | 16 | 100 |
+
+**Facts.**
+
+- The deciding end is seen in 369 clips. It is after the clip end in 4 of them (1 %), by 1.5 to 2.3 s. The median is 2.9 s before the clip end.
+- 124 shots in 105 clips are inside the clip, but after the last shot that counts: ball handling after the point. So "inside the bounds" is a
+  necessary condition, not a sufficient one.
+- 24 clips have the first hit (mostly the serve) up to 1.0 s before the clip start. No winner changes without it, but the display then hides it.
+- A mark is later than the clip by 0.3 s or more in 67 points. In 4 of them the added part has a hit. Without these hits 3 of the 4 winners are right, with them 1.
+- Side finding (not proven): the 4 ends after the clip end are 3.9 to 6.8 s after the hit. That is too long for one flight, so they are probably not the
+  bounce of this shot (2 winners right, 2 wrong).
+
+**The rule.**
+
+1. A point that the user did not move keeps the outcome of the detection.
+2. A moved point starts from the last shot that the detection selected with its own end. The new end is no input of the last-shot model and of the 2.5 s cut.
+3. A hit after the new end does not count, and all of its data goes (flights, bounces, net events). The last shot that stays decides.
+4. A hit in the part that the user added counts, and the last one decides (the wish of the user; the 4 cases above are too few for a test).
+5. The end of the last shot counts up to 2.5 s after the end of the point: the size of T_CUT and the window that the rules read today.
+
+The clip end of the import can stay.
+
+**Verdict: reliable** for the points that were not moved. **Partly reliable** for moved points: the moved ends are simulated, and this test was added after the
+first count. Not checked: real moves of the user, a second review, and moved starts with a new outcome.

@@ -2035,6 +2035,9 @@ class RoughReviewTest {
                 File(folder, "result-1.json"),
                 org.litvin.autodetect.DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies),
             )
+            // The Kotlin mapper writes pNearWins as "pnearWins", and the reader then does not know it. The lab writes
+            // "pNearWins", so the file gets the name of the lab.
+            File(folder, "result-1.json").let { it.writeText(it.readText().replace("\"pnearWins\"", "\"pNearWins\"")) }
             org.litvin.autodetect.DetectJson.mapper.writeValue(
                 File(folder, "import-1.json"),
                 org.litvin.autodetect.ImportRecord(

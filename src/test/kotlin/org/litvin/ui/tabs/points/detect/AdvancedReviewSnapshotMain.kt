@@ -24,7 +24,6 @@ import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
-import org.litvin.ui.tabs.points.ui.ScorePlayers
 import org.litvin.scoring.ScoringMode
 import org.litvin.ui.commons.AppLook
 import org.litvin.ui.commons.AppTheme
@@ -120,7 +119,6 @@ object AdvancedReviewSnapshotMain {
     /** What a page shows: the points, the players, the keys before the picture, the selected point and the time. */
     private class Scene(
         val points: List<PointV1>,
-        val players: ScorePlayers,
         val select: String,
         val timeMs: Long,
         val name: String,
@@ -142,7 +140,7 @@ object AdvancedReviewSnapshotMain {
             ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), rallies.indices.map { ImportRow(it, pointId = points[it].id) }),
         )
         // The playhead after the bounce of the third shot of point 9: the court shows 3 bounces
-        return Scene(points, ScorePlayers("Player 1", "Player 2"), "p9", points[8].startMs + 4_500L, "advanced-review") { key ->
+        return Scene(points, "p9", points[8].startMs + 4_500L, "advanced-review") { key ->
             // The first 8 points: the detected winner with an ending (winner, unforced error of the other, ace), and R
             rallies.take(8).forEachIndexed { i, r ->
                 key(if (r.winner == "P2") listOf("0", "8", "7")[i % 3] else listOf("1", "3", "4")[i % 3])
@@ -157,11 +155,13 @@ object AdvancedReviewSnapshotMain {
         val source = File(copy, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("result-") && f.name.endsWith(".json") }!!.maxBy { it.name }
         val resultFile = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, source.name)
         source.copyTo(resultFile)
+        // The ball data of the same run, for the ball on the video
+        File(source.parentFile, source.name.replaceFirst("result-", "overlay-")).takeIf { it.isFile }
+            ?.let { it.copyTo(File(resultFile.parentFile, it.name)) }
         DetectImport.apply(dir, resultFile, DetectSettings())
         val result = DetectResult.read(resultFile)
         val record = DetectImport.newestRun(dir)!!.first
         val points = EdlIO.readForProjectDir(dir.path).points
-        val score = ScoreIO.readForProjectDir(dir.path)
         // The first row with a winner that is not sure and 3 bounces on the court
         val row = record.rows.first { row ->
             val rally = result.rallies[row.rally]
@@ -171,7 +171,7 @@ object AdvancedReviewSnapshotMain {
         val third = result.rallies[row.rally].chain!!.shots[2]
         val sure = result.rallies.count { it.winner != null && (it.confidence ?: 1.0) < AdvancedReview.NOT_SURE_BELOW }
         println("real: ${points.size} points, ${result.rallies.count { it.winner != null }} winners, $sure not sure; selected ${row.pointId} at ${third.tEnd} s")
-        return Scene(points, ScorePlayers(score.player1Name, score.player2Name), row.pointId!!, ((third.tEnd ?: third.t) * 1000 + 400).toLong(), "advanced-review-real")
+        return Scene(points, row.pointId!!, ((third.tEnd ?: third.t) * 1000 + 400).toLong(), "advanced-review-real")
     }
 
     /** The fake player, with a video of 2 hours: the fake alone stops at 10 s, before the made-up points. */
@@ -184,7 +184,9 @@ object AdvancedReviewSnapshotMain {
         override fun totalDurationMs(): Long = 7_200_000L
     }
 
-    private class Host(var list: List<PointV1>, val scoring: PointsScoring, override val players: ScorePlayers) : ReviewPoints {
+    /** The players come from the score of the project, with their colors, as in the app (SwingPointsPanel). */
+    private class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
+        override val players get() = scoring.scorePlayers
         override fun points() = list.sortedBy { it.startMs }
         override val matchRangeMs: LongRange? = null
         override fun winnerOf(pointId: String) = scoring.outcomeSet(pointId) ?: Outcome.NONE
@@ -224,7 +226,7 @@ object AdvancedReviewSnapshotMain {
                 )
                 scoring.load(dir.path)
                 scoring.setPoints(points)
-                val host = Host(points, scoring, scene.players)
+                val host = Host(points, scoring)
                 val fake = LongPlayer(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR))
                 val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, points.first().id, dir, labelMode = false, paid = { true }) {}
                 fun key(k: String) {
@@ -232,6 +234,7 @@ object AdvancedReviewSnapshotMain {
                 }
                 scene.keys(::key)
                 review.selectPoint(scene.select)
+                review.readBallNowForTest()
                 review.pointsChanged()
                 fake.seek(scene.timeMs)
                 review.onTime(fake.currentTimeMs())
@@ -282,14 +285,21 @@ object AdvancedReviewSnapshotMain {
         g.draw(Rectangle2D.Double(area.x + w * 0.2, area.y + h * 0.48, w * 0.6, h * 0.42))
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        // The ball and its bounces first: the chips, the board and the court image are over them
+        drawShapes(g, review.ballShapesForTest(area))
         g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)
         val metrics = g.fontMetrics
-        ReviewChipsAss.place(review.chipsForTest, area).forEach { p ->
+        ReviewChipsAss.place(review.chipsForTest, area, board = review.boardBoxForTest(area)).forEach { p ->
             val fill = p.chip.fill
             g.color = java.awt.Color(fill.red, fill.green, fill.blue, (p.chip.fillOpacity * 255).toInt())
             g.fill(java.awt.geom.RoundRectangle2D.Double(p.x, p.y, p.width, p.height, p.height, p.height))
             g.color = p.chip.ink
             g.drawString(p.chip.text, (p.x + (p.width - metrics.stringWidth(p.chip.text)) / 2).toFloat(), (p.y + (p.height + metrics.ascent - metrics.descent) / 2).toFloat())
+        }
+        // The scoreboard of the project, where the app puts it: the chips and the court image keep away from it
+        review.boardForTest?.let { (scene, style) ->
+            val at = org.litvin.export.scoreboard.ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)
+            org.litvin.ui.commons.ScoreboardSceneImage.draw(g, scene, at.x, at.y, at.scale)
         }
         drawShapes(g, review.courtShapesForTest(area))
     }

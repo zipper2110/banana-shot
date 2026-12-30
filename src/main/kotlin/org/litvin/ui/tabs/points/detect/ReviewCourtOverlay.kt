@@ -10,23 +10,22 @@ import org.litvin.media.OverlayShape
 import org.litvin.media.mpv.MpvAssOverlay
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
-import java.awt.Color
 import java.awt.Font
 import java.awt.geom.Rectangle2D
 import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * The court image of the review window (A82, A83, A85), over the video in both tabs: a court from the top at the top
- * right of the video, with the near end at the bottom. When the project scoreboard is at the top right, the court is
- * under the scoreboard. When the Expert overlay shows its shot panel there, the court is under the panel.
+ * The court image of the release review (step 5 of the advanced plan; A82, A83, A85), over the video: a court from the
+ * top at the top right of the video, with the near end at the bottom. When the chips of the review or the project
+ * scoreboard are at the top right, the court is under them.
  * - The flight of the shot that is in the air, up to the play time, in the color of the hitter. It goes away when the
  *   shot ends.
  * - The bounce marks of the shots that ended (green in, red out or own, yellow net; a ring for a predicted end). The
  *   newest mark has a white ring and its shot number.
  * - The ball now.
- * - At the left of the court: the "2nd serve" chip when the point starts after a first-serve fault, and the last event
- *   before the play time in plain words, with the speed of the shot.
+ * - Under the court lines: the label of the last hit and the label of the last bounce. The review shows "2nd serve" in
+ *   its own chips.
  */
 internal class ReviewCourtOverlay {
     private var rally: DetectedRally? = null
@@ -37,12 +36,6 @@ internal class ReviewCourtOverlay {
     /** The scoreboard on the video now (A85): the court goes under it when it is at the top right. */
     var board: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
-    /** True while the Expert overlay shows its shot panel at the top right: the court goes under it. */
-    var underPanel = false
-
-    /** False when the review shows "2nd serve" in its own chips (step 5 of the advanced plan): no chip at the court. */
-    var secondServeChip = true
-
     /**
      * The box of the chips of the review over the video (step 5 of the advanced plan), or null. When it is at the top
      * right, the court goes under it.
@@ -50,10 +43,10 @@ internal class ReviewCourtOverlay {
     var chipsBox: java.awt.geom.Rectangle2D? = null
 
     /**
-     * True (the review of step 5): the last event shows small inside the court image, at its bottom, and "No shot yet."
-     * does not show. False (the old window): the event lines show at the left of the court.
+     * The height of the drawn court for each m of the court, as a part of its width for each m. 1.0 is a court with its
+     * true shape. The release review uses [SHORT_HEIGHT]. The marks keep their round shape and their place on the lines.
      */
-    var eventInside = false
+    var heightScale = 1.0
 
     /** True when the selected point has detection data: the overlay then draws the court. */
     val active: Boolean get() = rally != null
@@ -78,8 +71,6 @@ internal class ReviewCourtOverlay {
     val eventText: String
         get() = if (rally == null) "" else ReviewEventText.at(shots, timeMs) ?: NO_SHOT
 
-    val secondServeShown: Boolean get() = ReviewEventText.secondServe(rally)
-
     /** The ASS events for a video that shows in [area] (overlay pixels). */
     fun events(area: Rectangle2D.Double): List<String> {
         val shapes = shapes(area)
@@ -92,18 +83,25 @@ internal class ReviewCourtOverlay {
         rally ?: return emptyList()
         val unit = area.width / DetectOverlay.REFERENCE_WIDTH
         val shapes = ArrayList<OverlayShape>()
-        val map = CourtMap.place(area, topOf(area))
+        val map = CourtMap.place(area, topOf(area), heightScale)
         val (left, top) = map.x(-HALF_X) to map.y(HALF_Y)
         val boxWidth = 2 * HALF_X * map.scale
-        // Step 5: the last event under the court lines, in the same dark box, on lines that fit its width
+        val courtHeight = 2 * HALF_Y * map.scaleY
+        // Step 5: under the court lines, in the same dark box, the label of the last hit and then the label of the last
+        // bounce (the user, 2026-12-30). Each label has its own place, and the place stays empty before the first event
+        // of its kind. Each label has the lines that the longest label of its kind in the point needs (at most 2), thus
+        // the box keeps its height during the play.
         val captionSize = CAPTION_SIZE * unit
-        val caption = if (!eventInside) emptyList()
-        else ReviewEventText.at(shots, timeMs)?.let { wrap(it, boxWidth - 2 * CAPTION_PAD * unit, captionSize) }.orEmpty()
-        val captionHeight = if (caption.isEmpty()) 0.0 else caption.size * captionSize * 1.3 + CAPTION_PAD * unit
-        shapes += OverlayShape.Rect(left, top, boxWidth, 2 * HALF_Y * map.scale + captionHeight, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
+        val width = boxWidth - 2 * CAPTION_PAD * unit
+        val played = shots.filter { !it.afterPoint }
+        val caption = labelLines(ReviewEventText.hitLabel(shots, timeMs), played.map { ReviewEventText.hitLabel(it) }, width, captionSize) +
+            labelLines(ReviewEventText.bounceLabel(shots, timeMs), played.mapNotNull { ReviewEventText.bounceLabel(it) }, width, captionSize)
+        val captionHeight = caption.size * captionSize * 1.3 + CAPTION_PAD * unit
+        shapes += OverlayShape.Rect(left, top, boxWidth, courtHeight + captionHeight, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
         caption.forEachIndexed { i, line ->
-            val x = left + (boxWidth - textWidth(line, captionSize)) / 2
-            shapes += OverlayShape.Text(x, top + 2 * HALF_Y * map.scale + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
+            if (line.isNotEmpty()) {
+                shapes += OverlayShape.Text(left + CAPTION_PAD * unit, top + courtHeight + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
+            }
         }
         DetectOverlay.COURT_LINES.forEach { (x1, y1, x2, y2) ->
             shapes += OverlayShape.Line(map.x(x1), map.y(y1), map.x(x2), map.y(y2), Palette.FG_2, 1.0 * unit)
@@ -148,36 +146,16 @@ internal class ReviewCourtOverlay {
         CourtMap.ballAt(flights, now)?.takeIf { (bx, by) -> abs(bx) <= HALF_X && abs(by) <= HALF_Y }?.let { (bx, by) ->
             shapes += OverlayShape.Circle(map.x(bx), map.y(by), 3.0 * unit, fill = Palette.YELLOW, stroke = Palette.VIDEO_BG, strokeWidth = 1.0 * unit)
         }
-        // At the left of the court, right-aligned: the chip, then the last event, one sentence on each line.
-        val right = left - 10.0 * unit
-        var y = top
-        if (secondServeShown && secondServeChip) {
-            val size = 15.0 * unit
-            val width = textWidth(CHIP_TEXT, size)
-            shapes += OverlayShape.Rect(right - width - 0.9 * size, y - 0.2 * size, width + 0.9 * size, 1.4 * size, fill = Palette.LIME_FILL, radius = 0.3 * size)
-            shapes += OverlayShape.Text(right - width - 0.45 * size, y, CHIP_TEXT, size, Palette.ON_LIME, DetectOverlay.FONT, bold = true)
-            y += 1.4 * size + 6.0 * unit
-            ReviewEventText.firstServeEnd(rally)?.let { detail ->
-                label(shapes, right, y, detail, 14.0 * unit, Palette.FG_2)
-                y += 14.0 * 1.4 * unit + 6.0 * unit
-            }
-            y += 6.0 * unit
-        }
-        if (!eventInside) sentences(eventText).forEach { line ->
-            label(shapes, right, y, line, 15.0 * unit, Palette.FG)
-            y += 15.0 * 1.4 * unit + 4.0 * unit
-        }
         return shapes
     }
 
     /**
-     * The top of the court image in [area]: at the top right, under the scoreboard when the board is at the top right
-     * (A74 review item 10), and under the shot panel of the Expert overlay when it shows.
+     * The top of the court image in [area]: at the top right, under the chips of the review when they are at the top
+     * right, and under the scoreboard when the board is at the top right (A74 review item 10).
      */
     internal fun topOf(area: Rectangle2D.Double): Double {
         val unit = area.width / DetectOverlay.REFERENCE_WIDTH
         var top = area.y + TOP_MARGIN * unit
-        if (underPanel) top = maxOf(top, area.y + (TOP_MARGIN + DetectOverlay.PANEL_HEIGHT + GAP) * unit)
         chipsBox?.takeIf { it.maxX > area.centerX && it.y < area.centerY }?.let { top = maxOf(top, it.maxY + GAP * unit) }
         board?.takeIf { (_, style) -> style.position == ScoreboardPosition.TOP_RIGHT }?.let { (scene, style) ->
             runCatching { ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height) }.getOrNull()?.let { place ->
@@ -195,17 +173,26 @@ internal class ReviewCourtOverlay {
 
     private fun airEndMs(shot: ShotView): Long = shot.endMs ?: shot.untilMs
 
-    /** A text on a dark box with its right edge at [right]. */
-    private fun label(shapes: MutableList<OverlayShape>, right: Double, top: Double, text: String, size: Double, color: Color) {
-        val width = textWidth(text, size)
-        shapes += OverlayShape.Rect(
-            right - width - 0.9 * size, top - 0.2 * size, width + 0.9 * size, 1.4 * size,
-            fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 0.25 * size,
-        )
-        shapes += OverlayShape.Text(right - width - 0.45 * size, top, text, size, color, DetectOverlay.FONT, bold = true)
+    private fun captionWidth(text: String, size: Double) = UiKit.textWidth(text, CAPTION_FONT) / 100.0 * size
+
+    /**
+     * The lines of the label [text] (null: an empty place) in [width] px at the font [size]. The count of lines is the
+     * count that the longest of [all] labels of its kind needs: 1 or 2. A text that needs more ends with "…".
+     */
+    private fun labelLines(text: String?, all: List<String>, width: Double, size: Double): List<String> {
+        val count = (all.maxOfOrNull { wrap(it, width, size).size } ?: 1).coerceIn(1, MAX_LABEL_LINES)
+        val lines = text?.let { wrap(it, width, size) }.orEmpty()
+        if (lines.size <= count) return lines + List(count - lines.size) { "" }
+        return lines.take(count - 1) + ellipsis(lines.drop(count - 1).joinToString(" "), width, size)
     }
 
-    private fun textWidth(text: String, size: Double) = UiKit.textWidth(text, LABEL_FONT) / 100.0 * size
+    /** [text] cut at the end with "…" so that it fits in [width] px at the font [size]. */
+    private fun ellipsis(text: String, width: Double, size: Double): String {
+        if (captionWidth(text, size) <= width) return text
+        var end = text.length
+        while (end > 1 && captionWidth(text.take(end).trimEnd() + "…", size) > width) end--
+        return text.take(end).trimEnd() + "…"
+    }
 
     /** The words of [text] on lines of at most [width] px at the font [size]. A long word stays on its own line. */
     private fun wrap(text: String, width: Double, size: Double): List<String> {
@@ -213,7 +200,7 @@ internal class ReviewCourtOverlay {
         var line = ""
         text.split(' ').filter { it.isNotEmpty() }.forEach { word ->
             val next = if (line.isEmpty()) word else "$line $word"
-            if (line.isNotEmpty() && textWidth(next, size) > width) {
+            if (line.isNotEmpty() && captionWidth(next, size) > width) {
                 lines += line
                 line = word
             } else {
@@ -224,23 +211,27 @@ internal class ReviewCourtOverlay {
         return lines
     }
 
-    /** The map from the court in m to overlay pixels. */
-    internal data class CourtMap(val centerX: Double, val centerY: Double, val scale: Double) {
+    /** The map from the court in m to overlay pixels: [scale] px for each m across, [scaleY] px for each m along. */
+    internal data class CourtMap(val centerX: Double, val centerY: Double, val scale: Double, val scaleY: Double = scale) {
         fun x(m: Double) = centerX + m * scale
-        fun y(m: Double) = centerY - m * scale
+        fun y(m: Double) = centerY - m * scaleY
 
         companion object {
             /** The view of [HALF_X] x [HALF_Y] m that fits in [width] x [height] px, in the center. For tests. */
             fun fit(width: Double, height: Double): CourtMap =
                 CourtMap(width / 2, height / 2, min(width / (2 * HALF_X), height / (2 * HALF_Y)))
 
-            /** The court at the right of [area] with its top at [top], with the size of the Expert court diagram. */
-            fun place(area: Rectangle2D.Double, top: Double): CourtMap {
+            /**
+             * The court at the right of [area] with its top at [top], with the width of the Expert court diagram. Its
+             * height is the true height times [heightScale].
+             */
+            fun place(area: Rectangle2D.Double, top: Double, heightScale: Double = 1.0): CourtMap {
                 val unit = area.width / DetectOverlay.REFERENCE_WIDTH
                 val width = DetectOverlay.DIAGRAM_WIDTH * unit
                 val scale = width / (2 * HALF_X)
+                val scaleY = scale * heightScale
                 val left = area.x + area.width - 16.0 * unit - width
-                return CourtMap(left + HALF_X * scale, top + HALF_Y * scale, scale)
+                return CourtMap(left + HALF_X * scale, top + HALF_Y * scaleY, scale, scaleY)
             }
 
             /** The place of the ball over the court at [t] (s), from the fitted flight of that time. Null: no flight. */
@@ -259,29 +250,29 @@ internal class ReviewCourtOverlay {
     }
 
     companion object {
-        /** The font size and the side space of the event inside the court image (px at 1280 px). */
-        const val CAPTION_SIZE = 11.0
+        /**
+         * The font size and the side space of the hit and bounce labels inside the court image (px at 1280 px). The
+         * size was 11 px up to 2026-12-30; the user asked for a slightly larger font.
+         */
+        const val CAPTION_SIZE = 13.0
         const val CAPTION_PAD = 6.0
+        /** The most lines of one label. A longer label ends with "…". */
+        const val MAX_LABEL_LINES = 2
+        private val CAPTION_FONT = Font(DetectOverlay.FONT, Font.PLAIN, 100)
+
+        /** The court height in the release review: 1.25 times less than the true shape (the user, 2026-12-30). */
+        const val SHORT_HEIGHT = 1 / 1.25
 
         const val HALF_X = DetectOverlay.DIAGRAM_HALF_X
         const val HALF_Y = DetectOverlay.DIAGRAM_HALF_Y
         /** The net goes 0.914 m past each doubles line. */
         const val NET_HALF = 6.4
-        const val CHIP_TEXT = "2nd serve"
         val NO_SHOT get() = org.litvin.i18n.tr("detect.event.noShot")
-        /** The space over the court at the top of the video, and under a board or a panel over it (px at 1280 px). */
+        /** The space over the court at the top of the video, and under the chips or a board over it (px at 1280 px). */
         const val TOP_MARGIN = 14.0
         const val GAP = 10.0
 
-        /** The parts of the Expert overlay that this court image replaces: it is at their place (A83). */
-        val REPLACED_LAYERS = setOf(OverlayLayer.DIAGRAM, OverlayLayer.DIAGRAM_BALL)
         /** A flight starts with the shot that starts up to this time after it. */
         const val HIT_MATCH_MS = 150.0
-        private val LABEL_FONT = Font(DetectOverlay.FONT, Font.BOLD, 100)
-
-        /** The sentences of [text], one for each line: "A hit. The ball bounced in." gives two lines. */
-        fun sentences(text: String): List<String> =
-            if (text.isEmpty()) emptyList() else text.split(". ").map { it.trim() }.filter { it.isNotEmpty() }
-                .map { if (it.endsWith(".") || it.endsWith("。")) it else "$it." }   // "。": Japanese and Chinese
     }
 }

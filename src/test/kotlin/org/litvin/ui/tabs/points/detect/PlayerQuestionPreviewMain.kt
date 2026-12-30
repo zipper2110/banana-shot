@@ -54,7 +54,7 @@ fun main(args: Array<String>) {
                 add(PlayerQuestion.bigAnswers(ScorePlayers(names[0], names[1])) {})
             }
             val dialog = javax.swing.JDialog().apply {
-                contentPane = DialogKit.content(DetectWizard.BODY_WIDTH + 2 * DialogKit.PAD_X, null, body, null)
+                contentPane = DialogKit.content(WizardLayout.BODY_WIDTH + 2 * DialogKit.PAD_X, null, body, null)
                 pack()
             }
             try {

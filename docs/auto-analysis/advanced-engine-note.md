@@ -512,7 +512,7 @@ and in all 16 games the near end changes exactly as the rules say. Each of the 1
 | Points with no winner | 2 to 8 | more than 9 = look for a fault | 6 of 112 | yes |
 | Winners under 0.85 | about 45 % | 50 % or less | 57 of 106 = 54 % | no |
 | Wrong winners that this group holds | 60 to 80 % | 60 % or more | 10 of 17 = 59 % | no |
-| Time of the script | 125 to 156 min (the app told the user 99 min) | 156 min | 162 min | no |
+| Time of the script | 125 to 156 min (the older formula of the app gives 99 min; the version of the user has the formula of 156 min) | 156 min | 162 min | no |
 
 | Winners | Right | Wrong | Right share |
 |---|---|---|---|

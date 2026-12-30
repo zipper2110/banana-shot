@@ -11,6 +11,7 @@ import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.ImportRecord
 import org.litvin.autodetect.PlanStage
 import org.litvin.autodetect.PlanState
+import org.litvin.autodetect.ResultRunTime
 import org.litvin.autodetect.ScriptLine
 import java.io.File
 
@@ -173,11 +174,18 @@ internal data class EarlierRun(
             }
             // S5 (12-10): with no plan, the run time is the time of the stages that ran in the last run ("done" in its
             // log), not the sum of all keys of stage_times.json, which has the times of older runs.
-            val seconds = when {
+            val logSeconds = when {
                 times.isNotEmpty() && log != null -> ran.sumOf { times[it] ?: 0.0 }
                 times.isNotEmpty() -> times.values.sum()
                 read != null -> read.stageSeconds.values.sum()
                 else -> null
+            }
+            // Auto-detect (the user's Oksana run, 2026-12-30): the work folder is that of the Basic part. A finished
+            // Advanced run has the time of the Basic part and of the lab script (ResultRunTime).
+            val seconds = if (finished && read != null && ResultRunTime.advanced(read)) {
+                ResultRunTime.advancedSeconds(projectDir, read) { logSeconds }
+            } else {
+                logSeconds
             }?.toLong()?.takeIf { it > 0 }
             return EarlierRun(
                 work = folder,

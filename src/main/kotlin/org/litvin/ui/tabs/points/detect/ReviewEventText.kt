@@ -6,8 +6,8 @@ import org.litvin.autodetect.DetectedRally
 import kotlin.math.roundToInt
 
 /**
- * The texts of the court panel of the review window (A82): the last event of the point before the play time, in plain
- * words, and the "2nd serve" chip.
+ * The texts of the court image of the review (A82): the last event of the point before the play time in plain words,
+ * the labels of the last hit and the last bounce, and the test for the "2nd serve" chip of the review.
  */
 internal object ReviewEventText {
     val NEAR get() = tr("detect.shot.who.near")
@@ -25,6 +25,59 @@ internal object ReviewEventText {
         else tr("detect.event.hit", "hitter" to hitter(shot), "speed" to speed)
         val end = shot.endMs?.takeIf { it <= timeMs }?.let { endText(shot) }
         return if (end == null) hit else "$hit $end"
+    }
+
+    /**
+     * The label of the last hit at or before [timeMs] (the release review, the user, 2026-12-30), for example
+     * "Hit: Dima, 33 km/h". The first shot is the serve: "Serve: Dima, 120 km/h". Null: no shot started yet.
+     */
+    fun hitLabel(shots: List<ShotView>, timeMs: Long): String? {
+        val shot = shots.lastOrNull { !it.afterPoint && it.startMs <= timeMs } ?: return null
+        return hitLabel(shot)
+    }
+
+    /** The hit label of [shot]: the hitter in the shortest form, and the speed when it is valid. */
+    fun hitLabel(shot: ShotView): String {
+        val speed = speedText(shot.kmh)?.let { tr("detect.event.speedPart", "speed" to it) }.orEmpty()
+        val value = shortHitter(shot) + speed
+        return if (shot.number == 1) tr("detect.event.label.serve", "value" to value) else tr("detect.event.label.hit", "value" to value)
+    }
+
+    /**
+     * The label of the last bounce (or net touch) at or before [timeMs], for example "Bounce: in". Null: no shot ended
+     * yet, or the detection did not see the end.
+     */
+    fun bounceLabel(shots: List<ShotView>, timeMs: Long): String? =
+        shots.lastOrNull { !it.afterPoint && it.endMs != null && it.endMs <= timeMs && shortEnd(it) != null }?.let(::bounceLabel)
+
+    /** The bounce label of [shot], or null when the detection did not see its end. */
+    fun bounceLabel(shot: ShotView): String? = shortEnd(shot)?.let { tr("detect.event.label.bounce", "value" to it) }
+
+    /** The hitter in the shortest form: the player name, else the end of the court, else "A player". */
+    private fun shortHitter(shot: ShotView): String {
+        val name = shot.who.takeIf { shot.near != null && it != NEAR && it != FAR && it.isNotBlank() }
+        return name ?: when (shot.near) {
+            true -> NEAR
+            false -> FAR
+            null -> tr("detect.event.aPlayer")
+        }
+    }
+
+    /** The end of [shot] in a few words, for example "out" or "in (predicted)". Null: not seen. */
+    private fun shortEnd(shot: ShotView): String? {
+        if (shot.playedOn) {
+            val m = shot.outBy?.let { DisplayFormats.decimal(it, 1) } ?: return tr("detect.event.short.tooClosePlayedOn")
+            return tr(if (shot.sureOut) "detect.event.short.outPlayedOn" else "detect.event.short.closeOutPlayedOn", "m" to m)
+        }
+        val text = when (shot.end) {
+            "in" -> tr("detect.event.short.in")
+            "out" -> tr("detect.event.short.out")
+            "own" -> tr("detect.event.short.own")
+            "net" -> tr("detect.event.short.net")
+            "line" -> tr("detect.event.short.line")
+            else -> return null
+        }
+        return if (shot.predicted) tr("detect.event.short.predicted", "end" to text) else text
     }
 
     /**
@@ -78,17 +131,5 @@ internal object ReviewEventText {
     fun secondServe(rally: DetectedRally?): Boolean {
         val fault = rally?.fault ?: return false
         return fault.t < rally.start
-    }
-
-    /** The end of the first serve, when the detection saw it: for example "1st serve: net". Null: not seen. */
-    fun firstServeEnd(rally: DetectedRally?): String? {
-        if (!secondServe(rally)) return null
-        val serve = rally?.fault?.chain?.shots?.firstOrNull() ?: return null
-        val end = serve.end?.takeIf { it != "none" } ?: serve.predicted?.end
-        return when (end) {
-            "net" -> tr("detect.event.firstNet")
-            "out" -> tr("detect.event.firstOut")
-            else -> null
-        }
     }
 }

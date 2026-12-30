@@ -16,7 +16,7 @@ import java.io.File
  * The detection of the lab (A197). Step 4 of the advanced detection plan (auto-detect): the released detection [basic]
  * stays the base, and the lab adds the Advanced run ([AdvancedRunner]: Basic, then the lab script [runner] with `rows`).
  * The Detect tab of the release shows both ([RoughSetup.tab] on the [AdvancedRunner]). The old lab wizard window
- * ([DetectWizard]) does not open from the normal way any more. [runner] is null in the paid app on a PC with no lab
+ * (DetectWizard) is deleted (2026-12-30). [runner] is null in the paid app on a PC with no lab
  * tools: the tab then shows Advanced off with the reason.
  */
 internal class LabDetectSetup(val runner: DetectRunner?, private val basic: DetectSetup, appDataRoot: File) : DetectSetup {
@@ -37,7 +37,7 @@ internal class LabDetectSetup(val runner: DetectRunner?, private val basic: Dete
     override fun tab(host: DetectHost, openReview: (String?) -> Unit) = release.tab(host, openReview)
 
     override fun panelLab(points: ReviewPoints, dispatcher: PointsDispatcher, scoring: PointsScoring, projectDir: () -> File?) =
-        PointsReviewLab(points, dispatcher, scoring, projectDir, { roughOnly }, prefs)
+        PointsReviewLab(dispatcher, projectDir) { roughOnly }
 
     /** The release wizard on the runner of the tab. Internal for tests. */
     internal fun roughWizard(host: DetectHost) = release.wizard(host)

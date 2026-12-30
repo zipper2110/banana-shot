@@ -236,14 +236,27 @@ class DetectFeed {
         // A sub-stage: its part fills the rest of the bar of its stage after the floor. A sub-stage with no start line
         // (netmask) starts with its first progress line.
         if (running.subStage != name) {
-            if (DetectProgress.SUB_STAGES[name] == null) return
+            val next = DetectProgress.SUB_STAGES[name] ?: return
+            // A line of a variable sub-stage (best3, drift: no start line) after a later sub-stage of the same stage
+            // started: the bar stays in the later slot.
+            val currentName = running.subStage
+            val current = currentName?.let { DetectProgress.SUB_STAGES[it] }
+            if (next.variable && currentName != null && current != null && current.parent == next.parent &&
+                DetectProgress.slotStart(running, currentName) > DetectProgress.slotStart(running, name)
+            ) {
+                return
+            }
             stageStart(name)
         }
         val sub = state as? DetectState.Running ?: return
         if (sub.subStage != name) return
         // A152: the part fills the slot of the sub-stage in the bar of its stage
         val value = DetectProgress.slotStart(sub, name) + DetectProgress.subShare(sub, name) * p
-        publish(sub.copy(progress = maxOf(sub.floor, value).coerceAtMost(1.0), progressAtMs = now))
+        // Before its first line the slot moves on the expected time; a slower sub-stage (court2 at 4 times its weight on
+        // the Oksana run) then gives a first line below the shown part. The bar keeps the shown part as its floor (it never
+        // goes back); the line keeps its own part, for the measured speed.
+        val shown = DetectProgress.of(sub, now).stepPart ?: 0.0
+        publish(sub.copy(progress = maxOf(sub.floor, value).coerceAtMost(1.0), progressAtMs = now, floor = maxOf(sub.floor, shown).coerceAtMost(MAX_FLOOR)))
     }
 
     /** The run ended; [resultFile] is the copy of its result in the project folder. */
@@ -267,8 +280,13 @@ class DetectFeed {
         val stage = running.stage
         val reference = stage?.let { DetectProgress.expectedSeconds(running, it, running = true) }   // A152: the plan time
         val from = maxOf(segmentStartMs, running.stageStartedAtMs)
-        val share = part - maxOf(segmentStartPart, running.progressAtStart ?: 0.0)
-        if (stage != null && reference != null && reference > 0 && share > 0) {
+        // The share of the expected time of the stage; the time of a variable sub-stage (drift) does not tell the speed
+        // of this computer, so it does not go into the factor.
+        val share = stage?.let { s ->
+            DetectProgress.timePart(running, s, part) - DetectProgress.timePart(running, s, maxOf(segmentStartPart, running.progressAtStart ?: 0.0))
+        } ?: 0.0
+        val variable = running.subStage?.let { DetectProgress.SUB_STAGES[it] }?.takeIf { it.parent == stage }?.variable == true
+        if (stage != null && reference != null && reference > 0 && share > 0 && !variable) {
             endedSeconds.merge(stage, (now - from) / 1000.0, Double::plus)
             endedReference.merge(stage, reference * share, Double::plus)
         }

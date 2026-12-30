@@ -1,6 +1,8 @@
 package org.litvin.autodetect
 
+import com.fasterxml.jackson.annotation.JsonAlias
 import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.core.json.JsonReadFeature
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -111,9 +113,14 @@ data class ChainShot(
     val kmh: Double? = null,
     val court: List<Double>? = null,
     val margin: Double? = null,
-    /** The time of the last ball sample of the shot, in s. */
+    /**
+     * The time of the last ball sample of the shot, in s. The JSON name is "tLast" when the app writes the shot too: else
+     * Jackson writes "tlast" (the name of the getter getTLast). A file with the old name "tlast" stays readable.
+     */
+    @get:JsonProperty("tLast") @param:JsonAlias("tlast")
     val tLast: Double? = null,
-    /** The time of the end of the shot (the bounce or the net touch), in s. Null: the end was not seen. */
+    /** The time of the end of the shot (the bounce or the net touch), in s. Null: the end was not seen. JSON "tEnd", as [tLast]. */
+    @get:JsonProperty("tEnd") @param:JsonAlias("tend")
     val tEnd: Double? = null,
     /** Only when the end was not seen ([end] is "none"): the end that the fit of the last flight gives. */
     val predicted: PredictedEnd? = null,
@@ -220,6 +227,11 @@ data class DetectResult(
     val rallyModel: String? = null,
     val settings: Map<String, Any?> = emptyMap(),
     val stageSeconds: Map<String, Double> = emptyMap(),
+    /**
+     * The time of the run that made this file, in seconds, or null in old result files. An Advanced result has only the
+     * time of the lab script; [ResultRunTime] adds the Basic part.
+     */
+    val thisRunSeconds: Double? = null,
     val created: String? = null,
     /**
      * What the run could not do, for example "the court model is not plausible": each fallback of the run (G13).

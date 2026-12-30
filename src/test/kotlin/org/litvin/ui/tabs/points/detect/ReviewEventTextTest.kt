@@ -69,14 +69,11 @@ class ReviewEventTextTest {
         val serve = ShotChain(shots = listOf(ChainShot(t = 4.0, near = true, end = "none", predicted = PredictedEnd(t = 4.6, end = "out"))))
         val before = DetectedRally(start = 10.0, end = 20.0, fault = DetectedFault(t = 4.0, kind = "toss+serve", chain = serve))
         assertTrue(ReviewEventText.secondServe(before))
-        assertEquals("1st serve: out", ReviewEventText.firstServeEnd(before))
         // No fault field: no chip, also after a long gap.
         assertFalse(ReviewEventText.secondServe(DetectedRally(start = 10.0, end = 20.0)))
         assertFalse(ReviewEventText.secondServe(null))
         // A candidate in the rally is not a fault before the point.
         assertFalse(ReviewEventText.secondServe(before.copy(fault = before.fault?.copy(t = 10.5))))
-        // A first serve with an end that was not seen: the chip has no detail.
-        assertNull(ReviewEventText.firstServeEnd(before.copy(fault = DetectedFault(t = 4.0))))
     }
 
     @Test
@@ -86,5 +83,39 @@ class ReviewEventTextTest {
         assertEquals(80.0, map.x(0.0))
         assertEquals(155.0 - 118.85, map.y(11.885), 1e-9)
         assertEquals(155.0 + 118.85, map.y(-11.885), 1e-9)
+    }
+
+    @Test
+    fun `the hit and bounce labels are short and each keeps the last event of its kind`() {
+        val shots = views(
+            ChainShot(t = 10.5, near = false, how = "first", end = "in", tEnd = 11.0),
+            ChainShot(t = 12.0, near = true, how = "hit", end = "none"),
+            ChainShot(t = 13.0, near = null, how = "hit", end = "net", tEnd = 13.4),
+        )
+        assertNull(ReviewEventText.hitLabel(shots, 10_000))
+        assertNull(ReviewEventText.bounceLabel(shots, 10_000))
+        assertEquals("Serve: Bea", ReviewEventText.hitLabel(shots, 10_800))
+        assertNull(ReviewEventText.bounceLabel(shots, 10_800))
+        assertEquals("Bounce: in", ReviewEventText.bounceLabel(shots, 11_500))
+        // The second shot has no end: the bounce label keeps the bounce of the serve.
+        assertEquals("Hit: Anna", ReviewEventText.hitLabel(shots, 12_500))
+        assertEquals("Bounce: in", ReviewEventText.bounceLabel(shots, 12_500))
+        // With no known player, the label says "A player".
+        assertEquals("Hit: A player", ReviewEventText.hitLabel(shots, 13_200))
+        assertEquals("Bounce: net", ReviewEventText.bounceLabel(shots, 13_500))
+    }
+
+    @Test
+    fun `the short court of the release review is 1_25 times less tall and keeps its width`() {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        val full = ReviewCourtOverlay.CourtMap.place(area, 20.0)
+        val short = ReviewCourtOverlay.CourtMap.place(area, 20.0, ReviewCourtOverlay.SHORT_HEIGHT)
+        assertEquals(full.scale, short.scale, 1e-9)
+        assertEquals(full.x(-4.0), short.x(-4.0), 1e-9)
+        // The top stays at its place, and each line along the court is 1.25 times nearer to the top.
+        assertEquals(20.0, short.y(ReviewCourtOverlay.HALF_Y), 1e-9)
+        listOf(11.885, 6.4, 0.0, -6.4, -11.885).forEach { m ->
+            assertEquals((full.y(m) - 20.0) / 1.25, short.y(m) - 20.0, 1e-9)
+        }
     }
 }

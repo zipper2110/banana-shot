@@ -22,6 +22,7 @@ import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.MaxLengthFilter
 import org.litvin.ui.tabs.points.ui.ScoreSettingsDialog
+import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Dimension
@@ -39,6 +40,30 @@ import javax.swing.text.AbstractDocument
 import javax.swing.text.AttributeSet
 import javax.swing.text.DocumentFilter
 import kotlin.concurrent.thread
+
+// Moved from DetectWizard.kt when the old lab wizard window was deleted (auto-detect, 2026-12-30).
+/**
+ * A150 (S3): the page of step 3, the players and the final score. [check] gives an error text, or null when the page
+ * can go on. [save] writes the names, the colors and the final score into the project.
+ */
+internal interface PlayersScorePage {
+    val component: JComponent
+    fun check(): String?
+    fun save()
+}
+
+/**
+ * What the players and score page gets: the project, its video, the match range of step 2, and the players. A150: also
+ * the [host] (the rules, the values of the project and their save) and the [lab] (the shirt color check).
+ */
+internal data class PlayersScoreContext(
+    val projectDir: File,
+    val video: File?,
+    val rangeMs: LongRange?,
+    val players: ScorePlayers,
+    val host: DetectHost,
+    val lab: org.litvin.autodetect.DetectLab?,
+)
 
 /**
  * The texts of the "Players and score" step (A150). Casual and simple words, as in the site copy. The user
@@ -452,7 +477,7 @@ internal class PlayersScoreStep(
             return step
         }
 
-        const val TEXT_WIDTH = DetectWizard.BODY_WIDTH - 60
+        const val TEXT_WIDTH = WizardLayout.BODY_WIDTH - 60
         private const val NAME_COLUMNS = 18
         private const val NUMBER_WIDTH = 46
         private const val HEAD_HEIGHT = 18

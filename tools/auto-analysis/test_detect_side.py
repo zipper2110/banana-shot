@@ -603,6 +603,47 @@ class ProgressLines(unittest.TestCase):
         parts = [float(s.split()[2]) for s in self.said if s.startswith("@progress court")]
         self.assertEqual(parts, [round(0.1 * (i + 1), 3) if i < 9 else 0.999 for i in range(10)])
 
+    def test_alive_lines_come_each_interval_and_never_go_back(self):
+        now = [0.0]
+        detect.APP_PROGRESS = True
+        f = detect.alive_say("drift", every=30, clock=lambda: now[0])
+        for t, part in ((10, 0.1), (31, 0.2), (40, 0.5), (61, 0.3), (95, 2.0)):
+            now[0] = t
+            f(part)
+        self.assertEqual(self.said, ["@progress drift 0.200", "@progress drift 0.500", "@progress drift 0.999"])
+        self.said.clear()
+        detect.APP_PROGRESS = False
+        f = detect.alive_say("best3", every=30, clock=lambda: now[0])
+        now[0] += 30
+        f(0.25)
+        self.assertEqual(self.said, ["court_track best3 0.250"])
+
+    def test_the_court_alive_wrap_keeps_the_results_and_restores_the_module(self):
+        m = types.ModuleType("court_track")
+        m.drift_fit = lambda mid, n: (lambda s, cands: ("fit", s, sorted(cands)))
+        m.drift_edge = lambda mid, n: (lambda s, H: ("edge", s, H))
+        m.best3_dts = lambda mid, t0, t1, n: ["dt", t0, t1]
+        m.best3_refine = lambda mid, n: (lambda w, mm: ("ref", w["t0"], mm))
+        parts, saved_say = [], detect.alive_say
+        detect.alive_say = lambda name: (lambda p: parts.append((name, round(p, 4))))
+        try:
+            orig = detect.court_alive(m, 600)
+        finally:
+            detect.alive_say = saved_say
+        self.assertEqual(sorted(orig), ["best3_dts", "best3_refine", "drift_edge", "drift_fit"])
+        self.assertEqual(m.drift_fit("x", 600)(120, {"B": 1, "next": 2}), ("fit", 120, ["B", "next"]))
+        self.assertEqual(m.drift_edge("x", 600)(62, "H"), ("edge", 62, "H"))
+        self.assertEqual(m.best3_dts("x", 60, 120, 600), ["dt", 60, 120])
+        self.assertEqual(m.best3_refine("x", 600)({"t0": 60}, "m"), ("ref", 60, "m"))
+        self.assertEqual(m.drift_fit("x", 600)(540, {"B": 1}), ("fit", 540, ["B"]))
+        # backward ("next") at 120 s: 0.95 + 0.049 * 0.8; edge at 62 s and forward at 540 s: 0.95 * s / 600
+        self.assertEqual(parts, [("drift", 0.9892), ("drift", 0.0982), ("best3", 0.1), ("best3", 0.1), ("drift", 0.855)])
+        for k, fn in orig.items():
+            setattr(m, k, fn)
+        self.assertIs(m.best3_dts, orig["best3_dts"])
+        # a module with none of the functions (fake_court_track) gets no wrap
+        self.assertEqual(detect.court_alive(types.ModuleType("court_track"), 600), {})
+
 
 if __name__ == "__main__":
     unittest.main()

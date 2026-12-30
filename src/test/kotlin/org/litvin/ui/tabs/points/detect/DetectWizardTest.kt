@@ -1,18 +1,13 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.junit.jupiter.api.Test
-import org.litvin.adjustments.CropRect
-import org.litvin.adjustments.GeometryPlan
 import org.litvin.autodetect.DetectImport
-import org.litvin.autodetect.DetectOverlayData
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.RallyView
 import org.litvin.ui.commons.Palette
-import org.litvin.media.OverlayShape
 import org.litvin.points.PointV1
 import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.tabs.points.ui.ScorePlayers
-import java.awt.geom.Rectangle2D
 import javax.swing.JLabel
 import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.DetectRunner
@@ -113,7 +108,7 @@ class DetectWizardTest {
 
     private fun JDialog.button(name: String) = find(name) as JButton
 
-    // The tests of the wizard steps are in DetectWizardFlowTest (A147).
+    // The tests of the release wizard steps are in RoughWizardTest. The old lab wizard window is deleted (2026-12-30).
 
     @Test
     fun `the player question highlights the player when the result has a picture with the two players`() {
@@ -182,39 +177,23 @@ class DetectWizardTest {
         }
     }
 
+    // Moved from DetectWizardFlowTest when the old lab wizard window was deleted (auto-detect, 2026-12-30).
     @Test
-    fun `the overlay puts the ball at its place in a cropped video`() {
-        val data = DetectOverlayData(ball = listOf(listOf(1.0, 960.0, 540.0)))
-        val plan = GeometryPlan(0.0, CropRect(0.25, 0.25, 0.5, 0.5))
-        // The court diagram is always there: these tests are for the other layers.
-        fun overlay() = DetectOverlay(data) { plan }.apply { layers = layers - OverlayLayer.DIAGRAM }
-        val shapes = overlay().shapes(1.02, Rectangle2D.Double(100.0, 50.0, 1280.0, 720.0))
-
-        val ring = shapes.filterIsInstance<OverlayShape.Circle>().last()
-        assertEquals(100.0 + 640.0, ring.centerX, 0.01)
-        assertEquals(50.0 + 360.0, ring.centerY, 0.01)
-        assertTrue(overlay().shapes(5.0, Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)).isEmpty())
-    }
-
-    @Test
-    fun `the overlay keeps a skeleton from the time of its picture, and the Players switch hides it`() {
-        // The left arm: shoulder (5), elbow (7), wrist (9). The other body points are not seen.
-        val row = MutableList(35) { -1.0 }
-        row[0] = 10.0
-        listOf(5 to (900.0 to 500.0), 7 to (920.0 to 540.0), 9 to (940.0 to 580.0)).forEach { (point, at) ->
-            row[1 + 2 * point] = at.first
-            row[2 + 2 * point] = at.second
+    fun `the picture of the players step grows with the column and keeps the answers in the window`() {
+        val folder = Files.createTempDirectory("detect-picture").toFile()
+        try {
+            val file = File(folder, "00001.jpg")
+            ImageIO.write(BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB), "jpg", file)
+            SwingUtilities.invokeAndWait {
+                val body = PlayerQuestion.body(file, org.litvin.autodetect.DetectedRally(start = 1.0, end = 2.0, p1Near = true))
+                val picture = body.find("detect-player-picture") as org.litvin.ui.commons.HeightForWidth
+                assertEquals(360, picture.heightForWidth(640))
+                assertEquals(450, picture.heightForWidth(800))
+                assertEquals(460, picture.heightForWidth(1000))                   // the highest picture
+            }
+        } finally {
+            folder.deleteRecursively()
         }
-        val overlay = DetectOverlay(DetectOverlayData(poses = listOf(row))) { null }.apply { layers = layers - OverlayLayer.DIAGRAM }
-        val area = Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
-
-        val shapes = overlay.shapes(10.1, area)
-        assertEquals(2, shapes.filterIsInstance<OverlayShape.Line>().size)
-        assertEquals(3, shapes.filterIsInstance<OverlayShape.Circle>().size)
-        assertEquals(5, overlay.shapes(14.0, area).size)
-        assertTrue(overlay.shapes(9.5, area).isEmpty())
-        overlay.layers = OverlayLayer.entries.toSet() - OverlayLayer.POSES - OverlayLayer.DIAGRAM
-        assertTrue(overlay.shapes(10.1, area).isEmpty())
     }
 
     @Test

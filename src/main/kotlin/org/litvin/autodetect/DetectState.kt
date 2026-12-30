@@ -74,8 +74,8 @@ sealed interface DetectState {
      * E119): the measured speed counts only the part after it.
      *
      * A148 (steady progress, see [DetectProgress]): [progressAtMs] is the time of the last progress line of [stage], and
-     * [reports] the count of its progress lines. [subStage] is a sub-stage of the script that runs in [stage] (court2,
-     * netband, netmask: [DetectProgress.SUB_STAGES]); it started at [subStartedAtMs], when [floor] of [stage] was done.
+     * [reports] the count of its progress lines. [subStage] is a sub-stage of the script that runs in [stage] (best3,
+     * drift, court2, netband, netmask: [DetectProgress.SUB_STAGES]); it started at [subStartedAtMs], when [floor] of [stage] was done.
      * [speedFactor] is the time of the stages that ended in this run divided by their reference time (null: no stage
      * ended yet, or a runner with its own [weights]).
      *

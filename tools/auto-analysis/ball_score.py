@@ -1,0 +1,235 @@
+"""Ball round 2 (S3, 2026-12-30), lab only, off by default: a track score in place of the hard length limits, and one
+best cut of the path into flights.
+
+Idea 3 of docs/auto-analysis/research/ball-tracking-other-fields-2026-12-30.md (BALL_SCORE=1): ball_tracks._moving
+drops a piece with fewer than 5 finds, under 8 pictures, a path under 60 px or a mean speed under 2.5 px a picture.
+The score keeps a piece on its evidence: the sum of the find gains (a strong find gives more), a motion test against
+"it stands still", and a gravity fit in 3D with a place in the court space.
+Idea 2 (FLIGHT_CUT=1): ball_3d.flights cuts the path at each kink and drops the find at the kink; a piece under 8
+finds gets no flight. The cut chooses the set of cuts with the lowest total cost over the path of the chunk: the fit
+error of each piece + a fixed cost for each piece + a cost for each find that is in no flight.
+"""
+import os
+import numpy as np
+
+SCORE = os.environ.get("BALL_SCORE", "0") == "1"
+CUT = os.environ.get("FLIGHT_CUT", "0") == "1"
+G = 9.81
+
+
+def gravity_fit(P, seg):
+    """The fast gravity-only fit in 3D (no drag; as ball_3d._lin_rms): (rms px, X positions n x 3 in m).
+    seg: rows frame (1/60 s), x, y, ... ; P: the 3 x 4 camera."""
+    t = (seg[:, 0] - seg[0, 0]) / 60.0
+    xy = seg[:, 1:3].astype(np.float64)
+    m = P[None, :2, :] - xy[:, :, None] * P[None, 2:3, :]
+    A = np.concatenate([m[:, :, :3], m[:, :, :3] * t[:, None, None]], 2).reshape(-1, 6)
+    rhs = (-m[:, :, 3] + m[:, :, 2] * 0.5 * G * (t * t)[:, None]).ravel()
+    sol = np.linalg.lstsq(A, rhs, rcond=None)[0]
+    X = sol[:3] + np.outer(t, sol[3:]) - np.outer(0.5 * G * t ** 2, [0, 0, 1])
+    h = (P @ np.concatenate([X, np.ones((len(X), 1))], 1).T).T
+    r = h[:, :2] / h[:, 2:3] - xy
+    return float(np.sqrt((r ** 2).sum(1).mean())), X
+
+
+def quad_rms(t):
+    """rms (px) of a quadratic fit in time of x and y, and of a constant place (the "still" hypothesis)."""
+    f = t[:, 0] - t[0, 0]
+    deg = min(2, len(t) - 1)
+    r2 = 0.0
+    r0 = 0.0
+    for k in (1, 2):
+        c = np.polyfit(f, t[:, k], deg) if len(t) > deg else None
+        r2 += float(np.mean((np.polyval(c, f) - t[:, k]) ** 2)) if c is not None else 0.0
+        r0 += float(np.var(t[:, k]))
+    return np.sqrt(r2), np.sqrt(r0)
+
+
+def features(t, P=None):
+    """The facts of one piece of ball_tracks.link (rows frame, x, y, peak)."""
+    n = len(t)
+    span = float(t[-1, 0] - t[0, 0])
+    path = float(np.hypot(np.diff(t[:, 1]), np.diff(t[:, 2])).sum()) if n > 1 else 0.0
+    net = float(np.hypot(t[-1, 1] - t[0, 1], t[-1, 2] - t[0, 2]))
+    rq, r0 = quad_rms(t) if n >= 3 else (0.0, 0.0)
+    o = dict(n=n, span=span, path=path, speed=path / max(1.0, span), net=net, rq=rq, r0=r0,
+             peak=float(np.mean(t[:, 3])), pmax=float(np.max(t[:, 3])))
+    if P is not None and n >= 4:
+        rms, X = gravity_fit(P, t)
+        o.update(g_rms=rms, zmin=float(X[:, 2].min()), zmax=float(X[:, 2].max()), xabs=float(np.abs(X[:, 0]).max()),
+                 yabs=float(np.abs(X[:, 1]).max()))
+    return o
+
+
+# ---- Idea 2: one best cut of the path of a chunk into flights (FLIGHT_CUT=1) ----
+# ball_events.kinks and ball_3d.more_kinks give the cuts of today: a velocity change over a limit, each gap between two
+# tracks of the path, and the strongest weak kink of a segment with a bad fit. A false kink cuts one flight in two; a
+# short piece between two kinks (under 8 finds) gets no flight. The cut keeps the subset of these kinks with the lowest
+# total cost over the path of the chunk (dynamic program over the kinks in time order):
+#   cost = sum over the pieces of n * log(rms^2 + CUT_S0^2) + CUT_LAMBDA for each piece + CUT_SHORT for each find of a
+#   piece under 8 finds (no flight).
+# rms: the fast gravity fit in 3D (gravity_fit). CUT_S0: the fit error that a normal flight has (no drag in this fit).
+# A true hit or bounce: one fit across it has an error of tens of px or more, so the kink stays. A false kink: one fit
+# across it has about the error of the two parts, so the kink goes when it saves more than CUT_LAMBDA.
+# The kinks that go are also not events (ball_bounce.events gets the same kinks).
+# CUT_RMAX: a piece across a kink that goes must have a fit error of CUT_RMAX px or less (the "good" limit of a flight in
+# detect.write_overlay). Without it, the cost of a short piece joined a toss of 3 finds to its serve (fit error 15 px).
+CUT_S0 = float(os.environ.get("CUT_S0", "3.0"))
+CUT_LAMBDA = float(os.environ.get("CUT_LAMBDA", "25"))
+CUT_SHORT = float(os.environ.get("CUT_SHORT", "2.0"))
+CUT_RMAX = float(os.environ.get("CUT_RMAX", "5.0"))
+CUT_SPAN = 8            # kinks that one piece can go across, at most
+CUT_MAX_F = 150         # pictures (1/60 s) of one piece, at most (2.5 s); a longer piece keeps its kinks
+MIN_PTS = 8             # ball_3d.flights: a segment with fewer finds gets no flight
+
+
+def piece_cost(P, path, a, b, cache, across):
+    """The cost of one piece: the finds between the cuts a and b (as ball_3d.flights: frame > a + 1 and < b - 1).
+    across: the piece goes across a kink of today (then its fit error must be CUT_RMAX or less)."""
+    key = (a, b)
+    if key not in cache:
+        seg = path[(path[:, 0] > a + 1) & (path[:, 0] < b - 1)]
+        n = len(seg)
+        rms = gravity_fit(P, seg)[0] if n >= 4 else 0.0
+        cache[key] = (rms, n * np.log(rms * rms + CUT_S0 * CUT_S0) + CUT_LAMBDA + (CUT_SHORT * n if n < MIN_PTS else 0.0))
+    rms, c = cache[key]
+    return np.inf if across and rms > CUT_RMAX else c
+
+
+def cut(path, kk, P, log=None):
+    """The subset of the kinks kk (rows as ball_events.kinks) with the lowest total cost. log: a list; each kink adds
+    (frame, kept)."""
+    kk = kk.reshape(-1, 10)
+    if len(kk) == 0 or len(path) < 2:
+        return kk
+    m = len(kk)
+    cuts = [-1e9] + [float(k[0]) for k in kk] + [1e9]       # cut 0 and cut m + 1: the ends of the path
+    cache = {}
+    best = [0.0] + [np.inf] * (m + 1)
+    prev = [-1] * (m + 2)
+    for j in range(1, m + 2):
+        for i in range(max(0, j - CUT_SPAN - 1), j):
+            if i > 0 and j < m + 1 and cuts[j] - cuts[i] > CUT_MAX_F and j - i > 1:
+                continue
+            if j - i > 1:                                    # a piece across a kink: also the time limit at the ends
+                a0 = cuts[i] if i > 0 else float(path[0, 0]) - 2
+                b0 = cuts[j] if j < m + 1 else float(path[-1, 0]) + 2
+                if b0 - a0 > CUT_MAX_F:
+                    continue
+            c = best[i] + piece_cost(P, path, cuts[i], cuts[j], cache, j - i > 1)
+            if c < best[j]:
+                best[j], prev[j] = c, i
+    keep, j = [], prev[m + 1]
+    while j > 0:
+        keep.append(j - 1)
+        j = prev[j]
+    keep = sorted(keep)
+    if log is not None:
+        log.extend((float(kk[i, 0]), i in keep) for i in range(m))
+    return kk[keep]
+
+
+# ---- Idea 3: the flight score of a piece (BALL_SCORE=1) ----
+# A piece that the rules of today drop (ball_tracks._moving) stays when it passes all three tests:
+#   find evidence: the sum of 2 * peak over its finds is SC_EVID or more (5 finds of peak 0.5, or 4 strong finds);
+#   motion: the "moving" fit explains the places much better than "it stands still":
+#           n / 2 * log((r0^2 + s^2) / (rq^2 + s^2)) >= SC_MOTION  (r0: spread around one place; rq: error of a
+#           quadratic in time; s = SC_JITTER px, the jitter of a find);
+#   flight: the gravity fit in 3D has an error of SC_GRMS px or less, and all its places are in the space of a flight
+#           over the court: height SC_ZMIN to SC_ZMAX m, |x| <= SC_XMAX m, |y| <= SC_YMAX m.
+# The facts of the 20 studied points (blind check of 134 dropped pieces): length, path and speed do not separate a
+# flying ball from a racket, a shoe, a shadow or a ball that lies or rolls. The flight test does: a short piece of a
+# racket or a shoe near the camera fits only with places behind the near baseline; a ball on the ground fits with no
+# place, or with a large jump in height.
+# A new piece never takes time from a piece of today: score_select chooses the path of today first, then adds the new
+# pieces only in the free time (the parts of a new piece that are at the time of a chosen piece are cut off, and each
+# part must pass the score again). So a long wrong piece cannot win over the ball as "the longest track".
+SC_EVID = float(os.environ.get("SC_EVID", "5.0"))
+SC_MOTION = float(os.environ.get("SC_MOTION", "6.0"))
+SC_JITTER = 1.5
+SC_GRMS = float(os.environ.get("SC_GRMS", "2.5"))
+SC_ZMIN, SC_ZMAX = -0.3, 6.0
+SC_XMAX, SC_YMAX = 11.0, 13.0
+SC_MIN_N = 4
+
+
+def score_ok(t, P):
+    """True if piece t (rows frame, x, y, peak) passes the flight score."""
+    n = len(t)
+    if n < SC_MIN_N or P is None:
+        return False
+    if 2.0 * float(t[:, 3].sum()) < SC_EVID:
+        return False
+    rq, r0 = quad_rms(t)
+    s2 = SC_JITTER * SC_JITTER
+    if n / 2.0 * np.log((r0 * r0 + s2) / (rq * rq + s2)) < SC_MOTION:
+        return False
+    rms, X = gravity_fit(P, t)
+    return bool(rms <= SC_GRMS and X[:, 2].min() >= SC_ZMIN and X[:, 2].max() <= SC_ZMAX
+                and np.abs(X[:, 0]).max() <= SC_XMAX and np.abs(X[:, 1]).max() <= SC_YMAX)
+
+
+def score_moving(tracks):
+    """The pieces of today (ball_tracks.moving), then the new pieces of the score, marked in CTX["new"]."""
+    import ball_tracks
+    old = ball_tracks.moving(tracks)
+    ids = {id(t) for t in old}
+    new = [t for t in tracks if id(t) not in ids and score_ok(t, CTX.get("P"))]
+    CTX["new"] = {id(t) for t in new}
+    return old + new
+
+
+def score_select(tracks):
+    """ball_events.select on the pieces of today; then the new pieces in the free time only."""
+    import ball_events
+    new_ids = CTX.get("new", set())
+    old = [t for t in tracks if id(t) not in new_ids]
+    new = [t for t in tracks if id(t) in new_ids]
+    path = ball_events.select(old) if old else np.zeros((0, 5), np.float32)
+    busy = [(float(p[0, 0]), float(p[-1, 0])) for p in np.split(path, np.flatnonzero(np.diff(path[:, 4])) + 1)] if len(path) else []
+    parts = []
+    for t in sorted(new, key=lambda t: -len(t)):
+        free = np.ones(len(t), bool)
+        for c, d in busy:
+            free &= (t[:, 0] <= c - 3) | (t[:, 0] >= d + 3)
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], free.astype(np.int8), [0]])))
+        for i0, i1 in zip(edges[::2], edges[1::2]):
+            q = t[i0:i1]
+            if score_ok(q, CTX.get("P")):
+                parts.append(q)
+                busy.append((float(q[0, 0]), float(q[-1, 0])))
+    if not parts:
+        return path
+    chosen = [p[:, :4] for p in np.split(path, np.flatnonzero(np.diff(path[:, 4])) + 1)] if len(path) else []
+    chosen = sorted(chosen + parts, key=lambda t: t[0, 0])
+    return np.concatenate([np.concatenate([t, np.full((len(t), 1), i, np.float32)], 1) for i, t in enumerate(chosen)])
+
+
+# ---- Connection to the chain (lab) ----
+# install() puts the switched functions into ball_3d (only the switches that are on). fit_window: the function that
+# ball_full.fit_chunks calls in each worker ("ball_score:fit_window"); it installs, then calls ball_3d.fit_window.
+CTX = {}
+_ORIG = {}
+
+
+def _more_kinks(path, kk, P, sc, *a, **k):
+    out = _ORIG["more_kinks"](path, kk, P, sc, *a, **k)
+    return cut(path, out, P) if CUT else out
+
+
+def install():
+    import ball_3d
+    if "more_kinks" not in _ORIG:
+        _ORIG.update(more_kinks=ball_3d.more_kinks, moving=ball_3d.moving, select=ball_3d.select)
+    ball_3d.more_kinks = _more_kinks if CUT else _ORIG["more_kinks"]
+    if SCORE:
+        ball_3d.moving, ball_3d.select = score_moving, score_select
+    else:
+        ball_3d.moving, ball_3d.select = _ORIG["moving"], _ORIG["select"]
+
+
+def fit_window(mid, rows, w0, w1, t_ref, debug=None):
+    import ball_3d, ball_events
+    install()
+    CTX["P"] = ball_3d.camera(ball_events.court_H(mid, t_ref))[0]
+    return ball_3d.fit_window(mid, rows, w0, w1, t_ref, debug)

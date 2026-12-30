@@ -254,6 +254,14 @@ object AdvancedReviewSnapshotMain {
                 }
                 lay(review)
                 frame.validate()
+                if (start) {
+                    review.gameHeadTexts.forEach { println("game: $it") }
+                    // -Dreview.listStart=true: the list from its first row (the first game headers)
+                    if (System.getProperty("review.listStart") == "true") {
+                        review.scrollListToStartForTest()
+                        lay(review)
+                    }
+                }
                 val problems = WizardFit.fitProblems(review)
                 found = problems.size
                 println("$code ${review.width}x${review.height}: " + if (problems.isEmpty()) "all fits" else problems.joinToString("; "))

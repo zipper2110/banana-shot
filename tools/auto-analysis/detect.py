@@ -107,6 +107,78 @@ def progress_say(name, step=0.005):
     return f
 
 
+# The drift and best3 steps of the court stage (court_track.drift, court_track.best3) had no line: on the Oksana run
+# (2026-12-29) the drift step took 15.9 min with no line, and the guard stops a run after detect_guard.HARD_S s (60 min)
+# with no line. alive_say gives these steps one line each ALIVE_S s at most.
+ALIVE_S = 30
+
+
+def alive_say(name, every=ALIVE_S, clock=time.monotonic):
+    """A function f(part) for a long step with no line of its own: each `every` s at most one line, with the largest
+    part so far (below 1). In the main process of an app run: "@progress <name> <part>". The app has no stage and no
+    sub-stage of this name, so its bars do not change (they do not go back). Else (a lab run, a side process):
+    "court_track <name> <part>", a line for run.log and the guard only."""
+    last, top = [clock()], [0.0]
+
+    def f(part):
+        top[0] = max(top[0], min(0.999, part))
+        now = clock()
+        if now - last[0] < every:
+            return
+        last[0] = now
+        say(("@progress %s %.3f" if APP_PROGRESS else "court_track %s %.3f") % (name, top[0]))
+    return f
+
+
+def court_alive(court_track, n):
+    """Wraps the functions of court_track that the drift step and the best3 step call for each sub-window or window
+    (drift_fit, drift_edge, best3_dts, best3_refine; only the ones that the module has), so that each call can say an
+    alive_say line. The results do not change. The wrap is here, not in court_track.py, so that the court key does not
+    change. Gives the original functions (name -> function) for the restore."""
+    orig = {k: getattr(court_track, k) for k in ("drift_fit", "drift_edge", "best3_dts", "best3_refine")
+            if hasattr(court_track, k)}
+    drift, best3 = alive_say("drift"), alive_say("best3")
+    span = max(1, n)
+
+    def drift_fit(mid, n_run):
+        f = orig["drift_fit"](mid, n_run)
+
+        def sub_fit(s, cands):
+            r = f(s, cands)
+            # the forward pass in time order to 0.95, then the backward pass ("next") from the end to 0.999
+            drift(0.95 + 0.049 * (1 - s / span) if "next" in cands else 0.95 * s / span)
+            return r
+        return sub_fit
+
+    def drift_edge(mid, n_run):
+        f = orig["drift_edge"](mid, n_run)
+
+        def edge_fit(s, H):
+            r = f(s, H)
+            drift(0.95 * s / span)
+            return r
+        return edge_fit
+
+    def best3_dts(mid, t0, t1, n_run):
+        r = orig["best3_dts"](mid, t0, t1, n_run)
+        best3(t0 / span)
+        return r
+
+    def best3_refine(mid, n_run):
+        f = orig["best3_refine"](mid, n_run)
+
+        def refine_of(w, m):
+            r = f(w, m)
+            best3(w["t0"] / span)
+            return r
+        return refine_of
+    for k, fn in (("drift_fit", drift_fit), ("drift_edge", drift_edge), ("best3_dts", best3_dts),
+                  ("best3_refine", best3_refine)):
+        if k in orig:
+            setattr(court_track, k, fn)
+    return orig
+
+
 def save_keys():
     """Writes stage_keys.json: STAGE_KEYS and the keys that a side process reported (A129), with no placeholder."""
     if READ_ONLY:
@@ -461,10 +533,13 @@ def court_body(work, n, write_json, on_ready=None):
         court_track.fit_window = fit
     elif APP_PROGRESS:
         court_track.fit_window = counted
+    alive = court_alive(court_track, n)
     try:
         tr = court_track.run(MID)
     finally:
         court_track.fit_window = orig
+        for k, fn in alive.items():
+            setattr(court_track, k, fn)
     ok = [w for w in (tr or []) if w["ok"]]
     if ok and write_json and not picked:
         m = min(ok, key=lambda w: abs(w["t0"] - n / 2))

@@ -1,0 +1,94 @@
+# Plan: better facts from the video (30 December 2026)
+
+The user: "What we aim to have is the best ball tracking possible ... that's the basics of the detection." And:
+"the predictions should never be the main thing ... We should be better at knowing facts, and then we will naturally
+have a better detection."
+
+## Facts of today (Oksana, first Advanced run, saved data, 112 points, 1088 s of play)
+
+Counted by the manager with quick scripts (`D:\bananashot-lab\ws\mgr\oksana-review\gaps.py`, `gaps2.py`), not reviewed.
+
+- The used ball path covers 49 % of the pictures in the points. The lab matches had 52 to 59 % (E38d).
+- The ball model itself finds 88 % of the balls in the hand-labeled pictures of the lab matches (94 to 96 % in three,
+  66 % in one, `ball-detector-plan.md`). So a large part of the loss probably comes after the model.
+- 259 gaps of 0.3 s or more. 203 of them start at the far half or near the net.
+- In the gaps the model has some other find in 39 to 60 % of the pictures. In 13 to 41 % this find is near the straight
+  line between the two ends of the gap (120 px, a rough limit: it can also be another object).
+- 192 hits and 290 bounces are seen as events in the points. The shot count of the points is 793, so most shots are
+  concluded from the ball direction and not seen as a hit.
+- 1311 turns of the ball path have the kind "other": a turn is there, but the program does not know what it is.
+- The poses are 1 for each second. A swing takes less than 1 s, so the pose cannot show the hit time or the shot type.
+
+## Rules
+
+1. Facts first: see more before we predict more.
+2. A predicted ball, hit or bounce has its own mark, and it never replaces a seen one.
+3. Truth is what the user marked. No find of the program is truth.
+4. Precision before speed. The Advanced run may take longer; give the cost in minutes for one hour of video.
+
+## Directions and order
+
+| # | Direction | First step | Then |
+|---|---|---|---|
+| 1 | Ball path | Sort each gap of the Oksana points by cause: found and not used, weak find, not found, hidden by a player, out of the picture | Repair the largest cause: the linking of the finds, or the model (new labels at the far half, a larger picture there) |
+| 2 | Hits: found, and at the right time | Compare the time of each hit with the sound, the turn of the path and the labels | Combine sound, ball turn and arm movement; poses at 10 or more for each second in the points |
+| 3 | Bounces | Which bounces are missed with a good path on one side | Predict from both sides of the gap; show it as predicted |
+| 4 | Speed over the ground (horizontal) | S3: error of each way to measure | Combine the ways; a value counts when they agree |
+| 5 | Shot type: forehand, backhand, overhead, slice | Test on existing dense poses and a small set that the user marks | The hand of each player comes from the serve arm, and the user can change it; slice last |
+
+Ways to measure the speed: player place to bounce place and the time; the fit of the flight; bounce to the next hit;
+hit to the net to the bounce.
+
+Directions 2, 5 and the distance run need the same thing: denser poses inside the points. So they share one test.
+
+## Work now: only direction 1, the ball path (the user, 30 December 2026)
+
+The user: "I suggest we start with the ball tracking improvements. For now, we can leave everything else aside." The
+other directions and the new statistics wait.
+
+**Main number: ball coverage.** For each point: the share of the pictures from the serve hit to the end of the point
+in which the path has a ball that was SEEN. The match number is the average of the points. The aim is 100 %; a ball
+that is hidden or out of the picture sets a lower possible limit, which we also report. A predicted place never counts.
+
+**Start:** 46 % on average (median 45 %; 2 of 112 points at 80 % or more; 46 points under 40 %). The model had a find
+in 69 % of the pictures, but a find can be a wrong object. Script: `D:\bananashot-lab\ws\mgr\ball\cover.py`.
+
+**A round (the method of the user):**
+
+1. Take the points with the lowest coverage, about 20 % of the match (22 points, table below), then the others under
+   the average.
+2. Study each point: where is the ball not tracked, and why? Look at the pictures.
+3. Find how to improve the tracking for that point, as a general change and not a rule for one point.
+4. Run the ball tracking again for all points of the match. Give the new coverage, and each point that got worse.
+5. Run the full analysis again. Report what changed: winners, bounces, hits. These numbers inform; they do not
+   decide. A better ball path stays, also when a later layer gets worse for now, because that layer was set up for the
+   old path.
+
+**Two guards (manager), because coverage alone can grow with wrong objects:** a sample of the NEW ball places is
+checked in the pictures in each round (the share that is really the ball), and the hand-labeled pictures of the lab
+matches are counted again. The same coverage is measured on one lab match that nobody studied.
+
+| Point | Serve at | Length, s | Coverage | Any find | Longest gap, s |
+|---|---|---|---|---|---|
+| 54 | 38:36.0 | 6.7 | 0 % | 42 % | 6.7 |
+| 110 | 68:27.7 | 13.0 | 7 % | 14 % | 12.1 |
+| 7 | 15:44.4 | 4.6 | 10 % | 38 % | 4.1 |
+| 112 | 69:06.0 | 6.7 | 14 % | 71 % | 3.7 |
+| 43 | 32:57.7 | 3.0 | 15 % | 96 % | 2.4 |
+| 100 | 62:34.0 | 5.7 | 16 % | 52 % | 2.4 |
+| 51 | 37:25.0 | 3.7 | 19 % | 72 % | 2.2 |
+| 91 | 57:53.0 | 5.7 | 22 % | 57 % | 3.3 |
+| 35 | 29:18.8 | 4.9 | 22 % | 49 % | 2.7 |
+| 52 | 37:44.8 | 4.9 | 23 % | 39 % | 3.3 |
+| 70 | 46:22.0 | 7.7 | 23 % | 62 % | 4.4 |
+| 29 | 26:48.4 | 6.3 | 24 % | 69 % | 3.6 |
+| 10 | 17:11.4 | 3.3 | 24 % | 89 % | 2.5 |
+| 50 | 36:13.4 | 15.3 | 25 % | 33 % | 10.0 |
+| 82 | 53:30.0 | 5.7 | 25 % | 50 % | 3.1 |
+| 109 | 67:57.0 | 8.7 | 26 % | 60 % | 2.6 |
+| 68 | 45:21.6 | 7.1 | 27 % | 50 % | 2.5 |
+| 21 | 23:21.0 | 5.7 | 28 % | 39 % | 4.0 |
+| 42 | 32:36.3 | 4.4 | 28 % | 68 % | 2.9 |
+| 65 | 44:04.5 | 8.2 | 29 % | 41 % | 2.9 |
+| 97 | 61:05.0 | 7.7 | 29 % | 68 % | 2.7 |
+| 8 | 16:05.6 | 8.1 | 30 % | 52 % | 3.4 |

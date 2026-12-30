@@ -130,3 +130,31 @@ The find coordinates must stay in 1920 px, as in the whole ball chain. The noise
   a hit or bounce for both readers, 90 % or more of the new places are the ball, and the control works (6 or more of
   10). Expected: +1.0 (0.5 to 1.7). Details: `D:\bananashot-lab\ws\s3\r2\plan.md`.
 - The list of removed kinks at a real hit (for the work on late shots): `D:\bananashot-lab\ws\s3\r2\gap-hits.md`.
+
+## Round 3 build: events of today, plain cut and cut + audio guard (S3, 2026-12-30, later; information only)
+
+Rule written first: `D:\bananashot-lab\ws\s3\r2\event-rule.md` (sent to S2 for review before the Yana measure).
+Versions: A today, B plain cut (`FLIGHT_CUT=1 FLIGHT_NOISE=1`; also what a video with no sound gets), C cut + audio
+guard (`FLIGHT_AUDIO=1` too; 9 dB and 0.08 s frozen). Data: all 95 Oksana points (build data, not a proof).
+Method: all hit events in play that are only in A (20, "lost") or only in B or C (44, "new"), plus 10 random hit
+events of all three versions (control). Blind pages of 13 pictures over 0.4 s, 2 readers (agents); a real hit = both
+readers see a contact; the contact time = their picture. Raw: `check/events-reader{A,B}.tsv`, `private/evkey.json`,
+`evresult.py`.
+
+| | Events in play (hit / bounce / other) | Real hits added | Real hits lost | False hits removed | False hits added | Net real hits | Net false hits |
+|---|---|---|---|---|---|---|---|
+| A today | 150 / 260 / 437 | - | - | - | - | - | - |
+| B plain cut | 174 / 264 / 289 | 37 | 7 | 13 | 7 | **+30** | **-6** |
+| C cut + audio | 157 / 263 / 367 | 17 | 6 | 8 | 4 | +11 | -4 |
+
+- Control: 8 of the 10 unchanged hits are real for both readers.
+- Time: each real hit event is in [contact - 0.10, contact + 0.20] s. Median event - contact: -0.033 s in all groups. No
+  hit is moved by more than 0.10 s.
+- The lost real hits: 6 of 7 are far-player hits (points 14, 18, 23, 54, 56, 77; near: 62). There the cut has an event of
+  another kind at the same time. The audio guard keeps only 1 of the 7.
+- 4 of the 13 removed false hits are true bounces (points 15, 37, 62, 69): the cut calls them bounces.
+- Igor (11 points, 13 hand hit labels in play, key presses): found by A 6, B 9, C 7. Too few to decide.
+- Interpretation (build data only): on events, the plain cut is better than the cut with the audio guard. The guard
+  costs half of the gain and protects almost none of the lost hits. The weak point of the cut is the far-player hit
+  with a slow ball (the kind of the event changes).
+- Not done: the winners. They need a replay of the last stage of the app run (basic rows, rally probabilities, poses).

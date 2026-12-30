@@ -66,14 +66,17 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
    Igor gives the same direction. But the hypothesis is false by limit c): the cut joins flights across real hits.
    The joined fit has an error under 5 px, because the gravity fit has a free depth. A slow ball at a far-player
    hit, or a near-player hit with few finds, then looks like one arc. This is the risk that S2 named before the
-   run. The 27 % of removed kinks that are near a kept kink were safe. The risk is in the "lone" ones, mostly kinks
-   in a gap between two tracks (26 of 40 in the sample). The score is false by limit a): +0.05. It has almost
+   run. The 27 % of removed kinks that are near a kept kink were safe. CORRECTION (later, same day): the risk is not
+   mainly in the kinks in a gap between two tracks. In the 30 read kinks, 2 of 8 kinks with no gap are a sure hit,
+   and 1 of 22 kinks in a gap. The joined fit (0.65 to 2.3 px over 47 to 67 finds), the kink size and the 3D place of
+   the fit do not separate the 3 hits from the flights. An audio hit (9 dB or more) within 0.08 s of the kink keeps 3
+   of 3 sure hits, and also 7 of 22 flight kinks. The score is false by limit a): +0.05. It has almost
    nothing to add on these points, because the far finds already fill most of the gaps that it could fill. The
    expected +0.5 was too high: I took it from 2 build points (+17 and +6).
 7. **New knowledge.**
-   - A removed kink in a gap between two tracks is often a real hit. The gravity fit error alone cannot tell a
-     smooth flight from a slow hit. The cut must also look at the event evidence: the near player's racket, the
-     player position, or the speed change over the gap.
+   - The gravity fit error alone cannot tell a smooth flight from a hit: a hit that sends the ball along the
+     camera view looks smooth in the picture, and the free depth of the fit takes it. The cut must also look at other
+     evidence of a hit, for example the sound.
    - add_cuts (a new kink where one fit goes over two arcs) repairs point 67 (+12). But in the hand labels it put 2 of
      2 new kinks in the middle of a serve toss (a false event). Neither the fit of the parts nor the speed jump in the
      picture (toss 0.56 and 1.16 px per frame, lost kink of 67: 0.7) separates them. It stays off (`FLIGHT_ADD`).
@@ -83,10 +86,10 @@ limits, written before the measure: `D:\bananashot-lab\ws\s3\r2\plan.md`. S2 set
    - Side finding (not proven): ball_3d already has `split_kinks` (A184), the same idea as add_cuts.
 8. **Action points.**
    - Cut and score stay off. Nothing goes to the app.
-   - Follow-up (hit work): use the cut only for kinks that are NOT in a gap and have no racket near. Value: most of
-     the +1.5 can stay without lost hits (a guess). Cost: about 1 day. The 30 read kinks are a ready test set
-     (`private/kinkkey.json` + 2 reader files).
-   - Follow-up (labels): correct the 4 Vlad labels in window 1290. Cost: 5 minutes.
+   - Follow-up (hit work): the cut with an audio guard (a kink with an audio hit near it stays). Value: part of the
+     +1.5 can stay without lost hits (a guess). Cost: about 1 day. The 30 read kinks are a ready test set
+     (`private/kinkkey.json` + 2 reader files). The list of removed kinks at a hit: `D:\bananashot-lab\ws\s3\r2\gap-hits.md`.
+   - Labels: the 4 Vlad labels in window 1290 are corrected in `tools/auto-analysis/ball_labels_e27v2.json` (7074f1ca).
    - Not checked: the blind check of the new places (limit b). The pages are half made (`check/places.json`).
 
 Changes of the plan before the measure: points 67, 85, 88 out of the unstudied set (S2). add_cuts was tried on the

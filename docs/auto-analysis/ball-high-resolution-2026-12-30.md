@@ -22,6 +22,8 @@ Kind: exploration on hand labels (Vlad, Vika, Iliya, Edvard; 999 balls, 144 near
 - More groups of 3 for one picture (45 misses, indication): found by one group against any group 44 -> 60 % (0.35), 80 -> 93 % (0.7), 84 -> 93 % (1.0).
 - At 1.0 and over, some wrong finds are the place of the ball one step (1/30 s) later: the model mixes the pictures of the group.
 
+- The finds with no label in the four labeled matches: 100 of 177 read blind (one reader each). 2 are the ball (the labeled ball itself, 14 px beside it), 3 a loose ball, 9 a racket, 23 a body, 63 other (trees, birds, marks on the wall). So the labels did not hide real balls. Most of them are at 2.0, and many are far from the court: a mask of the court area can remove these.
+
 Reliability: good for "more pixels alone do not help the near ball" (4 matches, each the same). Limits: 650 of the 999 labels come from the model at 0.35 or 0.7, so for a higher scale "no gain" on the labels is not proven; the Oksana misses are chosen because today fails there, so they show what can be won and not the total quality.
 Expected before the run (a guess): far ball best at 0.7 to 1.0: right. Near ball at 2.0 under 50 %: right.
 Faults: (1) one window had 0 pictures at three scales (an ffmpeg limit of 100 terms); found during the run, repeated. (2) In the Oksana misses a picture had finds of up to 3 groups; found by the control before the measure, corrected. (3) GPU 39 minutes against 30 permitted, because the estimate had no decode; the runs now need a stop on the total.

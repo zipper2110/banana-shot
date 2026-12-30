@@ -6,15 +6,19 @@ A round folder (outside git, for example D:/bananashot-lab/ws/s5/ball/round-1/) 
                              (hit, bounce) and serves. round.json can name other paths: {"overlayBefore": ..., ...}
   repairs.json (optional)    {"<point>": "what repaired it, one line"}
 The tool writes clips/p<N>.mp4 and clips/p<N>.json (the times of the pictures), index.html, and the server writes
-review.json: {"<point>": {"verdict": "good" | "wrong object" | "still lost", "comment": "...", "at": "..."}}.
+review.json: {"<point>": {"verdict": "good" | "wrong object" | "still lost" | "no ball to see", "comment": "...", "at": "..."}}.
+"no ball to see": the ball is hidden or out of the picture; it sets the possible limit of the point.
 With no after.json (or no overlay-after.json) the old data is also the new data: a test of the page.
 
 Usage:
-  python ball_round_page.py clips <round> --video V --pts pts.npy [--points 7,10,43] [--width 960]
+  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 960]
   python ball_round_page.py page <round> [--points 7,10,43] [--min 0.02]
   python ball_round_page.py serve <round> [--port 8794]
-clips decodes only the pieces of the points (0.4 s before the serve hit to 0.4 s after the end). Run it with the heavy
-lock. With no --points, the changed points (by --min of coverage, or a changed path) get a clip.
+clips makes the clips of the points (0.4 s before the serve hit to 0.4 s after the end) from the pictures that are on
+the disk already (--pics: <dir>/<point>/<frame index>.jpg), or it decodes only these pieces of the video (--video).
+Run it with the heavy lock. With no --points, the changed points (by --min of coverage, or a changed path) get a clip.
+Picture k of a clip shows at k/60 s of the clip, and its video time is times[k] (pts.npy), also for a video with a
+changing picture rate.
 """
 import argparse, datetime, http.server, json, os, shutil, subprocess, sys
 import numpy as np
@@ -66,7 +70,7 @@ def pick_points(rd, given, least):
 
 # ---- Clips ---------------------------------------------------------------------------------------------------------
 
-def cut_clips(rd, video, pts_file, points, width):
+def cut_clips(rd, video, pics, pts_file, points, width):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import platform_cfg
     pts = np.load(pts_file)
@@ -80,34 +84,44 @@ def cut_clips(rd, video, pts_file, points, width):
         r = rows[n]
         i0, i1 = np.searchsorted(pts, r["start"] - PAD_S), np.searchsorted(pts, r["end"] + PAD_S)
         mp4 = os.path.join(out, f"p{n}.mp4")
-        # -ss half a picture before the first picture: ffmpeg gives the first picture at or after it. A key picture each
-        # 10 pictures, so that a step back in the page is fast.
-        subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-y", "-hwaccel", "cuda", "-ss", "%.4f" % (pts[i0] - .008),
-                        "-i", video, "-frames:v", str(i1 - i0), "-fps_mode", "passthrough", "-an", "-vf", f"scale={width}:-2",
+        if pics:
+            folder = os.path.join(pics, str(n))
+            have = sorted(int(f[:-4]) for f in os.listdir(folder) if f.endswith(".jpg"))
+            i0, i1 = have[0], have[-1] + 1
+            if len(have) != i1 - i0:
+                sys.exit(f"point {n}: {i1 - i0 - len(have)} pictures are missing in {folder}")
+            src = ["-framerate", "60", "-start_number", str(i0), "-i", os.path.join(folder, "%06d.jpg")]
+        else:
+            # -ss half a picture before the first picture: ffmpeg gives the first picture at or after it
+            src = ["-hwaccel", "cuda", "-ss", "%.4f" % (pts[i0] - .008), "-i", video]
+        # Each picture once, at k/60 s. A key picture each 10 pictures, so that a step back in the page is fast.
+        subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-y", *src, "-frames:v", str(i1 - i0), "-an",
+                        "-vf", f"setpts=N/60/TB,scale={width}:-2", "-r", "60", "-fps_mode", "cfr",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "10", "-pix_fmt", "yuv420p",
                         "-movflags", "+faststart", mp4], check=True)
-        json.dump({"point": n, "times": [round(float(t), 4) for t in pts[i0:i1]]}, open(os.path.join(out, f"p{n}.json"), "w"))
+        json.dump({"point": n, "fps": 60, "times": [round(float(t), 4) for t in pts[i0:i1]]}, open(os.path.join(out, f"p{n}.json"), "w"))
         print(f"point {n}: {i1 - i0} pictures, {os.path.getsize(mp4) / 1e6:.1f} MB", flush=True)
 
 
 # ---- Page ----------------------------------------------------------------------------------------------------------
 
 def overlay_part(o, a, z):
-    """The overlay data of a..z: seen places, predicted places (flight curves), hits and bounces (serves are hits)."""
-    seen = [[round(t, 3), round(x, 1), round(y, 1)] for t, x, y in o["ball"] if a <= t <= z]
+    """The overlay data of a..z: predicted places (the curves of the flights), hits and bounces."""
     pred = [[round(c[0], 3), round(c[1], 1), round(c[2], 1)] for f in o.get("flights", []) if f["t1"] >= a and f["t0"] <= z
             for c in f.get("curve", []) if a <= c[0] <= z]
     ev = [{"t": round(e["t"], 3), "kind": e["kind"], "x": e["px"][0], "y": e["px"][1]} for e in o.get("events", [])
           if a <= e["t"] <= z and e["kind"] in ("hit", "bounce") and e.get("px")]
-    return {"seen": seen, "pred": sorted(pred), "events": ev}
+    return {"pred": sorted(pred), "events": ev}
 
 
 def point_data(n, b, a, ob, oa, repairs, rd):
     times = (load(os.path.join(rd, "clips", f"p{n}.json")) or {}).get("times")
     lo, hi = (times[0], times[-1]) if times else (b["start"] - PAD_S, b["end"] + PAD_S)
-    side = lambda r, o: dict(overlay_part(o, lo, hi), flight=r["flight"], longest=r["longest"],
+    # S5: the seen ball is "seen" of the coverage rows; in a round a seen place can have no flight
+    side = lambda r, o: dict(overlay_part(o, lo, hi), seen=[s for s in r["seen"] if lo <= s[0] <= hi], flight=r["flight"], longest=r["longest"],
                              gaps=[[g["t0"], g["t1"]] for g in r["gaps"]], tracked=[s[0] for s in r["seen"]])
-    return {"point": n, "start": b["start"], "end": b["end"], "clip": f"clips/p{n}.mp4" if times else None, "times": times,
+    fps = (load(os.path.join(rd, "clips", f"p{n}.json")) or {}).get("fps", 60)
+    return {"point": n, "start": b["start"], "end": b["end"], "clip": f"clips/p{n}.mp4" if times else None, "times": times, "fps": fps,
             "repair": repairs.get(str(n), ""), "old": side(b, ob), "new": side(a, oa)}
 
 
@@ -205,7 +219,7 @@ button.on{border-color:var(--lime);color:var(--lime)}kbd{font-size:11px;color:va
  <div id="bars"><canvas id="bar" height="58"></canvas></div>
  <div id="legend"><span>&#9679; seen ball</span><span>&#9675; predicted place (never counts)</span><span style="color:#ffd84a">&#9650; hit</span><span style="color:#7dff7d">&#10006; bounce</span><span>Bar: top row old, bottom row new; light = ball seen, dark = gap; the lime line is the playhead</span></div>
  <div id="verdict">
-  <button data-v="good">Good<kbd>Q</kbd></button><button data-v="wrong object">Wrong object<kbd>W</kbd></button><button data-v="still lost">Still lost<kbd>E</kbd></button>
+  <button data-v="good">Good<kbd>Q</kbd></button><button data-v="wrong object">Wrong object<kbd>W</kbd></button><button data-v="still lost">Still lost<kbd>E</kbd></button><button data-v="no ball to see">No ball to see<kbd>R</kbd></button>
   <textarea id="comment" placeholder="Comment (optional)"></textarea><button id="save">Save</button><span id="saved"></span>
  </div>
  <div class="note">Keys: N / P next or previous point. The answers go to review.json in the round folder (with the server of the tool), else to this browser only.</div>
@@ -261,11 +275,12 @@ function buildViews() {
 
 const main = () => vids[0] && vids[0].v;
 // The time of the video for the playhead: the clip starts at the first picture of times
-function now() { const p = DATA.points[cur], v = main(); return p.times && v ? p.times[0] + v.currentTime : p.start; }
+function pictureAt(s) { const p = DATA.points[cur]; return Math.max(0, Math.min(p.times.length - 1, Math.floor(s * p.fps + 1e-3))); }
+function now() { const p = DATA.points[cur], v = main(); return p.times && v ? p.times[pictureAt(v.currentTime)] : p.start; }
 function frameIndex(t) { const ts = DATA.points[cur].times || []; let lo = 0, hi = ts.length - 1;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= t + 1e-4) lo = m; else hi = m - 1; } return lo; }
 function seekTo(t) { const p = DATA.points[cur]; if (!p.times) return;
-  const k = frameIndex(t), x = p.times[k] - p.times[0] + 0.002; vids.forEach(o => o.v && (o.v.currentTime = x)); }
+  const k = frameIndex(t), x = (k + 0.5) / p.fps; vids.forEach(o => o.v && (o.v.currentTime = x)); }
 function step(d) { const p = DATA.points[cur]; if (!p.times) return; pause(); const k = frameIndex(now()) + d;
   seekTo(p.times[Math.max(0, Math.min(p.times.length - 1, k))]); }
 function pause() { vids.forEach(o => o.v && o.v.pause()); $("play").classList.remove("on"); }
@@ -324,7 +339,7 @@ $("back").onclick = () => step(-1); $("fwd").onclick = () => step(1); $("gap").o
 async function save(verdict) {
   const p = DATA.points[cur], old = reviews[p.point] || {};
   const entry = {point: p.point, verdict: verdict || old.verdict || "", comment: $("comment").value};
-  if (!entry.verdict) { $("saved").textContent = "Select Good, Wrong object or Still lost first."; return; }
+  if (!entry.verdict) { $("saved").textContent = "Select a verdict first."; return; }
   if (server) { try { await fetch("review", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(entry)}); entry.at = new Date().toLocaleString(); }
     catch (e) { server = false; } }
   reviews[p.point] = {verdict: entry.verdict, comment: entry.comment, at: entry.at};
@@ -338,7 +353,7 @@ document.addEventListener("keydown", e => {
   if (e.target.tagName === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
   const k = e.key.toLowerCase(), act = {" ": play, s: () => $("slow").click(), arrowleft: () => step(-1), arrowright: () => step(1), g: nextGap,
     n: () => show(cur + 1), p: () => show(cur - 1), "1": () => $("vOld").click(), "2": () => $("vNew").click(), "3": () => $("vBoth").click(),
-    q: () => save("good"), w: () => save("wrong object"), e: () => save("still lost")}[k];
+    q: () => save("good"), w: () => save("wrong object"), e: () => save("still lost"), r: () => save("no ball to see")}[k];
   if (act) { e.preventDefault(); act(); }
 });
 window.addEventListener("resize", draw);
@@ -354,11 +369,11 @@ window.addEventListener("resize", draw);
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["clips", "page", "serve"]); ap.add_argument("round")
-    ap.add_argument("--video"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=960)
+    ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=960)
     ap.add_argument("--min", type=float, default=0.02); ap.add_argument("--port", type=int, default=8794)
     o = ap.parse_args()
     if o.cmd == "clips":
-        cut_clips(o.round, o.video, o.pts, pick_points(o.round, o.points, o.min), o.width)
+        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width)
     elif o.cmd == "page":
         make_page(o.round, [int(x) for x in o.points.split(",")] if o.points else None, o.min)
     else:

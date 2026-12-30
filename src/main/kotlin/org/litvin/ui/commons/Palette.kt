@@ -227,6 +227,16 @@ internal object Palette {
     /** The row of a point with a warning in the list of the detection review (the selected row is lime: [ON_LIME_GOLD]). */
     val WARNING_ROW by surface(0x3A3418)
 
+    /**
+     * The header of a game of the review list (the user, 2026-12-30, design/review-games/games-list.html): the band of
+     * a game whose winners fit the change of the server, its left bar and its state text; and the band of a game to
+     * check (its bar and text are [YELLOW]).
+     */
+    val GAME_FITS_ROW by surface(0x17231A)
+    val GAME_FITS_LINE by onBackground(dark = 0x3F8F55, light = 0x3F8F55)
+    val GAME_FITS_TEXT by onBackground(dark = 0x7FCE94, light = 0x2E7D44)
+    val GAME_CHECK_ROW by surface(0x2C2611)
+
     /** Quiet text on [WARNING_ROW], in place of [FG_3]. */
     val WARNING_ROW_TEXT by token { if (isLight(background)) Color(0x635A34) else shiftText(Color(0xA9A07A)) }
 

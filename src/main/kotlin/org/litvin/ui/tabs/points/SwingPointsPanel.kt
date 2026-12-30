@@ -351,6 +351,8 @@ class SwingPointsPanel internal constructor(
 
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
 
+        override fun matchRules() = scoring.matchRules
+
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 
         override val watermark get() = scoring.watermark

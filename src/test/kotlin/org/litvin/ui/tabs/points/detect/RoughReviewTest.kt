@@ -2305,6 +2305,26 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `a winner that the user selects with Q or E is the decision of the user in the game check, also with no accept`() {
+        // The manager (2026-12-30): sure, never a suspect, never a change; "To review" does not change (no accept)
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                val toReview = text("review-count")
+                // Game 2: the detection gives g5 to Bea. The user gives it to Anna, with no R.
+                window.selectPoint("g5")
+                key("Q")
+                assertEquals(Outcome.P1, host.winners["g5"])
+                assertTrue(window.checkGamesForTest.isNotEmpty(), "game 2 does not fit")
+                assertFalse("g5" in window.suspectRows.map { it.first }, window.suspectRows.toString())
+                assertFalse("g5" in window.probableRowIds, window.probableRowIds.toString())
+                assertFalse(window.checkGamesForTest.any { (_, game) -> game.changes.any { it.pointId == "g5" } })
+                assertFalse(host.points().single { it.id == "g5" }.auto!!.checked, "Q is no accept")
+                assertEquals(toReview, text("review-count"))
+            }
+        }
+    }
+
+    @Test
     fun `the progress leaves out the games that fit, Accept all points of a game marks them, and Ctrl+Z removes the marks`() {
         gamesProject { dir, points, winners ->
             advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {

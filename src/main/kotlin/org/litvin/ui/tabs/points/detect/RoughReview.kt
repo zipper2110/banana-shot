@@ -4130,14 +4130,19 @@ internal class RoughReview(
         val marks = host.serverMarks()
         val input = points.mapIndexed { index, point ->
             val detection = detections[point.id]
+            val winner = when (winners[index]) {
+                Outcome.P1 -> 1
+                Outcome.P2 -> 2
+                else -> null
+            }
+            // The manager (2026-12-30): a winner that the user selected with Q or E is the decision of the user, also with
+            // no accept (R). The project does not record who set a winner, so a winner that is not the detected winner
+            // is the user's. A new winner after moved bounds is the detected winner, so it is not the user's.
+            val detected = detection?.takeIf { advancedRally(point.id) != null }?.let { AdvancedReview.detectedWinner(point, it) }
             ReviewGameFit.Point(
                 id = point.id,
-                winner = when (winners[index]) {
-                    Outcome.P1 -> 1
-                    Outcome.P2 -> 2
-                    else -> null
-                },
-                decided = point.auto?.checked != false,
+                winner = winner,
+                decided = point.auto?.checked != false || (winner != null && winner != detected),
                 p1Wins = detection?.takeIf { advancedRally(point.id) != null }?.let { ReviewGameFit.probability(point, it) },
                 detectedServer = detection?.let { org.litvin.autodetect.DetectImport.serverPlayer(it.rally, it.swapped) },
                 side = seen[point.id]?.side,

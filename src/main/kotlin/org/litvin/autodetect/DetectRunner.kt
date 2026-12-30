@@ -174,6 +174,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
         var error: String? = null
         var result: File? = null
         var overlay: File? = null
+        var facts: File? = null
         try {
             val p = builder.start()
             process = p
@@ -209,6 +210,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
                         "@stage", "@progress" -> feed.line(line)
                         "@result" -> result = File(script.text)
                         "@overlay" -> overlay = File(script.text)
+                        "@facts" -> facts = File(script.text)
                         "@error" -> error = script.text
                     }
                 }
@@ -236,6 +238,12 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
             overlay?.takeIf { it.isFile }?.let { source ->
                 runCatching { source.copyTo(File(folder, "overlay-$stamp.json"), overwrite = true) }
                     .onFailure { logger.warn(it) { "Overlay data not copied" } }
+            }
+            // The facts of the Stats tab (the manager, 2026-12-30): the same stamp as the result. The tab can make them
+            // again from the work folder, so a failed copy must not fail the run.
+            facts?.takeIf { it.isFile }?.let { source ->
+                runCatching { source.copyTo(File(folder, "facts-$stamp.json"), overwrite = true) }
+                    .onFailure { logger.warn(it) { "Stats facts not copied" } }
             }
             file.copyTo(File(folder, "result-$stamp.json"), overwrite = true)
         }

@@ -15,6 +15,7 @@ import org.litvin.stats.CardStyle
 import org.litvin.stats.DetectedRules
 import org.litvin.stats.DetectedStats
 import org.litvin.stats.DetectionFacts
+import org.litvin.stats.StatsFactsMaker
 import org.litvin.stats.MatchStat
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
@@ -73,6 +74,10 @@ class SwingStatsPanel(
     private val onOpenPoint: (String) -> Unit = {},
     /** The Match / Set control moves between many card frames, so the cache keeps more frames than the default. */
     private val frameLoader: VideoFrameLoader = VideoFrameLoader(cacheSize = 8),
+    /** Makes the facts of an Advanced result that has none ([StatsFactsMaker]); null with no lab. */
+    private val factsMaker: StatsFactsMaker? = null,
+    /** Runs [block] on the Swing thread (tests can run it at once). */
+    private val onSwing: (() -> Unit) -> Unit = { block -> SwingUtilities.invokeLater(block) },
 ) : JPanel(BorderLayout()) {
     private val logger = KotlinLogging.logger {}
 
@@ -94,6 +99,12 @@ class SwingStatsPanel(
 
     /** The facts of the Advanced result, or null without a facts file. The sums follow the points of the user. */
     private var facts: DetectionFacts? = null
+
+    /** Why the rows from the detection have no numbers: for example, the app still makes the facts. */
+    private var factsReason: String? = null
+
+    /** The projects for which [factsMaker] ran or runs in this session: one call for each project. */
+    private val factsCalls = mutableMapOf<String, StatsFactsMaker.Outcome?>()
 
     private val cards = CardLayout()
     private val body = JPanel(cards)
@@ -155,12 +166,7 @@ class SwingStatsPanel(
             logger.warn(failure) { "Cannot read the detection result of $dir" }
             false
         }
-        facts = if (!advanced) null else try {
-            DetectionFacts.forProject(File(dir))
-        } catch (failure: Exception) {
-            logger.warn(failure) { "Cannot read the detection facts of $dir" }
-            null
-        }
+        loadFacts(dir)
         if (!loaded.hasScoredPoints) {
             return showEmpty(
                 StatsEmptyView.Kind.NO_SCORED_POINTS,
@@ -171,6 +177,51 @@ class SwingStatsPanel(
         if (scope > loaded.sets.size) scope = 0
         rebuild()
         cards.show(body, CARD_STATS)
+    }
+
+    /**
+     * Reads the facts of the Advanced result of [dir]. When the file is not there, the maker makes it on its own thread
+     * (one time for each project), and the rows from the detection show the reason meanwhile. No error window.
+     */
+    private fun loadFacts(dir: String) {
+        factsReason = null
+        facts = if (!advanced) null else try {
+            DetectionFacts.forProject(File(dir))
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot read the detection facts of $dir" }
+            factsReason = tr("stats.reason.factsFailed")
+            return
+        }
+        if (!advanced || facts != null) return
+        val maker = factsMaker
+        if (maker == null) {
+            factsReason = tr("stats.reason.noFacts")
+            return
+        }
+        if (dir in factsCalls) {
+            factsReason = reasonOf(factsCalls[dir])
+            return
+        }
+        factsCalls[dir] = null
+        factsReason = tr("stats.reason.readingShots")
+        maker.makeLater(File(dir)) { outcome ->
+            onSwing {
+                factsCalls[dir] = outcome
+                if (outcome is StatsFactsMaker.Outcome.Failed) logger.info { "No stats facts for $dir: ${outcome.missing} ${outcome.detail}" }
+                // The user can be on another project or tab now: show the new numbers only on the same project
+                if (projectDir == dir && report != null && isShowing) onActivated()
+            }
+        }
+    }
+
+    /** The reason of the rows from the detection after a call of the maker ([outcome] null: it still runs). */
+    private fun reasonOf(outcome: StatsFactsMaker.Outcome?): String = when (outcome) {
+        null -> tr("stats.reason.readingShots")
+        is StatsFactsMaker.Outcome.Made -> tr("stats.reason.factsFailed")
+        is StatsFactsMaker.Outcome.Failed -> when (outcome.missing) {
+            StatsFactsMaker.Missing.NO_WORK, StatsFactsMaker.Missing.NO_SCRIPT, StatsFactsMaker.Missing.NO_RESULT -> tr("stats.reason.noFacts")
+            StatsFactsMaker.Missing.FAILED -> tr("stats.reason.factsFailed")
+        }
     }
 
     private fun showEmpty(kind: StatsEmptyView.Kind, title: String, text: String) {
@@ -375,7 +426,7 @@ class SwingStatsPanel(
         table.shortLimit.show(normalized.shortPointMaxSeconds)
         table.longLimit.show(normalized.longPointMinSeconds)
         val detected = facts?.let { DetectedStats.of(it, report.points, report.score.outcomes, report.score.details, scopeRange(report)) }
-        val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport, detected)
+        val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport, detected, factsReason)
         table.showStats(rows.map { it.stat })
         jumpRow.show(table.shownSections())
         for (row in rows) {

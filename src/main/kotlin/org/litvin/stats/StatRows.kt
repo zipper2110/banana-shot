@@ -301,7 +301,8 @@ object StatRows {
     /**
      * The rows of [stats]. The rows of advanced mode ([MatchStat.advanced]) are only in a result with details.
      * [sport] gives the name of the deciding points row. The rows from the detection ([MatchStat.detection]) are only
-     * in a result with [detected] numbers (the tab with the Advanced numbers).
+     * in a result with [detected] numbers (the tab with the Advanced numbers). With no [detected] numbers and a
+     * [detectionReason], these rows show the reason: for example, the app still reads the shots.
      */
     fun build(
         stats: MatchStats,
@@ -309,12 +310,14 @@ object StatRows {
         settings: StatsSettingsV1 = StatsSettingsV1(),
         sport: Sport = Sport.TENNIS,
         detected: DetectedStats? = null,
+        detectionReason: String? = null,
     ): List<StatRow> {
         val normalized = settings.normalized()
         val ratings by lazy { PerformanceRatings.of(stats, rules, sport) }
-        return shownStats(stats, rules, sport, detected != null).map { stat ->
+        return shownStats(stats, rules, sport, detected != null || detectionReason != null).map { stat ->
             when {
                 stat.group == StatGroup.RATINGS -> ratingRow(stat, ratings, stats.serve != null).copy(label = label(stat, normalized, rules, sport))
+                stat.detection && detected == null -> StatRow(stat, unavailableReason = detectionReason)
                 stat.detection -> DetectedRows.row(stat, detected!!)
                 else -> row(stat, stats, rules, normalized, sport)
             }

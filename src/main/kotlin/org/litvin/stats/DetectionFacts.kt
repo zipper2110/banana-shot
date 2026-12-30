@@ -46,11 +46,16 @@ data class DetectionFacts(
          * The facts file of the newest import of the project: autodetect/facts-<stamp>.json, with the stamp of the
          * result-<stamp>.json of the import. Null when the project has no import or no facts file.
          */
-        fun fileOf(projectDir: File): File? {
+        fun fileOf(projectDir: File): File? = pathOf(projectDir)?.takeIf { it.isFile }
+
+        /** The place of the facts file of the newest import ([fileOf]), also when the file is not there yet. */
+        fun pathOf(projectDir: File): File? {
             val (record, _) = DetectImport.newestRun(projectDir) ?: return null
-            val stamp = record.resultFile.removePrefix("result-").removeSuffix(".json")
-            return File(File(projectDir, DetectImport.FOLDER), "facts-$stamp.json").takeIf { it.isFile }
+            return File(File(projectDir, DetectImport.FOLDER), nameOf(record.resultFile))
         }
+
+        /** The name of the facts file of the result file [resultFile] (result-<stamp>.json): facts-<stamp>.json. */
+        fun nameOf(resultFile: String): String = "facts-" + resultFile.removePrefix("result-").removeSuffix(".json") + ".json"
 
         /** The facts of the newest import of the project, or null ([fileOf]). */
         fun forProject(projectDir: File): DetectionFacts? = fileOf(projectDir)?.let(::read)

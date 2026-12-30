@@ -29,6 +29,12 @@ data class OverlayFlight(
      */
     val curve: List<List<Double>>? = null,
     val curveObsEnd: Double? = null,
+    /** True when the shot chain uses this flight. Null in an older file. */
+    val used: Boolean? = null,
+    /** The index in [DetectOverlayData.events] of the seen bounce at the landing of this flight, or null: not seen. */
+    val bounceEv: Int? = null,
+    /** The index in [DetectOverlayData.events] of the event that ends the track of this flight, or null. */
+    val ev1: Int? = null,
 )
 
 /**

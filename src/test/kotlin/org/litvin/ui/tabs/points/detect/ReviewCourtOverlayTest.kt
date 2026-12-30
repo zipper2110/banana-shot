@@ -57,23 +57,24 @@ class ReviewCourtOverlayTest {
     }
 
     @Test
-    fun `the court is at the top right of the video, with the chip and the event at its left and no speed labels`() {
+    fun `the court is at the top right of the video, with all its texts inside its box and no speed labels`() {
         val court = overlay()
         court.setTime(13_500)
         val shapes = court.shapes(area)
-        // The court box: at the top right (14 px at a width of 1280 px), with the width of the Expert court diagram.
-        val box = shapes.filterIsInstance<OverlayShape.Rect>().first()
+        // The court box: at the top right (14 px at a width of 1280 px), with the width of the court diagram.
+        val box = shapes.filterIsInstance<OverlayShape.Rect>().single()
         assertEquals(1280.0 - 16.0 - DetectOverlay.DIAGRAM_WIDTH, box.x, 1e-9)
         assertEquals(14.0, box.y, 1e-9)
+        // The number of the newest mark and the two labels; no "2nd serve" chip (the review has it in its own chips)
         val texts = shapes.filterIsInstance<OverlayShape.Text>()
-        assertEquals(listOf("2", "2nd serve", "Far player (Bea) hit, 72\u00a0km/h.", "The ball bounced out."), texts.map { it.text })
-        // The texts at the left of the court end at its left edge - 10 px.
-        texts.drop(1).forEach { assertTrue(it.x < box.x - 10.0, it.text) }
+        assertTrue(texts.any { it.text == "2" })
+        assertTrue(texts.none { it.text.contains("2nd serve") })
+        texts.forEach { assertTrue(it.x >= box.x && it.x < box.x + box.width, it.text) }
         assertEquals(1, texts.count { it.text.contains("km/h") })
     }
 
     @Test
-    fun `the court goes under a scoreboard at the top right, and under the shot panel of the Expert overlay`() {
+    fun `the court goes under a scoreboard at the top right`() {
         val court = overlay()
         court.setTime(13_500)
         val scene = org.litvin.export.scoreboard.ScoreboardLayouts.scene(
@@ -91,9 +92,6 @@ class ReviewCourtOverlayTest {
             assertEquals(expected, court.topOf(area), 1e-9, position.name)
             assertEquals(expected, court.shapes(area).filterIsInstance<OverlayShape.Rect>().first().y, 1e-9, position.name)
         }
-        court.board = null
-        court.underPanel = true
-        assertEquals(14.0 + DetectOverlay.PANEL_HEIGHT + 10.0, court.topOf(area), 1e-9)
     }
 
     @Test
@@ -105,15 +103,8 @@ class ReviewCourtOverlayTest {
     }
 
     @Test
-    fun `the event text has one sentence on each line`() {
-        assertEquals(listOf("Far player (Bea) hit, 72 km/h.", "The ball bounced out."), ReviewCourtOverlay.sentences("Far player (Bea) hit, 72 km/h. The ball bounced out."))
-        assertEquals(listOf("No shot yet."), ReviewCourtOverlay.sentences("No shot yet."))
-        assertEquals(emptyList(), ReviewCourtOverlay.sentences(""))
-    }
-
-    @Test
     fun `the release review shows the last hit and the last bounce in their own places, and the box keeps its height`() {
-        val court = overlay().apply { eventInside = true; secondServeChip = false; heightScale = ReviewCourtOverlay.SHORT_HEIGHT }
+        val court = overlay().apply { heightScale = ReviewCourtOverlay.SHORT_HEIGHT }
         fun at(ms: Long): Pair<OverlayShape.Rect, String> {
             court.setTime(ms)
             val shapes = court.shapes(area)
@@ -130,7 +121,7 @@ class ReviewCourtOverlayTest {
         assertEquals("Hit: Bea, 72\u00a0km/h Bounce: out", at(13_500).second)
         listOf(10_900L, 11_500L, 12_500L, 13_500L).forEach { assertEquals(before.height, at(it).first.height, 1e-9, "box height at $it ms") }
         // The court is 1.25 times less tall than its true shape.
-        val full = overlay().apply { eventInside = true; secondServeChip = false }
+        val full = overlay()
         full.setTime(10_000)
         val fullBox = full.shapes(area).filterIsInstance<OverlayShape.Rect>().first()
         assertEquals(2 * ReviewCourtOverlay.HALF_Y * (fullBox.width / (2 * ReviewCourtOverlay.HALF_X)) * (1 - 1 / 1.25), fullBox.height - before.height, 1e-9)

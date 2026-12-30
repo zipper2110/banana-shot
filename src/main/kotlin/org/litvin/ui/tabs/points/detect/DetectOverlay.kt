@@ -193,9 +193,6 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
         /** A bounce is the end of a shot if their times are not farther apart than this. */
         const val BOUNCE_MATCH_MS = 60.0
 
-        /** The height of the shot panel of the old overlay: the court image is below it ([ReviewCourtOverlay] underPanel). */
-        const val PANEL_HEIGHT = 160.0
-
         /** The court diagram: its width, and the half sizes of its view in m (the court is 10.97 x 23.77 m). */
         const val DIAGRAM_WIDTH = 150.0
         const val DIAGRAM_HALF_X = 8.0

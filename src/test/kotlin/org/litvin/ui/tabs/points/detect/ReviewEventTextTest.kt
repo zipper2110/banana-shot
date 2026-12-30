@@ -69,14 +69,11 @@ class ReviewEventTextTest {
         val serve = ShotChain(shots = listOf(ChainShot(t = 4.0, near = true, end = "none", predicted = PredictedEnd(t = 4.6, end = "out"))))
         val before = DetectedRally(start = 10.0, end = 20.0, fault = DetectedFault(t = 4.0, kind = "toss+serve", chain = serve))
         assertTrue(ReviewEventText.secondServe(before))
-        assertEquals("1st serve: out", ReviewEventText.firstServeEnd(before))
         // No fault field: no chip, also after a long gap.
         assertFalse(ReviewEventText.secondServe(DetectedRally(start = 10.0, end = 20.0)))
         assertFalse(ReviewEventText.secondServe(null))
         // A candidate in the rally is not a fault before the point.
         assertFalse(ReviewEventText.secondServe(before.copy(fault = before.fault?.copy(t = 10.5))))
-        // A first serve with an end that was not seen: the chip has no detail.
-        assertNull(ReviewEventText.firstServeEnd(before.copy(fault = DetectedFault(t = 4.0))))
     }
 
     @Test

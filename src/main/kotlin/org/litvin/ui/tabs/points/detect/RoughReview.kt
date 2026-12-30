@@ -836,8 +836,6 @@ internal class RoughReview(
      * chip of the review ([videoChips]), so the court does not show it again.
      */
     private val court = ReviewCourtOverlay().apply {
-        secondServeChip = false
-        eventInside = true
         heightScale = ReviewCourtOverlay.SHORT_HEIGHT
     }
 

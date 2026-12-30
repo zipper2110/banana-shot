@@ -868,3 +868,35 @@ far baseline. The chain has no shot of the near player between, so it gives this
 
 **Verdict: partly reliable.** The counts and the pictures are valid. The gain of M3 (+1) is one point and proves nothing. The first run of the rule was not valid: the
 chain did not know the name of the new shot and used the old rule without a message. The numbers above are from the corrected run, which stops on such an error.
+
+### The narrow form on the lab matches (2026-12-30, go of the manager; the rule, the prediction and the limits were fixed before the count): not applied
+
+1. **Hypothesis:** M3 with the stop at the second bounce gives the bounce to the right player on matches that did not take part in making it.
+2. **Expected:** about 390 clips with a winner, 6 points with a new shot (3 to 12), 0 to 2 changed winners, net 0 to +1. The bounce belongs to the other player in 80 %.
+   Limits for "apply", all three: (a) at least 80 % of the looked points right; (b) winners net 0 or better; (c) not more wrong winners get more sure (by 0.05 or
+   more) than right winners.
+3. **Impact:** a yes puts the missed shot on the court image; a no closes the idea.
+4. **What was run:** the chain of today on the clips, flights and net events of the lab run of 12 December (20261212-215315-b81ed286; each match with models that did not
+   see it). Vika, Iliya and Stas: 393 clips with a marked winner, 26 clips left out. All three matches were used before to choose rules and tables of the chain, but not this rule.
+   Not used: Misha and Yana (held out), Igor and Edvard (the rule was made with them). One process with low priority, 1 minute.
+   Known answer: with the rule off, the probability equals the saved row in each clip that has one (0 differences; 59 clips have no saved row with the same start).
+5. **Result:**
+
+   | Point | New shot | Pictures | Marked winner, probability before and after |
+   |---|---|---|---|
+   | Vika 54:44 | near, 54:48.20 | real missed shot | 0.28, 0.19 (the wrong winner gets more sure) |
+   | Iliya 72:29 | far, 72:30.19 | real: the serve | 0.88, 0.88 |
+   | Vika 29:17 | near, 29:17.66 | no shot: before the serve | 0.77, 0.77 |
+   | Vika 35:40 | near, 35:45.76 | no shot: the players walk after the point | 0.91, 0.91 |
+   | Iliya 27:31 | near, 27:43.96 | no shot: the players walk after the point | 0.95, 0.95 |
+   | Stas 44:45 | far, 45:02.61 | not looked at (the video is not on the disk) | 0.85, 0.85 |
+
+   (a) 2 of 5 right: **fails**. (b) No winner changes: passes. (c) 1 wrong winner gets more sure, no right winner: **fails**.
+6. **Interpretation:** the number of points was as expected, the share of real shots was not. The first check had one ball outside the point in 6 (Edvard 75:22), here 3 of 5.
+   The rule does not know if the ball is in play.
+7. **New knowledge:** a missed shot of this kind is rare: 5 real ones and Igor 9:58 in 850 clips of six matches. In both checks together, the rule corrects one winner
+   (Igor 9:58). It makes a wrong winner more sure in two points (Oksana 44:03, Vika 54:44).
+   Side finding (not proven): all false shots are before the serve or after the point. A form that looks only inside the point would need new matches for its test.
+8. **Action points:** the rule is not applied, and the chain stays as it is. No follow-up now: the largest gain is about 1 point in 150, mostly only on the court image.
+
+**Verdict: reliable for "do not apply"** (two of the three limits fail). The number of points is small, so the share of 2 in 5 is not exact.

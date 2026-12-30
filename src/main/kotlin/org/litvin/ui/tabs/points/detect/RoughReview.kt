@@ -1902,7 +1902,9 @@ internal class RoughReview(
                 )
             }
             // The manager (2026-12-30): the count and the filter leave out the games that fit, as the progress does
-            val toCheck = { row: Row -> row.sure?.notSure == true && gameLayout?.groupOf(row.point.id)?.fits != true }
+            val toCheck = { row: Row ->
+                row.sure?.notSure == true && (row.point.id in winnerChanged || gameLayout?.groupOf(row.point.id)?.fits != true)
+            }
             notSureCount = rows.count(toCheck)
             if (notSureCount == 0) notSureOnly = false
             // A gap row goes between the two points of its gap (A92).
@@ -2264,7 +2266,7 @@ internal class RoughReview(
     /** Closes the review as done: the Detect tab shows step 0 ("Reviewed"). */
     private fun finish() {
         // The user (2026-12-30): the end of the review accepts the open points of the games that fit, with their game
-        gameLayout?.let { layout -> host.setGameAccepted(ReviewGameGroups.toAccept(layout, host.points()), true) }
+        gameLayout?.let { layout -> host.setGameAccepted(ReviewGameGroups.toAccept(layout, host.points()) - winnerChanged, true) }
         closedDone = true
         close()
     }
@@ -3923,8 +3925,15 @@ internal class RoughReview(
      */
     private fun pointsToLookAt(keep: String? = null): List<PointV1> {
         val layout = gameLayout ?: return points
-        return points.filter { it.id == keep || layout.groupOf(it.id)?.fits != true }
+        return points.filter { it.id == keep || it.id in winnerChanged || layout.groupOf(it.id)?.fits != true }
     }
+
+    /**
+     * The manager (2026-12-30, step B of S2): the points whose winner changed after new bounds, while their note shows.
+     * Such a point is "not sure", the user must look at it also in a game that fits, and "Accept all points of this
+     * game" and the end of the review do not accept it with its game. S2 adds and removes the ids.
+     */
+    internal val winnerChanged = LinkedHashSet<String>()
 
     /** The ids of the point rows that the list shows, in list order. For the tests. */
     internal val shownPointIds: List<String>
@@ -3979,8 +3988,10 @@ internal class RoughReview(
      * value of the detection, as before.
      */
     private fun sureFor(pointId: String, rally: org.litvin.autodetect.DetectedRally): AdvancedReview.Sure? {
-        if (gameLayout != null && rally.winner != null) gameSureness[pointId]?.let { return AdvancedReview.sureOf(it) }
-        return AdvancedReview.sureOf(rally)
+        val sure = gameSureness[pointId]?.takeIf { gameLayout != null && rally.winner != null }?.let { AdvancedReview.sureOf(it) }
+            ?: AdvancedReview.sureOf(rally)
+        // A winner that changed after new bounds is not sure, also with a high probability ([winnerChanged])
+        return if (pointId in winnerChanged) (sure ?: AdvancedReview.Sure(0, true)).copy(notSure = true) else sure
     }
 
     /** The items of a grouped list: a header for each game, and the rows of [flat] of the open games. */
@@ -4032,7 +4043,7 @@ internal class RoughReview(
         if (group.fits) {
             // The manager (2026-12-30): an open game that fits accepts its open points in one click
             val layout = gameLayout ?: return null
-            if (ReviewGameGroups.toAccept(layout, points, group).isEmpty()) return null
+            if ((ReviewGameGroups.toAccept(layout, points, group) - winnerChanged).isEmpty()) return null
             return GameNoteItem(
                 group, tr("review.games.fitsNote"),
                 listOf(ReviewGameGroups.NoteButton(tr("review.games.acceptGame"), true)),
@@ -4106,7 +4117,7 @@ internal class RoughReview(
     private fun acceptGame(key: String) {
         val layout = gameLayout ?: return
         val group = layout.groups.firstOrNull { it.key == key } ?: return
-        val ids = host.setGameAccepted(ReviewGameGroups.toAccept(layout, points, group), true)
+        val ids = host.setGameAccepted(ReviewGameGroups.toAccept(layout, points, group) - winnerChanged, true)
         if (ids.isEmpty()) return
         pushUndo(UndoStep.GameAccepted(ids))
         reload()

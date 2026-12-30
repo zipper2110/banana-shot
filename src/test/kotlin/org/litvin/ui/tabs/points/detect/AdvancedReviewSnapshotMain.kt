@@ -136,7 +136,10 @@ object AdvancedReviewSnapshotMain {
         ScoreIO.writeForProjectDir(dir.path, ScoreV1(outcomes = outcomes, scoreSettingsReviewed = true, scoringMode = ScoringMode.ADVANCED))
         EndsRecord.write(dir, EndsRecord(skipped = true))
         val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
-        DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
+        // The mapper writes "tend" and "tlast" for tEnd and tLast (the Jackson name of a getter getTEnd), and reads only
+        // "tEnd": the names of the detection file are put back, else the shots have no end and the court no bounce
+        val json = DetectJson.mapper.writeValueAsString(DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
+        File(folder, "result-1.json").writeText(json.replace("\"tend\"", "\"tEnd\"").replace("\"tlast\"", "\"tLast\""))
         DetectJson.mapper.writeValue(
             File(folder, "import-1.json"),
             ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), rallies.indices.map { ImportRow(it, pointId = points[it].id) }),

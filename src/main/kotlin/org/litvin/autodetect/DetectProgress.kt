@@ -292,7 +292,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             }
             val stepPart = when {
                 reported != null && sub == null -> maxOf(reported + ahead(state, doneNow!!, nowMs, expected?.let { ownTime * it }), state.floor)
-                reported != null -> reported
+                reported != null -> maxOf(reported, state.floor)
                 sub != null && expected != null -> {
                     // A152: the slot of the sub-stage moves on its expected time (the plan time), never below the floor
                     maxOf(state.floor, slotStart(state, subName!!) + subShare(state, subName) * timedPart(subElapsed / (subOwn!! * expected)))

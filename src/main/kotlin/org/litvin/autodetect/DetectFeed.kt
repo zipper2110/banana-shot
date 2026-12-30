@@ -252,7 +252,11 @@ class DetectFeed {
         if (sub.subStage != name) return
         // A152: the part fills the slot of the sub-stage in the bar of its stage
         val value = DetectProgress.slotStart(sub, name) + DetectProgress.subShare(sub, name) * p
-        publish(sub.copy(progress = maxOf(sub.floor, value).coerceAtMost(1.0), progressAtMs = now))
+        // Before its first line the slot moves on the expected time; a slower sub-stage (court2 at 4 times its weight on
+        // the Oksana run) then gives a first line below the shown part. The bar keeps the shown part as its floor (it never
+        // goes back); the line keeps its own part, for the measured speed.
+        val shown = DetectProgress.of(sub, now).stepPart ?: 0.0
+        publish(sub.copy(progress = maxOf(sub.floor, value).coerceAtMost(1.0), progressAtMs = now, floor = maxOf(sub.floor, shown).coerceAtMost(MAX_FLOOR)))
     }
 
     /** The run ended; [resultFile] is the copy of its result in the project folder. */

@@ -213,9 +213,9 @@ class DetectReplayTest {
             }
             // The drift step moves the step bar (2026-12-29: it stood for 16 min)
             val atDrift = { s: Double -> moved.first { it.atS == s }.stepPart!! }
-            assertTrue(atDrift(2350.0) - atDrift(DRIFT_START) >= 0.1, "$what: the drift slot")
+            assertTrue(atDrift(2350.0) - atDrift(1405.0) >= 0.1, "$what: the drift slot")
             // During the drift step the time left counts down
-            moved.filter { it.atS in (DRIFT_START + 180)..(courtEnd(true) - 90) }.forEach { s ->
+            moved.filter { it.atS in 1585.0..(courtEnd(true) - 90) }.forEach { s ->
                 val later = moved.first { it.atS == s.atS + 60 }
                 assertTrue(later.leftS!! < s.leftS!!, "$what: ${s.leftS} s left at ${s.atS} s, ${later.leftS} s a minute later")
             }
@@ -224,8 +224,8 @@ class DetectReplayTest {
                 assertTrue(kotlin.math.abs(b.leftS!! - a.leftS!!) <= 0.08 * a.leftS, "$what: ${a.leftS} s left at ${a.atS} s, ${b.leftS} s at ${b.atS} s")
             }
             // The drift time is not a speed of the computer: after it, the time left of the later stages is that of a fixed camera
-            val movedLeft = moved.first { it.atS == courtEnd(true) + 10 }.leftS!!
-            val fixedLeft = fixed.first { it.atS == courtEnd(false) + 10 }.leftS!!
+            val movedLeft = moved.first { it.atS == 2365.0 }.leftS!!
+            val fixedLeft = fixed.first { it.atS == 1375.0 }.leftS!!
             assertTrue(kotlin.math.abs(movedLeft - fixedLeft) <= 0.1 * fixedLeft, "$what: $movedLeft s left after the drift, $fixedLeft s with a fixed camera")
         }
     }

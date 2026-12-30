@@ -955,19 +955,27 @@ with the last point first. The 21 unit tests pass.
 
 ### The last game (2026-12-30, from the review of the user)
 
-No server change shows the end of the last game, but it must not end before its last point. When a point has no winner, or when the winners end the game too early, the game now has
-the state CHECK with the reason WINNER. Else it stays NOT_CHECKED; it never has the state FITS, and `gameWinner` stays empty. The field `open` tells the list that it is this game.
+No server change shows the end of the last game. Final rule (the first form never had the state FITS; the user expects a green game when their winners end it):
+
+- the winners end the game exactly at its last point: FITS, with its winner;
+- the winners end it earlier, or a point has no winner: CHECK with the reason WINNER, and `gameWinner` stays empty;
+- it does not end, and nothing is wrong: NOT_CHECKED, because the match or the video ends in this game.
+
+The field `open` tells the list that a game with FITS or CHECK is this game.
 
 **Expected (written before the count):** no last game with a check for the winners of the user, and no change in the other 64 games. **Result:** both are right.
+With the detected winners, 0 of 3 last games fit, so there is no wrong winner in a green last game. With the winners of the user, all 3 fit.
 
 | Last game | With the detected winners | With the winners of the user |
 |---|---|---|
-| Igor 137:37 | not checked; 1 wrong winner that the score cannot show | not checked |
-| Edvard 84:44 | check, no single change; 6 of 10 points marked, with all 3 wrong or missing winners | not checked |
-| Oksana 66:14 | check, one change: the point with no winner goes to Oksana, which is right | not checked |
+| Igor 137:37 | not checked; 1 wrong winner that the score cannot show | fits |
+| Edvard 84:44 | check, no single change; 6 of 10 points marked, with all 3 wrong or missing winners | fits |
+| Oksana 66:14 | check, one change: the point with no winner goes to Oksana, which is right | fits |
 
 - No check, as before: no server change before the game, fewer than 4 points or an unknown server at the end of the game before, or serve sides that do not agree.
 - A point with no winner that both players can win is the only suspect, with no change: the score says nothing about it.
-- In the state CHECK, the sureness of the last game uses the score, as in the other games. Else it stays the sureness of the detection.
+- **A green last game is a weaker proof than another green game.** When the video ends inside a game, wrong winners can end the game by accident. Test on 56 closed games, cut after
+  each point as if the video ended there: 15 of 320 cuts (5 %) are green, but the game is really open. With the full game, 21 are green, and none has a wrong winner.
+- In the states FITS and CHECK, the sureness of the last game uses the score, as in the other games. Else it stays the sureness of the detection.
 
 **Verdict: partly reliable.** The rule comes from the score rules, but only three last games are counted, and the example of Oksana gave the idea.

@@ -679,3 +679,17 @@ F and G in this table keep the winner of today in a tie. The wrong servers are i
 **Verdict:** F reliable (the planned rule: not decided). G partly reliable (its safety has a weak test). H and M partly reliable: the counts are right, but both rules came after the result.
 
 **Not checked:** a match with bad server reads (real, not made), a tie-break, no-ad, doubles, the possible points in the list, and the time that the user really saves. H and the simulated review come after the first result, on the same three matches, so a new match must confirm them.
+
+### The class for the review (2026-12-30)
+
+`ReviewGameFit` has rule H for the review list by games. It never changes a winner. On the three matches, before the user
+checks a point, it gives the same results as the Python count (67 games):
+
+- 21 games fit, and none of them has a wrong winner. 41 games need a check. 5 games are not checked: the 3 open last games, and the 2 games
+  beside the one clip with no server. Part 17 left this clip out of all games, so it had 22 games that fit.
+- The sureness is under 0.85 for 154 points, and 59 of the 70 wrong or missing winners are in them (part 17: 147 and 60). The
+  games that are not checked keep the sureness of the detection.
+- 12 games fit after exactly one possible change of a winner: this change is right in 10 of them. With more possible
+  changes, the most probable one is right in 7 of 16. So the class names a new winner only in the first case. This rule was
+  made after a look at these three matches: count it again on the next match.
+- 4 games have one break of the serve sides. A missing point and a clip that is no point look the same there.

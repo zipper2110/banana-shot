@@ -4102,9 +4102,9 @@ internal class RoughReview(
 
     /**
      * The user (2026-12-30): the suspicious points of the games that do not fit, with the reason in one sentence. They
-     * have the warning look of a row, in place of a message with buttons. WINNER: the point that ReviewGameFit names, and
-     * each point of the game with no winner. MISSING: the two points beside the break (the possible points between them
-     * are rows to check already). A point that the user checked is not suspicious. The map is new after each count.
+     * have the warning look of a row, in place of a message with buttons: [ReviewGameFit.Game.suspects]. WINNER: the point
+     * that ReviewGameFit names, then the points with no winner or a low sureness. MISSING: the two points beside the break
+     * (the possible points between them are rows to check already). A point that the user checked is not suspicious. The map is new after each count.
      */
     private fun suspectsOf(layout: ReviewGameGroups.Layout?, winners: List<Outcome?>): Map<String, String> {
         layout ?: return emptyMap()
@@ -4121,7 +4121,7 @@ internal class RoughReview(
                         tr("review.games.endsEarly", "end" to number(end), "name" to server, "last" to number(last))
                     } ?: tr("review.games.notEnded", "last" to number(last), "name" to server)
                     val noWinner = layout.idsOf(group).filter { id -> index[id]?.let { winners[it] } == null }
-                    (listOfNotNull(game.pointId) + noWinner) to reason
+                    game.suspects.ifEmpty { listOfNotNull(game.pointId) + noWinner } to reason
                 }
                 ReviewGameFit.Reason.MISSING -> {
                     val before = game.beforeId ?: return@forEach
@@ -4131,7 +4131,7 @@ internal class RoughReview(
                     } else {
                         tr("review.games.missing", "after" to number(after), "before" to number(before))
                     }
-                    listOfNotNull(after, before) to reason
+                    game.suspects.ifEmpty { listOfNotNull(after, before) } to reason
                 }
                 else -> return@forEach
             }

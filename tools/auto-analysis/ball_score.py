@@ -9,7 +9,7 @@ Idea 2 (FLIGHT_CUT=1): ball_3d.flights cuts the path at each kink and drops the 
 finds gets no flight. The cut chooses the set of cuts with the lowest total cost over the path of the chunk: the fit
 error of each piece + a fixed cost for each piece + a cost for each find that is in no flight.
 """
-import os
+import json, os
 import numpy as np
 
 SCORE = os.environ.get("BALL_SCORE", "0") == "1"
@@ -334,11 +334,83 @@ def _more_kinks(path, kk, P, sc, *a, **k):
     return add_cuts(path, out, P, sc) if ADD else out
 
 
+
+# ---- Hit kind from the local direction (HIT_LOCAL=1; S3, 2026-12-30; off by default) ----
+# ball_bounce.events calls a vertex event a "hit" when the flight before it and the flight after it go in opposite
+# directions along the court (v0[1] of each flight: the speed at the START of the flight). After the cut, the flight
+# before a far-player hit is often joined with an earlier piece; its start speed is then about 0 or has the wrong sign,
+# and the event stays "other" (build data: 6 of the 7 real hits that the plain cut lost; blind event check).
+# Physics: a ball that turns back along the court in the air can only come from a racket. So an "other" vertex event
+# also becomes a hit when the LOCAL pieces next to it go in opposite directions along the court: the last finds before
+# the event and the first finds after it (LOC_WS seconds: the longest that fits; LOC_MIN finds or more each, never across the event before or
+# after: a far player hits soon after the bounce), each with the gravity fit, and
+# each with a speed along the court of LOC_V m/s or more. A bounce keeps the direction along the court, so it does not
+# pass this test.
+# Status (build data, Oksana, preliminary): version 1 (one 0.30 s piece) on today's chain: +28 hit events, 9 real for
+# two blind readers, 0 false, 19 NOT READ yet. This version 3 (shorter pieces) with the plain cut: 2 of the 7 lost
+# far-player hits come back; on today's chain not measured yet (the run was stopped). Not for the app yet.
+HIT_LOCAL = os.environ.get("HIT_LOCAL") == "1"
+LOC_WS, LOC_MIN, LOC_V, LOC_RMS = (0.30, 0.20, 0.13), 5, 2.0, 5.0
+LOC_LOG = os.environ.get("HIT_LOCAL_LOG")
+
+
+def local_vy(P, seg):
+    """The speed along the court (m/s) of a short piece from the gravity fit, or None if it does not fit."""
+    if len(seg) < LOC_MIN:
+        return None
+    rms, X = gravity_fit(P, seg)
+    if rms > LOC_RMS:
+        return None
+    dt = (seg[-1, 0] - seg[0, 0]) / 60.0
+    return float((X[-1, 1] - X[0, 1]) / dt) if dt > 0 else None
+
+
+def local_hits(path, evs, P):
+    """Changes kind "other" to "hit" for the vertex events of evs that pass the local direction test (see HIT_LOCAL)."""
+    f = path[:, 0]
+    fs = sorted(float(x["f"]) for x in evs if "f" in x and x.get("kind") != "end")
+    for e in evs:
+        if e.get("kind") != "other" or "f" not in e:
+            continue
+        fe = float(e["f"])
+        lo = max([x for x in fs if x < fe - 0.5], default=-1e9)       # the piece stops at the event before (often the bounce
+        hi = min([x for x in fs if x > fe + 0.5], default=1e9)        # just before a far-player hit) and at the event after
+        va = vb = None
+        for w in LOC_WS:       # the longest piece that fits: the cut can join the far bounce into the flight before the hit
+            a = path[(f < fe - 0.5) & (f >= fe - w * 60) & (f > lo + 1.5)]
+            va = local_vy(P, a)
+            if va is not None:
+                break
+        for w in LOC_WS:
+            b = path[(f > fe + 0.5) & (f <= fe + w * 60) & (f < hi - 1.5)]
+            vb = local_vy(P, b)
+            if vb is not None:
+                break
+        if LOC_LOG:
+            ra = gravity_fit(P, a)[0] if len(a) >= 3 else None
+            rb = gravity_fit(P, b)[0] if len(b) >= 3 else None
+            with open(LOC_LOG, "a") as fh:
+                fh.write(json.dumps(dict(t=CTX.get("w0", 0) + fe / 60, na=len(a), nb=len(b), va=va, vb=vb, ra=ra, rb=rb,
+                                         ya=[float(a[0, 2]), float(a[-1, 2])] if len(a) else None,
+                                         yb=[float(b[0, 2]), float(b[-1, 2])] if len(b) else None)) + "\n")
+        if va is not None and vb is not None and va * vb < 0 and min(abs(va), abs(vb)) >= LOC_V:
+            e["kind"], e["by_local"] = "hit", [round(va, 1), round(vb, 1)]
+    return evs
+
+
+def _events(path, kk, fls, P, Hm, debug=None):
+    evs = _ORIG["events"](path, kk, fls, P, Hm, debug)
+    return local_hits(path, evs, P) if HIT_LOCAL else evs
+
 def install():
     import ball_3d
     if "more_kinks" not in _ORIG:
         _ORIG.update(more_kinks=ball_3d.more_kinks, moving=ball_3d.moving, select=ball_3d.select)
     ball_3d.more_kinks = _more_kinks if CUT else _ORIG["more_kinks"]
+    import ball_bounce
+    if "events" not in _ORIG:
+        _ORIG["events"] = ball_bounce.events
+    ball_bounce.events = _events if HIT_LOCAL else _ORIG["events"]
     if SCORE:
         ball_3d.moving, ball_3d.select = score_moving, score_select
     else:

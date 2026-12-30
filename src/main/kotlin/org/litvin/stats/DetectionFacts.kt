@@ -10,12 +10,14 @@ import org.litvin.autodetect.DetectImport
 import java.io.File
 
 /**
- * The facts of an Advanced result for the Stats tab (tools/auto-analysis/stats_facts.py, format "stats-facts" 1): the
- * shots, the bounces and the player positions, keyed by the video time. A fact gives the END of a player ("near" or
- * "far"), never the player: the sums map the end to the player with the near player of the point of the user. A value
- * that the detection did not measure is null; the file has no guess in place of a value.
+ * The facts of an Advanced result for the Stats tab (tools/auto-analysis/stats_facts.py, format "stats-facts" 1, the
+ * format of the app of 2026-12-30): the shots, the bounces and the player positions, keyed by the video time. A fact
+ * gives the END of a player ("near" or "far"), never the player: the sums map the end to the player with the near
+ * player of the point of the user. A value that the detection did not measure is null; the file has no guess in place
+ * of a value.
  *
- * Court places are in metres: x across (+ = right in the picture), y along (0 = the net, y < 0 = the near half).
+ * Court places ([CourtPlace]) are in metres: x from the left doubles side line, seen from the near end (0 to 10.97);
+ * y from the near end line (0 to 23.77; below 0 = behind it).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class DetectionFacts(
@@ -23,8 +25,8 @@ data class DetectionFacts(
     val version: Int = 0,
     val shots: List<FactShot> = emptyList(),
     val bounces: List<FactBounce> = emptyList(),
-    /** The places of each end ("near", "far") in play: [time, x, y]. */
-    val positions: Map<String, List<List<Double>>> = emptyMap(),
+    /** The places of the two ends in play, one for each second; null when the run has no poses. */
+    val positions: List<FactPositions>? = null,
 ) {
     companion object {
         const val FORMAT = "stats-facts"
@@ -55,39 +57,43 @@ data class DetectionFacts(
     }
 }
 
-/** One hit of the ball. [end]: the end of the hitter at [t]. [kind]: "serve" or "shot". */
+/** A place on the court in metres ([DetectionFacts] has the frame). */
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class CourtPlace(val x: Double = 0.0, val y: Double = 0.0)
+
+/** One hit of the ball. [side]: the end of the hitter at [t]. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class FactShot(
     val t: Double = 0.0,
-    val end: String = "",
-    val kind: String = "",
+    val side: String = "",
+    /** 0 for a rally shot, 1 for a first serve, 2 for a second serve. */
+    val serve: Int = 0,
     /** True for a serve fault (a first serve that did not go in). */
     val fault: Boolean = false,
-    /** The index of the first bounce after the hit in [DetectionFacts.bounces], or null. */
-    val bounce: Int? = null,
-    val speed: FactSpeed? = null,
-    /** What the ball did after the hit: "in", "net", "long", "wide" or "unknown". */
-    val result: String? = null,
+    /** The speed from the hit to the first bounce, only a good value (E507), else null. */
+    val kmh: Double? = null,
+    /** The first bounce after the hit, or null. */
+    val bounce: FactPlaceAt? = null,
+    /** What the ball did after the hit: "in", "net", "long" or "wide"; null when not known. */
+    val end: String? = null,
+    /** The place of the hitter at [t], or null. */
+    val at: CourtPlace? = null,
     /** The distance of the first bounce from the end line in metres, for a rally shot that bounced in, or null. */
     val depth: Double? = null,
-    val serve: FactServe? = null,
+    /** The third of the service box of a serve in ("wide", "body", "T"), or null: not in or not known. */
+    val dir: String? = null,
 ) {
-    val isServe: Boolean get() = kind == KIND_SERVE
-    val near: Boolean get() = end == END_NEAR
+    val isServe: Boolean get() = serve > 0
+    val near: Boolean get() = side == SIDE_NEAR
 
     companion object {
-        const val KIND_SERVE = "serve"
-        const val END_NEAR = "near"
+        const val SIDE_NEAR = "near"
     }
 }
 
-/** The speed from the hit to the first bounce. [good] is false for a value that cannot be the speed of this shot. */
+/** A place at a time: a bounce. */
 @JsonIgnoreProperties(ignoreUnknown = true)
-data class FactSpeed(val kmh: Double? = null, val good: Boolean = false)
-
-/** The serve side ("deuce", "ad") and the direction of a serve in ("wide", "body", "T"; null: not in or not known). */
-@JsonIgnoreProperties(ignoreUnknown = true)
-data class FactServe(val side: String? = null, val dir: String? = null)
+data class FactPlaceAt(val t: Double = 0.0, val x: Double = 0.0, val y: Double = 0.0)
 
 /** A bounce at [x], [y]. [inCourt]: inside the singles court. [shot]: the index of its shot, or null. */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -98,3 +104,7 @@ data class FactBounce(
     @param:JsonProperty("in") @get:JsonProperty("in") val inCourt: Boolean = false,
     val shot: Int? = null,
 )
+
+/** The places of the near and the far player at [t], each null when not seen. */
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class FactPositions(val t: Double = 0.0, val near: CourtPlace? = null, val far: CourtPlace? = null)

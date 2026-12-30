@@ -19,11 +19,11 @@ class DetectedStatsTest {
     private fun clip(i: Int, nearPlayer: Int? = 1) =
         PointV1(id = "c$i", startMs = i * 10_000, endMs = i * 10_000 + 8_000, auto = AutoMarkV1(nearPlayer = nearPlayer))
 
-    private fun serve(t: Double, near: Boolean, kmh: Double? = 150.0, dir: String? = "T", fault: Boolean = false, good: Boolean = true) =
-        FactShot(t = t, end = if (near) "near" else "far", kind = "serve", fault = fault, speed = FactSpeed(kmh, good), serve = FactServe("deuce", dir))
+    private fun serve(t: Double, near: Boolean, kmh: Double? = 150.0, dir: String? = "T", fault: Boolean = false) =
+        FactShot(t = t, side = if (near) "near" else "far", serve = 1, fault = fault, kmh = kmh, dir = dir)
 
     private fun shot(t: Double, near: Boolean, kmh: Double? = 100.0, depth: Double? = null) =
-        FactShot(t = t, end = if (near) "near" else "far", kind = "shot", speed = FactSpeed(kmh, kmh != null), depth = depth)
+        FactShot(t = t, side = if (near) "near" else "far", kmh = kmh, depth = depth)
 
     @Test
     fun `the hitter comes from the near player of the clip and only shots inside a clip count`() {
@@ -72,13 +72,13 @@ class DetectedStatsTest {
     }
 
     @Test
-    fun `a bad speed does not count and the depth gives the deep balls`() {
+    fun `a shot without a speed still counts for the depth, and the depth gives the deep balls`() {
         val clips = listOf(clip(1))
         val facts = DetectionFacts(
             shots = listOf(
                 shot(10.5, near = true, kmh = 100.0, depth = 2.0),
                 shot(11.5, near = false, kmh = null, depth = 5.0),
-                FactShot(t = 12.5, end = "near", kind = "shot", speed = FactSpeed(300.0, good = false), depth = 3.0),
+                shot(12.5, near = true, kmh = null, depth = 3.0),            // the file has no bad speed: null
             ),
         )
         val stats = DetectedStats.of(facts, clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices)
@@ -142,17 +142,20 @@ class DetectedStatsTest {
             )
             assertNull(DetectionFacts.forProject(dir))
             java.io.File(folder, "facts-20261230-035413.json").writeText(
-                """{"format":"stats-facts","version":1,"court":{"frame":"x"},"shots":[{"t":733.602,"end":"near","kind":"serve","fault":true,
-                |"bounce":0,"speed":{"kmh":151.2,"src":"serveHit","good":true},"result":"long","depth":null,"serve":{"side":"deuce","dir":null},
-                |"pos":{"near":[0.6,-12.2],"far":null},"why":{"dir":"notIn"}}],"bounces":[{"t":735.7,"x":-0.5,"y":-5.8,"in":true,"shot":0}],
-                |"positions":{"near":[[716.9,2.4,-7.9]],"far":[]},"missing":{"dir:notIn":1}}""".trimMargin(),
+                """{"format":"stats-facts","version":1,"court":{"frame":"m"},"shots":[{"t":733.602,"side":"near","serve":1,"kmh":151.2,
+                |"bounce":{"t":734.1,"x":3.1,"y":17.9},"end":"long","at":{"x":6.1,"y":-0.4},"fault":true,"speed":{"kmh":151.2,"good":true},
+                |"depth":null,"bounceIndex":0,"other":null,"serveSide":"deuce","dir":null,"why":{"dir":"notIn"}}],
+                |"bounces":[{"t":735.7,"x":4.9,"y":6.0,"in":true,"shot":0}],
+                |"positions":[{"t":716.9,"near":{"x":7.9,"y":3.9},"far":null}],"missing":{"dir:notIn":1}}""".trimMargin(),
             )
             val facts = assertNotNull(DetectionFacts.forProject(dir))
             val shot = facts.shots.single()
             assertTrue(shot.isServe && shot.near && shot.fault)
-            assertEquals(151.2, shot.speed?.kmh)
+            assertEquals(151.2, shot.kmh)
+            assertEquals(17.9, shot.bounce?.y)
+            assertEquals("long", shot.end)
             assertTrue(facts.bounces.single().inCourt)
-            assertEquals(listOf(716.9, 2.4, -7.9), facts.positions.getValue("near").single())
+            assertEquals(FactPositions(716.9, CourtPlace(7.9, 3.9), null), facts.positions?.single())
         } finally {
             dir.deleteRecursively()
         }

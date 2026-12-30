@@ -20,7 +20,7 @@ data class Average(val sum: Double = 0.0, val count: Int = 0) {
 /** The serves in of one direction, and the points that the server won after them. */
 data class ZoneServes(val serves: Int = 0, val won: Int = 0)
 
-/** The serves in of a player by the third of the service box ([FactServe.dir]). */
+/** The serves in of a player by the third of the service box ([FactShot.dir]). */
 data class ServeDirections(val wide: ZoneServes = ZoneServes(), val body: ZoneServes = ZoneServes(), val t: ZoneServes = ZoneServes()) {
     val total: Int get() = wide.serves + body.serves + t.serves
 
@@ -78,12 +78,12 @@ data class DetectedStats(
                 val clip = clips.firstOrNull { ms >= it.startMs && ms <= it.endMs } ?: continue
                 val nearPlayer = clip.auto?.nearPlayer?.takeIf { it == 1 || it == 2 } ?: continue
                 val hitter = if (shot.near) nearPlayer else 3 - nearPlayer
-                val speed = shot.speed?.takeIf { it.good }?.kmh?.takeIf { it.isFinite() && it > 0 }
+                val speed = shot.kmh?.takeIf { it.isFinite() && it > 0 }
                 if (shot.isServe) {
                     if (speed != null) serveSpeed.update(hitter) { it + speed }
                     val outcome = outcomes[clip.id]
                     val isPoint = details[clip.id]?.ending != Ending.SERVE_FAULT && (outcome == Outcome.P1 || outcome == Outcome.P2)
-                    val dir = shot.serve?.dir
+                    val dir = shot.dir
                     if (!shot.fault && isPoint && dir != null) {
                         val won = if ((outcome == Outcome.P1) == (hitter == 1)) 1 else 0
                         directions.update(hitter) { d ->

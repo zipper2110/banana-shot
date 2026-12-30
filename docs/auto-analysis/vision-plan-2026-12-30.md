@@ -39,7 +39,10 @@ Counted by the manager with quick scripts (`D:\bananashot-lab\ws\mgr\oksana-revi
 Ways to measure the speed: player place to bounce place and the time; the fit of the flight; bounce to the next hit;
 hit to the net to the bounce.
 
-Directions 2, 5 and the distance run need the same thing: denser poses inside the points. So they share one test.
+Directions 2 and 5 probably need denser poses inside the points or only around the hits. The distance run does not (S5,
+30 December, preliminary, not reviewed): with 1 pose for each second and the factor 0.92 the match total is 0.96 to 1.02
+of a smoothed path with 10 for each second. That path is a reference and no measured truth. Cost of 10 poses for each
+second inside the rallies: 7.8 min for one hour of video on the PC with the NVIDIA card.
 
 ## Work now: only direction 1, the ball path (the user, 30 December 2026)
 

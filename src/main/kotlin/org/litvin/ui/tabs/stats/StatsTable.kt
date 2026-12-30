@@ -184,8 +184,15 @@ internal class StatsTableHeader : JPanel(null) {
         val nameWidth = (cols.sideWidth - PAD - DOT - DOT_GAP).coerceAtLeast(0)
         val h = names.p1.preferredSize.height
         val y = (height - 1 - h) / 2
-        names.p1.setBounds(left + PAD + DOT + DOT_GAP, y, min(nameWidth, names.p1.preferredSize.width), h)
+        val w1 = min(nameWidth, names.p1.preferredSize.width)
         val w2 = min(nameWidth, names.p2.preferredSize.width)
+        if (cols.compact) {
+            // The tab with the Advanced numbers: each name over its value, next to the center column
+            names.p1.setBounds(left + cols.mid - VALUE_GAP - w1, y, w1, h)
+            names.p2.setBounds(left + cols.p2 + VALUE_GAP + DOT + DOT_GAP, y, w2, h)
+            return
+        }
+        names.p1.setBounds(left + PAD + DOT + DOT_GAP, y, w1, h)
         names.p2.setBounds(left + cols.lane - PAD - w2, y, w2, h)
     }
 
@@ -200,9 +207,14 @@ internal class StatsTableHeader : JPanel(null) {
                 g2.color = color
                 g2.fill(Ellipse2D.Double(x.toDouble(), centerY - DOT / 2.0, DOT.toDouble(), DOT.toDouble()))
             }
-            dot(left + PAD, colors.p1)
-            dot(names.p2.x - DOT_GAP - DOT, colors.p2)
-            val statistic = tr("stats.table.statistic")
+            if (cols.compact) {
+                dot(names.p1.x - DOT_GAP - DOT, colors.p1)
+                dot(left + cols.p2 + VALUE_GAP, colors.p2)
+            } else {
+                dot(left + PAD, colors.p1)
+                dot(names.p2.x - DOT_GAP - DOT, colors.p2)
+            }
+            val statistic = tr(if (cols.compact) "stats.table.vs" else "stats.table.statistic")
             val statisticFont = UiKit.font(15f)
             UiKit.drawText(
                 g2, statistic, statisticFont, Palette.FG,
@@ -242,6 +254,8 @@ internal class StatsTableHeader : JPanel(null) {
     private companion object {
         const val HEIGHT = 42
         const val PAD = 12
+        /** The space between a value (or a name) and the center column in the tab with the Advanced numbers. */
+        const val VALUE_GAP = StatRowView.VALUE_GAP
         const val DOT = 9
         const val DOT_GAP = 7
         val CAPTION_FONT = UiKit.trackedFont(11f, 0.05, UiKit.Weight.SEMIBOLD)
@@ -600,7 +614,7 @@ internal class LimitsRow(private val box: LimitsBox) : JPanel(null), HeightForWi
  */
 internal class ValueCell(
     componentName: String,
-    private val align: Int,
+    align: Int,
     shared: Boolean,
     private val onOpenPoint: (String) -> Unit,
 ) : JPanel(null) {
@@ -619,6 +633,14 @@ internal class ValueCell(
     private var pointId: String? = null
     private var color: Color = Palette.FG_2
     private var hover = false
+
+    /** The side of the texts: [SwingConstants.LEFT], [SwingConstants.RIGHT] or [SwingConstants.CENTER]. */
+    var align: Int = align
+        set(value) {
+            field = value
+            main.horizontalTextPosition = if (value == SwingConstants.RIGHT) SwingConstants.RIGHT else SwingConstants.LEFT
+            revalidate()
+        }
     private val click = ClickListener { pointId?.let(onOpenPoint) }
     private val mouse = object : MouseAdapter() {
         override fun mousePressed(e: MouseEvent) = click.mousePressed(e)
@@ -734,6 +756,9 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
         get() = bar.mirrored
         set(value) {
             bar.mirrored = value
+            // The values next to the center column (the build spec of S7: the user found them too far apart)
+            p1.align = if (value) SwingConstants.RIGHT else SwingConstants.LEFT
+            p2.align = if (value) SwingConstants.LEFT else SwingConstants.RIGHT
             revalidate()
         }
 
@@ -843,8 +868,13 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
             val h = cell.contentHeight()
             cell.setBounds(x, (rowHeight - h) / 2, sideWidth, h)
         }
-        side(p1, SIDE_PAD_X)
-        side(p2, cols.p2)
+        if (mirrored) {
+            side(p1, (cols.mid - VALUE_GAP - sideWidth).coerceAtLeast(0))
+            side(p2, cols.p2 + VALUE_GAP)
+        } else {
+            side(p1, SIDE_PAD_X)
+            side(p2, cols.p2)
+        }
 
         val midX = cols.mid + MID_PAD_X
         val midWidth = innerMidWidth(cols)
@@ -880,6 +910,8 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
 
     companion object {
         const val MIN_HEIGHT = 52
+        /** The space between a value and the center column in the tab with the Advanced numbers. */
+        const val VALUE_GAP = 12
         private const val PAD_Y = 5
         private const val SIDE_PAD_X = 12
         private const val MID_PAD_X = 10

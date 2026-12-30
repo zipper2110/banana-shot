@@ -780,8 +780,9 @@ Rule C: over = the added hits do not count; else rule A. Rule D: over = the outc
 **Verdict: partly reliable.** All moves are simulated, on three matches that the rules were compared on.
 
 **The program agrees with the rule.** one_clip.py (7cf16f1d) gives the same probability as the test script on all 457 clips: the same end, a shorter end, the end 0.3,
-0.5, 1 and 2 s later, the marked later ends and the simulated early ends (3642 results, 0 differences). Not in this check: a start and an end that move together, the
-call from the app, and an import with time after the end ("pad after" is 0 for a new user).
+0.5, 1 and 2 s later, the marked later ends and the simulated early ends (3642 results, 0 differences). Not in this check: a start and an end that move together, and
+the call from the app. S2 ran both on one point of the Oksana result (1.0 to 1.2 s for a call), without a comparison with a known winner. An import with time after the end
+is corrected in 4863a569 (--pad-after). The app uses the new winner since 9e008621.
 
 ### What the app does with a new winner (decision of the manager, 2026-12-30)
 

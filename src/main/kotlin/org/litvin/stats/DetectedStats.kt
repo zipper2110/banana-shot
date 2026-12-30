@@ -300,7 +300,9 @@ object DetectedRows {
             bar = PerPlayer(counts.p1.toDouble(), counts.p2.toDouble()),
             lowerIsBetter = true,
             fromDetection = true,
-            coverage = StatCoverage(CoverageKind.ERRORS_NOT_CLEAR, detected.errorsNotClear).takeIf { it.count > 0 },
+            // The note only once, on the first error row (S7): it is the same for the three rows
+            coverage = StatCoverage(CoverageKind.ERRORS_NOT_CLEAR, detected.errorsNotClear)
+                .takeIf { it.count > 0 && kind == ErrorKind.NET },
         )
     }
 

@@ -58,6 +58,17 @@ internal class CourtMapPanel(
     private var maps: DetectedMaps? = null
     private var directions: PerPlayer<ServeDirections>? = null
 
+    /** The scope of the numbers before the filter, for example "Match" or "Set 1 6-4" (S7). */
+    var scopeText: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
+
+    private fun scopeWidth(): Int = if (scopeText.isEmpty()) 0 else UiKit.textWidth(scopeText, SCOPE_FONT).toInt() + SCOPE_GAP
+
     /** The filter of the points. The serve direction has none. */
     val filterChoice: SegmentedChoice<MapFilter>? = if (kind == MapKind.SERVE || kind == MapKind.SERVE_PLACE) null else SegmentedChoice(
         "${kind.componentName}-filter",
@@ -150,7 +161,7 @@ internal class CourtMapPanel(
             checkSize.width, checkSize.height)
         val choice = filterChoice ?: return
         val size = choice.preferredSize
-        choice.setBounds(g.innerX, g.lineTop + (FILTER_HEIGHT - size.height) / 2, size.width, size.height)
+        choice.setBounds(g.innerX + scopeWidth(), g.lineTop + (FILTER_HEIGHT - size.height) / 2, size.width, size.height)
     }
 
     override fun paintComponent(g: Graphics) {
@@ -208,11 +219,15 @@ internal class CourtMapPanel(
 
     /** The note of the serve maps on the line, or the note of the filter on its own lines under the control. */
     private fun paintLine(g2: Graphics2D, geo: Geometry) {
+        if (scopeText.isNotEmpty()) {
+            UiKit.drawText(g2, scopeText, SCOPE_FONT, Palette.FG_2, geo.innerX.toFloat(), geo.lineTop.toFloat(), FILTER_HEIGHT.toFloat())
+        }
         g2.font = UiKit.font(11.5f)
         g2.color = Palette.FG_3
         val fm = g2.fontMetrics
         if (filterChoice == null) {
-            g2.drawString(UiKit.ellipsize(note(), g2.font, geo.innerWidth.toFloat()), geo.innerX, geo.lineTop + (FILTER_HEIGHT + fm.ascent - fm.descent) / 2)
+            val x = geo.innerX + scopeWidth()
+            g2.drawString(UiKit.ellipsize(note(), g2.font, (geo.innerX + geo.innerWidth - x).toFloat()), x, geo.lineTop + (FILTER_HEIGHT + fm.ascent - fm.descent) / 2)
             return
         }
         geo.noteLines.forEachIndexed { i, line ->
@@ -604,6 +619,8 @@ internal class CourtMapPanel(
         private const val CAPTION_HEIGHT = 16
         private const val LEGEND_LINE = 17
         private const val NOTE_GAP = 4
+        private const val SCOPE_GAP = 12
+        private val SCOPE_FONT = UiKit.font(12f, UiKit.Weight.BOLD)
         private const val GAP = 8
         private const val GAP_SMALL = 6
         private const val GAP_LARGE = 12

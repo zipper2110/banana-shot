@@ -482,7 +482,10 @@ class SwingStatsPanel(
         val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter,
             DetectedServers.of(it, report.points, report.timeline).servers) }
         val directions = facts?.let { DetectedStats.of(it, report.points, score.outcomes, score.details, range).serveDirections }
-        table.showMaps(names, colors, maps, directions, mapFilter, settings::inVideo)
+        // The scope before the filter: "Match", or "Set 1 6-4"
+        val scopeText = if (scope == 0) tr("stats.scope.match") else
+            listOf(tr("override.set", "number" to scope), report.setScores().getOrElse(scope - 1) { "" }).filter { it.isNotEmpty() }.joinToString(" ")
+        table.showMaps(names, colors, maps, directions, mapFilter, settings::inVideo, scopeText)
     }
 
     private fun setMapFilter(filter: MapFilter) {

@@ -453,11 +453,12 @@ internal class GroupHeaderRow(
             val titleWidth = UiKit.textWidth(title, TITLE_FONT) + spark
             val lineTop = padTop(width).toFloat()
             val free = (cols.lane - PAD_X * 2 - titleWidth - GAP * 2).coerceAtLeast(0f)
-            val before = min(BEFORE_MAX, free / 2)
+            // The tab with the Advanced numbers: the title at the left, the line only after it (S7)
+            val before = if (cols.compact) 0f else min(BEFORE_MAX, free / 2)
             val lineY = (lineTop + LINE / 2).toInt()
             g2.color = Palette.LINE_2
             g2.fillRect(PAD_X, lineY, before.toInt(), 1)
-            val titleX = PAD_X + before + GAP
+            val titleX = PAD_X + before + if (cols.compact) 0 else GAP
             UiKit.drawText(g2, title, TITLE_FONT, Palette.SAGE, titleX, lineTop, LINE.toFloat())
             if (detection) {
                 val sparkX = (titleX + titleWidth - SparkIcon.SIZE).toInt()
@@ -1058,9 +1059,11 @@ internal class StatsTable(
         directions: PerPlayer<ServeDirections>?,
         filter: MapFilter,
         inVideo: (CardMap) -> Boolean = { false },
+        scopeText: String = "",
     ) {
         for (map in this.maps.values.flatten()) {
             map.isVisible = advanced && maps != null
+            map.scopeText = scopeText
             if (map.isVisible) map.show(names, colors, maps, directions, filter)
             map.check.isSelected = map.kind.card?.let(inVideo) ?: false
         }

@@ -61,6 +61,15 @@ in 69 % of the pictures, but a find can be a wrong object. Tool:
 112 points: found by the model 69 %, linked in a moving track 51 %, in the path 50 %, in a flight 46 %. So the largest
 loss after the model is the linking.
 
+**Correction of the start number (S5, 30 December):** 46 % is too low for the ball tracking, because the bounds of many
+points are wrong. Of the 7 weakest points that S5 studied first, 5 are serves into the net: the ball is in play for 0.3
+to 0.7 s, but the point has 3 to 13 s. In 6 of them, about 28.6 s of the loss are wrong bounds and about 3 s are real.
+So the main number is now the coverage WHILE THE BALL IS IN PLAY: from the serve hit to the deciding bounce, net hit or
+last touch. Agents mark the play in the pictures without the ball path; the marks are study marks and no truth, and they
+are frozen before round 1. The table below is therefore mostly a list of short points; the points of round 1 come from
+the new number and the missing seconds. The wrong bounds are a separate work after round 1: a serve into the net must end
+the point.
+
 **A round (the method of the user):**
 
 1. Take the points with the lowest coverage, about 20 % of the match (22 points, table below), then the others under

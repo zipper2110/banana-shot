@@ -378,16 +378,17 @@ internal class MomentumRow(private val chart: MomentumChart, private val check: 
         add(check)
     }
 
-    override fun heightForWidth(width: Int) = PAD_TOP + TITLE + 2 + chartHeight(width) + PAD_BOTTOM + 1
-
-    /** The mockup of the tab with the Advanced numbers has a chart of 64 px (the build spec of S7). */
-    private fun chartHeight(width: Int) = if (columnsAt(width).compact) COMPACT_CHART else CHART
+    /**
+     * The chart has the same height in each layout. The chart takes its two name lines from this height, so 64 px of
+     * the mockup left only about 16 px for the line (the user, 2026-12-31: "so cramped vertically").
+     */
+    override fun heightForWidth(width: Int) = PAD_TOP + TITLE + 2 + CHART + PAD_BOTTOM + 1
 
     override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, heightForWidth(width))
 
     override fun doLayout() {
         val cols = columnsAt(width)
-        chart.setBounds(PAD_X, PAD_TOP + TITLE + 2, (cols.lane - PAD_X * 2).coerceAtLeast(0), chartHeight(width))
+        chart.setBounds(PAD_X, PAD_TOP + TITLE + 2, (cols.lane - PAD_X * 2).coerceAtLeast(0), CHART)
         val size = check.preferredSize
         check.setBounds(cols.lane + (cols.laneWidth - size.width) / 2, LANE_TOP, size.width, size.height)
     }
@@ -422,8 +423,8 @@ internal class MomentumRow(private val chart: MomentumChart, private val check: 
         private const val PAD_TOP = 12
         private const val PAD_BOTTOM = 8
         private const val TITLE = 18
+        // The same as the preferred height of MomentumChart
         private const val CHART = 160
-        private const val COMPACT_CHART = 64
         private const val LANE_TOP = 10
     }
 }

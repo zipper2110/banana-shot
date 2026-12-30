@@ -952,3 +952,22 @@ give both game winners, look at the last point first: its winner wins the game.
 **Verdict: partly reliable.** The counts are right, but the same three matches made the game check, and 3 games with both game winners are too few for a statement.
 The app code gives the same changes, game winner and marks as the Python count in all 37 games. The state and the sureness did not change; `pointId` changed only in 2 of the 3 games
 with the last point first. The 21 unit tests pass.
+
+### The last game (2026-12-30, from the review of the user)
+
+No server change shows the end of the last game, but it must not end before its last point. When a point has no winner, or when the winners end the game too early, the game now has
+the state CHECK with the reason WINNER. Else it stays NOT_CHECKED; it never has the state FITS, and `gameWinner` stays empty. The field `open` tells the list that it is this game.
+
+**Expected (written before the count):** no last game with a check for the winners of the user, and no change in the other 64 games. **Result:** both are right.
+
+| Last game | With the detected winners | With the winners of the user |
+|---|---|---|
+| Igor 137:37 | not checked; 1 wrong winner that the score cannot show | not checked |
+| Edvard 84:44 | check, no single change; 6 of 10 points marked, with all 3 wrong or missing winners | not checked |
+| Oksana 66:14 | check, one change: the point with no winner goes to Oksana, which is right | not checked |
+
+- No check, as before: no server change before the game, fewer than 4 points or an unknown server at the end of the game before, or serve sides that do not agree.
+- A point with no winner that both players can win is the only suspect, with no change: the score says nothing about it.
+- In the state CHECK, the sureness of the last game uses the score, as in the other games. Else it stays the sureness of the detection.
+
+**Verdict: partly reliable.** The rule comes from the score rules, but only three last games are counted, and the example of Oksana gave the idea.

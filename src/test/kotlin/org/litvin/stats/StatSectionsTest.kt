@@ -16,7 +16,7 @@ class StatSectionsTest {
     @Test
     fun `the groups have the order of the approved mockup`() {
         assertEquals(
-            listOf("OVERVIEW", "SERVE", "SHOTS", "ENDINGS", "RETURN", "PRESSURE", "POINT_LENGTH", "TIME", "RATINGS"),
+            listOf("RATINGS", "OVERVIEW", "SERVE", "SHOTS", "ENDINGS", "RETURN", "PRESSURE", "POINT_LENGTH", "TIME"),
             StatSection.entries.map { it.name },
         )
     }

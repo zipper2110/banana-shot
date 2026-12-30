@@ -10,12 +10,14 @@ import java.io.File
  * The groups of the Stats tab with the Advanced numbers, in display order (design/stats-advanced/options-3.html, the
  * decision "Layout of the Stats tab with the Advanced numbers" of 2026-12-30). Serve and shots come first, because
  * players look at them most. The return rows have their own group. [SHOTS] has only numbers from the detection.
- * The ratings (experimental) are not in the mockup, so they come last.
+ * The ratings (experimental) come first, directly after the momentum chart: the overall picture of the match before
+ * the details (the user, 2026-12-30).
  */
 enum class StatSection(
     /** The group of the classic tab with the same title, or null for the Return group. */
     val classic: StatGroup?,
 ) {
+    RATINGS(StatGroup.RATINGS),
     OVERVIEW(StatGroup.OVERVIEW),
     SERVE(StatGroup.SERVE),
     SHOTS(StatGroup.SHOTS),
@@ -24,7 +26,6 @@ enum class StatSection(
     PRESSURE(StatGroup.PRESSURE),
     POINT_LENGTH(StatGroup.POINT_LENGTH),
     TIME(StatGroup.TIME),
-    RATINGS(StatGroup.RATINGS),
     ;
 
     val title: String

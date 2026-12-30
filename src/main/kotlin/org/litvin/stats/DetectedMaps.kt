@@ -53,6 +53,39 @@ data class PlayerBounces(val bounces: List<MapBounce> = emptyList()) {
     val averageDepth: Double? get() = bounces.filter { it.inCourt }.takeIf { it.isNotEmpty() }?.map { it.depth }?.average()
 }
 
+/**
+ * The first bounce of a serve, seen from the server: [x] from the left doubles side line, [fromNet] from the net to the
+ * baseline of the receiver. [fault]: a serve fault (from the user or from the next serve).
+ */
+data class ServeDot(val x: Double, val fromNet: Double, val fault: Boolean)
+
+/**
+ * The serves of one player for the serve placement map: [dots] are the serves with a place; [noPlace] are the serves in
+ * with no place, or with a place more than [ServePlaces.TOLERANCE] m outside their box (a contradiction).
+ */
+data class PlayerServes(val dots: List<ServeDot> = emptyList(), val noPlace: Int = 0, val faults: Int = 0) {
+    val inCount: Int get() = dots.count { !it.fault }
+}
+
+/** The service boxes and the zone lines of the serve placement map, seen from the server. */
+object ServePlaces {
+    /** A serve in may have its place this far outside its box (the manager: 0.3 m). */
+    const val TOLERANCE = 0.3
+
+    /** The center service line. */
+    const val CENTER = Court.WIDTH / 2
+
+    /** The zone lines of stats_facts.py: |x - center| under 1.37 m = T, under 2.74 m = body, else wide. */
+    const val T_LIMIT = 1.37
+    const val BODY_LIMIT = 2.74
+
+    /** True when [x], [fromNet] is in the box of [side] ("deuce": the left box, "ad": the right box), with [tolerance]. */
+    fun inBox(x: Double, fromNet: Double, side: String, tolerance: Double = TOLERANCE): Boolean {
+        val (left, right) = if (side == "ad") CENTER to Court.SINGLES_RIGHT else Court.SINGLES_LEFT to CENTER
+        return x >= left - tolerance && x <= right + tolerance && fromNet >= -tolerance && fromNet <= Court.SERVICE_FROM_NET + tolerance
+    }
+}
+
 /** The places of one player (one each second in play, from the serve of the point) in [points] points. */
 data class PlayerPlaces(val places: List<MapPlace> = emptyList(), val points: Int = 0) {
     /** The places behind the own baseline. */
@@ -70,6 +103,8 @@ data class PlayerPlaces(val places: List<MapPlace> = emptyList(), val points: In
 data class DetectedMaps(
     val bounces: PerPlayer<PlayerBounces> = PerPlayer(PlayerBounces(), PlayerBounces()),
     val places: PerPlayer<PlayerPlaces> = PerPlayer(PlayerPlaces(), PlayerPlaces()),
+    /** The serves of each player for the serve placement map (no filter). */
+    val serves: PerPlayer<PlayerServes> = PerPlayer(PlayerServes(), PlayerServes()),
 ) {
     companion object {
         /** The bounce map needs this many bounces in of a player (the build spec). */
@@ -91,6 +126,8 @@ data class DetectedMaps(
             val clips = range.mapNotNull { points.getOrNull(it) }.filter { clip ->
                 details[clip.id]?.ending != Ending.SERVE_FAULT && outcomes[clip.id].let { it == Outcome.P1 || it == Outcome.P2 }
             }.filter { it.auto?.nearPlayer == 1 || it.auto?.nearPlayer == 2 }
+            // The serve placement map also has the serve fault clips: a fault is a serve of its player
+            val serveClips = range.mapNotNull { points.getOrNull(it) }.filter { it.auto?.nearPlayer == 1 || it.auto?.nearPlayer == 2 }
             fun clipAt(seconds: Double): PointV1? {
                 val ms = seconds * 1000
                 return clips.firstOrNull { ms >= it.startMs && ms <= it.endMs }
@@ -148,6 +185,43 @@ data class DetectedMaps(
             return DetectedMaps(
                 PerPlayer(PlayerBounces(bounces.p1), PlayerBounces(bounces.p2)),
                 PerPlayer(PlayerPlaces(places.p1, placePoints.p1.size), PlayerPlaces(places.p2, placePoints.p2.size)),
+                servesOf(facts) { seconds -> serveClips.firstOrNull { seconds * 1000 >= it.startMs && seconds * 1000 <= it.endMs } },
+            )
+        }
+
+        /**
+         * The serves of the points for the serve placement map, seen from the server. A serve in with a place more than
+         * [ServePlaces.TOLERANCE] m outside its box is a contradiction: no dot, it counts as "no place". A fault is
+         * drawn where it has a place, also inside the box (the fault comes from the user or from the next serve).
+         */
+        private fun servesOf(facts: DetectionFacts, clipAt: (Double) -> PointV1?): PerPlayer<PlayerServes> {
+            val dots = PerPlayer(mutableListOf<ServeDot>(), mutableListOf())
+            val noPlace = intArrayOf(0, 0)
+            val faults = intArrayOf(0, 0)
+            for (shot in facts.shots) {
+                if (!shot.isServe) continue
+                val clip = clipAt(shot.t) ?: continue
+                val server = playerOf(clip, shot.near)
+                if (shot.fault) faults[server - 1]++
+                val bounce = shot.bounce
+                if (bounce == null) {
+                    if (!shot.fault) noPlace[server - 1]++
+                    continue
+                }
+                val fromNet = if (shot.near) bounce.y - Court.HALF else Court.HALF - bounce.y
+                val x = if (shot.near) bounce.x else Court.WIDTH - bounce.x
+                if (!shot.fault) {
+                    val side = shot.serveSide ?: if (x < ServePlaces.CENTER) "deuce" else "ad"
+                    if (!ServePlaces.inBox(x, fromNet, side)) {
+                        noPlace[server - 1]++
+                        continue
+                    }
+                }
+                dots[server].add(ServeDot(x, fromNet, shot.fault))
+            }
+            return PerPlayer(
+                PlayerServes(dots.p1, noPlace[0], faults[0]),
+                PlayerServes(dots.p2, noPlace[1], faults[1]),
             )
         }
 

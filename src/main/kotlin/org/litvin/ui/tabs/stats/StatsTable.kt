@@ -986,11 +986,14 @@ internal class StatsTable(
     private val limitsRow = LimitsRow(LimitsBox(shortLimit, longLimit)).apply { name = "stats-point-limits" }
 
     /** The maps of the tab with the Advanced numbers, at the end of their group. */
-    val maps: Map<StatSection, CourtMapPanel> = mapOf(
-        StatSection.SERVE to CourtMapPanel(MapKind.SERVE, onMapFilter, onMapInVideo),
-        StatSection.SHOTS to CourtMapPanel(MapKind.BOUNCES, onMapFilter, onMapInVideo),
-        StatSection.POINT_LENGTH to CourtMapPanel(MapKind.POSITIONS, onMapFilter, onMapInVideo),
-    ).onEach { (_, map) -> map.isVisible = false }
+    val maps: Map<StatSection, List<CourtMapPanel>> = mapOf(
+        StatSection.SERVE to listOf(
+            CourtMapPanel(MapKind.SERVE, onMapFilter, onMapInVideo),
+            CourtMapPanel(MapKind.SERVE_PLACE, onMapFilter, onMapInVideo),
+        ),
+        StatSection.SHOTS to listOf(CourtMapPanel(MapKind.BOUNCES, onMapFilter, onMapInVideo)),
+        StatSection.POINT_LENGTH to listOf(CourtMapPanel(MapKind.POSITIONS, onMapFilter, onMapInVideo)),
+    ).onEach { (_, list) -> list.forEach { it.isVisible = false } }
     private val momentumRow = MomentumRow(chart, momentumCheck)
 
     /** True for the tab with the Advanced numbers: other groups, and one column of rows in the center. */
@@ -1017,7 +1020,7 @@ internal class StatsTable(
                 add(sections.getValue(section))
                 if (section == StatSection.POINT_LENGTH) add(limitsRow)
                 StatSection.ORDER.filter { StatSection.of(it) == section }.forEach { add(rows.getValue(it)) }
-                maps[section]?.let { add(it) }
+                maps[section]?.forEach { add(it) }
             }
             return
         }
@@ -1056,10 +1059,10 @@ internal class StatsTable(
         filter: MapFilter,
         inVideo: (CardMap) -> Boolean = { false },
     ) {
-        for (map in this.maps.values) {
+        for (map in this.maps.values.flatten()) {
             map.isVisible = advanced && maps != null
             if (map.isVisible) map.show(names, colors, maps, directions, filter)
-            map.check.isSelected = inVideo(map.kind.card)
+            map.check.isSelected = map.kind.card?.let(inVideo) ?: false
         }
         revalidate()
     }

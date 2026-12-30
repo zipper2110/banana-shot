@@ -129,4 +129,29 @@ class DetectedMapsTest {
         close(Court.WIDTH - 2.0, p2.x)
         close(Court.LENGTH - 20.0, p2.fromBaseline)
     }
+
+    @Test
+    fun `the serve placement draws serves in and faults, and counts a contradiction as without a place`() {
+        val clips = listOf(clip(1))
+        fun serve(t: Double, x: Double?, y: Double?, fault: Boolean = false, side: String = "deuce") = FactShot(
+            t = t, side = "near", serve = 1, fault = fault, serveSide = side,
+            bounce = if (x != null && y != null) FactPlaceAt(t + 0.5, x, y) else null,
+        )
+        val facts = DetectionFacts(
+            shots = listOf(
+                serve(10.1, 4.0, 15.0),                     // in, in the deuce box (left, seen from the server)
+                serve(10.3, 4.0, 25.8),                     // "in", but 13.9 m from the net: a contradiction
+                serve(10.5, null, null),                    // in, no place
+                serve(10.7, 4.0, 14.0, fault = true),      // a fault inside the box: drawn as a fault
+                serve(10.9, null, null, fault = true),     // a fault with no place
+            ),
+        )
+        val serves = DetectedMaps.of(facts, clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices).serves.p1
+
+        assertEquals(listOf(ServeDot(4.0, 15.0 - Court.HALF, false), ServeDot(4.0, 14.0 - Court.HALF, true)),
+            serves.dots.map { it.copy(fromNet = it.fromNet) })
+        assertEquals(1, serves.inCount)
+        assertEquals(2, serves.noPlace)
+        assertEquals(2, serves.faults)
+    }
 }

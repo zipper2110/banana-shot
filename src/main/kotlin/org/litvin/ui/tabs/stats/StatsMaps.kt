@@ -12,6 +12,7 @@ import org.litvin.stats.DetectedRules
 import org.litvin.stats.DetectedStats
 import org.litvin.stats.MapFilter
 import org.litvin.stats.ServeDirections
+import org.litvin.stats.ServePlaces
 import org.litvin.stats.ZoneServes
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
@@ -32,8 +33,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The three maps of the tab with the Advanced numbers (the build spec of S7, part 4). */
-internal enum class MapKind(val componentName: String, val card: CardMap) {
+internal enum class MapKind(val componentName: String, val card: CardMap?) {
     SERVE("stats-map-serve", CardMap.SERVE),
+
+    /** Each serve as a dot in the service boxes (the user: "can we also have serve map?"). Not on the card yet. */
+    SERVE_PLACE("stats-map-serve-place", null),
     BOUNCES("stats-map-bounces", CardMap.BOUNCES),
     POSITIONS("stats-map-positions", CardMap.POSITIONS),
 }
@@ -55,7 +59,7 @@ internal class CourtMapPanel(
     private var directions: PerPlayer<ServeDirections>? = null
 
     /** The filter of the points. The serve direction has none. */
-    val filterChoice: SegmentedChoice<MapFilter>? = if (kind == MapKind.SERVE) null else SegmentedChoice(
+    val filterChoice: SegmentedChoice<MapFilter>? = if (kind == MapKind.SERVE || kind == MapKind.SERVE_PLACE) null else SegmentedChoice(
         "${kind.componentName}-filter",
         listOf(
             SegmentedChoice.Option(MapFilter.ALL, tr("stats.map.filter.all")),
@@ -71,7 +75,8 @@ internal class CourtMapPanel(
     /** The "In video" checkbox at the right of the title: the map gets a card page of its own. */
     val check = InVideoCheck("${kind.componentName}-in-video").apply {
         toolTipText = tr("stats.inVideo.tooltip")
-        addActionListener { onInVideo(kind.card, isSelected, this) }
+        addActionListener { kind.card?.let { card -> onInVideo(card, isSelected, this) } }
+        isVisible = kind.card != null
     }
 
     init {
@@ -96,6 +101,7 @@ internal class CourtMapPanel(
     private val title: String
         get() = when (kind) {
             MapKind.SERVE -> tr("stats.map.serve.title")
+            MapKind.SERVE_PLACE -> tr("stats.map.servePlace.title")
             MapKind.BOUNCES -> tr("stats.map.bounces.title")
             MapKind.POSITIONS -> tr("stats.map.positions.title")
         }
@@ -189,7 +195,7 @@ internal class CourtMapPanel(
         // The note says what the present choice shows (the user did not see the difference of the choices)
         val places = kind == MapKind.POSITIONS
         val note = when (filterChoice?.selected) {
-            null -> tr("stats.map.serve.note")
+            null -> if (kind == MapKind.SERVE_PLACE) tr("stats.map.servePlace.note") else tr("stats.map.serve.note")
             MapFilter.ON_SERVE -> if (places) tr("stats.map.note.places.serve") else tr("stats.map.note.shots.serve")
             MapFilter.ON_RETURN -> if (places) tr("stats.map.note.places.return") else tr("stats.map.note.shots.return")
             else -> if (places) tr("stats.map.note.places.all") else tr("stats.map.note.shots.all")
@@ -223,6 +229,27 @@ internal class CourtMapPanel(
         val enough = count >= min
         when (kind) {
             MapKind.SERVE -> paintServeBox(g2, area, directions?.get(player), color, enough)
+            MapKind.SERVE_PLACE -> paintCourt(g2, area, baselineTop = true, threeMetre = false) { scale, toX, toY ->
+                paintZoneLines(g2, scale, toX, toY)
+                if (!enough) return@paintCourt
+                for (dot in maps?.serves?.get(player)?.dots.orEmpty()) {
+                    val cx = toX(dot.x)
+                    val cy = toY(Court.HALF - dot.fromNet)
+                    val r = BOUNCE_RADIUS * scale
+                    val shape = Ellipse2D.Double(cx - r, cy - r, 2 * r, 2 * r)
+                    if (!dot.fault) {
+                        g2.color = Palette.withAlpha(color, 230)
+                        g2.fill(shape)
+                        g2.color = Palette.COURT_DOT_EDGE
+                        g2.stroke = BasicStroke((0.04 * scale).toFloat().coerceAtLeast(0.6f))
+                        g2.draw(shape)
+                    } else {
+                        g2.color = Palette.RED
+                        g2.stroke = BasicStroke((0.07 * scale).toFloat().coerceAtLeast(1f))
+                        g2.draw(shape)
+                    }
+                }
+            }
             MapKind.BOUNCES -> paintCourt(g2, area, baselineTop = true, threeMetre = true) { scale, toX, toY ->
                 if (!enough) return@paintCourt
                 for (b in maps?.bounces?.get(player)?.bounces.orEmpty()) {
@@ -259,12 +286,14 @@ internal class CourtMapPanel(
     /** The count of the values of [player] for this map, and the count that the map needs. */
     private fun counts(player: Int): Pair<Int, Int> = when (kind) {
         MapKind.SERVE -> (directions?.get(player)?.total ?: 0) to 1
+        MapKind.SERVE_PLACE -> (maps?.serves?.get(player)?.dots?.size ?: 0) to 1
         MapKind.BOUNCES -> (maps?.bounces?.get(player)?.inCount ?: 0) to 1
         MapKind.POSITIONS -> (maps?.places?.get(player)?.points ?: 0) to 1
     }
 
     private fun tooFewText(count: Int, min: Int): String = when (kind) {
         MapKind.SERVE -> tr("stats.map.serve.none")
+        MapKind.SERVE_PLACE -> tr("stats.map.servePlace.none")
         MapKind.BOUNCES -> tr("stats.map.bounces.none")
         MapKind.POSITIONS -> tr("stats.map.positions.none")
     }
@@ -273,6 +302,11 @@ internal class CourtMapPanel(
     private fun paintCaption(g2: Graphics2D, geo: Geometry, x: Int, w: Int, player: Int) {
         val (bold, rest) = when (kind) {
             MapKind.SERVE -> "" to tr("stats.map.serve.caption", "count" to (directions?.get(player)?.total ?: 0))
+            MapKind.SERVE_PLACE -> {
+                val s = maps?.serves?.get(player) ?: return
+                tr("stats.map.servePlace.captionIn", "count" to s.inCount) to
+                    tr("stats.map.servePlace.caption", "faults" to s.faults, "noPlace" to s.noPlace)
+            }
             MapKind.BOUNCES -> {
                 val b = maps?.bounces?.get(player) ?: return
                 tr("stats.map.bounces.captionDeep", "percent" to DisplayFormats.percent(b.deep.percent ?: 0)) to tr(
@@ -315,6 +349,7 @@ internal class CourtMapPanel(
     /** The lines of the legend at [width]. */
     private fun legend(width: Int): List<String> = when (kind) {
         MapKind.SERVE -> emptyList()
+        MapKind.SERVE_PLACE -> wrap(tr("stats.map.servePlace.legend"), UiKit.font(11.5f), width)
         MapKind.BOUNCES -> listOf(tr("stats.map.bounces.legendNet"))
         MapKind.POSITIONS -> wrap(tr("stats.map.positions.legend"), UiKit.font(11.5f), width)
     }
@@ -510,6 +545,20 @@ internal class CourtMapPanel(
         g2.color = Palette.FG_2
         val fm = g2.fontMetrics
         lines.forEachIndexed { i, line -> g2.drawString(line, x + 8 + ICON + 8, y + 8 + i * lineHeight + fm.ascent) }
+    }
+
+    /** The dashed lines of the zones wide, body and T in both service boxes (the zone rule of stats_facts.py). */
+    private fun paintZoneLines(g2: Graphics2D, scale: Double, toX: (Double) -> Double, toY: (Double) -> Double) {
+        g2.color = Palette.COURT_LINE_2
+        val dash = (DASH * scale).toFloat().coerceAtLeast(1f)
+        val space = (DASH_GAP * scale).toFloat().coerceAtLeast(1f)
+        g2.stroke = BasicStroke((LINE * scale).toFloat().coerceAtLeast(1f), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, floatArrayOf(dash, space), 0f)
+        val net = Court.HALF
+        val service = Court.HALF - Court.SERVICE_FROM_NET
+        for (offset in listOf(-ServePlaces.BODY_LIMIT, -ServePlaces.T_LIMIT, ServePlaces.T_LIMIT, ServePlaces.BODY_LIMIT)) {
+            val x = toX(ServePlaces.CENTER + offset)
+            g2.draw(Line2D.Double(x, toY(service), x, toY(net)))
+        }
     }
 
     private fun box(x1: Double, y1: Double, x2: Double, y2: Double) =

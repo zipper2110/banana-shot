@@ -103,6 +103,8 @@ data class FactShot(
     val depth: Double? = null,
     /** The third of the service box of a serve in ("wide", "body", "T"), or null: not in or not known. */
     val dir: String? = null,
+    /** The side of a serve: "deuce" or "ad", or null. */
+    val serveSide: String? = null,
 ) {
     val isServe: Boolean get() = serve > 0
     val near: Boolean get() = side == SIDE_NEAR

@@ -19,7 +19,7 @@ the manager, and the manager corrects the rule.
 | 2 | **Assign.** A free worker gets the request in the same turn. Split large work into parts that the user can see. Independent parts go to different workers. | Manager | Same turn |
 | 3 | **Build.** Write the code. Read the diff one time. Run `mvn compile` on the PC. Push. | Worker | Small change: 10 minutes. Larger work: a first visible part in 15 to 20 minutes |
 | 4 | **Deliver.** The worker sends one line at the push. The manager tells the user to pull, and says what is not checked yet. | Worker, manager | At once |
-| 5 | **Next part.** Start it immediately. | Worker | At once |
+| 5 | **Next part.** End the turn after each push, so that waiting comments of the user arrive. Then start the next part immediately; a comment of the user goes first. | Worker | At once |
 | 6 | **Check, at the same time.** Tests on GitHub, a count of the numbers, a comparison with the design. | Other workers | Never holds up steps 3 to 5 |
 | 7 | **Correct.** The comments of the user go first, then the faults from the checks. Use step 3 again. | Worker | 10 minutes |
 

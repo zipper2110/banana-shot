@@ -34,10 +34,12 @@ the measure. All rules about checks serve this idea.
 ## Checks
 
 - Use the check levels in `docs/check-levels.md`.
-- For a task, do only the task check (Level 1): push when the change is
-  ready. GitHub compiles each push ("Build"). The tests run one time each day
-  in "Full tests", or by hand after a risky change (the user, 2026-12-28). Do
-  not wait in the queue of the PC for a compile or a test before the push.
+- For a task, do only the task check (Level 1): run `mvn compile` on the PC,
+  then push (the user, 2026-12-30). Never wait for GitHub: a compile on the PC
+  gives the same answer sooner. The compile does not wait in the queue of the
+  heavy work lock. The tests run one time each day in "Full tests", or by hand
+  after a risky change (the user, 2026-12-28). Do not run tests before the
+  push.
 - Send a test request to the test worker. Correct a failure that it reports
   at once.
 - Before the push, run the related tests only when the change can damage the

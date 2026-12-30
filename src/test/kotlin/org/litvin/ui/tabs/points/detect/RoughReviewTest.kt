@@ -289,11 +289,15 @@ class RoughReviewTest {
                 }
                 window.selectPoint("p3")
                 settle()
+                // The user (2026-12-30): a selected row that is in view already does not move the list
+                assertEquals(0, window.firstVisibleRowForTest)
+                window.selectPoint("p12")
+                settle()
                 assertEquals(list.selectedIndex, window.firstVisibleRowForTest)          // a switch: the point is on top
                 key("R")
                 settle()
-                assertEquals("p4", window.selectedPointId)
-                assertEquals(list.selectedIndex, window.firstVisibleRowForTest)
+                assertEquals("p13", window.selectedPointId)
+                assertEquals(list.selectedIndex - 1, window.firstVisibleRowForTest)      // in view: the list does not move
                 val top = window.firstVisibleRowForTest
                 key("Q")                                                                 // an edit of the current point
                 settle()
@@ -2014,20 +2018,28 @@ class RoughReviewTest {
      * An Advanced result of 12 points in [dir] for the games list: Anna serves points 1 to 4 and wins them (a game that
      * fits), Bea serves points 5 to 8 and wins 3 of them, so the score does not end the game there (a game to check;
      * Bea at point 8 makes it fit), and Anna serves
-     * points 9 to 12 (the last game: no check). [winners] has the winner of each point.
+     * points 9 to 12 and wins 3 of them (the last game: it does not end, so no check). [winners] has the winner of each point.
      */
-    private fun gamesProject(pNearWins: Boolean = false, block: (File, List<PointV1>, Map<String, Outcome>) -> Unit) {
+    private fun gamesProject(
+        pNearWins: Boolean = false,
+        // S5 (2026-12-30): the last game is 3:1 for Anna, so it does not end and stays open (Not checked)
+        won: List<Int> = listOf(1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 1),
+        servers: List<String> = listOf("P1", "P1", "P1", "P1", "P2", "P2", "P2", "P2", "P1", "P1", "P1", "P1"),
+        checked: Set<Int> = emptySet(),
+        block: (File, List<PointV1>, Map<String, Outcome>) -> Unit,
+    ) {
         val dir = Files.createTempDirectory("advanced-games").toFile()
         try {
-            val points = (0 until 12).map { rough("g$it", 10_000 + it * 20_000) }
-            val servers = listOf("P1", "P1", "P1", "P1", "P2", "P2", "P2", "P2", "P1", "P1", "P1", "P1")
-            val won = listOf(1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1)
+            // A winner 0: the detection found no winner
+            val points = won.indices.map { i ->
+                rough("g$i", 10_000 + i * 20_000).let { if (i in checked) it.copy(auto = it.auto!!.copy(checked = true)) else it }
+            }
             val rallies = points.indices.map { i ->
                 org.litvin.autodetect.DetectedRally(
-                    start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P${won[i]}", confidence = 0.9, confidentLevel = 3,
+                    start = 10.0 + i * 20, end = 20.0 + i * 20, winner = won[i].takeIf { it != 0 }?.let { "P$it" }, confidence = 0.9, confidentLevel = 3,
                     p1Near = true, server = servers[i],
                     // Player 1 is at the near end: the detection gives each winner 0.9
-                    pNearWins = if (!pNearWins) null else if (won[i] == 1) 0.9 else 0.1,
+                    pNearWins = if (!pNearWins || won[i] == 0) null else if (won[i] == 1) 0.9 else 0.1,
                 )
             }
             val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
@@ -2045,9 +2057,57 @@ class RoughReviewTest {
                     rallies.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
                 ),
             )
-            block(dir, points, points.indices.associate { points[it].id to if (won[it] == 1) Outcome.P1 else Outcome.P2 })
+            block(dir, points, points.indices.filter { won[it] != 0 }.associate { points[it].id to if (won[it] == 1) Outcome.P1 else Outcome.P2 })
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `opening or closing a game and a new winner keep the scroll place of the list`() {
+        // The user (2026-12-30): "if I do something that doesn't change the selected point, I don't want it to scroll back"
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                val frame = javax.swing.JFrame().apply {
+                    contentPane = window
+                    setSize(1300, 420)
+                    addNotify()
+                    validate()
+                }
+                try {
+                    frame.validate()
+                    window.scrollForTest()
+                    // Scroll away from the selected point: the header of game 2 near the top of the view
+                    window.scrollListToForTest(0)
+                    val head = window.rowScreenYForTest("game#2")!!
+                    window.scrollListToForTest((head - 10).coerceAtLeast(0))
+                    frame.validate()
+                    val y = window.rowScreenYForTest("game#2")!!
+                    // Close and open game 2 (a click or T): its header stays at its place
+                    window.toggleGameForTest(2)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    window.toggleGameForTest(2)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    // Open game 1 above: the header that was in view stays at its place too
+                    window.toggleGameForTest(1)
+                    frame.validate()
+                    window.toggleGameForTest(1)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    // A new winner of the selected point: the list is made again, but it does not scroll
+                    val selected = window.selectedPointId!!
+                    val before = window.rowScreenYForTest("game#2")
+                    key("W")
+                    frame.validate()
+                    assertEquals(selected, window.selectedPointId)
+                    assertEquals(before, window.rowScreenYForTest("game#2"))
+                } finally {
+                    frame.dispose()
+                }
+            }
         }
     }
 
@@ -2073,6 +2133,22 @@ class RoughReviewTest {
             }
         } finally {
             dir.deleteRecursively()
+        }
+        // The same game as the last game of a list with games: it ends exactly at its last point when the fourth point is
+        // Bea's, so it turns green and closes, and the review has no more points to look at (the manager, 2026-12-30)
+        gamesProject(won = listOf(1, 1, 1, 0, 2, 2, 1, 1), servers = List(8) { "P1" }, checked = setOf(4)) { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                assertEquals(listOf("g3"), window.probableRowIds)
+                assertEquals("No winner found. Select who won this point.", window.suspectRows.toMap()["g3"])
+                assertFalse("g4" in window.gameWarningIds)
+                assertFalse("g4" in window.suspectRows.map { it.first })
+                window.selectPoint("g3")
+                key("E")
+                val head = window.gameHeadTexts.single()
+                assertTrue(head.contains("Score fits") && head.endsWith("closed"), head)
+                assertEquals(emptyList(), window.probableRowIds)
+                assertEquals("All 8 points are reviewed", text("review-count"))
+            }
         }
     }
 

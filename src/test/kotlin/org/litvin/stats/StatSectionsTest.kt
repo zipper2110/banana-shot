@@ -16,7 +16,7 @@ class StatSectionsTest {
     @Test
     fun `the groups have the order of the approved mockup`() {
         assertEquals(
-            listOf("RATINGS", "OVERVIEW", "SERVE", "SHOTS", "ENDINGS", "RETURN", "PRESSURE", "POINT_LENGTH", "TIME"),
+            listOf("RATINGS", "OVERVIEW", "SERVE", "SHOTS", "ENDINGS", "PRESSURE", "POINT_LENGTH", "TIME"),   // Serve has the return rows
             StatSection.entries.map { it.name },
         )
     }
@@ -34,13 +34,19 @@ class StatSectionsTest {
     }
 
     @Test
-    fun `the return rows have their own group and the serve group starts with the points and games on serve`() {
-        assertEquals(StatSection.RETURN, StatSection.of(MatchStat.RETURN_POINTS_WON))
-        assertEquals(StatSection.RETURN, StatSection.of(MatchStat.RETURN_GAMES_WON))
-        assertEquals(StatSection.RETURN, StatSection.of(MatchStat.SECOND_SERVE_RETURN_POINTS_WON))
+    fun `the serve group starts with the points and games on serve and ends with the return rows`() {
+        assertEquals(StatSection.SERVE, StatSection.of(MatchStat.RETURN_POINTS_WON))
+        assertEquals(StatSection.SERVE, StatSection.of(MatchStat.RETURN_GAMES_WON))
+        assertEquals(StatSection.SERVE, StatSection.of(MatchStat.SECOND_SERVE_RETURN_POINTS_WON))
         assertEquals(StatSection.SERVE, StatSection.of(MatchStat.ACES))
         val serve = StatSection.ORDER.filter { StatSection.of(it) == StatSection.SERVE }
         assertEquals(listOf(MatchStat.SERVICE_POINTS_WON, MatchStat.SERVICE_GAMES_WON), serve.take(2))
+        assertEquals(
+            listOf(MatchStat.RETURN_POINTS_WON, MatchStat.RETURN_GAMES_WON, MatchStat.FIRST_SERVE_RETURN_POINTS_WON,
+                MatchStat.SECOND_SERVE_RETURN_POINTS_WON),
+            serve.takeLast(4),
+        )
+        assertEquals(MatchStat.entries.size, StatSection.ORDER.toSet().size)
         assertEquals(StatSection.ENDINGS, StatSection.of(MatchStat.ERRORS_WIDE))
         assertEquals(StatSection.RATINGS, StatSection.of(MatchStat.RATING_OVERALL))
     }

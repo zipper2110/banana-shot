@@ -9,6 +9,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.scoring.Sport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -134,17 +135,19 @@ class StatsCardTest {
     }
 
     @Test
-    fun aCardWithTheAdvancedNumbersHasTheReturnGroup() {
-        // The return rows are in the Serve group of the classic card, and in the Return group of the Advanced card (S7)
+    fun theServeAndTheReturnRowsHaveOneGroupTitle() {
+        // The return rows are in the "Serve & return" group of the classic and of the Advanced card (the user, 2026-12-31)
         val serve = StatRow(MatchStat.SERVICE_POINTS_WON)
         val returned = StatRow(MatchStat.RETURN_POINTS_WON)
         val rows = listOf(serve, returned)
 
         assertEquals(1, StatsCard.splitRows(rows, groupTitles = true).size)
-        assertEquals(StatsCard.RowLayout.NORMAL.height(rows, groupTitles = true) + StatsCard.RowLayout.NORMAL.groupTitleHeight,
+        assertEquals(StatsCard.RowLayout.NORMAL.height(rows, groupTitles = true),
             StatsCard.RowLayout.NORMAL.height(rows, groupTitles = true, sections = true))
-        assertEquals(StatSection.RETURN.title, StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = true))
-        assertEquals(StatGroup.SERVE.title, StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = false))
+        assertEquals(StatSection.SERVE.title(Sport.TENNIS), StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = true))
+        assertEquals(StatGroup.SERVE.title(Sport.TENNIS), StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = false))
+        assertEquals(org.litvin.i18n.tr("stats.group.serve"), StatGroup.SERVE.title(Sport.TENNIS))
+        assertEquals(org.litvin.i18n.tr("stats.group.tt.serve"), StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = true, Sport.TABLE_TENNIS))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.stats
 
+import org.litvin.scoring.Sport
 import org.litvin.stats.StatSection
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
@@ -17,7 +18,7 @@ import org.litvin.i18n.tr
  */
 
 /** One group name of the [SectionJumpRow]: a rounded button with the full title. */
-internal class SectionPill(val section: StatSection) : JToggleButton() {
+internal class SectionPill(val section: StatSection, private val sport: Sport) : JToggleButton() {
     init {
         name = "stats-jump-${section.name.lowercase()}"
         plain()
@@ -25,7 +26,7 @@ internal class SectionPill(val section: StatSection) : JToggleButton() {
     }
 
     // The row of group names uses the short name, for example "Ratings" (one line at 1280 px, S7)
-    val title: String get() = section.chipTitle
+    val title: String get() = section.chipTitle(sport)
 
     override fun getPreferredSize(): Dimension {
         val icon = if (section.detection) SparkIcon.SIZE + ICON_GAP else 0
@@ -69,13 +70,16 @@ internal class SectionJumpRow(private val onJump: (StatSection) -> Unit) : JPane
         getAccessibleContext().accessibleName = tr("stats.jump.accessible")
     }
 
-    /** Shows one name for each of [sections]. The names are made again only for other groups. */
-    fun show(sections: List<StatSection>) {
-        if (sections == pills.map { it.section }) return
+    private var sport: Sport? = null
+
+    /** Shows one name for each of [sections] of a match of [sport]. The names are made again only for other groups. */
+    fun show(sections: List<StatSection>, sport: Sport) {
+        if (sections == pills.map { it.section } && sport == this.sport) return
+        this.sport = sport
         val selected = pills.firstOrNull { it.isSelected }?.section
         removeAll()
         pills = sections.map { section ->
-            SectionPill(section).apply {
+            SectionPill(section, sport).apply {
                 addActionListener {
                     // A click does not unselect the name: the name of the group in view stays marked.
                     isSelected = true

@@ -22,8 +22,8 @@ internal object StatsCardRows {
         val palette = content.palette
         var top = area.top
         rows.forEachIndexed { index, row ->
-            val title = StatsCard.groupTitle(row.stat, content.sections)
-            if (content.groupTitles && (index == 0 || title != StatsCard.groupTitle(rows[index - 1].stat, content.sections))) {
+            val title = StatsCard.groupTitle(row.stat, content.sections, content.sport)
+            if (content.groupTitles && (index == 0 || title != StatsCard.groupTitle(rows[index - 1].stat, content.sections, content.sport))) {
                 items += groupTitle(title, layout, palette, area, top)
                 top += layout.groupTitleHeight
             }

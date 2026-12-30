@@ -61,12 +61,11 @@ class SwingStatsPanelTest {
                 val panel = openPanel()
 
                 assertTrue(panel.find<SectionJumpRow>("stats-jump")!!.isVisible)
-                assertTrue(panel.find<GroupHeaderRow>("stats-section-return")!!.isVisible)
                 val names = allComponents(panel).filterIsInstance<SectionPill>().map { it.section }.toList()
                 // The ratings come first when they have rows, then Overview and Serve
                 assertEquals(listOf(StatSection.OVERVIEW, StatSection.SERVE), names.filter { it != StatSection.RATINGS }.take(2))
                 if (StatSection.RATINGS in names) assertEquals(StatSection.RATINGS, names.first())
-                assertTrue(StatSection.RETURN in names)
+                assertEquals(names.distinct(), names)                                  // one "Serve & return" name
                 // No facts file and no lab to make it: the rows from the detection give the reason, with no number
                 assertTrue(StatSection.SHOTS in names)
                 val reason = panel.find<WrapText>("stats-reason-${MatchStat.AVERAGE_SHOT_SPEED.key}")!!
@@ -89,7 +88,6 @@ class SwingStatsPanelTest {
 
     private fun assertClassic(panel: SwingStatsPanel) {
         assertFalse(panel.find<SectionJumpRow>("stats-jump")!!.isVisible)
-        assertNull(panel.find<GroupHeaderRow>("stats-section-return"))         // the Return group is only in the Advanced layout
     }
 
     private fun writeDetection(level: String) {

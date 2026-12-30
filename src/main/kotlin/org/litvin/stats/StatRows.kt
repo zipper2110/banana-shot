@@ -29,11 +29,15 @@ enum class StatGroup {
     TIME,
     ;
 
-    val title: String
-        get() = when (this) {
+    /**
+     * The title of the group. The serve group has the serve and the return rows: "Serve & return", in table tennis
+     * "Serve & receive" (the user, 2026-12-31).
+     */
+    fun title(sport: Sport): String =
+        when (this) {
             RATINGS -> tr("stats.group.ratings")
             OVERVIEW -> tr("stats.group.overview")
-            SERVE -> tr("stats.group.serve")
+            SERVE -> if (sport == Sport.TABLE_TENNIS) tr("stats.group.tt.serve") else tr("stats.group.serve")
             SHOTS -> tr("stats.group.shots")
             ENDINGS -> tr("stats.group.endings")
             PRESSURE -> tr("stats.group.pressure")

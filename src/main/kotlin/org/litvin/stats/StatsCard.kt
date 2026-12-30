@@ -9,6 +9,7 @@ import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.export.scoreboard.TextAnchor
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.scoring.Sport
 import org.litvin.i18n.tr
 import org.litvin.i18n.DisplayFormats
 
@@ -49,6 +50,8 @@ data class StatsCardContent(
     val maps: List<CardMapPage> = emptyList(),
     /** True for a card with the Advanced numbers: the rows have the order and the groups of that tab ([StatSection]). */
     val sections: Boolean = false,
+    /** The sport of the match, for the group titles, for example "Serve & receive" in table tennis. */
+    val sport: Sport = Sport.TENNIS,
 ) {
     /** The player colors on the card: [colors] on the dark card, or [lightColors] on the light card. */
     val cardColors: PerPlayer<Int> get() = if (light) lightColors else colors
@@ -116,6 +119,7 @@ object StatsCard {
                 .filter { it.available && settings.inVideo(it.stat) }
                 .let { rows -> if (facts == null) rows else rows.sortedBy { StatSection.ORDER.indexOf(it.stat) } },
             sections = facts != null,
+            sport = score.sport,
             credit = ScoreboardSettingsV1.APP_CREDIT.takeIf { scoreboard.showAppCredit },
             momentum = Momentum.of(report, scope).takeIf { settings.videoMomentum && it.points.size >= MIN_CHART_POINTS },
             panelOpacity = 1.0 - settings.normalized().cardTransparencyPercent / 100.0,
@@ -189,8 +193,8 @@ object StatsCard {
      * The title of the group of [stat] on the card: with [sections] (a card with the Advanced numbers), the groups of
      * that tab, so that the return rows have the group "Return" (S7); else the groups of the classic tab.
      */
-    internal fun groupTitle(stat: MatchStat, sections: Boolean): String =
-        if (sections) StatSection.of(stat).title else stat.group.title
+    internal fun groupTitle(stat: MatchStat, sections: Boolean, sport: Sport = Sport.TENNIS): String =
+        if (sections) StatSection.of(stat).title(sport) else stat.group.title(sport)
 
     internal fun splitRows(
         rows: List<StatRow>,

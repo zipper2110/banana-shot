@@ -4,6 +4,7 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.Sport
 import org.litvin.stats.CardMap
 import org.litvin.stats.CoverageKind
 import org.litvin.stats.DetectedMaps
@@ -436,10 +437,8 @@ internal class GroupHeaderRow(
     private val titleOf: () -> String,
     private val detection: Boolean = false,
 ) : JPanel(null), HeightForWidth {
-    constructor(group: StatGroup) : this("stats-group-${group.name.lowercase()}", { group.title }, group == StatGroup.SHOTS)
-
-    /** A group of the tab with the Advanced numbers that the classic tab does not have, for example Return. */
-    constructor(section: StatSection) : this("stats-section-${section.name.lowercase()}", { section.title }, section.detection)
+    constructor(group: StatGroup, sport: () -> Sport) :
+        this("stats-group-${group.name.lowercase()}", { group.title(sport()) }, group == StatGroup.SHOTS)
 
     /** The count in the "In video" column, for example "2 of 4". */
     var countText: String = ""
@@ -999,14 +998,18 @@ internal class StatsTable(
         StatsSettingsV1.DEFAULT_LONG_POINT_MIN_SECONDS, onLongLimit,
     )
     val rows: Map<MatchStat, StatRowView> = MatchStat.entries.associateWith { StatRowView(it, onInVideo, onOpenPoint) }
-    val groups: Map<StatGroup, GroupHeaderRow> = StatGroup.entries.associateWith { GroupHeaderRow(it) }
+    /** The sport of the shown match, for the group titles, for example "Serve & receive" in table tennis. */
+    var sport: Sport = Sport.TENNIS
+        set(value) {
+            if (field == value) return
+            field = value
+            groups.values.forEach { it.revalidate(); it.repaint() }
+        }
 
-    /**
-     * The group titles of the tab with the Advanced numbers. A group with the same title as a classic group uses the
-     * same component.
-     */
-    val sections: Map<StatSection, GroupHeaderRow> =
-        StatSection.entries.associateWith { section -> section.classic?.let { groups.getValue(it) } ?: GroupHeaderRow(section) }
+    val groups: Map<StatGroup, GroupHeaderRow> = StatGroup.entries.associateWith { GroupHeaderRow(it) { sport } }
+
+    /** The group titles of the tab with the Advanced numbers: the same components as the groups of the classic tab. */
+    val sections: Map<StatSection, GroupHeaderRow> = StatSection.entries.associateWith { groups.getValue(it.classic) }
     private val limitsRow = LimitsRow(LimitsBox(shortLimit, longLimit)).apply { name = "stats-point-limits" }
 
     /** The maps of the tab with the Advanced numbers, at the end of their group. */

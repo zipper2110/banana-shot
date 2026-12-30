@@ -483,8 +483,9 @@ class SwingStatsPanel(
         table.longLimit.show(normalized.longPointMinSeconds)
         val detected = facts?.let { DetectedStats.of(it, report.points, report.score.outcomes, report.score.details, scopeRange(report)) }
         val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport, detected, factsReason)
+        table.sport = report.score.sport
         table.showStats(rows.map { it.stat })
-        jumpRow.show(table.shownSections())
+        jumpRow.show(table.shownSections(), report.score.sport)
         for (row in rows) {
             table.rows[row.stat]?.show(row, description(row.stat, report.score.sport), settings.inVideo(row.stat), colors)
         }

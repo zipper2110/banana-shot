@@ -101,6 +101,9 @@ class RoughReviewTest {
             scoring?.setServerOf(pointId, player)
         }
         override fun gameMarks() = scoring?.gameMarks().orEmpty()
+        /** The clips after which the user typed the score: from [scoring], or this set with no score. */
+        var scoreSet: Set<String> = emptySet()
+        override fun scoreSetIds() = scoring?.scoreSetIds() ?: scoreSet
         override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
         override fun hasServerMark() = scoring?.serverMarkIds()?.isNotEmpty() == true
         override fun gamePlaces() = scoring?.gamePlaces().orEmpty()
@@ -2320,6 +2323,33 @@ class RoughReviewTest {
                 assertFalse(window.checkGamesForTest.any { (_, game) -> game.changes.any { it.pointId == "g5" } })
                 assertFalse(host.points().single { it.id == "g5" }.auto!!.checked, "Q is no accept")
                 assertEquals(toReview, text("review-count"))
+            }
+        }
+    }
+
+    @Test
+    fun `a game with a score that the user typed is done - Score set by you, closed, no suspect, not in the progress`() {
+        // The manager (2026-12-30): the players lost the score on the court (Oksana, game 11), and the user typed it
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                assertTrue(window.gameHeadTexts[1].contains("1 winner to check"), window.gameHeadTexts[1])
+                assertEquals("To review: 8 of 8 points", text("review-count"))
+            }
+            // The user typed the score after g5, inside game 2
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners; scoreSet = setOf("g5") }) {
+                val head = window.gameHeadTexts[1]
+                assertTrue(head.contains("Score set by you") && head.endsWith("closed"), head)
+                assertTrue(
+                    window.gameHeadTipsForTest[1].startsWith("You set the score in this game by hand, so the app does not check it."),
+                    window.gameHeadTipsForTest[1],
+                )
+                val game2 = listOf("g4", "g5", "g6", "g7")
+                assertTrue(window.suspectRows.none { it.first in game2 }, window.suspectRows.toString())
+                assertTrue(window.probableRowIds.none { it in game2 }, window.probableRowIds.toString())
+                assertTrue(window.gameWarningIds.none { it in game2 }, window.gameWarningIds.toString())
+                assertTrue(window.checkGamesForTest.none { (number, _) -> number == 2 })
+                // As a game that fits: its points are not in the progress
+                assertEquals("To review: 4 of 4 points", text("review-count"))
             }
         }
     }

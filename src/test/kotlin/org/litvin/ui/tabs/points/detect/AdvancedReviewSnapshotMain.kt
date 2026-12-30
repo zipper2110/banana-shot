@@ -211,6 +211,7 @@ object AdvancedReviewSnapshotMain {
         override fun switchServer(pointId: String) = scoring.switchServerOf(pointId)
         override fun setServer(pointId: String, player: Int) = scoring.setServerOf(pointId, player)
         override fun gameMarks() = scoring.gameMarks()
+        override fun scoreSetIds() = scoring.scoreSetIds()
         override fun serverOf(pointId: String) = scoring.serverOf(pointId)
         override fun gamePlaces() = scoring.gamePlaces()
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)

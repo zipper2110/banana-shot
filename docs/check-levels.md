@@ -12,53 +12,16 @@ free memory.
 
 ## Level 1: task check
 
-Changed by the user on 2026-12-27: the tests run after the push, and not
-before it. Reason: the time from a request to a usable `master` is more
-important than a `master` with no fault. Only a release must have no fault.
+The steps are in `development-process.md`: compile on the PC, push, report,
+next part. The checks run after the push and hold nothing back.
 
-The idea (the user, 2026-12-30): delivery first, then the checks. On that day
-a worker followed each rule and still waited 11 of 51 minutes for GitHub
-builds, and the manager held a finished screen back until the tests passed.
-Both were wrong. No check stops the next part of the work or the message to
-the user.
-
-Before the push to `master` (about one minute):
-
-- Read the diff one time. Merge the present `origin/master` into the change.
-- Compile on the PC, in your own worktree, with no heavy work lock:
-  `mvn -B -q -Dkotlin.compiler.incremental=true compile` (`test-compile` if
-  you changed a test). The user, 2026-12-30: "they can run mvn compile locally
-  and that's it. They also should do that before pushing the changes, not
-  after." If the compile fails, correct it first.
-- Push. Do not wait for a test, a picture or GitHub.
-- Run the related test classes first only for these changes:
-  - code that writes, converts or deletes the projects or the settings of
-    the user;
-  - data that the app sends.
-  A fault there can damage real data, and a later fix does not repair it.
-
-The worker pushes its change itself and waits for no approval (the user,
-2026-12-27). Pictures of a visible change go to the manager after the push.
-
-After the push:
-
-- Report the push to the manager in one line, and begin the next part at once.
-  The manager tells the user at once that the part is there, and says what is
-  not checked yet.
-- Do not wait for the workflow "Build" (`build.yml`) and do not watch it: your
-  compile on the PC gave the answer. The test worker looks at it and reports a
-  failure. Then correct it before all other work. A push starts only "Build": no unit tests and no UI flows
-  (the user, 2026-12-28). The tests run in the daily full run (see "Test
-  worker").
-- If the change is visible: make one picture, and look at it.
+- If the change is visible: make one picture after the push, and look at it.
 - Send a test request to the test worker: the commit, what changed, and your
-  name. Then take the next task. Do not wait for the result.
+  name. Then take the next part.
 - Do not run the regression yourself. You can run the tests that you made or
   changed, and a specific test that you need for a reason.
-- When the test worker reports a failure of your change, correct it at once
-  with a new commit, and send a new request.
-- If the app does not start, or if the correction takes more than about
-  30 minutes, revert the change on `master` first.
+- When the test worker reports a failure of your change, correct it with a new
+  commit, and send a new request.
 
 For all tests:
 

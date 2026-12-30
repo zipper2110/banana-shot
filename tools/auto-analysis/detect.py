@@ -2485,6 +2485,16 @@ def main():
     import looks
     res["looks"] = looks.segments(out, n)
     json.dump(res, open(W("result.json"), "w"), indent=1, default=float)
+    # the facts of the Stats tab (stats_facts.py): only with the ball and the rows of the winners stage. An error gives
+    # no facts file and a line in run.log; the result stays (the app runs stats_facts.py again when the file is missing).
+    if ball_ok and any(r.get("chain") for r in out + possible):
+        try:
+            import stats_facts
+            stats_facts.write(work, res, W("facts.json"), paths=False)
+            say("@facts", W("facts.json"))
+        except Exception as e:
+            traceback.print_exc()
+            say(f"No stats facts ({type(e).__name__}: {e}).")
     say("@result", W("result.json"))
 
 

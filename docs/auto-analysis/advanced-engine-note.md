@@ -724,6 +724,19 @@ came with the new goal; the numbers of a to e were known then.
 
 **Verdict: partly reliable.** The counts are right, but the game check was made on the same three matches, and 59 wrong winners are few. Count it again on the next match.
 
+### Open for a decision before a release: the app sets the most probable change itself
+
+**Decision of the user (2026-12-30):** the app only highlights. It never sets the most probable change itself. Perhaps the user looks at it again before a release.
+The numbers for that decision (part 20; Igor, Edvard, Oksana; 25 games where all changes give the same game winner):
+
+| Games | Changes that are right | Right winners that become wrong | Game winner right, before and after |
+|---|---|---|---|
+| Exactly one possible change: 12 | 10 | 2 | - |
+| More than one: 13 | 7 | 6 | - |
+| All: 25 | 17 | 8 | 19, 23 |
+
+All winners of the game are right after the change in 15 of the 25 games. The three matches also made the game check, so count it again on new matches before the decision.
+
 ## 18. The bounds of a point and the winner (2026-12-30, quick check on saved results; links 1 to 4 written before the count)
 
 **Question (the user).** A shot counts only when its hit is inside the bounds of the point. The end of the last such shot (bounce, net, out) counts also
@@ -900,3 +913,41 @@ chain did not know the name of the new shot and used the old rule without a mess
 8. **Action points:** the rule is not applied, and the chain stays as it is. No follow-up now: the largest gain is about 1 point in 120, mostly only on the court image.
 
 **Verdict: reliable for "do not apply"** (two of the three limits fail). The number of points is small, so the share of 2 in 5 is not exact.
+
+## 20. The single changes of a game that does not fit (2026-12-30, quick check on saved results; links 1 to 3 written before my count, after the count of the manager)
+
+Idea of the user: test for each point if a change of its winner makes the game fit. When all changes give the same game winner, one of these points is probably wrong. When they
+give both game winners, look at the last point first: its winner wins the game.
+
+1. **Hypothesis:** the points of the changes find about as many wrong or missing winners as rule e of part 17 (49 of 59), with fewer marks (111). False: more than 4 finds
+   fewer, or not fewer marks.
+2. **Expected:** 46 finds (42 to 50) with 100 marks (90 to 110). `probable`: 27 finds with 37 marks. The most probable change is right in 14 of 23 games.
+3. **Impact:** it decides which points the list marks, and if the app could set a winner itself.
+4. **What was run:** `ws\s5\advanced\flips\flips.py` on the saved results of Igor, Edvard and Oksana: the 37 games with the reason WINNER, 263 points, 59 wrong or missing winners.
+   The count of the manager (36 games) agrees in each game that is in both counts.
+5. **Result:**
+
+   | Kind of game | Games | Points in the changes | A really wrong point is in them | Game winner |
+   |---|---|---|---|---|
+   | All changes give the same game winner | 25 | 56 | 22 | right in 23 |
+   | The changes give both game winners | 3 | 12 | 3 | last point right today in 2 |
+   | No single change | 9 | - | - | last point right today in 6 |
+
+   | Marks | New: found / marked | Before (rules e and c): found / marked |
+   |---|---|---|
+   | `suspects` | 48 / 115 | 49 / 111 |
+   | `probable` | 34 / 45 | 33 / 45 |
+   | Points that the user looks at until the check has no more marks: found / looked at | 54 / 127 | 56 / 125 |
+
+   **If the app sets the most probable change itself** (25 games with the same game winner; not built, and the user decided against it): 17 winners become right, and 8 right winners
+   become wrong. All winners are right after it in 15 games. The game winner is right in 23, before in 19. With exactly one change: 10 of 12 right; with more: 7 of 13.
+6. **Interpretation:** the hypothesis is false: the finds are the same, but the marks are not fewer. A game of 6 points at 3:3 often has 4 changes, and they include sure winners
+   that rule e does not mark. In 9 games with 23 wrong winners, no single change helps; there the last point adds 4 marks and no find.
+7. **New knowledge:** the score gives the game winner with good sureness (23 of 25), but not the wrong point: between 2 or more changes, the most probable one is right in about
+   half of the games. In the 3 games with both game winners, the most probable change is never the wrong point.
+8. **Action points:** `ReviewGameFit.Game` has `changes`, `gameWinner` and `lastPointFirst`, and the new `suspects` and `probable` (request of the manager for the idea of the user).
+   Their value is the reason that the list can give for each marked point. The app changes no winner. Count all numbers again on the next match that the user reviews.
+
+**Verdict: partly reliable.** The counts are right, but the same three matches made the game check, and 3 games with both game winners are too few for a statement.
+The app code gives the same changes, game winner and marks as the Python count in all 37 games. The state and the sureness did not change; `pointId` changed only in 2 of the 3 games
+with the last point first. The 21 unit tests pass.

@@ -89,11 +89,10 @@ class ReviewGameFitTest {
     }
 
     @Test
-    fun `with no single change the suspects are the points with no winner, the points that are not sure and the last point`() {
-        // 4 points: 2222 has 0.95, so both winners of player 1 are suspects. The last point is sure, but it gives the game winner.
+    fun `with no single change the suspects are the points with no winner and the points that are not sure`() {
+        // 4 points: 2222 has 0.95, so both winners of player 1 are suspects.
         val two = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.7) }.change("g1p3") { it.copy(p1Wins = 0.65) }
-        assertEquals(listOf("g1p3", "g1p1", "g1p4"), check(two).games[0].suspects)
-        assertEquals(listOf("g1p3", "g1p1"), check(two.toMutableList().change("g1p4") { it.copy(decided = true) }).games[0].suspects)
+        assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].probable)
         assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].probable)

@@ -348,7 +348,7 @@ internal class GroupHeaderRow(
     private val titleOf: () -> String,
     private val detection: Boolean = false,
 ) : JPanel(null), HeightForWidth {
-    constructor(group: StatGroup) : this("stats-group-${group.name.lowercase()}", { group.title })
+    constructor(group: StatGroup) : this("stats-group-${group.name.lowercase()}", { group.title }, group == StatGroup.SHOTS)
 
     /** A group of the tab with the Advanced numbers that the classic tab does not have, for example Return. */
     constructor(section: StatSection) : this("stats-section-${section.name.lowercase()}", { section.title }, section.detection)
@@ -364,7 +364,8 @@ internal class GroupHeaderRow(
     }
 
     fun showCount(selected: Int, total: Int) {
-        countText = tr("stats.table.groupCount", "selected" to selected, "total" to total)
+        // A group with no row for the video (the rows from the detection, for now) shows no count.
+        countText = if (total == 0) "" else tr("stats.table.groupCount", "selected" to selected, "total" to total)
         hasSelected = selected > 0
         getAccessibleContext().accessibleName = tr("stats.table.groupCount.accessible", "group" to titleOf(), "count" to countText)
         repaint()
@@ -692,12 +693,16 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
     fun show(row: StatRow, description: String?, inVideo: Boolean, colors: PlayerColors) {
         label.text = row.label
         label.foreground = if (row.available) Palette.FG else Palette.FG_3
-        label.icon = when {
+        val icon = when {
             !row.available -> INFO_ICON
             description != null -> HELP_ICON
             else -> null
         }
-        label.toolTipText = if (row.available) description else listOfNotNull(row.unavailableReason, description).joinToString(" ")
+        // A number from the detection has the small spark of the mockup after its label.
+        label.icon = if (stat.detection) IconPair(icon, SPARK_ICON) else icon
+        val source = tr("stats.detected.source").takeIf { stat.detection }
+        label.toolTipText = (if (row.available) listOfNotNull(description, source) else listOfNotNull(row.unavailableReason, description, source))
+            .joinToString(" ").ifEmpty { null }
         val values = row.values
         val sharedValue = row.shared
         when {
@@ -712,7 +717,7 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
                 setParts(sides = false, bar = false, reason = false, shared = true)
             }
             values != null -> {
-                val lead = leader(row.bar)
+                val lead = leader(row.bar, row.lowerIsBetter)
                 p1.show(values.p1, if (lead == 1) Palette.FG_STRONG else Palette.FG_2, null)
                 p2.show(values.p2, if (lead == 2) Palette.FG_STRONG else Palette.FG_2, null)
                 bar.values = row.bar
@@ -723,9 +728,11 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
                 setParts(sides = true, bar = row.bar != null, reason = coverage != null, shared = false)
             }
         }
-        check.isSelected = inVideo
+        // The video card does not show the numbers from the detection yet, so these rows have no checkbox.
+        check.isVisible = !stat.detection
+        check.isSelected = inVideo && !stat.detection
         check.toolTipText = if (row.available) tr("stats.inVideo.tooltip") else tr("stats.inVideo.noValue.tooltip")
-        selected = inVideo
+        selected = inVideo && !stat.detection
         revalidate()
         repaint()
     }
@@ -816,6 +823,7 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
         private const val SHARED_OVERLAP = 2
         private val INFO_ICON = UiKit.icon(Material2OutlinedAL.INFO, 14, Palette.FG_3)
         private val HELP_ICON = UiKit.icon(Material2OutlinedAL.HELP_OUTLINE, 14, Palette.FG_3)
+        private val SPARK_ICON = SparkIcon(Palette.LIME, 12)
 
         /** The sentence under a row that does not count all points, for example "In 40 points with details". */
         fun coverageText(coverage: StatCoverage): String = when (coverage.kind) {
@@ -823,10 +831,13 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
             CoverageKind.ERRORS_WITH_KIND -> tr("stats.coverage.errorKinds", "count" to coverage.count)
         }
 
-        /** The player that leads the row: 1, 2, or 0 for equal values and for rows without a bar. */
-        fun leader(bar: PerPlayer<Double>?): Int = when {
+        /**
+         * The player that leads the row: 1, 2, or 0 for equal values and for rows without a bar. With [lowerIsBetter],
+         * the smaller value leads.
+         */
+        fun leader(bar: PerPlayer<Double>?, lowerIsBetter: Boolean = false): Int = when {
             bar == null || bar.p1 == bar.p2 -> 0
-            bar.p1 > bar.p2 -> 1
+            (bar.p1 > bar.p2) != lowerIsBetter -> 1
             else -> 2
         }
     }
@@ -956,13 +967,13 @@ internal class StatsTable(
     fun showGroupCounts(inVideo: (MatchStat) -> Boolean) {
         if (advanced) {
             for ((section, header) in sections) {
-                val sectionStats = MatchStat.entries.filter { StatSection.of(it) == section && rows.getValue(it).isVisible }
+                val sectionStats = MatchStat.entries.filter { StatSection.of(it) == section && !it.detection && rows.getValue(it).isVisible }
                 header.showCount(sectionStats.count(inVideo), sectionStats.size)
             }
             return
         }
         for ((group, header) in groups) {
-            val groupStats = MatchStat.entries.filter { it.group == group && rows.getValue(it).isVisible }
+            val groupStats = MatchStat.entries.filter { it.group == group && !it.detection && rows.getValue(it).isVisible }
             header.showCount(groupStats.count(inVideo), groupStats.size)
         }
     }

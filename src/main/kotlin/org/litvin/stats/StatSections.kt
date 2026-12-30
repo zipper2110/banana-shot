@@ -13,12 +13,12 @@ import java.io.File
  * The ratings (experimental) are not in the mockup, so they come last.
  */
 enum class StatSection(
-    /** The group of the classic tab with the same title, or null for a new group. */
+    /** The group of the classic tab with the same title, or null for the Return group. */
     val classic: StatGroup?,
 ) {
     OVERVIEW(StatGroup.OVERVIEW),
     SERVE(StatGroup.SERVE),
-    SHOTS(null),
+    SHOTS(StatGroup.SHOTS),
     ENDINGS(StatGroup.ENDINGS),
     RETURN(null),
     PRESSURE(StatGroup.PRESSURE),
@@ -28,11 +28,7 @@ enum class StatSection(
     ;
 
     val title: String
-        get() = when (this) {
-            SHOTS -> tr("stats.group.shots")
-            RETURN -> tr("stats.group.return")
-            else -> classic!!.title
-        }
+        get() = classic?.title ?: tr("stats.group.return")
 
     /** True for a group with only numbers from the detection. */
     val detection: Boolean get() = this == SHOTS

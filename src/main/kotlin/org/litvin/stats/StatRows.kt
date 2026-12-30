@@ -20,6 +20,8 @@ enum class StatGroup {
     RATINGS,
     OVERVIEW,
     SERVE,
+    /** The numbers of the rally shots from the detection. Only the tab with the Advanced numbers has these rows. */
+    SHOTS,
     /** How the points ended (B-68). Only a project in advanced mode has these rows. */
     ENDINGS,
     PRESSURE,
@@ -32,6 +34,7 @@ enum class StatGroup {
             RATINGS -> tr("stats.group.ratings")
             OVERVIEW -> tr("stats.group.overview")
             SERVE -> tr("stats.group.serve")
+            SHOTS -> tr("stats.group.shots")
             ENDINGS -> tr("stats.group.endings")
             PRESSURE -> tr("stats.group.pressure")
             POINT_LENGTH -> tr("stats.group.pointLength")
@@ -44,6 +47,8 @@ enum class StatGroup {
  * [key] is stored in stats.json. Do not change a key after a release.
  * [advanced] is true for a row from the point details (B-68). Only a project in advanced mode shows these rows.
  * [tableTennisOnly] is true for a row that only a table tennis project shows (TT-20).
+ * [detection] is true for a row from the facts of an Advanced result ([DetectedStats]). Only the tab with the Advanced
+ * numbers shows these rows.
  */
 enum class MatchStat(
     val key: String,
@@ -51,6 +56,7 @@ enum class MatchStat(
     val inVideoByDefault: Boolean = false,
     val advanced: Boolean = false,
     val tableTennisOnly: Boolean = false,
+    val detection: Boolean = false,
 ) {
     /** The performance ratings (B-77). [PerformanceRatings] has the formulas. Attack and Consistency need advanced mode. */
     RATING_OVERALL("rating_overall", StatGroup.RATINGS),
@@ -84,6 +90,16 @@ enum class MatchStat(
     RETURN_GAMES_WON("return_games_won", StatGroup.SERVE),
     /** The serve turns where the server won all points, for example 2–0 (TT-20). See [org.litvin.scoring.RallyStats]. */
     SERVE_TURNS_WON("serve_turns_won", StatGroup.SERVE, tableTennisOnly = true),
+    /** The average speed from the hit to the first bounce (E507), rounded to 5 km/h. */
+    AVERAGE_SERVE_SPEED("average_serve_speed", StatGroup.SERVE, detection = true),
+    /** The share of the serves in by the third of the service box (E507), and the points won after them. */
+    SERVES_WIDE("serves_wide", StatGroup.SERVE, detection = true),
+    SERVES_BODY("serves_body", StatGroup.SERVE, detection = true),
+    SERVES_T("serves_t", StatGroup.SERVE, detection = true),
+    AVERAGE_SHOT_SPEED("average_shot_speed", StatGroup.SHOTS, detection = true),
+    /** The distance of the first bounce from the end line, for the rally shots in. Less is deeper. */
+    AVERAGE_DEPTH("average_depth", StatGroup.SHOTS, detection = true),
+    DEEP_BALLS("deep_balls", StatGroup.SHOTS, detection = true),
     WINNERS("winners", StatGroup.ENDINGS, inVideoByDefault = true, advanced = true),
     FORCED_ERRORS("forced_errors", StatGroup.ENDINGS, advanced = true),
     UNFORCED_ERRORS("unforced_errors", StatGroup.ENDINGS, inVideoByDefault = true, advanced = true),
@@ -150,6 +166,13 @@ enum class MatchStat(
             RETURN_GAMES_WON -> tr("stats.row.returnGamesWon")
             // A game to 11 has turns of 2 serves. StatRows.label gives the turn of the project rules.
             SERVE_TURNS_WON -> tr("stats.row.tt.serveTurnsWon", "count" to MatchRulesV1.rallyServeTurn(GAME_POINTS))
+            AVERAGE_SERVE_SPEED -> tr("stats.row.averageServeSpeed")
+            SERVES_WIDE -> tr("stats.row.servesWide")
+            SERVES_BODY -> tr("stats.row.servesBody")
+            SERVES_T -> tr("stats.row.servesT")
+            AVERAGE_SHOT_SPEED -> tr("stats.row.averageShotSpeed")
+            AVERAGE_DEPTH -> tr("stats.row.averageDepth")
+            DEEP_BALLS -> tr("stats.row.deepBalls", "metres" to DetectedStats.DEEP_METRES.toInt())
             WINNERS -> tr("stats.row.winners")
             FORCED_ERRORS -> tr("stats.row.forcedErrors")
             UNFORCED_ERRORS -> tr("stats.row.unforcedErrors")
@@ -239,6 +262,8 @@ data class StatRow(
     val label: String = stat.label,
     /** The part of the points that the row counts, or null when the row counts all points. */
     val coverage: StatCoverage? = null,
+    /** True when the smaller value is better, for example the depth from the end line. */
+    val lowerIsBetter: Boolean = false,
 ) {
     val available: Boolean get() = unavailableReason == null
 }
@@ -275,19 +300,24 @@ object StatRows {
 
     /**
      * The rows of [stats]. The rows of advanced mode ([MatchStat.advanced]) are only in a result with details.
-     * [sport] gives the name of the deciding points row.
+     * [sport] gives the name of the deciding points row. The rows from the detection ([MatchStat.detection]) are only
+     * in a result with [detected] numbers (the tab with the Advanced numbers).
      */
     fun build(
         stats: MatchStats,
         rules: MatchRulesV1,
         settings: StatsSettingsV1 = StatsSettingsV1(),
         sport: Sport = Sport.TENNIS,
+        detected: DetectedStats? = null,
     ): List<StatRow> {
         val normalized = settings.normalized()
         val ratings by lazy { PerformanceRatings.of(stats, rules, sport) }
-        return shownStats(stats, rules, sport).map { stat ->
-            if (stat.group == StatGroup.RATINGS) ratingRow(stat, ratings, stats.serve != null).copy(label = label(stat, normalized, rules, sport))
-            else row(stat, stats, rules, normalized, sport)
+        return shownStats(stats, rules, sport, detected != null).map { stat ->
+            when {
+                stat.group == StatGroup.RATINGS -> ratingRow(stat, ratings, stats.serve != null).copy(label = label(stat, normalized, rules, sport))
+                stat.detection -> DetectedRows.row(stat, detected!!)
+                else -> row(stat, stats, rules, normalized, sport)
+            }
         }
     }
 
@@ -299,7 +329,7 @@ object StatRows {
      * A table tennis project hides [TABLE_TENNIS_HIDDEN] and shows its own rows ([MatchStat.tableTennisOnly]). The
      * other sports do not show the table tennis rows.
      */
-    fun shownStats(stats: MatchStats, rules: MatchRulesV1, sport: Sport = Sport.TENNIS): List<MatchStat> {
+    fun shownStats(stats: MatchStats, rules: MatchRulesV1, sport: Sport = Sport.TENNIS, detection: Boolean = false): List<MatchStat> {
         val tableTennis = sport == Sport.TABLE_TENNIS
         val hidden = when {
             tableTennis -> TABLE_TENNIS_HIDDEN
@@ -310,7 +340,8 @@ object StatRows {
             }
         }
         return MatchStat.entries.filter {
-            it !in hidden && (stats.details != null || !it.advanced) && (tableTennis || !it.tableTennisOnly)
+            it !in hidden && (stats.details != null || !it.advanced) && (tableTennis || !it.tableTennisOnly) &&
+                (!it.detection || (detection && !tableTennis))
         }
     }
 
@@ -483,6 +514,9 @@ object StatRows {
                 else detailRow(stat, details, stats.scoredPoints, serve != null)
             MatchStat.RATING_OVERALL, MatchStat.RATING_SERVE, MatchStat.RATING_RETURN, MatchStat.RATING_ATTACK,
             MatchStat.RATING_CONSISTENCY, MatchStat.RATING_PRESSURE -> error("build() makes the rating rows: $stat")
+            MatchStat.AVERAGE_SERVE_SPEED, MatchStat.SERVES_WIDE, MatchStat.SERVES_BODY, MatchStat.SERVES_T,
+            MatchStat.AVERAGE_SHOT_SPEED, MatchStat.AVERAGE_DEPTH, MatchStat.DEEP_BALLS ->
+                error("build() makes the rows from the detection: $stat")
             MatchStat.SHORT_POINTS_WON ->
                 lengthShares(time.scoredDurations.filter { it.durationMs <= settings.shortPointMaxSeconds * 1000L })
             MatchStat.LONG_POINTS_WON ->

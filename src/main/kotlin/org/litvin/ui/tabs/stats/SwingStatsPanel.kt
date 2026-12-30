@@ -12,6 +12,9 @@ import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Sport
 import org.litvin.stats.AdvancedStats
 import org.litvin.stats.CardStyle
+import org.litvin.stats.DetectedRules
+import org.litvin.stats.DetectedStats
+import org.litvin.stats.DetectionFacts
 import org.litvin.stats.MatchStat
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
@@ -89,6 +92,9 @@ class SwingStatsPanel(
     /** True when the tab shows the Advanced numbers ([AdvancedStats.applies]). */
     private var advanced = false
 
+    /** The facts of the Advanced result, or null without a facts file. The sums follow the points of the user. */
+    private var facts: DetectionFacts? = null
+
     private val cards = CardLayout()
     private val body = JPanel(cards)
     private val header = StatsTableHeader()
@@ -148,6 +154,12 @@ class SwingStatsPanel(
         } catch (failure: Exception) {
             logger.warn(failure) { "Cannot read the detection result of $dir" }
             false
+        }
+        facts = if (!advanced) null else try {
+            DetectionFacts.forProject(File(dir))
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot read the detection facts of $dir" }
+            null
         }
         if (!loaded.hasScoredPoints) {
             return showEmpty(
@@ -362,7 +374,8 @@ class SwingStatsPanel(
         val normalized = settings.normalized()
         table.shortLimit.show(normalized.shortPointMaxSeconds)
         table.longLimit.show(normalized.longPointMinSeconds)
-        val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport)
+        val detected = facts?.let { DetectedStats.of(it, report.points, report.score.outcomes, report.score.details, scopeRange(report)) }
+        val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport, detected)
         table.showStats(rows.map { it.stat })
         jumpRow.show(table.shownSections())
         for (row in rows) {
@@ -374,6 +387,10 @@ class SwingStatsPanel(
         tableScroll.columnHeader?.view?.revalidate()
         if (advanced) SwingUtilities.invokeLater { markSectionInView() }
     }
+
+    /** The clips of the scope: the match without the points after its end, or one set. */
+    private fun scopeRange(report: StatsReport): IntRange =
+        if (scope == 0) 0..(report.points.size - report.pointsAfterMatchEnd - 1) else report.setRanges[scope - 1]
 
     private fun playerColors(): PerPlayer<Color> {
         val score = report?.score ?: return PerPlayer(Palette.FG, Palette.FG)
@@ -404,6 +421,12 @@ class SwingStatsPanel(
         MatchStat.RATING_ATTACK -> tr("stats.description.ratingAttack")
         MatchStat.RATING_CONSISTENCY -> tr("stats.description.ratingConsistency")
         MatchStat.RATING_PRESSURE -> tr("stats.description.ratingPressure")
+        MatchStat.AVERAGE_SERVE_SPEED -> tr("stats.description.serveSpeed", "min" to DetectedRules.MIN_VALUES)
+        MatchStat.AVERAGE_SHOT_SPEED -> tr("stats.description.shotSpeed", "min" to DetectedRules.MIN_VALUES)
+        MatchStat.SERVES_WIDE, MatchStat.SERVES_BODY, MatchStat.SERVES_T ->
+            tr("stats.description.serveDirection", "points" to DetectedRules.MIN_POINTS_FOR_WIN)
+        MatchStat.AVERAGE_DEPTH -> tr("stats.description.depth")
+        MatchStat.DEEP_BALLS -> tr("stats.description.deepBalls", "metres" to DetectedStats.DEEP_METRES.toInt())
         else -> null
     }
 

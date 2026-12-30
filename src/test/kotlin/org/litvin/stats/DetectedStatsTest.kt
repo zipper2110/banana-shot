@@ -1,0 +1,160 @@
+package org.litvin.stats
+
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
+import org.litvin.scoring.Ending
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.PointDetailV1
+import org.litvin.scoring.Ratio
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class DetectedStatsTest {
+    /** Clip i is from i x 10 s to i x 10 s + 8 s; player 1 is at the near end. */
+    private fun clip(i: Int, nearPlayer: Int? = 1) =
+        PointV1(id = "c$i", startMs = i * 10_000, endMs = i * 10_000 + 8_000, auto = AutoMarkV1(nearPlayer = nearPlayer))
+
+    private fun serve(t: Double, near: Boolean, kmh: Double? = 150.0, dir: String? = "T", fault: Boolean = false, good: Boolean = true) =
+        FactShot(t = t, end = if (near) "near" else "far", kind = "serve", fault = fault, speed = FactSpeed(kmh, good), serve = FactServe("deuce", dir))
+
+    private fun shot(t: Double, near: Boolean, kmh: Double? = 100.0, depth: Double? = null) =
+        FactShot(t = t, end = if (near) "near" else "far", kind = "shot", speed = FactSpeed(kmh, kmh != null), depth = depth)
+
+    @Test
+    fun `the hitter comes from the near player of the clip and only shots inside a clip count`() {
+        val clips = listOf(clip(1, nearPlayer = 1), clip(2, nearPlayer = 2))
+        val facts = DetectionFacts(
+            shots = listOf(
+                serve(10.5, near = true, kmh = 160.0),      // clip 1: player 1 at the near end
+                serve(20.5, near = true, kmh = 120.0),      // clip 2: player 2 at the near end
+                serve(30.5, near = true, kmh = 200.0),      // no clip (the user deleted it): not counted
+                serve(19.0, near = false, kmh = 90.0),      // between the clips: not counted
+            ),
+        )
+        val stats = DetectedStats.of(facts, clips, mapOf("c1" to Outcome.P1, "c2" to Outcome.P2), emptyMap(), clips.indices)
+        assertEquals(PerPlayer(Average(160.0, 1), Average(120.0, 1)), stats.serveSpeed)
+    }
+
+    @Test
+    fun `a clip without a winner or without a near player gives no values`() {
+        val clips = listOf(clip(1), clip(2, nearPlayer = null))
+        val facts = DetectionFacts(shots = listOf(serve(10.5, near = true), serve(20.5, near = true)))
+        val stats = DetectedStats.of(facts, clips, mapOf("c2" to Outcome.P1), emptyMap(), clips.indices)
+        assertEquals(PerPlayer(Average(), Average()), stats.serveSpeed)
+    }
+
+    @Test
+    fun `a serve fault clip counts for the speed but not for the direction`() {
+        val clips = listOf(clip(1), clip(2))
+        val facts = DetectionFacts(shots = listOf(serve(10.5, near = true, kmh = 170.0, dir = null, fault = true), serve(20.5, near = true, kmh = 150.0)))
+        val details = mapOf("c1" to PointDetailV1(Ending.SERVE_FAULT))
+        val stats = DetectedStats.of(facts, clips, mapOf("c2" to Outcome.P1), details, clips.indices)
+        assertEquals(Average(320.0, 2), stats.serveSpeed.p1)
+        assertEquals(ZoneServes(serves = 1, won = 1), stats.serveDirections.p1.t)
+    }
+
+    @Test
+    fun `the winner of the user decides the points won after a serve direction`() {
+        val clips = listOf(clip(1), clip(2))
+        val facts = DetectionFacts(shots = listOf(serve(10.5, near = true, dir = "wide"), serve(20.5, near = false, dir = "wide")))
+        // Clip 1: player 1 serves and wins. Clip 2: player 2 serves (far end) and loses.
+        val stats = DetectedStats.of(facts, clips, mapOf("c1" to Outcome.P1, "c2" to Outcome.P1), emptyMap(), clips.indices)
+        assertEquals(ZoneServes(1, 1), stats.serveDirections.p1.wide)
+        assertEquals(ZoneServes(1, 0), stats.serveDirections.p2.wide)
+        // The user changes the winner of clip 2: the sums follow at once.
+        val changed = DetectedStats.of(facts, clips, mapOf("c1" to Outcome.P1, "c2" to Outcome.P2), emptyMap(), clips.indices)
+        assertEquals(ZoneServes(1, 1), changed.serveDirections.p2.wide)
+    }
+
+    @Test
+    fun `a bad speed does not count and the depth gives the deep balls`() {
+        val clips = listOf(clip(1))
+        val facts = DetectionFacts(
+            shots = listOf(
+                shot(10.5, near = true, kmh = 100.0, depth = 2.0),
+                shot(11.5, near = false, kmh = null, depth = 5.0),
+                FactShot(t = 12.5, end = "near", kind = "shot", speed = FactSpeed(300.0, good = false), depth = 3.0),
+            ),
+        )
+        val stats = DetectedStats.of(facts, clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices)
+        assertEquals(PerPlayer(Average(100.0, 1), Average()), stats.shotSpeed)
+        assertEquals(PerPlayer(Average(5.0, 2), Average(5.0, 1)), stats.depth)
+        assertEquals(PerPlayer(Ratio(2, 2), Ratio(0, 1)), stats.deep)
+    }
+
+    @Test
+    fun `the range of a set takes only its clips`() {
+        val clips = listOf(clip(1), clip(2))
+        val facts = DetectionFacts(shots = listOf(serve(10.5, near = true, kmh = 150.0), serve(20.5, near = true, kmh = 130.0)))
+        val stats = DetectedStats.of(facts, clips, mapOf("c1" to Outcome.P1, "c2" to Outcome.P1), emptyMap(), 1..1)
+        assertEquals(Average(130.0, 1), stats.serveSpeed.p1)
+    }
+
+    @Test
+    fun `a speed shows from 10 values rounded to 5 km per hour, else a dash with the count`() {
+        val ten = (1..10).fold(Average()) { a, _ -> a + 147.4 }
+        val nine = (1..9).fold(Average()) { a, _ -> a + 120.0 }
+        val row = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(ten, nine)))
+        val values = assertNotNull(row.values)
+        assertTrue(values.p1.text.startsWith("145"), values.p1.text)
+        assertEquals("—", values.p2.text)
+        assertNull(row.bar)                                         // no bar with one side too few
+        val none = DetectedRows.row(MatchStat.AVERAGE_SERVE_SPEED, DetectedStats(serveSpeed = PerPlayer(nine, nine)))
+        assertNotNull(none.unavailableReason)
+        assertEquals(150, DetectedRules.roundSpeed(147.5))
+        assertEquals(145, DetectedRules.roundSpeed(147.4))
+    }
+
+    @Test
+    fun `the points won after a serve direction show only from 20 serves`() {
+        val few = ServeDirections(wide = ZoneServes(12, 6), t = ZoneServes(8, 4))
+        val many = ServeDirections(wide = ZoneServes(20, 15), t = ZoneServes(10, 5))
+        val row = DetectedRows.row(MatchStat.SERVES_WIDE, DetectedStats(serveDirections = PerPlayer(few, many)))
+        val values = assertNotNull(row.values)
+        assertTrue(values.p1.text.startsWith("60"), values.p1.text)  // 12 of 20
+        assertTrue("75" !in values.p1.detail.orEmpty() && "50" !in values.p1.detail.orEmpty(), values.p1.detail)
+        assertTrue("75" in values.p2.detail.orEmpty(), values.p2.detail)  // won 15 of 20
+    }
+
+    @Test
+    fun `the smaller depth leads`() {
+        val near = (1..10).fold(Average()) { a, _ -> a + 3.0 }
+        val far = (1..10).fold(Average()) { a, _ -> a + 5.0 }
+        val row = DetectedRows.row(MatchStat.AVERAGE_DEPTH, DetectedStats(depth = PerPlayer(near, far)))
+        assertTrue(row.lowerIsBetter)
+        assertEquals(PerPlayer(3.0, 5.0), row.bar)
+    }
+
+    @Test
+    fun `the facts file reads the format of stats_facts py and finds the file of the newest import`() {
+        val dir = Files.createTempDirectory("facts").toFile()
+        try {
+            val folder = java.io.File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(java.io.File(folder, "result-20261230-035413.json"), org.litvin.autodetect.DetectResult())
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                java.io.File(folder, "import-20261230-115928.json"),
+                org.litvin.autodetect.ImportRecord("1", "result-20261230-035413.json", org.litvin.autodetect.DetectSettings(), emptyList()),
+            )
+            assertNull(DetectionFacts.forProject(dir))
+            java.io.File(folder, "facts-20261230-035413.json").writeText(
+                """{"format":"stats-facts","version":1,"court":{"frame":"x"},"shots":[{"t":733.602,"end":"near","kind":"serve","fault":true,
+                |"bounce":0,"speed":{"kmh":151.2,"src":"serveHit","good":true},"result":"long","depth":null,"serve":{"side":"deuce","dir":null},
+                |"pos":{"near":[0.6,-12.2],"far":null},"why":{"dir":"notIn"}}],"bounces":[{"t":735.7,"x":-0.5,"y":-5.8,"in":true,"shot":0}],
+                |"positions":{"near":[[716.9,2.4,-7.9]],"far":[]},"missing":{"dir:notIn":1}}""".trimMargin(),
+            )
+            val facts = assertNotNull(DetectionFacts.forProject(dir))
+            val shot = facts.shots.single()
+            assertTrue(shot.isServe && shot.near && shot.fault)
+            assertEquals(151.2, shot.speed?.kmh)
+            assertTrue(facts.bounces.single().inCourt)
+            assertEquals(listOf(716.9, 2.4, -7.9), facts.positions.getValue("near").single())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}

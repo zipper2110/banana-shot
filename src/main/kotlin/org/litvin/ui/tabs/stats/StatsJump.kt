@@ -184,3 +184,18 @@ internal class SparkIcon(private val color: java.awt.Color, private val size: In
         const val SIZE = 11
     }
 }
+
+/** Two icons side by side with [gap] px between them, centered on the height. [first] can be null. */
+internal class IconPair(private val first: javax.swing.Icon?, private val second: javax.swing.Icon, private val gap: Int = 4) : javax.swing.Icon {
+    override fun getIconWidth() = (first?.iconWidth?.plus(gap) ?: 0) + second.iconWidth
+    override fun getIconHeight() = maxOf(first?.iconHeight ?: 0, second.iconHeight)
+
+    override fun paintIcon(c: java.awt.Component?, g: Graphics, x: Int, y: Int) {
+        var left = x
+        first?.let {
+            it.paintIcon(c, g, left, y + (iconHeight - it.iconHeight) / 2)
+            left += it.iconWidth + gap
+        }
+        second.paintIcon(c, g, left, y + (iconHeight - second.iconHeight) / 2)
+    }
+}

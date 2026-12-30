@@ -74,8 +74,10 @@ internal object ReviewGameFit {
      *   the game too early, or null when they do not end it. The server serves until the last point that counts.
      * - [Reason.MISSING]: [afterId] and [beforeId] are the points beside the break. A null [afterId] is the start of the list.
      *
-     * [suspects]: the points of [State.CHECK] that the list highlights, the most probable one first; empty for the other
-     * states. [Reason.WINNER]: [pointId], then the other points with no winner or with a sureness under [SUSPECT].
+     * [suspects]: all points of [State.CHECK] that the list highlights at the same time (the user, 2026-12-30), the most
+     * probable one first; empty for the other states. [Reason.WINNER]: [pointId], then the other points with no winner or
+     * with a sureness that is not sure ([AdvancedReview.checkWinner]). On three matches (37 games), these were 111 of 263
+     * points, with 49 of the 59 wrong or missing winners (part 17 of the note).
      * [Reason.MISSING]: the points beside the break; [afterId] is in the game before when the break is at the start of the game.
      */
     data class Game(
@@ -104,12 +106,6 @@ internal object ReviewGameFit {
 
     /** The probability of a winner that the user decided, and the limit for all others: no winner is impossible. */
     private const val SURE = 0.999
-
-    /**
-     * Under it, the other winner is more probable with the score of the game. On three matches (37 games to check), the
-     * suspects were 45 points with 33 of the 59 wrong or missing winners, 1.2 points for each game (part 17 of the note).
-     */
-    private const val SUSPECT = 0.5
 
     /** Two values of the sureness with a smaller distance are equal. */
     private const val TIE = 1e-9
@@ -242,13 +238,18 @@ internal object ReviewGameFit {
             suspects = suspects(points, point, sureness))
     }
 
-    /** [first], then the points with no winner and the points with a sureness under [SUSPECT], the lowest sureness first. */
+    /**
+     * [first], then the points with no winner and the points that are not sure: the lowest sureness first, then in list
+     * order. A winner with no known sureness is no suspect: else a result with no probabilities marks each row.
+     */
     private fun suspects(points: List<Point>, first: Point, sureness: Map<String, Double>): List<String> {
-        val others = points.filter { it.id != first.id }.map { it.id to sure(it, sureness) }.filter { it.second < SUSPECT }
-        return listOf(first.id) + others.sortedBy { it.second }.map { it.first }
+        val others = points.filter { point ->
+            point.id != first.id && (point.winner == null || sureness[point.id]?.let(AdvancedReview::checkWinner) == true)
+        }
+        return listOf(first.id) + others.sortedBy { Math.round(sure(it, sureness) / TIE) }.map { it.id }
     }
 
-    /** The sureness of [point] for the search: 0 with no winner, 0.5 when it is not known. */
+    /** The sureness of [point] for the order: 0 with no winner, 0.5 when it is not known. */
     private fun sure(point: Point, sureness: Map<String, Double>): Double =
         if (point.winner == null) 0.0 else sureness[point.id] ?: 0.5
 

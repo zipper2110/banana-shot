@@ -79,14 +79,14 @@ class ReviewGameFitTest {
         assertEquals(Reason.WINNER, game.reason)
         assertEquals("g1p6", game.pointId)
         assertNull(game.newWinner)
-        // No point is under 0.5, so only the point to look at first is a suspect.
-        assertEquals(listOf("g1p6"), game.suspects)
+        // The other three winners of player 1 are not sure too (0.77). Points 2 and 4 are sure (0.98 and 0.86).
+        assertEquals(listOf("g1p6", "g1p1", "g1p3", "g1p5"), game.suspects)
     }
 
     @Test
-    fun `the suspects are the first point, the points with no winner and the points under one half`() {
-        // 4 points: only 2222 is probable, so both winners of player 1 are suspects.
-        val two = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.83) }.change("g1p3") { it.copy(p1Wins = 0.8) }
+    fun `the suspects are the first point, the points with no winner and all points that are not sure`() {
+        // 4 points: 2222 has 0.95, so both winners of player 1 are suspects.
+        val two = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.7) }.change("g1p3") { it.copy(p1Wins = 0.65) }
         assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].suspects)
         assertEquals(listOf("g1p4"), check(match("1112", "1")).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].suspects)
@@ -100,6 +100,8 @@ class ReviewGameFitTest {
         assertTrue("g1p4" !in check(user).games[0].suspects)
         val added = match("1111", "1").change("g1p2") { it.copy(winner = null, decided = true, p1Wins = null) }
         assertTrue("g1p2" in check(added).games[0].suspects)
+        // With no probabilities, only the point to look at first is a suspect.
+        assertEquals(listOf("g1p4"), check(match("1112", "1").map { it.copy(p1Wins = null) }).games[0].suspects)
     }
 
     @Test

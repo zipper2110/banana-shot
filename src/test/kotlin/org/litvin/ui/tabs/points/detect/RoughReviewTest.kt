@@ -2106,7 +2106,10 @@ class RoughReviewTest {
                 // Point 8 is the suspicious point of game 2; the tooltip says why in one sentence
                 val suspects = window.suspectRows
                 assertEquals(listOf("g7"), suspects.map { it.first })
-                assertEquals("Probably the wrong winner. The score does not end this game at point 8, the last point that Bea serves.", suspects.single().second)
+                assertEquals("Probably the wrong winner. The game fits if Bea won this point. " +
+                    "The score does not end this game at point 8, the last point that Bea serves.", suspects.single().second)
+                // The only change gives the game to Bea: the header says it
+                assertTrue(window.gameHeadTexts[1].startsWith("Game 2 · Bea won it · Bea serves · 4 points · 1 winner to check"), window.gameHeadTexts[1])
                 // The named point is a most probable fault: the warning sign too
                 assertEquals(listOf("g7"), window.probableRowIds)
                 assertTrue(window.gameWarningIds.isEmpty(), "no server warning for the same reason")

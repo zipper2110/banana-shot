@@ -209,6 +209,10 @@ internal object ReviewGameGroups {
      * score after the last point of the game, or null; its games show when it has the winner of the game.
      */
     fun title(group: Group, name: (Int) -> String, mark: ReviewGameMarks.Mark? = null): String {
+        // The user (2026-12-30): a game to check with a known winner says it: "Game 4 · Dima won it"
+        group.game.gameWinner?.takeIf { group.game.state == ReviewGameFit.State.CHECK }?.let {
+            return tr("review.games.titleWon", "number" to group.number, "name" to name(it))
+        }
         val winner = group.game.winner?.takeIf { group.fits } ?: return tr("review.games.title", "number" to group.number)
         val score = mark?.takeIf { it.winner == winner }?.let { "${it.won}–${it.lost}" }
         return if (score != null) {
@@ -224,10 +228,13 @@ internal object ReviewGameGroups {
         return group.game.server?.let { tr("review.games.serves", "name" to name(it), "points" to points) } ?: points
     }
 
-    /** The state at the right of the header: "Score fits" (or "Score fits now"), "Check", or "Not checked". */
+    /**
+     * The state at the right of the header: "Score fits" (or "Score fits now"), "Check" ("1 winner to check" with a known
+     * game winner), or "Not checked".
+     */
     fun stateText(group: Group, fitsNow: Boolean): String = when (group.game.state) {
         ReviewGameFit.State.FITS -> tr(if (fitsNow) "review.games.fitsNow" else "review.games.fits")
-        ReviewGameFit.State.CHECK -> tr("review.games.check")
+        ReviewGameFit.State.CHECK -> tr(if (group.game.gameWinner != null) "review.games.oneToCheck" else "review.games.check")
         ReviewGameFit.State.NOT_CHECKED -> tr("review.games.notChecked")
     }
 

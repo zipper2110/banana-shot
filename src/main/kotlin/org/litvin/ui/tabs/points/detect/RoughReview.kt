@@ -4138,8 +4138,19 @@ internal class RoughReview(
                             gameSureness[id]?.let { it < PROBABLE_FAULT_BELOW } == true
                         }
                     }.toSet()
+                    val changes = game.changes.associate { it.pointId to it.newWinner }
                     game.suspects.ifEmpty { listOfNotNull(game.pointId) + noWinner }.forEach { id ->
-                        val tip = tr(if (id in probable) "review.games.probableTip" else "review.games.notSureTip", "reason" to reason)
+                        val change = changes[id]
+                        val tip = when {
+                            // The manager (2026-12-30): the changes lead to both players, so the last point decides the game
+                            game.lastPointFirst && id == game.pointId -> tr("review.games.lastFirst") + " " + reason
+                            // A point of a single change that makes the game fit: its sureness can be high
+                            change != null -> {
+                                val fits = tr("review.games.fitsIf", "name" to host.players.name(change))
+                                if (id in probable) tr("review.games.probableTip", "reason" to "$fits $reason") else "$fits $reason"
+                            }
+                            else -> tr(if (id in probable) "review.games.probableTip" else "review.games.notSureTip", "reason" to reason)
+                        }
                         if (index[id]?.let { points[it].auto?.checked } != true) result.putIfAbsent(id, Suspect(tip, id in probable))
                     }
                     return@forEach
@@ -4166,13 +4177,17 @@ internal class RoughReview(
     private data class Suspect(val tip: String, val probable: Boolean)
 
     /**
-     * The user (2026-12-30): "The game fits if Oksana won this point." for the point that ReviewGameFit names in a game
-     * that does not fit, when one new winner makes the game fit. The user then presses Q or E as for each point.
+     * The user (2026-12-30): "The game fits if Oksana won this point." for each point of [ReviewGameFit.Game.changes] in a
+     * game that does not fit, and "The winner of the last point wins the game. Check this point first." for the last point
+     * when the changes lead to both players. The user then presses Q or E as for each point.
      */
     private fun fitsIfText(pointId: String): String? {
         val game = gameLayout?.groupOf(pointId)?.game?.takeIf { it.state == ReviewGameFit.State.CHECK && it.reason == ReviewGameFit.Reason.WINNER }
-        val winner = game?.takeIf { it.pointId == pointId }?.newWinner ?: return null
+            ?: return null
         if (points.firstOrNull { it.id == pointId }?.auto?.checked == true) return null
+        if (game.lastPointFirst && game.pointId == pointId) return tr("review.games.lastFirst")
+        val winner = game.changes.firstOrNull { it.pointId == pointId }?.newWinner
+            ?: game.takeIf { it.pointId == pointId }?.newWinner ?: return null
         return tr("review.games.fitsIf", "name" to host.players.name(winner))
     }
 

@@ -24,13 +24,21 @@ package org.litvin.autodetect
  * 36 min wrong. The lab runner keeps the factor: its weights are the times of
  * another PC.
  *
+ * Gap program (S2, 2026-12-30): the court stage has the best3 and drift steps after its windows ([SubStage.variable]). On
+ * the Oksana run the bar stood for 16 min in the drift step. Now their lines move the bar in their own slots. These slots
+ * have no expected time: when the camera does not move, the time left does not wait for them.
+ *
  * A152: with the plan of the run ([DetectState.Running.plan], `detect.py --plan`), each step expects the time of the
  * plan: 0 for a step that is valid in the cache, the time of its last run on this computer for a step that runs again.
  * The weights stay for a run with no plan and for a step with no time in the plan.
  */
 data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, val totalPart: Double, val leftSeconds: Long?) {
-    /** A sub-stage of the script: it runs in [parent], and it takes about [share] of the time of [parent]. */
-    data class SubStage(val parent: DetectStage, val share: Double)
+    /**
+     * A sub-stage of the script: it runs in [parent], and it takes about [share] of the time of [parent]. [variable]: the
+     * main step of [parent] does it, and its work comes from the video, not from the speed of the computer (best3, drift:
+     * 0 to 16 min). It has [share] of the bar of [parent], but no expected time ([timePart]); its own lines give its time.
+     */
+    data class SubStage(val parent: DetectStage, val share: Double, val variable: Boolean = false)
 
     companion object {
         /**
@@ -60,13 +68,19 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          * before it ([slotStart], [subShare]).
          */
         val SUB_STAGES = linkedMapOf(
+            // Gap program (S2, 2026-12-30): the best3 and drift steps of the court stage after its windows. They print
+            // "@progress best3|drift <part>" each 30 s (S3, 03cb2d71), with no start line. On the Oksana run of
+            // 2026-12-29 (the camera moved): windows 1012 s, best3 51 s, drift 951 s, court2 757 s. A fixed camera has no
+            // or almost no drift lines: court2 then starts after the drift slot (the bar goes forward, never back).
+            "best3" to SubStage(DetectStage.COURT, 0.02, variable = true),
+            "drift" to SubStage(DetectStage.COURT, 0.15, variable = true),
             "court2" to SubStage(DetectStage.COURT, 0.12),
             // The iPhone runs: net masks 343 to 704 s, net band 17 to 26 s for 4362 s of video (ball weight 1.245)
             "netmask" to SubStage(DetectStage.BALL, 0.065),
             "netband" to SubStage(DetectStage.BALL, 0.004),
         )
 
-        /** The part of the bar of [stage] for its own progress lines with no plan: the rest is for its sub-stages (court: 0.88). */
+        /** The part of the bar of [stage] for its own progress lines with no plan: the rest is for its sub-stages (court: 0.71). */
         fun ownShare(stage: DetectStage): Double = 1 - SUB_STAGES.values.filter { it.parent == stage }.sumOf { it.share }
 
         /** The seconds of the stage [name] of the script in the plan of [state], or null (no plan, or no time). */
@@ -79,17 +93,39 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          */
         fun subShare(state: DetectState.Running, name: String): Double {
             val sub = SUB_STAGES[name] ?: return 0.0
+            // A variable sub-stage has its fixed share when the main step runs, else none
+            if (sub.variable) return if (mainRuns(state, sub.parent)) sub.share else 0.0
             val step = state.plan?.stepSeconds(sub.parent)?.takeIf { it > 0 }
             val own = planSeconds(state, name)
             if (step != null && own != null) return (own / step).coerceIn(0.0, 1.0)
             if (!mainSkipped(state, sub.parent)) return sub.share
             // No plan, and the main stage skipped: its sub-stages share the bar (the skipped ones count 0)
-            val running = SUB_STAGES.filter { it.value.parent == sub.parent && it.key !in state.skipped }.values.sumOf { it.share }
+            val running = SUB_STAGES.filter { it.value.parent == sub.parent && !it.value.variable && it.key !in state.skipped }.values.sumOf { it.share }
             return if (name in state.skipped || running <= 0) 0.0 else sub.share / running
         }
 
         /** A152 fix: the main stage of [stage] printed "skip" in this run, and the run has no plan time for the stage. */
         private fun mainSkipped(state: DetectState.Running, stage: DetectStage) = stage.code in state.skipped
+
+        /** The main step of [stage] runs: it did not print "skip", and the plan (if any) does not keep it from the cache. */
+        private fun mainRuns(state: DetectState.Running, stage: DetectStage): Boolean =
+            !mainSkipped(state, stage) &&
+                (state.plan?.stages?.firstOrNull { it.stage == stage.code }?.let { it.state == PlanState.RERUN || it.state == PlanState.MISSING } ?: true)
+
+        /**
+         * The part of the expected time of [stage] at the part [p] of its bar. The slots of the variable sub-stages
+         * ([SubStage.variable]) have no expected time; the other parts of the bar share the time in proportion. With no
+         * variable slot the result is [p]. The measured speed of the own lines and the time left use it: thus a drift slot
+         * that gets no lines (a fixed camera) does not make the time left longer.
+         */
+        fun timePart(state: DetectState.Running, stage: DetectStage, p: Double): Double {
+            val slots = SUB_STAGES.filter { it.value.parent == stage && it.value.variable }.keys
+                .map { slotStart(state, it) to subShare(state, it) }.filter { it.second > 0 }
+            val total = slots.sumOf { it.second }
+            if (slots.isEmpty() || total >= 1) return p
+            val passed = slots.sumOf { (start, share) -> (p - start).coerceIn(0.0, share) }
+            return ((p - passed) / (1 - total)).coerceIn(0.0, 1.0)
+        }
 
         /**
          * A152 fix: with no plan, the size of [stage] in video seconds: its weight; a stage that printed "skip" counts 0,
@@ -97,7 +133,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          */
         private fun noPlanWeight(state: DetectState.Running, stage: DetectStage): Double {
             if (!mainSkipped(state, stage)) return weight(state, stage)
-            return weight(state, stage) * SUB_STAGES.filter { it.value.parent == stage && it.key !in state.skipped }.values.sumOf { it.share }
+            return weight(state, stage) * SUB_STAGES.filter { it.value.parent == stage && !it.value.variable && it.key !in state.skipped }.values.sumOf { it.share }
         }
 
         /** A152: the part of the bar of [stage] for its own progress lines (with the plan: its own plan seconds). */
@@ -241,8 +277,12 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             // part too. Without it, the time left (with all later stages) grew until each line, and then it jumped back.
             val doneAhead = doneNow?.takeIf { sub == null && it >= MIN_MEASURED_PART }
                 ?.let { it + ahead(state, it, nowMs, expected?.let { x -> ownTime * x }) }
+            // The same part in the expected time of the stage: the variable slots after the own lines have none (timePart)
+            val timeOf = { p: Double -> timePart(state, current, p) }
+            val doneTime = doneAhead?.let { d -> (state.progressAtStart ?: 0.0).let { from -> timeOf(from + d) - timeOf(from) } }?.takeIf { it > 0 }
+            val variable = sub?.variable == true
             val measured = when {
-                sub == null -> doneAhead?.let { elapsed / (ownTime * it) }
+                sub == null -> doneTime?.let { elapsed / (ownTime * it) }
                 else -> subPart?.takeIf { it >= MIN_MEASURED_PART && subElapsed > 0 }?.let { subElapsed / (subOwn!! * it) }
             }
             val speed = when {
@@ -260,11 +300,22 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 expected != null -> timedPart(elapsed / (own * expected))
                 else -> null
             }?.coerceIn(0.0, 1.0)
-            val left = speed?.let { s ->
-                val stepLeft = if (measured != null && sub == null) {
-                    elapsed / doneAhead!! * (1 - stepPart!!)
-                } else {
-                    ownTime * s * (1 - (stepPart ?: 0.0))
+            val left = speed?.let { measuredSpeed ->
+                // A variable sub-stage: its speed tells nothing of the parts after it; they keep the expected speed
+                val s = if (variable) expected ?: measuredSpeed else measuredSpeed
+                val stepLeft = when {
+                    measured != null && sub == null -> elapsed / doneTime!! * (1 - timeOf(stepPart!!))
+                    variable -> {
+                        // Its own rest at the pace of its lines (0 before it has a pace), less the time since the last
+                        // line (so that it counts down between the lines, each 30 s), then the rest of the stage.
+                        val lineS = state.progressAtMs?.let { (it - state.subStartedAtMs) / 1000.0 } ?: 0.0
+                        val sinceS = state.progressAtMs?.let { ((nowMs - it) / 1000.0).coerceAtLeast(0.0) } ?: 0.0
+                        val ownRest = subPart?.takeIf { it >= MIN_MEASURED_PART && lineS > 0 }
+                            ?.let { (lineS / it * (1 - it) - sinceS).coerceAtLeast(0.0) } ?: 0.0
+                        val slotEnd = slotStart(state, subName!!) + subShare(state, subName)
+                        ownRest + ownTime * s * (1 - timeOf(maxOf(stepPart ?: 0.0, slotEnd)))
+                    }
+                    else -> ownTime * s * (1 - timeOf(stepPart ?: 0.0))
                 }
                 // the runner's own times are seconds of this computer; the other weights need the measured speed
                 val laterSpeed = if (known && state.weights != null) 1.0 else s

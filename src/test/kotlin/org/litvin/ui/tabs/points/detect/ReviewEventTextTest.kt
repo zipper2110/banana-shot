@@ -87,4 +87,18 @@ class ReviewEventTextTest {
         assertEquals(155.0 - 118.85, map.y(11.885), 1e-9)
         assertEquals(155.0 + 118.85, map.y(-11.885), 1e-9)
     }
+
+    @Test
+    fun `the short court of the release review is 1_25 times less tall and keeps its width`() {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        val full = ReviewCourtOverlay.CourtMap.place(area, 20.0)
+        val short = ReviewCourtOverlay.CourtMap.place(area, 20.0, ReviewCourtOverlay.SHORT_HEIGHT)
+        assertEquals(full.scale, short.scale, 1e-9)
+        assertEquals(full.x(-4.0), short.x(-4.0), 1e-9)
+        // The top stays at its place, and each line along the court is 1.25 times nearer to the top.
+        assertEquals(20.0, short.y(ReviewCourtOverlay.HALF_Y), 1e-9)
+        listOf(11.885, 6.4, 0.0, -6.4, -11.885).forEach { m ->
+            assertEquals((full.y(m) - 20.0) / 1.25, short.y(m) - 20.0, 1e-9)
+        }
+    }
 }

@@ -832,6 +832,7 @@ internal class RoughReview(
     private val court = ReviewCourtOverlay().apply {
         secondServeChip = false
         eventInside = true
+        heightScale = ReviewCourtOverlay.SHORT_HEIGHT
     }
 
     /** The point, the rally and the near player of the court image now, or null: no court image. */

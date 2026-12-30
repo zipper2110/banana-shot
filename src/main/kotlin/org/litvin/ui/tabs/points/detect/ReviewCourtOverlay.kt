@@ -55,6 +55,12 @@ internal class ReviewCourtOverlay {
      */
     var eventInside = false
 
+    /**
+     * The height of the drawn court for each m of the court, as a part of its width for each m. 1.0 is a court with its
+     * true shape. The release review uses [SHORT_HEIGHT]. The marks keep their round shape and their place on the lines.
+     */
+    var heightScale = 1.0
+
     /** True when the selected point has detection data: the overlay then draws the court. */
     val active: Boolean get() = rally != null
 
@@ -92,18 +98,19 @@ internal class ReviewCourtOverlay {
         rally ?: return emptyList()
         val unit = area.width / DetectOverlay.REFERENCE_WIDTH
         val shapes = ArrayList<OverlayShape>()
-        val map = CourtMap.place(area, topOf(area))
+        val map = CourtMap.place(area, topOf(area), heightScale)
         val (left, top) = map.x(-HALF_X) to map.y(HALF_Y)
         val boxWidth = 2 * HALF_X * map.scale
+        val courtHeight = 2 * HALF_Y * map.scaleY
         // Step 5: the last event under the court lines, in the same dark box, on lines that fit its width
         val captionSize = CAPTION_SIZE * unit
         val caption = if (!eventInside) emptyList()
         else ReviewEventText.at(shots, timeMs)?.let { wrap(it, boxWidth - 2 * CAPTION_PAD * unit, captionSize) }.orEmpty()
         val captionHeight = if (caption.isEmpty()) 0.0 else caption.size * captionSize * 1.3 + CAPTION_PAD * unit
-        shapes += OverlayShape.Rect(left, top, boxWidth, 2 * HALF_Y * map.scale + captionHeight, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
+        shapes += OverlayShape.Rect(left, top, boxWidth, courtHeight + captionHeight, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
         caption.forEachIndexed { i, line ->
             val x = left + (boxWidth - textWidth(line, captionSize)) / 2
-            shapes += OverlayShape.Text(x, top + 2 * HALF_Y * map.scale + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
+            shapes += OverlayShape.Text(x, top + courtHeight + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
         }
         DetectOverlay.COURT_LINES.forEach { (x1, y1, x2, y2) ->
             shapes += OverlayShape.Line(map.x(x1), map.y(y1), map.x(x2), map.y(y2), Palette.FG_2, 1.0 * unit)
@@ -224,23 +231,27 @@ internal class ReviewCourtOverlay {
         return lines
     }
 
-    /** The map from the court in m to overlay pixels. */
-    internal data class CourtMap(val centerX: Double, val centerY: Double, val scale: Double) {
+    /** The map from the court in m to overlay pixels: [scale] px for each m across, [scaleY] px for each m along. */
+    internal data class CourtMap(val centerX: Double, val centerY: Double, val scale: Double, val scaleY: Double = scale) {
         fun x(m: Double) = centerX + m * scale
-        fun y(m: Double) = centerY - m * scale
+        fun y(m: Double) = centerY - m * scaleY
 
         companion object {
             /** The view of [HALF_X] x [HALF_Y] m that fits in [width] x [height] px, in the center. For tests. */
             fun fit(width: Double, height: Double): CourtMap =
                 CourtMap(width / 2, height / 2, min(width / (2 * HALF_X), height / (2 * HALF_Y)))
 
-            /** The court at the right of [area] with its top at [top], with the size of the Expert court diagram. */
-            fun place(area: Rectangle2D.Double, top: Double): CourtMap {
+            /**
+             * The court at the right of [area] with its top at [top], with the width of the Expert court diagram. Its
+             * height is the true height times [heightScale].
+             */
+            fun place(area: Rectangle2D.Double, top: Double, heightScale: Double = 1.0): CourtMap {
                 val unit = area.width / DetectOverlay.REFERENCE_WIDTH
                 val width = DetectOverlay.DIAGRAM_WIDTH * unit
                 val scale = width / (2 * HALF_X)
+                val scaleY = scale * heightScale
                 val left = area.x + area.width - 16.0 * unit - width
-                return CourtMap(left + HALF_X * scale, top + HALF_Y * scale, scale)
+                return CourtMap(left + HALF_X * scale, top + HALF_Y * scaleY, scale, scaleY)
             }
 
             /** The place of the ball over the court at [t] (s), from the fitted flight of that time. Null: no flight. */
@@ -262,6 +273,9 @@ internal class ReviewCourtOverlay {
         /** The font size and the side space of the event inside the court image (px at 1280 px). */
         const val CAPTION_SIZE = 11.0
         const val CAPTION_PAD = 6.0
+
+        /** The court height in the release review: 1.25 times less than the true shape (the user, 2026-12-30). */
+        const val SHORT_HEIGHT = 1 / 1.25
 
         const val HALF_X = DetectOverlay.DIAGRAM_HALF_X
         const val HALF_Y = DetectOverlay.DIAGRAM_HALF_Y

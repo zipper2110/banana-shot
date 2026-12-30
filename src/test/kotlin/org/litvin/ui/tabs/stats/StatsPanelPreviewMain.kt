@@ -51,6 +51,9 @@ object StatsPanelPreviewMain {
                 panel.setProjectManifest(manifest.path)
                 panel.onActivated()
                 frame.validate()
+                // The layout that the app makes later with SwingUtilities.invokeLater (StatsTableTop): do it now
+                all(panel).filterIsInstance<JScrollPane>().forEach { it.revalidate() }
+                frame.validate()
                 write(panel, File(out, "$width-window.png"))
                 // The other pages of the card preview: "Next page" until it is off
                 val next = all(panel).first { it.name == "stats-preview-next" } as javax.swing.AbstractButton

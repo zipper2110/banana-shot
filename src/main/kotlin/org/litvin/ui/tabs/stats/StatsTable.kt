@@ -306,17 +306,25 @@ internal class StatsTableTop(
 
     override fun getPreferredSize(): Dimension {
         val headerSize = header.preferredSize
-        val w = if (width > 0) width else headerSize.width
+        // Before the first layout, a wide guess: the narrow width of the header put the group names on 2 lines, and
+        // the space of that second line stayed empty above the momentum chart (S7)
+        val w = width.takeIf { it > 0 } ?: parent?.width?.takeIf { it > 0 } ?: WIDE
         return Dimension(headerSize.width, headerSize.height + jumpHeight(w) + scopeHeight(w))
     }
 
     override fun doLayout() {
         val headerHeight = header.preferredSize.height
+        // The height came from another width: lay out the scroll pane again with the height of this width
+        if (headerHeight + jumpHeight(width) + scopeHeight(width) != height) SwingUtilities.invokeLater { revalidate() }
         header.setBounds(0, 0, width, headerHeight)
         val (x, w) = area(width)
         val jump = jumpHeight(width)
         jumpRow?.setBounds(x, headerHeight, w, jump)
         scopeRow.setBounds(x, headerHeight + jump, w, scopeHeight(width))
+    }
+
+    private companion object {
+        const val WIDE = 10_000
     }
 }
 

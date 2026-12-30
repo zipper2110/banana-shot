@@ -15,7 +15,8 @@ import java.awt.geom.RoundRectangle2D
 import javax.swing.JComponent
 
 /**
- * The small pictures of all card pages above the preview (the build spec of S7, "Page pictures"): 4 columns, 16 : 9,
+ * The small pictures of all card pages above the preview (the build spec of S7, "Page pictures"): one line of 4 to
+ * [MAX_COLUMNS] columns (more pages make more lines), 16 : 9,
  * the page number at the bottom left. The shown page has a lime edge. A click shows that page in the preview.
  * Only the tab with the Advanced numbers shows the strip.
  */
@@ -32,22 +33,25 @@ internal class StatsPageStrip(private val preview: StatsCardPreview, onPage: (In
         })
     }
 
-    /** The height of the strip at [width]: one line of 4 pictures for each 4 pages. */
+    /** The columns: as many as the pages, from 4 to [MAX_COLUMNS], so that 5 or 6 pages stay on one line (S7). */
+    private val columns: Int get() = preview.pages.size.coerceIn(COLUMNS, MAX_COLUMNS)
+
+    /** The height of the strip at [width]. */
     fun heightAt(width: Int): Int {
         val count = preview.pages.size
         if (count <= 1) return 0
-        val lines = (count + COLUMNS - 1) / COLUMNS
+        val lines = (count + columns - 1) / columns
         return lines * cellHeight(width) + (lines - 1) * GAP
     }
 
-    private fun cellWidth(width: Int) = ((width - (COLUMNS - 1) * GAP) / COLUMNS).coerceAtLeast(1)
+    private fun cellWidth(width: Int) = ((width - (columns - 1) * GAP) / columns).coerceAtLeast(1)
 
     private fun cellHeight(width: Int) = cellWidth(width) * 9 / 16
 
     private fun cell(index: Int, width: Int): Rectangle {
         val w = cellWidth(width)
         val h = cellHeight(width)
-        return Rectangle((index % COLUMNS) * (w + GAP), (index / COLUMNS) * (h + GAP), w, h)
+        return Rectangle((index % columns) * (w + GAP), (index / columns) * (h + GAP), w, h)
     }
 
     override fun getPreferredSize() = Dimension(width, heightAt(width))
@@ -86,6 +90,7 @@ internal class StatsPageStrip(private val preview: StatsCardPreview, onPage: (In
 
     private companion object {
         const val COLUMNS = 4
+        const val MAX_COLUMNS = 6
         const val GAP = 8
         const val RADIUS = 4.0
     }

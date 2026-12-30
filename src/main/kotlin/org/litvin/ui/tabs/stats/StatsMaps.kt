@@ -300,7 +300,9 @@ internal class CourtMapPanel(
             }
             MapKind.POSITIONS -> paintCourt(g2, area, baselineTop = false, threeMetre = false) { scale, toX, toY ->
                 if (!enough) return@paintCourt
-                g2.color = Palette.withAlpha(color, 51)
+                // A light color makes a white cloud that hides the court lines (S7): less of it
+                val light = (0.299 * color.red + 0.587 * color.green + 0.114 * color.blue) / 255 > LIGHT_LUMA
+                g2.color = Palette.withAlpha(color, if (light) 31 else 51)
                 val r = PLACE_RADIUS * scale
                 for (place in maps?.places?.get(player)?.places.orEmpty()) {
                     g2.fill(Ellipse2D.Double(toX(place.x) - r, toY(place.fromBaseline) - r, 2 * r, 2 * r))
@@ -619,6 +621,7 @@ internal class CourtMapPanel(
         private const val CAPTION_HEIGHT = 16
         private const val LEGEND_LINE = 17
         private const val NOTE_GAP = 4
+        private const val LIGHT_LUMA = 0.7
         private const val SCOPE_GAP = 12
         private val SCOPE_FONT = UiKit.font(12f, UiKit.Weight.BOLD)
         private const val GAP = 8

@@ -103,7 +103,10 @@ internal object StatsCardMaps {
                 }
                 CardMap.POSITIONS -> items += court(x, courtsTop, columnWidth, height, baselineTop = false) { scale, toX, toY ->
                     if (!enough) return@court emptyList()
-                    page.maps.places[player].places.map { circle(toX(it.x), toY(it.fromBaseline), PLACE_RADIUS * scale, color, 0.2) }
+                    // A light color makes a white cloud that hides the court lines (S7): less of it
+                    val luma = (0.299 * (color shr 16 and 0xFF) + 0.587 * (color shr 8 and 0xFF) + 0.114 * (color and 0xFF)) / 255
+                    val alpha = if (luma > 0.7) 0.12 else 0.2
+                    page.maps.places[player].places.map { circle(toX(it.x), toY(it.fromBaseline), PLACE_RADIUS * scale, color, alpha) }
                 }
             }
             // Two caption lines: the main number, then the counts

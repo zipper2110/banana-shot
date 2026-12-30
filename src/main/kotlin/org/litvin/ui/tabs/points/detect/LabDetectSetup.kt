@@ -39,6 +39,8 @@ internal class LabDetectSetup(val runner: DetectRunner?, private val basic: Dete
     override fun panelLab(points: ReviewPoints, dispatcher: PointsDispatcher, scoring: PointsScoring, projectDir: () -> File?) =
         PointsReviewLab(dispatcher, projectDir) { roughOnly }
 
+    override fun clipJudge(): org.litvin.autodetect.ClipJudge? = runner?.let { org.litvin.autodetect.ClipJudge(it.lab) }
+
     /** The release wizard on the runner of the tab. Internal for tests. */
     internal fun roughWizard(host: DetectHost) = release.wizard(host)
 

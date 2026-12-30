@@ -1113,6 +1113,16 @@ internal class PointsScoring(
         timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.places(points.map { point -> point.id }, it) }.orEmpty()
 
     /** Gives the clip with [pointId] the winner [outcome] with no ending kind, as Q, W, and E do (the review window). */
+    /**
+     * Step B: the winner of a new judge of the clip by the detection (the review, after new bounds). Not a change by
+     * the user: no analytics event, and the clip is not judged by the user.
+     */
+    fun setDetectedWinner(pointId: String, outcome: Outcome) {
+        val point = points.firstOrNull { it.id == pointId } ?: return
+        if (point.endMs <= point.startMs || projectDir == null) return
+        change { PointEndings.withWinnerOnly(it, pointId, outcome) }
+    }
+
     fun setWinner(pointId: String, outcome: Outcome) {
         val point = points.firstOrNull { it.id == pointId } ?: return
         if (point.endMs <= point.startMs || projectDir == null) return

@@ -35,6 +35,8 @@ internal object DetectStepAnalytics {
         is RoughReview.UndoStep.EndsDismissed -> AnalyticsEvent.DetectReviewAct.DISMISSED
         // The marks of the games that fit (2026-12-30) send no event: the sent data stays as it was
         is RoughReview.UndoStep.GameAccepted, is RoughReview.UndoStep.Unaccepted -> null
+        // Step B: the move of a bound sends MOVED itself (RoughReview.commitBounds), as before
+        is RoughReview.UndoStep.Moved -> null
     }
 
     /** The share of the detected points that the user looked at, in percent, or null with no detected point. */

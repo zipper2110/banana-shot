@@ -119,6 +119,13 @@ internal interface ReviewPoints {
     fun markChecked(pointIds: Collection<String>)
 
     /**
+     * Step B: the detection judged the clip again after new bounds ([BoundsJudging]): [winner] and the winner percent
+     * [percent] of its mark. This is not a change by the user: the clip stays not reviewed, and the analytics get no
+     * event.
+     */
+    fun setDetectedWinner(pointId: String, winner: Outcome, percent: Int?) {}
+
+    /**
      * Step 5, part 2: "Swap players" of the review of an Advanced result: gives the points of [pointIds] the other
      * winner (not a point with an ending) and the other player at the near end. [nearFallback] gives the near player of
      * a point whose mark does not have it.

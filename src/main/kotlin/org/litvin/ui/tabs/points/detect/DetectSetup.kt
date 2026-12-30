@@ -48,6 +48,9 @@ internal interface DetectSetup {
      * gives the clips of the Points tab; [projectDir] is the open project.
      */
     fun panelLab(points: ReviewPoints, dispatcher: PointsDispatcher, scoring: PointsScoring, projectDir: () -> File?): DetectPanelLab? = null
+
+    /** Step B: the judge of a point with moved bounds ([BoundsJudging]), or null with no lab script. */
+    fun clipJudge(): org.litvin.autodetect.ClipJudge? = null
 }
 
 /** The detection of the first release: [engine] (the in-app runner) and the release wizard ([RoughWizard]). */

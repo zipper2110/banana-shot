@@ -118,6 +118,8 @@ internal class RoughReview(
         { dir, paid -> org.litvin.autodetect.DetectImport.detectionsOfRecords(dir, paid) },
     /** Decision 5 of the advanced plan: the lab switch. Only with it the review shows the Expert texts and the notes. */
     private val labTools: Boolean = false,
+    /** Step B: the judge of a point with moved bounds ([BoundsJudging]); null while its switch is off. */
+    clipJudge: org.litvin.autodetect.ClipJudge? = null,
     private val onClosed: () -> Unit,
 ) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -204,7 +206,8 @@ internal class RoughReview(
     /** B-83: [runDetections] and the points that the user made from sure deep search finds in this window (null: none). */
     private var withDeepDetections: Map<String, org.litvin.autodetect.PointDetection>? = null
 
-    private val detections: Map<String, org.litvin.autodetect.PointDetection> get() = withDeepDetections ?: runDetections
+    /** The detections of the points, with the new outcome of a point with moved bounds (step B, [judging]). */
+    private val detections: Map<String, org.litvin.autodetect.PointDetection> get() = judging.detections(points)
 
     /** The detected rally of the point [id] for the advanced tools, or null ([AdvancedReview.rallyOf]). */
     private fun advancedRally(id: String): org.litvin.autodetect.DetectedRally? = AdvancedReview.rallyOf(detections[id], paid())
@@ -484,6 +487,10 @@ internal class RoughReview(
      * game" and the end of the review do not accept it with its game. S2 adds and removes the ids.
      */
     internal val winnerChanged = LinkedHashSet<String>()
+
+    /** Step B (S2): a new judge of a point after a move of a bound; it adds and removes the ids of [winnerChanged]. */
+    private val judging = BoundsJudging(projectDir, clipJudge, host, { withDeepDetections ?: runDetections }, winnerChanged,
+        { EventQueue.invokeLater(it) }) { if (!closed) reload() }
 
     /** The probability of the winner of each point with the score of its game ([ReviewGameFit.Result.sureness]). */
     private var gameSureness: Map<String, Double> = emptyMap()
@@ -1007,7 +1014,9 @@ internal class RoughReview(
         if (next == courtOf && bounds == pointBounds) return
         courtOf = next
         pointBounds = bounds
-        courtShots = if (next == null || bounds == null) emptyList() else PointBounds.shots(next.second, next.third, host.players, bounds.first, bounds.last)
+        // Step B: the new outcome of these bounds decides which shots count, also in the added part
+        val judged = bounds != null && judging.judged(next?.first, bounds)
+        courtShots = if (next == null || bounds == null) emptyList() else PointBounds.shots(next.second, next.third, host.players, bounds.first, bounds.last, judged)
         court.setPoint(rally, courtShots, emptyList(), bounds?.first ?: 0L, bounds?.last ?: 0L)
         // Step 5, part 4: the shots as marks under the bar, in the hitter color, with the speed
         fun mark(shot: ShotView) = ReviewBoundsBar.ShotMark(
@@ -1016,7 +1025,7 @@ internal class RoughReview(
             ReviewEventText.at(listOf(shot), maxOf(shot.startMs, shot.endMs ?: shot.startMs)).orEmpty(),
         )
         // The manager (2026-12-30): each known hit inside the bounds; a hit that does not count for the winner is dimmed
-        val notCounting = if (next == null || bounds == null) emptyList() else PointBounds.notCounting(next.second, next.third, host.players, bounds.first, bounds.last)
+        val notCounting = if (next == null || bounds == null) emptyList() else PointBounds.notCounting(next.second, next.third, host.players, bounds.first, bounds.last, judged)
         bar.setShotMarks((courtShots.filter { !it.afterPoint }.map(::mark) +
             notCounting.map { mark(it).copy(tip = tr("detect.review.shotNoCountTip"), dim = true) }).sortedBy { it.timeMs })
         drawBoard(player.currentTimeMs(), force = true)
@@ -1816,6 +1825,7 @@ internal class RoughReview(
     private fun reload() {
         val before = selectedPoint()
         points = host.points()
+        judging.sync(points)
         overlaps = PointOverlaps.byIndex(points)
         if (points.none { it.id == selectedId }) {
             selectedId = before?.let { old -> points.minByOrNull { abs(it.startMs - old.startMs) }?.id }
@@ -2156,11 +2166,27 @@ internal class RoughReview(
                 "sure" to tr(if (sure.notSure) "detect.review.detected.notSure" else "detect.review.detected.likely"),
             )
         }
+        // Step B (the manager, 2026-12-30): a new winner after new bounds is never set in silence
+        val from = judging.changedFrom(point.id)
+        if (from != null && winner != null) {
+            detectedLabel.text = tr("detect.review.winnerChanged", "from" to outcomeName(from), "to" to host.players.name(winner))
+        }
+        when (point.id) {
+            in judging.pending -> detectedLabel.text += " · " + tr("detect.review.judging")
+            in judging.failed -> detectedLabel.text += " · " + tr("detect.review.oldBounds")
+        }
         detectedLabel.icon = sure?.takeIf { winner != null }?.let(AdvancedReview::SureIcon)
         detectedLabel.foreground = if (sure?.notSure == true && winner != null) Palette.YELLOW else Palette.FG_2
         detectedLabel.toolTipText = sure?.let {
             tr("detect.review.detected.tip", "bars" to it.bars, "max" to AdvancedReview.MAX_BARS)
         }
+    }
+
+    /** The name of the winner [outcome]: a player, or "no winner". */
+    private fun outcomeName(outcome: Outcome): String = when (outcome) {
+        Outcome.P1 -> host.players.name(1)
+        Outcome.P2 -> host.players.name(2)
+        else -> tr("detect.review.winnerChanged.none")
     }
 
     /** Step 5, part 2: the menu of "Swap players". */
@@ -2656,6 +2682,8 @@ internal class RoughReview(
             say("")
             // The user (2026-12-27): a new start or end does not review the point; only an accept does
             analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.MOVED))
+            // Step B: the point of an Advanced result gets the outcome of its new bounds; Ctrl+Z brings back the old one
+            judging.moved(point, startMs, endMs)?.let { pushUndo(UndoStep.Moved(it)) }
         } else {
             say(tr("detect.review.badBounds"))
         }
@@ -2793,6 +2821,11 @@ internal class RoughReview(
             is UndoStep.GapAdded -> undoGapAdd(step)
             is UndoStep.CandidateDone -> undoCandidate(step)
             is UndoStep.EndsDismissed -> undoDismiss(step)
+            is UndoStep.Moved -> {
+                judging.undo(step.moved)
+                reload()
+                say(tr("detect.review.boundsUndone"))
+            }
         }
     }
 
@@ -2914,6 +2947,9 @@ internal class RoughReview(
 
         /** "Dismiss" of an end warning: the answers of the ends before it (the user, 2026-12-17). */
         data class EndsDismissed(val before: org.litvin.autodetect.EndsRecord) : UndoStep
+
+        /** Step B: a move of a bound of a point of an Advanced result, with its old outcome ([BoundsJudging.Moved]). */
+        data class Moved(val moved: BoundsJudging.Moved) : UndoStep
     }
 
     /** G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap (A92). */
@@ -3793,6 +3829,7 @@ internal class RoughReview(
         runCatching { finishStats() }
         if (openTold) analytics.record(AnalyticsEvent.DetectReviewShown(false))
         closed = true
+        judging.close()
         player.onTimeChanged = null
         player.onStatusChanged = null
         player.setPreviewOverlay(null)

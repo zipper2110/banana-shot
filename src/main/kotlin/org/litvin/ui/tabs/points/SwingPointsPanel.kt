@@ -417,6 +417,12 @@ class SwingPointsPanel internal constructor(
 
         override fun setGameAccepted(pointIds: Collection<String>, accepted: Boolean) = dispatcher.setGameAccepted(pointIds, accepted)
 
+        override fun setDetectedWinner(pointId: String, winner: org.litvin.scoring.Outcome, percent: Int?) {
+            scoring.setPoints(dispatcher.getCompletedPoints())
+            scoring.setDetectedWinner(pointId, winner)
+            dispatcher.setWinnerPercent(pointId, percent)
+        }
+
         override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.swapWinners(pointIds)
@@ -1769,6 +1775,7 @@ class SwingPointsPanel internal constructor(
                 analytics = analytics,
                 hints = hints,
                 labTools = detectLab?.labTools == true,
+                clipJudge = if (org.litvin.ui.tabs.points.detect.BoundsJudging.ON) detect?.clipJudge() else null,
             ).also { review -> detectTab?.showReview(review) }
     }
 

@@ -222,6 +222,16 @@ class PointsDispatcher {
         return changed
     }
 
+    /** Step B: the winner percent of the mark of the automatic clip [id] after a new judge by the detection. */
+    fun setWinnerPercent(id: String, percent: Int?) {
+        val index = points.indexOfFirst { it.id == id }
+        val point = points.getOrNull(index) ?: return
+        val mark = point.auto ?: return
+        if (mark.winnerPercent == percent) return
+        points[index] = point.copy(auto = mark.copy(winnerPercent = percent))
+        onPointsChanged?.invoke()
+    }
+
     /**
      * Gives the automatic clips with [ids] the other player at the near end (the review of a detection, "Swap
      * players"). [fallback] gives the player at the near end for a clip that does not have it in its mark.

@@ -476,6 +476,21 @@ internal class RoughReview(
     /** The keys of the games that started to fit in this window: the header says "Score fits now". */
     private val fitsNow = HashSet<String>()
 
+    // The first reload() runs in the init block: these fields stand before it, so that they have their values there.
+
+    /**
+     * The manager (2026-12-30, step B of S2): the points whose winner changed after new bounds, while their note shows.
+     * Such a point is "not sure", the user must look at it also in a game that fits, and "Accept all points of this
+     * game" and the end of the review do not accept it with its game. S2 adds and removes the ids.
+     */
+    internal val winnerChanged = LinkedHashSet<String>()
+
+    /** The probability of the winner of each point with the score of its game ([ReviewGameFit.Result.sureness]). */
+    private var gameSureness: Map<String, Double> = emptyMap()
+
+    /** The undo step of the action that runs now, until the end of its event, or null ([joinUnaccepted]). */
+    private var freshStep: UndoStep? = null
+
     /** A197 item 33: the first-server question, under the heading: the text, the two players and Skip. */
     private val endsAskText = JLabel().apply {
         name = "review-ends-ask-text"
@@ -2858,9 +2873,6 @@ internal class RoughReview(
         EventQueue.invokeLater { if (freshStep === step) freshStep = null }
     }
 
-    /** The undo step of the action that runs now, until the end of its event, or null ([joinUnaccepted]). */
-    private var freshStep: UndoStep? = null
-
     /**
      * The clips [ids] lost the mark "accepted with its game" after the action of [freshStep]: Ctrl+Z of that action puts
      * the marks back too (the manager, 2026-12-30). A change with no undo step (a winner) keeps no record.
@@ -3928,13 +3940,6 @@ internal class RoughReview(
         return points.filter { it.id == keep || it.id in winnerChanged || layout.groupOf(it.id)?.fits != true }
     }
 
-    /**
-     * The manager (2026-12-30, step B of S2): the points whose winner changed after new bounds, while their note shows.
-     * Such a point is "not sure", the user must look at it also in a game that fits, and "Accept all points of this
-     * game" and the end of the review do not accept it with its game. S2 adds and removes the ids.
-     */
-    internal val winnerChanged = LinkedHashSet<String>()
-
     /** The ids of the point rows that the list shows, in list order. For the tests. */
     internal val shownPointIds: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.point?.id }
@@ -3978,9 +3983,6 @@ internal class RoughReview(
         gameSureness = fit.sureness
         return ReviewGameGroups.layout(points.map { it.id }, fit.games)
     }
-
-    /** The probability of the winner of each point with the score of its game ([ReviewGameFit.Result.sureness]). */
-    private var gameSureness: Map<String, Double> = emptyMap()
 
     /**
      * The "sure" value of the point [pointId] (the user, 2026-12-30): in a list grouped by games, the probability with

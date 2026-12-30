@@ -129,6 +129,44 @@ def cut(path, kk, P, log=None):
     return kk[keep]
 
 
+# A kink that is missing (S2's review of round 1, point 67 at 2705.06: one flight goes over two arcs, fit error 20 px).
+# add_cuts: after cut(), each piece with a fit error over CUT_RMAX gets its best split into two parts (CUT_ADD_MIN finds
+# or more each) as a new kink, when the same cost (with CUT_LAMBDA for the new piece) is lower. Two rounds.
+CUT_ADD_MIN = 8  # each part keeps a flight (8 finds or more); 4 split short segments and lost their flights (build: 97, 109)
+
+
+def _cost(P, seg):
+    n = len(seg)
+    rms = gravity_fit(P, seg)[0] if n >= 4 else 0.0
+    return n * np.log(rms * rms + CUT_S0 * CUT_S0) + (CUT_SHORT * n if n < MIN_PTS else 0.0), rms
+
+
+def add_cuts(path, kk, P, sc, rounds=2, log=None):
+    import ball_3d
+    kk = kk.reshape(-1, 10)
+    for _ in range(rounds):
+        cuts = [-1e9] + [float(k[0]) for k in kk] + [1e9]
+        add = []
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            seg = path[(path[:, 0] > a + 1) & (path[:, 0] < b - 1)]
+            if len(seg) < 2 * CUT_ADD_MIN:
+                continue
+            one, rms = _cost(P, seg)
+            if rms <= CUT_RMAX:
+                continue
+            best = min(((_cost(P, seg[:i])[0] + _cost(P, seg[i:])[0] + CUT_LAMBDA, i)
+                        for i in range(CUT_ADD_MIN, len(seg) - CUT_ADD_MIN + 1)), default=(np.inf, 0))
+            if best[0] < one:
+                add.append(ball_3d.kink_row(seg, best[1], sc))
+                if log is not None:
+                    log.append((float(seg[best[1], 0]), round(float(rms), 1), len(seg)))
+        if not add:
+            break
+        kk = np.concatenate([kk, np.array(add, np.float32)])
+        kk = kk[np.argsort(kk[:, 0])]
+    return kk
+
+
 # ---- Idea 3: the flight score of a piece (BALL_SCORE=1) ----
 # A piece that the rules of today drop (ball_tracks._moving) stays when it passes all three tests:
 #   find evidence: the sum of 2 * peak over its finds is SC_EVID or more (5 finds of peak 0.5, or 4 strong finds);
@@ -214,7 +252,7 @@ _ORIG = {}
 
 def _more_kinks(path, kk, P, sc, *a, **k):
     out = _ORIG["more_kinks"](path, kk, P, sc, *a, **k)
-    return cut(path, out, P) if CUT else out
+    return add_cuts(path, cut(path, out, P), P, sc) if CUT else out
 
 
 def install():

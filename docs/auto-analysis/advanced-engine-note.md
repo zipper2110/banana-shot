@@ -724,6 +724,19 @@ came with the new goal; the numbers of a to e were known then.
 
 **Verdict: partly reliable.** The counts are right, but the game check was made on the same three matches, and 59 wrong winners are few. Count it again on the next match.
 
+### Open for a decision before a release: the app sets the most probable change itself
+
+**Decision of the user (2026-12-30):** the app only highlights. It never sets the most probable change itself. Perhaps the user looks at it again before a release.
+The numbers for that decision (part 20; Igor, Edvard, Oksana; 25 games where all changes give the same game winner):
+
+| Games | Changes that are right | Right winners that become wrong | Game winner right, before and after |
+|---|---|---|---|
+| Exactly one possible change: 12 | 10 | 2 | - |
+| More than one: 13 | 7 | 6 | - |
+| All: 25 | 17 | 8 | 19, 23 |
+
+All winners of the game are right after the change in 15 of the 25 games. The three matches also made the game check, so count it again on new matches before the decision.
+
 ## 18. The bounds of a point and the winner (2026-12-30, quick check on saved results; links 1 to 4 written before the count)
 
 **Question (the user).** A shot counts only when its hit is inside the bounds of the point. The end of the last such shot (bounce, net, out) counts also

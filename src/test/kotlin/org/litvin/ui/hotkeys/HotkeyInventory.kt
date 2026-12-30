@@ -77,8 +77,6 @@ internal object HotkeyInventory {
     private const val NO_HELP_PAGE = "the screen has no Help page"
     private const val LABEL_MODE = "label mode is a lab tool: it needs a label folder of the author"
 
-    /** Branch auto-detect: the old lab windows are lab tools, and the Detect tab replaces them. */
-    private const val LAB_WINDOWS = "the old lab wizard and review windows are lab tools that the Detect tab replaces"
     private const val G4 = "G4: no Help text for the preview window (the manager, 2026-12-24); its buttons show the keys in tooltips"
     private const val G5 = "G5: no Help text for the replay editor (the manager, 2026-12-24); the window shows its keys next to the buttons"
     private const val STARTUP = "the dialog shows only at the start of the app, before the robot suite can arrive"
@@ -242,10 +240,6 @@ internal object HotkeyInventory {
             "Esc closes the intro; Enter clicks Got it; Space on the video plays it"),
         HotkeyRow("dialog-color-picker-keys", HotkeyScreen.DIALOG, listOf("LEFT", "RIGHT", "UP", "DOWN", "ENTER"),
             "the arrows change the hue of the focused hue bar; Enter clicks OK"),
-        // Branch auto-detect only: the old lab wizard window. The Detect tab replaces it (step 4 of the advanced detection
-        // plan); this row goes with the window. The old lab review window is deleted (2026-12-30).
-        HotkeyRow("lab-old-windows", HotkeyScreen.DIALOG, listOf("ESCAPE"),
-            "the Escape key of the old lab wizard window (lab only)", noRobot = LAB_WINDOWS),
     )
 
     private const val HELPER = "(helper)"
@@ -256,8 +250,6 @@ internal object HotkeyInventory {
      * sites with [HotkeyInventoryTest.SITE]. A new site fails the test until it has a row here.
      */
     val SITES: Map<String, List<String>> = mapOf(
-        // Branch auto-detect: the old lab windows (they go with the windows)
-        "DetectWizard.kt: rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(\"ESCAPE\"), \"detect-escape\")" to listOf("lab-old-windows"),
         "AnalyticsConsentDialog.kt: DialogKit.onEscape(dialog) { choose(Choice.ESSENTIAL) }" to listOf("dialog-consent-esc"),
         "BeforeDetection.kt: editor.installKeys(body, \"detectRange\")" to listOf("range-play", "range-seek", "range-seek-long"),
         "ColorPickerDialog.kt: addKeyListener(object : KeyAdapter() {" to listOf("dialog-color-picker-keys"),

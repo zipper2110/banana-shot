@@ -48,7 +48,7 @@ import kotlin.concurrent.thread
 /**
  * A197 (way B, the manager, 2026-12-13): the detection wizard of the first release, Basic Rough only (A194). It runs
  * the detection with a [DetectEngine]: the in-app runner of the release (S5, A191), or the lab runner with the lab
- * switch off. The lab wizard with all its steps is [DetectWizard].
+ * switch off. The old lab wizard window (DetectWizard) is deleted (auto-detect, 2026-12-30).
  *
  * The steps: (0 the earlier run), 1 the notice and the computer check, 2 the match range, 3 "Check and start" (the
  * filming tips, the run time and the clip times, and the start), 4 the detection. Then the review window opens. The

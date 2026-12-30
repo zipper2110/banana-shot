@@ -237,7 +237,7 @@ class PlayersScoreStepTest {
         val frame = JFrame()
         frame.contentPane.add(component)
         frame.addNotify()
-        frame.setSize(DetectWizard.BODY_WIDTH + 40, component.preferredSize.height + 60)
+        frame.setSize(WizardLayout.BODY_WIDTH + 40, component.preferredSize.height + 60)
         frame.validate()
         val scale = component.graphicsConfiguration?.defaultTransform ?: java.awt.geom.AffineTransform()
         val image = BufferedImage(

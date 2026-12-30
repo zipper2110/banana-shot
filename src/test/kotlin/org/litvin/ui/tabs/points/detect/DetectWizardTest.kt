@@ -108,7 +108,7 @@ class DetectWizardTest {
 
     private fun JDialog.button(name: String) = find(name) as JButton
 
-    // The tests of the wizard steps are in DetectWizardFlowTest (A147).
+    // The tests of the release wizard steps are in RoughWizardTest. The old lab wizard window is deleted (2026-12-30).
 
     @Test
     fun `the player question highlights the player when the result has a picture with the two players`() {
@@ -174,6 +174,25 @@ class DetectWizardTest {
             second.doClick()
 
             assertEquals(2, answer)
+        }
+    }
+
+    // Moved from DetectWizardFlowTest when the old lab wizard window was deleted (auto-detect, 2026-12-30).
+    @Test
+    fun `the picture of the players step grows with the column and keeps the answers in the window`() {
+        val folder = Files.createTempDirectory("detect-picture").toFile()
+        try {
+            val file = File(folder, "00001.jpg")
+            ImageIO.write(BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB), "jpg", file)
+            SwingUtilities.invokeAndWait {
+                val body = PlayerQuestion.body(file, org.litvin.autodetect.DetectedRally(start = 1.0, end = 2.0, p1Near = true))
+                val picture = body.find("detect-player-picture") as org.litvin.ui.commons.HeightForWidth
+                assertEquals(360, picture.heightForWidth(640))
+                assertEquals(450, picture.heightForWidth(800))
+                assertEquals(460, picture.heightForWidth(1000))                   // the highest picture
+            }
+        } finally {
+            folder.deleteRecursively()
         }
     }
 

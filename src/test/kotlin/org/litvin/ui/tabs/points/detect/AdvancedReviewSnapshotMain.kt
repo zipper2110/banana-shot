@@ -19,6 +19,7 @@ import org.litvin.media.MediaScreen
 import org.litvin.media.OverlayShape
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
+import org.litvin.points.EdlIO
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
@@ -55,6 +56,11 @@ import javax.swing.SwingUtilities
  *
  * Usage: AdvancedReviewSnapshotMain <out>; -Dwizard.languages=en,de,ru (default en), -Dreview.size=1441x830; the
  * smallest review area is 1280x700 (as in ReviewOptionBSnapshotMain).
+ *
+ * With -Dreview.real=<project copy>, the program imports the newest result-*.json of `<copy>/autodetect` into a
+ * temporary copy of the project ([DetectImport.apply], default settings) and shows that result. It reads the copy
+ * only. It selects the first point with a winner that is not sure and 3 bounces, and writes
+ * `<out>/advanced-review-real-<size>-<lang>.png`. Use a COPY of a project of the user, never the project itself.
  */
 object AdvancedReviewSnapshotMain {
     @JvmStatic
@@ -64,10 +70,11 @@ object AdvancedReviewSnapshotMain {
         val out = File(args[0]).apply { mkdirs() }
         val (w, h) = (System.getProperty("review.size") ?: "1441x830").split('x').map(String::toInt)
         val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
+        val real = System.getProperty("review.real")?.let(::File)
         var problems = 0
         for (code in languages) {
             I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
-            problems += page(out, code, w, h)
+            problems += page(out, code, w, h, if (real == null) ::madeUp else { dir -> realScene(real, dir) })
         }
         println(if (problems == 0) "ALL FITS" else "$problems FIT PROBLEMS")
         System.exit(if (problems == 0) 0 else 1)
@@ -110,18 +117,74 @@ object AdvancedReviewSnapshotMain {
         )
     }
 
-    /** The fake player, with a video of 1 hour: the fake alone stops at 10 s, before the made-up points. */
+    /** What a page shows: the points, the players, the keys before the picture, the selected point and the time. */
+    private class Scene(
+        val points: List<PointV1>,
+        val players: ScorePlayers,
+        val select: String,
+        val timeMs: Long,
+        val name: String,
+        val keys: ((String) -> Unit) -> Unit = {},
+    )
+
+    /** The made-up result in [dir]: point 9 selected, the first 8 reviewed. */
+    private fun madeUp(dir: File): Scene {
+        val points = points()
+        val rallies = points.mapIndexed { i, p -> rally(p, i) }
+        // The import gave each point the detected winner
+        val outcomes = points.indices.associate { i -> points[i].id to if (rallies[i].winner == "P2") Outcome.P2 else Outcome.P1 }
+        ScoreIO.writeForProjectDir(dir.path, ScoreV1(outcomes = outcomes, scoreSettingsReviewed = true, scoringMode = ScoringMode.ADVANCED))
+        EndsRecord.write(dir, EndsRecord(skipped = true))
+        val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+        DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
+        DetectJson.mapper.writeValue(
+            File(folder, "import-1.json"),
+            ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), rallies.indices.map { ImportRow(it, pointId = points[it].id) }),
+        )
+        // The playhead after the bounce of the third shot of point 9: the court shows 3 bounces
+        return Scene(points, ScorePlayers("Player 1", "Player 2"), "p9", points[8].startMs + 4_500L, "advanced-review") { key ->
+            // The first 8 points: the detected winner with an ending (winner, unforced error of the other, ace), and R
+            rallies.take(8).forEachIndexed { i, r ->
+                key(if (r.winner == "P2") listOf("0", "8", "7")[i % 3] else listOf("1", "3", "4")[i % 3])
+                key("R")
+            }
+        }
+    }
+
+    /** A copy of a real project: its newest result is imported into [dir], a temporary copy of the project files. */
+    private fun realScene(copy: File, dir: File): Scene {
+        listOf("score.json", "edl.json", "adjustments.json").map { File(copy, it) }.filter { it.isFile }.forEach { it.copyTo(File(dir, it.name)) }
+        val source = File(copy, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("result-") && f.name.endsWith(".json") }!!.maxBy { it.name }
+        val resultFile = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, source.name)
+        source.copyTo(resultFile)
+        DetectImport.apply(dir, resultFile, DetectSettings())
+        val result = DetectResult.read(resultFile)
+        val record = DetectImport.newestRun(dir)!!.first
+        val points = EdlIO.readForProjectDir(dir.path).points
+        val score = ScoreIO.readForProjectDir(dir.path)
+        // The first row with a winner that is not sure and 3 bounces on the court
+        val row = record.rows.first { row ->
+            val rally = result.rallies[row.rally]
+            row.pointId != null && rally.winner != null && (rally.confidence ?: 1.0) < AdvancedReview.NOT_SURE_BELOW &&
+                (rally.chain?.shots?.take(3)?.count { it.court != null } ?: 0) == 3
+        }
+        val third = result.rallies[row.rally].chain!!.shots[2]
+        val sure = result.rallies.count { it.winner != null && (it.confidence ?: 1.0) < AdvancedReview.NOT_SURE_BELOW }
+        println("real: ${points.size} points, ${result.rallies.count { it.winner != null }} winners, $sure not sure; selected ${row.pointId} at ${third.tEnd} s")
+        return Scene(points, ScorePlayers(score.player1Name, score.player2Name), row.pointId!!, ((third.tEnd ?: third.t) * 1000 + 400).toLong(), "advanced-review-real")
+    }
+
+    /** The fake player, with a video of 2 hours: the fake alone stops at 10 s, before the made-up points. */
     private class LongPlayer(private val fake: FakeMediaPlayer) : org.litvin.media.SwingMediaPlayer by fake {
         private var timeMs = 0L
         override fun seek(ms: Long) {
             timeMs = ms.coerceIn(0L, totalDurationMs())
         }
         override fun currentTimeMs(): Long = timeMs
-        override fun totalDurationMs(): Long = 3_600_000L
+        override fun totalDurationMs(): Long = 7_200_000L
     }
 
-    private class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
-        override val players = ScorePlayers("Player 1", "Player 2")
+    private class Host(var list: List<PointV1>, val scoring: PointsScoring, override val players: ScorePlayers) : ReviewPoints {
         override fun points() = list.sortedBy { it.startMs }
         override val matchRangeMs: LongRange? = null
         override fun winnerOf(pointId: String) = scoring.outcomeSet(pointId) ?: Outcome.NONE
@@ -148,22 +211,12 @@ object AdvancedReviewSnapshotMain {
         }
     }
 
-    private fun page(out: File, code: String, width: Int, height: Int): Int {
+    private fun page(out: File, code: String, width: Int, height: Int, prepare: (File) -> Scene): Int {
         val dir = Files.createTempDirectory("advanced-review").toFile()
         var found = 0
         try {
-            val points = points()
-            val rallies = points.mapIndexed { i, p -> rally(p, i) }
-            // The import gave each point the detected winner
-            val outcomes = points.indices.associate { i -> points[i].id to if (rallies[i].winner == "P2") Outcome.P2 else Outcome.P1 }
-            ScoreIO.writeForProjectDir(dir.path, ScoreV1(outcomes = outcomes, scoreSettingsReviewed = true, scoringMode = ScoringMode.ADVANCED))
-            EndsRecord.write(dir, EndsRecord(skipped = true))
-            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
-            DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
-            DetectJson.mapper.writeValue(
-                File(folder, "import-1.json"),
-                ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), rallies.indices.map { ImportRow(it, pointId = points[it].id) }),
-            )
+            val scene = prepare(dir)
+            val points = scene.points
             SwingUtilities.invokeAndWait {
                 val scoring = PointsScoring(
                     onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
@@ -171,19 +224,16 @@ object AdvancedReviewSnapshotMain {
                 )
                 scoring.load(dir.path)
                 scoring.setPoints(points)
-                val host = Host(points, scoring)
+                val host = Host(points, scoring, scene.players)
                 val fake = LongPlayer(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR))
-                val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false, paid = { true }) {}
-                fun key(k: String) = review.actionMap.get("review.$k")?.actionPerformed(null) ?: println("no key $k")
-                // The first 8 points: the detected winner with an ending (winner, unforced error of the other, ace), and R
-                rallies.take(8).forEachIndexed { i, r ->
-                    key(if (r.winner == "P2") listOf("0", "8", "7")[i % 3] else listOf("1", "3", "4")[i % 3])
-                    key("R")
+                val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, points.first().id, dir, labelMode = false, paid = { true }) {}
+                fun key(k: String) {
+                    review.actionMap.get("review.$k")?.actionPerformed(null) ?: println("no key $k")
                 }
-                review.selectPoint("p9")
+                scene.keys(::key)
+                review.selectPoint(scene.select)
                 review.pointsChanged()
-                // The playhead after the bounce of the third shot of point 9: the court shows 3 bounces
-                fake.seek(points[8].startMs + 4_500L)
+                fake.seek(scene.timeMs)
                 review.onTime(fake.currentTimeMs())
                 val frame = JFrame().apply {
                     contentPane = review
@@ -207,7 +257,7 @@ object AdvancedReviewSnapshotMain {
                 review.printAll(g)
                 paintVideo(g, review, fake.component)
                 g.dispose()
-                ImageIO.write(image, "png", File(out, "advanced-review-${width}x$height-$code.png"))
+                ImageIO.write(image, "png", File(out, "${scene.name}-${width}x$height-$code.png"))
                 review.close()
                 frame.dispose()
             }

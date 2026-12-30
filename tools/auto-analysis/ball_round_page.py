@@ -20,7 +20,7 @@ Run it with the heavy lock. With no --points, the changed points (by --min of co
 Picture k of a clip shows at k/60 s of the clip, and its video time is times[k] (pts.npy), also for a video with a
 changing picture rate.
 """
-import argparse, datetime, http.server, json, os, shutil, subprocess, sys
+import argparse, datetime, http.server, json, os, re, shutil, subprocess, sys
 import numpy as np
 
 PAD_S = 0.4
@@ -83,7 +83,10 @@ def cut_clips(rd, video, pics, pts_file, points, width):
             sys.exit(f"stop: only {free:.1f} GB free on the disk of {out}")
         r = rows[n]
         i0, i1 = np.searchsorted(pts, r["start"] - PAD_S), np.searchsorted(pts, r["end"] + PAD_S)
-        mp4 = os.path.join(out, f"p{n}.mp4")
+        mp4, info = os.path.join(out, f"p{n}.mp4"), os.path.join(out, f"p{n}.json")
+        if os.path.exists(mp4) and os.path.exists(info):
+            print(f"point {n}: done before", flush=True)
+            continue
         if pics:
             folder = os.path.join(pics, str(n))
             have = sorted(int(f[:-4]) for f in os.listdir(folder) if f.endswith(".jpg"))
@@ -99,7 +102,8 @@ def cut_clips(rd, video, pics, pts_file, points, width):
                         "-vf", f"setpts=N/60/TB,scale={width}:-2", "-r", "60", "-fps_mode", "cfr",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "10", "-pix_fmt", "yuv420p",
                         "-movflags", "+faststart", mp4], check=True)
-        json.dump({"point": n, "fps": 60, "times": [round(float(t), 4) for t in pts[i0:i1]]}, open(os.path.join(out, f"p{n}.json"), "w"))
+        # The json last: a clip with its json is complete, so that a stopped run can continue
+        json.dump({"point": n, "fps": 60, "times": [round(float(t), 4) for t in pts[i0:i1]]}, open(info, "w"))
         print(f"point {n}: {i1 - i0} pictures, {os.path.getsize(mp4) / 1e6:.1f} MB", flush=True)
 
 
@@ -156,7 +160,11 @@ def serve(rd, port):
             pass
 
         def do_GET(self):
-            if self.path.split("?")[0] == "/review.json":
+            p = self.path.split("?")[0]
+            # Only the page, the clips and the answers: the round folder can have private subfolders
+            if not (p in ("/", "/index.html", "/review.json") or re.fullmatch(r"/clips/p\d+\.mp4", p)):
+                self.send_error(404); return
+            if p == "/review.json":
                 body = json.dumps(load(path, {})).encode()
                 self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(body); return

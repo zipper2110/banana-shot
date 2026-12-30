@@ -21,16 +21,18 @@ import org.litvin.ui.tabs.points.ui.ScorePlayers
 internal object PointBounds {
     /**
      * The shots of [rally] with the hit from [startMs] to [endMs] (the bounds of the point now), numbered from 1. A shot
-     * with its end (bounce, net, out) after [endMs] keeps its outcome text, but not the time and the place of the end. [near] is the player (1 or 2) at the near end, or null.
+     * with its end (bounce, net, out) after [endMs] keeps its outcome text, but not the time and the place of the end.
+     * [judged]: [rally] has the new outcome of these bounds (ClipJudge), so no shot after its shot that decides shows. [near] is the player (1 or 2) at the near end, or null.
      */
-    fun shots(rally: DetectedRally, near: Int?, players: ScorePlayers, startMs: Long, endMs: Long): List<ShotView> {
+    fun shots(rally: DetectedRally, near: Int?, players: ScorePlayers, startMs: Long, endMs: Long, judged: Boolean = false): List<ShotView> {
         // The end of the point is the end of the rally: a shot inside the bounds is a shot of the point (not "after").
         val all = ShotViews.of(rally.copy(end = endMs / 1000.0), near, players)
         // S5 (2026-12-30): in the detected clip, the shots after the shot that decides are ball handling. A shot after the
-        // end of the clip is a shot of the point when the user made the point longer.
+        // end of the clip is a shot of the point when the user made the point longer, until the new outcome of the
+        // longer point comes ([judged]): its shot that decides is then the end, also in the added part.
         val last = rally.chain?.last
         val clipEndMs = Math.round(rally.end * 1000)
-        fun handling(i: Int, shot: ShotView) = last != null && i > last && shot.startMs <= clipEndMs
+        fun handling(i: Int, shot: ShotView) = last != null && i > last && (judged || shot.startMs <= clipEndMs)
         return all.filterIndexed { i, it -> inside(it.startMs, startMs, endMs) && !handling(i, it) }.mapIndexed { index, shot ->
             val endAfter = shot.endMs != null && shot.endMs > endMs
             shot.copy(

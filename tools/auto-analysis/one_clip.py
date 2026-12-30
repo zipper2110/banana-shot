@@ -8,9 +8,9 @@ file: the shirt colors stay out (chain.evidence colors=False), and the player at
 result.
 
 The rule (the user, 2026-12-30; S5, advanced-engine-note.md part 18): a shot counts only when its hit is inside the
-bounds of the point. The window of the row of the detection (its start and end, with the rally end model) selects the
-last shot; a hit after the new end goes with all its data; a hit in the part that the user added counts. The bounce
-(or net, or out) of the last shot counts up to the time cut of the rules (2.5 s) after the end (chain.cut_point).
+bounds of the point. The rally end model selects the last shot in the window of the row, with the later of the
+detected end and the new end; a hit after the new end goes with all its data. The bounce (or net, or out) of the last
+shot counts up to the time cut of the rules (2.5 s) after the end (chain.cut_point).
 
 Usage:
   python one_clip.py --work <folder> --result <result.json> --index <i> --start <s> --end <s> [--pad-before <s>]
@@ -51,11 +51,12 @@ def clip(work, result, index, start, end, pad_before=0.0):
     full = json.load(open(os.path.join(work, "fullflights_s0.35.json")))
     rng = detect.match_range(cfg.get("range"), n)
     _, serves = chain.segments(prob, full, cfg) if rng is None else chain.segments(prob, full, cfg, *rng)
-    # The rally of the chain: the row of the detection (a later start moves it), with the rally end model of the run
+    # The rally of the chain: the row of the detection (a later start and a later end move it; S5 rule 4), with the
+    # rally end model of the run
     # A start that is not later than the start of the import (the row start minus the pad) cuts nothing at the start.
     later = start + pad_before > row["start"] + SAME_S
     a = min(start + pad_before, end) if later else row["start"]
-    seg = [given_rows.seg(dict(row, start=a), prob)]
+    seg = [given_rows.seg(dict(row, start=a, end=max(row["end"], end)), prob)]
     r = chain.evidence(MID, seg, full, serves, prob=prob, given=[given_rows.serve(row)], colors=False,
                        cut=[(start if later else float("-inf"), end)])[0]
     pp = r["pBall"]

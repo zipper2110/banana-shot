@@ -433,16 +433,15 @@ def load_pose10(mid, out):
     return np.load(f) if os.path.exists(f) else None
 
 
-def cut_point(pt, nets, b0, t_from, t_to, min_speed):
+def cut_point(pt, nets, t_from, t_to, min_speed):
     """The rule of a point with bounds that the user moved (S5, advanced-engine-note.md part 18; one_clip.py). pt: the
-    window of the rally as evidence() makes it for the row of the detection (start, end b0, and its end of the rally
-    end model); t_from, t_to: the new bounds (s). Returns (pt, nets) of the new bounds:
+    window of the rally as evidence() makes it for the row (the end of the row is the later of the detected end and the
+    new end, so the rally end model selects the last shot, also in a longer point); t_from, t_to: the new bounds (s).
+    Returns (pt, nets) of the new bounds:
       - a shot with its hit after t_to does not count: its flights, bounces, kinks and net events and all later ones go;
         the rest of the last shot before it stays (its bounce, net or out counts up to the time cut after the end);
-      - with a later start, the shots with their hit before t_from go;
-      - a hit in the part that the user added (b0 < hit <= t_to) counts, and the last one decides: the end of the window
-        is then max(t_to, that hit - T_CUT_E2E + 0.1). Else the end stays the end of the rally end model.
-    The window of the detection selects the last shot, so ball handling after it does not count, as in the detection."""
+      - with a later start, the shots with their hit before t_from go.
+    Ball handling after the last shot does not count, as in the detection."""
     def shots(q, ns):
         return sc.build(q["flights"], q.get("events"), ns, min_speed, audio=q.get("audio"), serves=q.get("serves"), side=q.get("sideServe"))
 
@@ -463,13 +462,12 @@ def cut_point(pt, nets, b0, t_from, t_to, min_speed):
             pt["events"] = ev
         nets = [e for e in nets if e["t"] < cut]
         sh = shots(pt, nets)
-    add = [x["t"] for x in sh if b0 < x["t"] <= t_to]
     early = [x for x in sh if x["t"] >= t_from]
     if early and len(early) < len(sh):
         cut = hit0(early[0])
         pt = dict(pt, flights=[f for f in pt["flights"] if f["t0"] >= cut])
         nets = [e for e in nets if e["t"] >= cut]
-    return dict(pt, end=max(t_to, max(add) - T_CUT_E2E + 0.1) if add else pt["end"]), nets
+    return pt, nets
 
 
 def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=True, cut=None):
@@ -518,8 +516,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=Tru
                 pt["sideServe"] = (g_near, g_right, True)
         near_nets = [e for e in nets if a - 1.0 <= e["t"] <= w_end + 2.5]
         if cut is not None:
-            pt, near_nets = cut_point(pt, near_nets, b, cut[k][0], cut[k][1], p["min_speed"])
-            t_end = pt["end"]
+            pt, near_nets = cut_point(pt, near_nets, cut[k][0], cut[k][1], p["min_speed"])
         q, w, old_case = sc.old_rule(pt, T_CUT_E2E, p)    # G7 step 1: the old rule is in the shot chain
         pw = 0.5 if w is None else (md.case_prob(q, p, mid) if w else 1 - md.case_prob(q, p, mid))
         ch = None

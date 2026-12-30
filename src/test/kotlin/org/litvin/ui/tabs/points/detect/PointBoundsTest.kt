@@ -85,6 +85,8 @@ class PointBoundsTest {
         val decided = rally.copy(chain = rally.chain!!.copy(last = 1))
         assertEquals(listOf(10_200L, 12_000L), PointBounds.shots(decided, near = 1, players, 10_000, 16_000).map { it.startMs })
         assertEquals(listOf(10_200L, 12_000L, 17_500L), PointBounds.shots(decided, near = 1, players, 10_000, 19_000).map { it.startMs })
+        // The new outcome of the longer point decides at index 1: the shot at 17.5 s is ball handling too
+        assertEquals(listOf(10_200L, 12_000L), PointBounds.shots(decided, near = 1, players, 10_000, 19_000, judged = true).map { it.startMs })
     }
 
     @Test

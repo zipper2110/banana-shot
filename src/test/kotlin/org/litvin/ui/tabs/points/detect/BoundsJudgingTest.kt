@@ -199,6 +199,5 @@ class BoundsJudgingTest {
         assertTrue(judging.pending.isEmpty())
         val off = BoundsJudging(dir, null, host, { mapOf("a" to detection) }, LinkedHashSet(), { it() }) {}
         assertNull(off.moved(point, 9_500, 16_000))
-        assertFalse(BoundsJudging.ON)
     }
 }

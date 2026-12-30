@@ -237,9 +237,9 @@ internal class BoundsJudging(
 
     companion object {
         /**
-         * The switch of step B (the manager, 2026-12-30): off until S5 agrees with the rule and the count. Then it goes
-         * on in its own push.
+         * The switch of step B (the manager, 2026-12-30). On since S5 compared the program on all 457 clips (3642
+         * results, 0 differences) and the app path was tested on a copy of a real work folder.
          */
-        const val ON = false
+        const val ON = true
     }
 }

@@ -71,10 +71,22 @@ class DetectedMapsTest {
     }
 
     @Test
+    fun `a point with no serve in the facts has no places`() {
+        val clips = listOf(clip(1))
+        val facts = DetectionFacts(positions = listOf(FactPositions(10.5, near = CourtPlace(5.0, 1.0), far = CourtPlace(5.0, 23.0))))
+        val maps = DetectedMaps.of(facts, clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices)
+        assertEquals(0, maps.places.p1.points)
+        assertEquals(emptyList(), maps.places.p2.places)
+    }
+
+    @Test
     fun `positions are in the own half of each player, and a fault clip or a deleted clip has none`() {
         val clips = listOf(clip(1), clip(2))
         val facts = DetectionFacts(
+            // Clip 1: a first-serve fault, then the serve of the point at 10.3 s: the places count from 10.3 s
+            shots = listOf(FactShot(t = 10.05, side = "near", serve = 1, fault = true), FactShot(t = 10.3, side = "near", serve = 2)),
             positions = listOf(
+                FactPositions(10.1, near = CourtPlace(5.0, -3.0), far = CourtPlace(2.0, 25.0)),  // between the serves: not counted
                 FactPositions(10.5, near = CourtPlace(5.0, -1.0), far = CourtPlace(2.0, 20.0)),
                 FactPositions(11.5, near = CourtPlace(5.0, 7.0), far = null),
                 FactPositions(20.5, near = CourtPlace(5.0, 1.0), far = CourtPlace(5.0, 23.0)),   // the fault clip

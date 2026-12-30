@@ -53,7 +53,7 @@ data class PlayerBounces(val bounces: List<MapBounce> = emptyList()) {
     val averageDepth: Double? get() = bounces.filter { it.inCourt }.takeIf { it.isNotEmpty() }?.map { it.depth }?.average()
 }
 
-/** The places of one player (one each second) in [points] points. */
+/** The places of one player (one each second in play, from the serve of the point) in [points] points. */
 data class PlayerPlaces(val places: List<MapPlace> = emptyList(), val points: Int = 0) {
     /** The places behind the own baseline. */
     val behind: Ratio get() = Ratio(places.count { it.fromBaseline < 0 }, places.size)
@@ -93,12 +93,14 @@ data class DetectedMaps(
                 val ms = seconds * 1000
                 return clips.firstOrNull { ms >= it.startMs && ms <= it.endMs }
             }
-            // The server of each point: the hitter of a serve inside it
+            // The server of each point: the hitter of a serve inside it. The play starts at the serve that is not a fault.
             val servers = HashMap<String, Int>()
+            val playStart = HashMap<String, Double>()
             for (shot in facts.shots) {
                 if (!shot.isServe) continue
                 val clip = clipAt(shot.t) ?: continue
                 servers.putIfAbsent(clip.id, playerOf(clip, shot.near))
+                if (!shot.fault) playStart.merge(clip.id, shot.t, ::maxOf)
             }
             fun counts(clip: PointV1, player: Int): Boolean = when (filter) {
                 MapFilter.ALL -> true
@@ -124,6 +126,9 @@ data class DetectedMaps(
             val placePoints = PerPlayer(HashSet<String>(), HashSet())
             for (at in facts.positions.orEmpty()) {
                 val clip = clipAt(at.t) ?: continue
+                // Only the places in play (S2's review): from the serve of the point, not before it or between the serves
+                val start = playStart[clip.id] ?: continue
+                if (at.t < start) continue
                 for (near in listOf(true, false)) {
                     val place = (if (near) at.near else at.far) ?: continue
                     val player = playerOf(clip, near)

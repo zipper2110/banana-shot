@@ -4,8 +4,10 @@ The user decided this on 2026-12-17. Do not run the full regression, the
 UI-flow suite, or the language and fit checks after each change. That gives
 too much overhead. Use the three levels below.
 
-All Maven runs take the heavy work lock (`tools/auto-analysis/heavy_lock.py`
-on the `auto-detect` branch). A snapshot JVM does not take it. Never wait for
+Maven runs with tests take the heavy work lock
+(`tools/auto-analysis/heavy_lock.py` on the `auto-detect` branch). A plain
+compile and a snapshot JVM do not take it. The only exception: while the text
+of the lock starts with "TIME", a compile waits too. Never wait for
 free memory.
 
 ## Level 1: task check
@@ -14,14 +16,21 @@ Changed by the user on 2026-12-27: the tests run after the push, and not
 before it. Reason: the time from a request to a usable `master` is more
 important than a `master` with no fault. Only a release must have no fault.
 
+The idea (the user, 2026-12-30): delivery first, then the checks. On that day
+a worker followed each rule and still waited 11 of 51 minutes for GitHub
+builds, and the manager held a finished screen back until the tests passed.
+Both were wrong. No check stops the next part of the work or the message to
+the user.
+
 Before the push to `master` (about one minute):
 
 - Read the diff one time. Merge the present `origin/master` into the change.
-- Push. Do not wait in the queue of the PC for a compile, a test or a picture
-  (2026-12-27: a finished change waited 26 minutes in that queue, only for
-  compiles).
-- If the queue is free, you can compile first
-  (`mvn -B -Dkotlin.compiler.incremental=true test-compile`).
+- Compile on the PC, in your own worktree, with no heavy work lock:
+  `mvn -B -q -Dkotlin.compiler.incremental=true compile` (`test-compile` if
+  you changed a test). The user, 2026-12-30: "they can run mvn compile locally
+  and that's it. They also should do that before pushing the changes, not
+  after." If the compile fails, correct it first.
+- Push. Do not wait for a test, a picture or GitHub.
 - Run the related test classes first only for these changes:
   - code that writes, converts or deletes the projects or the settings of
     the user;
@@ -33,10 +42,12 @@ The worker pushes its change itself and waits for no approval (the user,
 
 After the push:
 
-- Look at the workflow "Build" (`build.yml`) of your commit. It compiles each
-  push, and a newer push does not stop it. If it fails, correct it at once, or
-  revert your commit. The manager tells the user to pull only a commit with a
-  green "Build". A push starts only "Build": no unit tests and no UI flows
+- Report the push to the manager in one line, and begin the next part at once.
+  The manager tells the user at once that the part is there, and says what is
+  not checked yet.
+- Do not wait for the workflow "Build" (`build.yml`) and do not watch it: your
+  compile on the PC gave the answer. The test worker looks at it and reports a
+  failure. Then correct it before all other work. A push starts only "Build": no unit tests and no UI flows
   (the user, 2026-12-28). The tests run in the daily full run (see "Test
   worker").
 - If the change is visible: make one picture, and look at it.

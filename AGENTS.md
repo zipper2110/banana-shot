@@ -13,39 +13,22 @@ test descriptions, and messages to other agents.
 - Do not use idioms, vague words, or unnecessary jargon.
 - Keep required technical terms when a simpler term can reduce accuracy.
 
-## The idea: delivery first
+## Development process
 
-The user wants to see each change on the screen as soon as possible, and
-comments on it there. The time from the request to the screen of the user is
-the measure. All rules about checks serve this idea.
+Read `docs/development-process.md` before you start. It has the goal, the
+steps and the targets, and it wins over older rules in other documents.
 
-- Do not let the work wait for a machine or for a person: a build, a test, a
-  review, a picture, an answer. Start the check in the background, and begin
-  the next part at once.
-- Deliver in small parts. Push each part that the user can see, and report it
-  at the push.
-- Say what is not checked yet. Do not hold a part back because of it.
-- Correct a fault on top, at once.
-- If a rule makes the user wait, the rule is wrong for this case: follow the
-  idea, and tell the manager.
-- The exceptions are changes that can damage the data of the user, sent data,
-  deploys and releases.
-
-## Checks
-
-- Use the check levels in `docs/check-levels.md`.
-- For a task, do only the task check (Level 1): run `mvn compile` on the PC,
-  then push (the user, 2026-12-30). Never wait for GitHub: a compile on the PC
-  gives the same answer sooner. The compile does not wait in the queue of the
-  heavy work lock. The tests run one time each day in "Full tests", or by hand
-  after a risky change (the user, 2026-12-28). Do not run tests before the
-  push.
-- Send a test request to the test worker. Correct a failure that it reports
-  at once.
-- Before the push, run the related tests only when the change can damage the
-  data of the user or changes the data that the app sends.
-- Do not run the full suite, the UI-flow suite, or the language and fit
-  checks on the PC after each change.
+- Goal: the user sees each change on the screen as soon as possible, and
+  comments on it there. If a rule makes the user wait, the goal wins.
+- Write the code, run `mvn compile` on the PC, push, send one line to the
+  manager, start the next part at once. Work in small parts that can be seen.
+- Never wait for GitHub, a test, a review, a picture or an answer. These run
+  at the same time, and you correct a fault on top.
+- Exceptions: a change that can damage the data of the user (run the related
+  tests first), a change of the sent data (the user decides first), deploys
+  and releases (the word of the user).
+- For the tests, the test worker and the release check, see
+  `docs/check-levels.md`.
 
 ## Git branches
 

@@ -592,6 +592,26 @@ internal class CompareBar : JComponent() {
             field = value
             repaint()
         }
+
+    /**
+     * The bars of the tab with the Advanced numbers (the build spec of S7): each player has a bar from a center line,
+     * on the scale of [max]. The bar of the [leader] is solid, the other bar is at [OTHER_ALPHA]. False: the classic
+     * bar, with the shares of the total.
+     */
+    var mirrored = false
+        set(value) {
+            field = value
+            repaint()
+        }
+
+    /** The top of the scale of the mirrored bars, or null for the larger value x [COUNT_HEADROOM]. */
+    var max: Double? = null
+
+    /** The player of the better value (1 or 2), or 0 when no value is better. */
+    var leader = 0
+
+    /** The height of the bar. */
+    val barHeight: Int get() = if (mirrored) MIRRORED_HEIGHT else HEIGHT
     var colors: PerPlayer<Color> = PerPlayer(Palette.FG, Palette.FG_2)
         set(value) {
             field = value
@@ -606,6 +626,7 @@ internal class CompareBar : JComponent() {
 
     override fun paintComponent(g: Graphics) {
         val bar = values ?: return
+        if (mirrored) return paintMirrored(g, bar)
         val g2 = UiKit.smooth(g)
         try {
             val total = bar.p1 + bar.p2
@@ -628,8 +649,43 @@ internal class CompareBar : JComponent() {
         }
     }
 
+    private fun paintMirrored(g: Graphics, bar: PerPlayer<Double>) {
+        val g2 = UiKit.smooth(g)
+        try {
+            val top = (max ?: (maxOf(bar.p1, bar.p2) * COUNT_HEADROOM)).takeIf { it > 0 }
+            val center = width / 2.0
+            val half = (center - CENTER_LINE / 2.0).coerceAtLeast(0.0)
+            val h = height.toDouble()
+            for (player in 1..2) {
+                val value = if (player == 1) bar.p1 else bar.p2
+                val w = if (top == null) 0.0 else half * (value / top).coerceIn(0.0, 1.0)
+                if (w < 0.5) continue
+                val color = if (player == 1) colors.p1 else colors.p2
+                g2.color = if (leader == player) color else Palette.withAlpha(color, OTHER_ALPHA)
+                // Round only at the outer end: a round bar that goes under the center line, cut at the line
+                val inner = if (player == 1) center - CENTER_LINE / 2.0 else center + CENTER_LINE / 2.0
+                val x = if (player == 1) inner - w else inner
+                val clip = g2.clip
+                g2.clip(java.awt.geom.Rectangle2D.Double(x, 0.0, w, h))
+                val round = if (player == 1) RoundRectangle2D.Double(x, 0.0, w + h, h, h, h) else RoundRectangle2D.Double(x - h, 0.0, w + h, h, h, h)
+                g2.fill(round)
+                g2.clip = clip
+            }
+            g2.color = Palette.LINE_5
+            g2.fill(java.awt.geom.Rectangle2D.Double(center - CENTER_LINE / 2.0, 0.0, CENTER_LINE.toDouble(), h))
+        } finally {
+            g2.dispose()
+        }
+    }
+
     companion object {
         const val HEIGHT = 6
         private const val GAP = 4
+        private const val MIRRORED_HEIGHT = 7
+        private const val CENTER_LINE = 2
+        /** The alpha of the bar that is not better (the build spec: 42 % of 255). */
+        private const val OTHER_ALPHA = 107
+        /** The scale of a count: the larger value x 1.15, so that the longer bar does not fill its half. */
+        private const val COUNT_HEADROOM = 1.15
     }
 }

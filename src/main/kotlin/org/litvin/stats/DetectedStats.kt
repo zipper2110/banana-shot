@@ -143,6 +143,9 @@ object DetectedRules {
 
 /** The table rows of the numbers from the detection ([MatchStat.detection]), with the show rules of [DetectedRules]. */
 object DetectedRows {
+    /** The scale of the bars of the depth (the build spec of S7): 0 to 8 m. */
+    const val DEPTH_BAR_METRES = 8.0
+
     fun row(stat: MatchStat, detected: DetectedStats): StatRow = when (stat) {
         MatchStat.AVERAGE_SERVE_SPEED -> speedRow(stat, detected.serveSpeed, serves = true)
         MatchStat.AVERAGE_SHOT_SPEED -> speedRow(stat, detected.shotSpeed, serves = false)
@@ -215,7 +218,7 @@ object DetectedRows {
         },
         bar = { player -> (Ratio(directions[player].of(stat).serves, directions[player].total).percent ?: 0).toDouble() },
         barMax = 100.0,
-    )
+    ).copy(neutral = true)
 
     private fun depthRow(stat: MatchStat, depth: PerPlayer<Average>): StatRow = rowOf(
         stat,
@@ -228,6 +231,7 @@ object DetectedRows {
             )
         },
         bar = { player -> depth[player].mean ?: 0.0 },
+        barMax = DEPTH_BAR_METRES,
         lowerIsBetter = true,
     )
 

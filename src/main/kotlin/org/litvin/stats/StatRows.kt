@@ -264,6 +264,8 @@ data class StatRow(
     val coverage: StatCoverage? = null,
     /** True when the smaller value is better, for example the depth from the end line. */
     val lowerIsBetter: Boolean = false,
+    /** True when no value is better, for example the share of the serves wide: no value has the color of a leader. */
+    val neutral: Boolean = false,
 ) {
     val available: Boolean get() = unavailableReason == null
 }

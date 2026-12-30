@@ -676,6 +676,14 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
     }
     private var selected = false
 
+    /** True in the tab with the Advanced numbers: the bars go out from a center line ([CompareBar.mirrored]). */
+    var mirrored: Boolean
+        get() = bar.mirrored
+        set(value) {
+            bar.mirrored = value
+            revalidate()
+        }
+
     var hovered = false
         set(value) {
             if (field == value) return
@@ -717,11 +725,13 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
                 setParts(sides = false, bar = false, reason = false, shared = true)
             }
             values != null -> {
-                val lead = leader(row.bar, row.lowerIsBetter)
+                val lead = if (row.neutral) 0 else leader(row.bar, row.lowerIsBetter)
                 p1.show(values.p1, if (lead == 1) Palette.FG_STRONG else Palette.FG_2, null)
                 p2.show(values.p2, if (lead == 2) Palette.FG_STRONG else Palette.FG_2, null)
                 bar.values = row.bar
                 bar.colors = colors
+                bar.max = row.barMax
+                bar.leader = lead
                 // A row of advanced mode tells which part of the points it counts, under the bar (B-68).
                 val coverage = row.coverage?.let(::coverageText)
                 reason.text = coverage.orEmpty()
@@ -754,7 +764,7 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
 
     private fun midHeight(midWidth: Int): Int {
         var h = label.preferredSize.height
-        if (bar.isVisible) h += BAR_TOP + CompareBar.HEIGHT
+        if (bar.isVisible) h += BAR_TOP + bar.barHeight
         if (reason.isVisible) h += REASON_TOP + reason.heightForWidth(midWidth)
         if (shared.isVisible) h += shared.contentHeight() - SHARED_OVERLAP
         return h
@@ -788,8 +798,8 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
         label.setBounds(midX, y, midWidth, labelHeight)
         y += labelHeight
         if (bar.isVisible) {
-            bar.setBounds(midX, y + BAR_TOP, midWidth, CompareBar.HEIGHT)
-            y += BAR_TOP + CompareBar.HEIGHT
+            bar.setBounds(midX, y + BAR_TOP, midWidth, bar.barHeight)
+            y += BAR_TOP + bar.barHeight
         }
         if (reason.isVisible) {
             val h = reason.heightForWidth(midWidth)
@@ -927,6 +937,7 @@ internal class StatsTable(
     fun useAdvancedLayout(on: Boolean) {
         if (advanced == on) return
         advanced = on
+        rows.values.forEach { it.mirrored = on }
         removeAll()
         addRows()
         revalidate()

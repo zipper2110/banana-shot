@@ -158,16 +158,19 @@ object AdvancedReviewSnapshotMain {
     /** A copy of a real project: its newest result is imported into [dir], a temporary copy of the project files. */
     private fun realScene(copy: File, dir: File): Scene {
         listOf("score.json", "edl.json", "adjustments.json").map { File(copy, it) }.filter { it.isFile }.forEach { it.copyTo(File(dir, it.name)) }
+        // -Dreview.asIs=true: a copy of a project after its import; the review opens it as it is, with no new import
+        val asIs = System.getProperty("review.asIs") == "true"
+        if (asIs) File(copy, DetectImport.FOLDER).copyRecursively(File(dir, DetectImport.FOLDER))
         val source = File(copy, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("result-") && f.name.endsWith(".json") }!!.maxBy { it.name }
         val resultFile = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, source.name)
-        source.copyTo(resultFile)
+        if (!asIs) source.copyTo(resultFile)
         // The ball data of the same run, for the ball on the video
         File(source.parentFile, source.name.replaceFirst("result-", "overlay-")).takeIf { it.isFile }
-            ?.let { it.copyTo(File(resultFile.parentFile, it.name)) }
+            ?.takeIf { !asIs }?.let { it.copyTo(File(resultFile.parentFile, it.name)) }
         // -Dreview.swapped=true and -Dreview.lookSwaps=true,true: the players of the import of the user's project
         val swapped = System.getProperty("review.swapped") == "true"
         val lookSwaps = System.getProperty("review.lookSwaps")?.split(",")?.map { it.trim() == "true" }
-        DetectImport.apply(dir, resultFile, DetectSettings(), swapped = swapped, lookSwaps = lookSwaps)
+        if (!asIs) DetectImport.apply(dir, resultFile, DetectSettings(), swapped = swapped, lookSwaps = lookSwaps)
         val result = DetectResult.read(resultFile)
         val record = DetectImport.newestRun(dir)!!.first
         val points = EdlIO.readForProjectDir(dir.path).points

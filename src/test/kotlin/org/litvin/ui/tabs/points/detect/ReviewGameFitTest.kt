@@ -25,13 +25,13 @@ class ReviewGameFitTest {
     private fun match(vararg games: String): MutableList<Point> = games.flatMapIndexed { g, winners ->
         winners.mapIndexed { i, char ->
             val winner = char.digitToIntOrNull()
-            Point("g${g + 1}p${i + 1}", winner, false, if (winner == null) 0.5 else if (winner == 1) 0.9 else 0.1, 1 + g % 2, i % 2 == 0)
+            Point("g${g + 1}p${i + 1}", winner, false, if (winner == null) 0.5 else if (winner == 1) 0.9 else 0.1, 1 + g % 2, if (i % 2 == 0) ServeSide.DEUCE else ServeSide.AD)
         }
     }.toMutableList()
 
     private fun MutableList<Point>.change(id: String, change: (Point) -> Point) = apply { replaceAll { if (it.id == id) change(it) else it } }
 
-    private fun check(points: List<Point>) = ReviewGameFit.check(points, rules, doubles = false)
+    private fun check(points: List<Point>) = ReviewGameFit.check(points, rules, doubles = false)!!
 
     @Test
     fun `games that end at the server change fit, and the last game is open`() {
@@ -63,11 +63,22 @@ class ReviewGameFitTest {
         val open = check(points).games[1]
         assertEquals(Reason.WINNER, open.reason)
         assertNull(open.newWinner)
+        assertNull(open.scoreEndId)
+        // The winners end this game one point before the server changes.
+        assertEquals("g1p5", check(match("112111", "1")).games[0].scoreEndId)
 
-        val game = check(match("112111", "1").change("g1p3") { it.copy(p1Wins = 0.1) }).games[0]
+        val game = check(match("1112", "2222", "1")).games[0]
         assertEquals(State.CHECK, game.state)
-        val more = check(match("11211", "2222", "1").change("g1p5") { it.copy(winner = 2, p1Wins = 0.45) }).games[0]
-        assertEquals("g1p5" to 1, more.pointId to more.newWinner)
+        assertEquals("g1p4" to 1, game.pointId to game.newWinner)
+    }
+
+    @Test
+    fun `with more than one possible change the check names the point but no winner`() {
+        // It is 3:3. Point 6 to player 1, or point 1, 3 or 5 to player 2, ends the game at 4:2. Point 4 to player 1 ends it too early.
+        val game = check(match("121212", "1").change("g1p4") { it.copy(p1Wins = 0.45) }.change("g1p6") { it.copy(p1Wins = 0.2) }).games[0]
+        assertEquals(Reason.WINNER, game.reason)
+        assertEquals("g1p6", game.pointId)
+        assertNull(game.newWinner)
     }
 
     @Test
@@ -125,15 +136,15 @@ class ReviewGameFitTest {
 
     @Test
     fun `one wrong side is no clear place`() {
-        assertEquals(Reason.SIDES, check(match("112111", "1").change("g1p3") { it.copy(deuceSide = false) }).games[0].reason)
-        assertEquals(Reason.SIDES, check(match("1111", "1").change("g1p4") { it.copy(deuceSide = true) }).games[0].reason)
-        assertEquals(State.FITS, check(match("1111", "1").change("g1p4") { it.copy(deuceSide = null) }).games[0].state)
+        assertEquals(Reason.SIDES, check(match("112111", "1").change("g1p3") { it.copy(side = ServeSide.AD) }).games[0].reason)
+        assertEquals(Reason.SIDES, check(match("1111", "1").change("g1p4") { it.copy(side = ServeSide.DEUCE) }).games[0].reason)
+        assertEquals(State.FITS, check(match("1111", "1").change("g1p4") { it.copy(side = null) }).games[0].state)
     }
 
     @Test
     fun `a point that is no point stays in the list of its game and does not count`() {
         val points = match("1111", "2222", "1")
-        points.add(2, Point("x", null, true, 0.5, 1, true, noPoint = true))
+        points.add(2, Point("x", null, true, 0.5, 1, ServeSide.DEUCE, noPoint = true))
         val result = check(points)
         assertEquals(listOf("g1p1", "g1p2", "x", "g1p3", "g1p4"), result.games[0].pointIds)
         assertEquals(State.FITS, result.games[0].state)
@@ -175,16 +186,16 @@ class ReviewGameFitTest {
 
         val points = match("1111", "2222", "1")
         listOf(MatchRulesV1(deuce = DeuceRule.NO_AD), MatchRulesV1(manualScoring = true), MatchRulesV1(structure = MatchStructure.SINGLE_TIEBREAK)).forEach {
-            assertEquals(setOf(Reason.RULES), ReviewGameFit.check(points, it, doubles = false).games.map { game -> game.reason }.toSet())
+            assertNull(ReviewGameFit.check(points, it, doubles = false))
         }
-        assertEquals(setOf(Reason.RULES), ReviewGameFit.check(points, rules, doubles = true).games.map { it.reason }.toSet())
-        assertEquals(State.FITS, ReviewGameFit.check(points, MatchRulesV1(structure = MatchStructure.GAMES_ONLY), doubles = false).games[0].state)
+        assertNull(ReviewGameFit.check(points, rules, doubles = true))
+        assertEquals(State.FITS, ReviewGameFit.check(points, MatchRulesV1(structure = MatchStructure.GAMES_ONLY), doubles = false)!!.games[0].state)
     }
 
     @Test
-    fun `an empty list and a list with no server give no message`() {
-        assertTrue(check(emptyList()).games.isEmpty())
-        assertEquals(listOf(Reason.OPEN), check(match("1111").map { it.copy(detectedServer = null) }).games.map { it.reason })
+    fun `an empty list and a list with no server have no check`() {
+        assertNull(ReviewGameFit.check(emptyList(), rules, doubles = false))
+        assertNull(ReviewGameFit.check(match("1111").map { it.copy(detectedServer = null) }, rules, doubles = false))
     }
 
     @Test

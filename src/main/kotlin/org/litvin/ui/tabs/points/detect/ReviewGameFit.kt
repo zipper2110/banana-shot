@@ -20,7 +20,7 @@ internal object ReviewGameFit {
      * - [winner]: the winner in the score now, or null.
      * - [decided]: the user set or accepted the winner, or added the point. Such a winner counts as sure.
      * - [p1Wins]: the probability of the detection that player 1 wins ([probability]). Null: not known.
-     * - [deuceSide]: the serve side that the detection read (true: deuce). Null: not read.
+     * - [side]: the serve side that the detection read. Null: not read.
      * - [userServer]: the server that the user set for this point. It wins over [detectedServer].
      * - [noPoint]: the user marked it as no point. It stays in its game of the list, but it does not count.
      */
@@ -30,7 +30,7 @@ internal object ReviewGameFit {
         val decided: Boolean,
         val p1Wins: Double?,
         val detectedServer: Int?,
-        val deuceSide: Boolean?,
+        val side: ServeSide?,
         val userServer: Int? = null,
         val noPoint: Boolean = false,
     )
@@ -46,9 +46,6 @@ internal object ReviewGameFit {
          * one of the two is not a point: the serve sides look the same in both cases.
          */
         MISSING,
-
-        /** NOT_CHECKED: the rules of the match have no check (no-ad, star point, tiebreak only, doubles, manual score). */
-        RULES,
 
         /** NOT_CHECKED: the last game. No server change shows its end. */
         OPEN,
@@ -71,9 +68,11 @@ internal object ReviewGameFit {
 
     /**
      * A game of the list. [pointIds]: all its points, also those that do not count; each point of the list is in exactly
-     * one game. [winner]: only for [State.FITS]. [pointId]: the point to look at ([Reason.WINNER]); [newWinner]: the winner
-     * that makes the game fit, only when this one change is sufficient. [afterId], [beforeId]: see [Reason.MISSING]; a null
-     * [afterId] is the start of the list.
+     * one game. [winner]: only for [State.FITS].
+     * - [Reason.WINNER]: [pointId] is the point to look at first. [newWinner] is its winner that makes the game fit, only
+     *   when no other single change does it; it is a hint, not a fact. [scoreEndId] is the point where the winners of now end
+     *   the game too early, or null when they do not end it. The server serves until the last point that counts.
+     * - [Reason.MISSING]: [afterId] and [beforeId] are the points beside the break. A null [afterId] is the start of the list.
      */
     data class Game(
         val pointIds: List<String>,
@@ -83,6 +82,7 @@ internal object ReviewGameFit {
         val winner: Int? = null,
         val pointId: String? = null,
         val newWinner: Int? = null,
+        val scoreEndId: String? = null,
         val afterId: String? = null,
         val beforeId: String? = null,
     )
@@ -110,16 +110,18 @@ internal object ReviewGameFit {
         return if (near == 1) nearWins else 1 - nearWins
     }
 
-    fun check(points: List<Point>, rules: MatchRulesV1, doubles: Boolean): Result {
-        val runs = runs(points)
+    /**
+     * The games of [points] (in list order). Null when the match has no check, and the list stays as it is: doubles, a manual
+     * score, no games with advantage (no-ad, star point, a tiebreak only, plain points), or no point with a server.
+     */
+    fun check(points: List<Point>, rules: MatchRulesV1, doubles: Boolean): Result? {
         val scored = !doubles && !rules.manualScoring && rules.deuce == DeuceRule.ADVANTAGE &&
             (rules.structure == MatchStructure.SETS || rules.structure == MatchStructure.GAMES_ONLY)
+        if (!scored || points.none { !it.noPoint && (it.userServer ?: it.detectedServer) != null }) return null
+        val runs = runs(points)
         val sureness = HashMap<String, Double>()
         points.filter { !it.noPoint }.forEach { point -> today(point)?.let { sureness[point.id] = it } }
-        val games = runs.mapIndexed { index, run ->
-            if (scored) game(runs, index, sureness) else run.notChecked(Reason.RULES)
-        }
-        return Result(games, sureness)
+        return Result(runs.indices.map { game(runs, it, sureness) }, sureness)
     }
 
     /**
@@ -171,7 +173,7 @@ internal object ReviewGameFit {
             servers[index] = when {
                 next == null -> before
                 before == null && (0 until index).any { !points[it].noPoint } -> null
-                before == null || servers[next] == before || points[next].deuceSide == false -> servers[next]
+                before == null || servers[next] == before || points[next].side == ServeSide.AD -> servers[next]
                 else -> before
             }
         }
@@ -186,7 +188,8 @@ internal object ReviewGameFit {
         val next = runs.getOrNull(index + 1)
         if (next == null) return run.notChecked(Reason.OPEN)
         if (run.unknown || before?.endUnknown == true) return run.notChecked(Reason.NO_SERVER)
-        // One wrong server in a game makes a short run, and the parts of the game beside it only look like games. The last run is open.
+        // One wrong server in a game makes a short run, and the parts of the game beside it only look like games. The last run
+        // is open, so it can be short.
         val beside = listOfNotNull(before, next.takeIf { index + 1 < runs.lastIndex })
         if (beside.any { it.counted.size < MIN_POINTS }) return run.notChecked(Reason.BORDER)
 
@@ -210,13 +213,16 @@ internal object ReviewGameFit {
         val ids = run.all.map { it.id }
         if (fits) return Game(ids, run.server, State.FITS, winner = winners.last())
 
-        // The one change that makes the game fit; if there are more, the one that is the most probable.
-        val change = points.indices.filter { !points[it].decided }.flatMap { i ->
+        // The changes of one winner that make the game fit. The most probable one names the point. A new winner is named only
+        // when no other change fits: in three matches it was right in 10 of 12 such games, and in 7 of 16 of the other games.
+        val changes = points.indices.filter { !points[it].decided }.flatMap { i ->
             listOf(1, 2).filter { it != winners[i] && endsAtLast(winners.toMutableList().also { list -> list[i] = it }) }.map { i to it }
-        }.maxWithOrNull(compareBy({ (i, winner) -> of(winner, p1[i])!! }, { (i, _) -> -i }))
-        val point = change?.let { points[it.first] }
+        }
+        val best = changes.maxWithOrNull(compareBy({ (i, winner) -> of(winner, p1[i])!! }, { (i, _) -> -i }))
+        val point = best?.let { points[it.first] }
             ?: points.filter { !it.decided }.minBy { if (it.winner == null) 0.0 else sureness[it.id] ?: 0.5 }
-        return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = change?.second)
+        return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = best?.second?.takeIf { changes.size == 1 },
+            scoreEndId = (MIN_POINTS until points.size).firstOrNull { endsAtLast(winners.take(it)) }?.let { points[it - 1].id })
     }
 
     /** The probability of player 1 for the count: sure for a winner of the user, 0.5 when it is not known. */
@@ -250,7 +256,7 @@ internal object ReviewGameFit {
 
     private fun sides(points: List<Point>): Sides {
         // True: the side agrees with the count from the first point.
-        val read = points.indices.mapNotNull { i -> points[i].deuceSide?.let { i to (it == (i % 2 == 0)) } }
+        val read = points.indices.mapNotNull { i -> points[i].side?.let { i to ((it == ServeSide.DEUCE) == (i % 2 == 0)) } }
         val (agree, other) = read.partition { it.second }
         if (other.isEmpty()) return Sides.Agree
         val place = other.first().first

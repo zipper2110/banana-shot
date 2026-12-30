@@ -433,11 +433,35 @@ def load_pose10(mid, out):
     return np.load(f) if os.path.exists(f) else None
 
 
-def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=True):
+CUT_EVENT_S = 0.1     # one_clip.py: a kink or a net event this near to the end of the last flight is a part of it
+
+
+def cut_flights(fls, t_from, t_to, limit):
+    """The cut of one_clip.py (the user, 2026-12-30): only the flights with their hit (t0) from t_from to t_to (s, the
+    bounds of the point) count. The end of the last flight (bounce, net, landing) counts up to limit s after t_to; a
+    later end is not known. Returns copies; the flights file stays as it is."""
+    out = []
+    for f in fls:
+        if not t_from <= f["t0"] <= t_to:
+            continue
+        f = dict(f)
+        late = t_to + limit
+        if f["t1"] > late:                           # the end event of the flight is too late: no end
+            f.update(t1=late, ev1=None, bounceEv=None, bounce=None)
+        if f.get("landT") is not None and not np.isnan(f["landT"]) and f["landT"] > late:
+            f.update(land=[np.nan, np.nan], landT=np.nan, landSigma=None)
+        out.append(f)
+    return out
+
+
+def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=True, cut=None):
     """The evidence of each rally of seg (start, end, prob). p: the parameters of the old ball rule. prob: the GRU
     probability of each second, for the rally end detector (None: the evidence uses the GRU end). given: see winners().
     colors False (one_clip.py): no shirt colors, so no picture read and no write of the color cache; "color" and
-    "flip" of each row are None."""
+    "flip" of each row are None. cut (one_clip.py, None: no cut): (t_from, t_to, limit) for each rally of seg, the
+    bounds of the point that the user set: only the flights with their hit inside count, and the end of the last
+    one counts up to limit s after t_to (cut_flights). The kinks, the net events and the serve events after
+    t_to + limit go out too."""
     out = lab.mdir(mid)
     n = lab.n_seconds(mid)
     pose = lab.pose_by_second(out, n)                # the poses of the picture of each second (G2)
@@ -463,13 +487,20 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=Tru
         t_end = rally_end.end(mid, a, b, full, nets, gru, hits, T_CUT_E2E) if END_MODEL else b
         fls = [full["flights"][i] for i in np.nonzero((fl_t0 >= a - 1.0) & (fl_t0 <= t_end + 2.5))[0]]
         kks = [full["kinks"][i] for i in np.nonzero((kk_t >= a - 1.0) & (kk_t <= t_end + 2.5))[0]]
+        c_from, c_to, c_late = (None, None, None) if cut is None else (cut[k][0], cut[k][1], cut[k][1] + cut[k][2])
+        if cut is not None:
+            fls = cut_flights([full["flights"][i] for i in np.nonzero((fl_t0 >= c_from - 1.0) & (fl_t0 <= c_late))[0]],
+                              c_from, c_to, cut[k][2])
+            # After t_to only the end of the last flight counts: no kink or net event of a later shot
+            c_late = max([c_to] + [f["t1"] for f in fls]) + CUT_EVENT_S
+            kks = [x for x in kks if c_from <= x[0] <= c_late]
         pt = {"start": a, "end": t_end, "flights": fls, "kinks": kks, "coverage": 0.0, "audio": hits}   # audio: item 7 (shot_chain.back_time)
         if p10 is not None:
             pt["pose10"] = p10[(p10[:, 0] >= a - 1.0) & (p10[:, 0] <= t_end + 2.5)]    # A140 (shot_chain.pose_hitter)
         if "events" in full:                         # E17d: the flights refer to the events by index
             pt["events"] = full["events"]
         if sc.SERVE_START != "0":                    # E164: the serve events of the window for shot_chain.serve_start
-            pt["serves"] = [e for e in serves if a - 1.0 <= e[0] <= t_end + 2.5]
+            pt["serves"] = [e for e in serves if a - 1.0 <= e[0] <= t_end + 2.5 and (cut is None or c_from <= e[0] <= c_to)]
         if "s" in sc.SERVE_BOX:                      # A96: the serve side (A55) for the service box of the chain
             pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, own, a, g_near,
                                               feet=True)          # A167: (near, x > 0, from the feet) for the box side
@@ -479,7 +510,10 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None, given=None, colors=Tru
         pw = 0.5 if w is None else (md.case_prob(q, p, mid) if w else 1 - md.case_prob(q, p, mid))
         ch = None
         if "events" in full:                         # E28: the shot chain of the rally (facts for the user; with CHAIN also the evidence)
-            ch, pc, chain_row = rally_chain(pt, [e for e in nets if a - 1.0 <= e["t"] <= t_end + 2.5], t_end, p, mid, (q, w, old_case))
+            near_nets = [e for e in nets if a - 1.0 <= e["t"] <= t_end + 2.5]
+            if cut is not None:
+                near_nets = [e for e in near_nets if c_from <= e["t"] <= c_late]
+            ch, pc, chain_row = rally_chain(pt, near_nets, t_end, p, mid, (q, w, old_case))
             if CHAIN and ch is not None:
                 pw = 0.5 if ch["nearWins"] is None else (pc if ch["nearWins"] else 1 - pc)
         # server end: pose vote, then the ball serve event

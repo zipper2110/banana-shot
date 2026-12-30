@@ -19,7 +19,6 @@ Usage: python winner_ball.py
 """
 import json, os, sys
 import numpy as np
-from sklearn.ensemble import HistGradientBoostingClassifier
 import lab
 import shot_chain as sc
 
@@ -74,6 +73,8 @@ def main():
     mids = sorted(set(g))
     if len(mids) >= 2:
         acc = []
+        # only here: the import takes 2 s, and the detection (chain.py) does not train (S2, 2026-12-30)
+        from sklearn.ensemble import HistGradientBoostingClassifier
         for m in mids:
             clf = HistGradientBoostingClassifier(max_depth=3, max_iter=120, learning_rate=0.06, random_state=0).fit(X[g != m], y[g != m])
             a = (clf.predict(X[g == m]) == y[g == m]).mean()

@@ -16,7 +16,6 @@ Singles only. Usage: python near_identity.py [match id ...]
 import json, os, sys
 import numpy as np
 import cv2
-from sklearn.cluster import KMeans
 import lab
 
 
@@ -86,6 +85,7 @@ def run(mid):
     fl = flips(feats)
     ok = [i for i, f in enumerate(feats) if f is not None]
     X = np.array([feats[i] for i in ok])
+    from sklearn.cluster import KMeans            # only here: the import takes 1.4 s, and chain.py needs only flips and torso_color
     km = KMeans(2, n_init=10, random_state=0).fit(X)
     sep = np.linalg.norm(km.cluster_centers_[0] - km.cluster_centers_[1]) / (np.sqrt(km.inertia_ / len(X)) + 1e-6)
     cl = np.full(len(gt), -1); cl[ok] = km.labels_

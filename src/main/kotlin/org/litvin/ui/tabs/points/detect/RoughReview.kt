@@ -2414,6 +2414,12 @@ internal class RoughReview(
     /** For tests: the index of the first row in view of the list. */
     internal val firstVisibleRowForTest: Int get() = list.firstVisibleIndex
 
+    /** For the snapshot programs: scrolls the list to its first row. */
+    internal fun scrollListToStartForTest() {
+        topPending = null
+        listScroll?.viewport?.viewPosition = java.awt.Point(0, 0)
+    }
+
     /** For tests: the scroll that waits for the layout ([scrollToTop]), now. */
     internal fun scrollForTest() = scrollToTop()
 

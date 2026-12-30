@@ -275,8 +275,10 @@ internal object DetectTexts {
         return tr("detect.ui.imported", "count" to plan.rallyCount, "faults" to faults, "filled" to filled, "skipped" to skipped)
     }
 
-    fun result(result: DetectResult): String {
-        val total = result.stageSeconds.values.sum().toLong()
+    /** The status line of the newest [result] of the project in [projectDir] (null: the time of [result] alone). */
+    fun result(result: DetectResult, projectDir: java.io.File? = null): String {
+        // auto-detect: an Advanced result has the time of the Basic part too (ResultRunTime)
+        val total = (org.litvin.autodetect.ResultRunTime.seconds(projectDir, result) ?: 0.0).toLong()
         val time = if (total > 0) " · " + tr("detect.ui.result.time", "time" to duration(total)) else ""
         val partial = if (result.partial) " " + tr("detect.ui.result.partial") else ""
         return tr("detect.ui.result", "partial" to partial, "count" to result.rallies.size.toString(), "time" to time)

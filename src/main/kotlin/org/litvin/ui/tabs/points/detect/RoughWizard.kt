@@ -290,6 +290,9 @@ internal class RoughWizard(
     /** The run time of the run of the Result step in seconds, or null. */
     internal var resultRunSeconds: Long? = null
 
+    /** True when the result of the Result step is of an Advanced run and has winners: task 2 is to check them. */
+    internal var resultWinners: Boolean = false
+
     /** The earlier run of step 0, or null. */
     internal val earlierRun: EarlierRun? get() = earlier
 
@@ -495,6 +498,7 @@ internal class RoughWizard(
                 val newest = dir?.let { org.litvin.autodetect.DetectImport.newestRun(it)?.second }
                 resultFormat = newest?.format
                 resultWarnings = newest?.warnings.orEmpty()
+                resultWinners = newest?.let { advancedWinners(it) } == true
                 resultRunSeconds = earlier?.runSeconds
                 show(Step.RESULT)
             }
@@ -631,7 +635,7 @@ internal class RoughWizard(
                 FocusLayout.WIDE_CARD_MAX)
             Step.RESULT -> asking?.let { FocusPage(focusSteps, FocusCard(null, questionPage(it), foot, "detect-identify-card")) } ?: FocusPage(focusSteps, FocusCard(
                 FocusPages.resultHero(resultCount, resultFormat, resultRunSeconds, resultArt()),
-                FocusPages.resultMain(resultFormat, resultWarnings, startOverButton(UiButton.Kind.SECONDARY)),
+                FocusPages.resultMain(resultFormat, resultWarnings, startOverButton(UiButton.Kind.SECONDARY), resultWinners),
                 foot, "detect-result-card",
             ))
             Step.FAILED -> failedPage()
@@ -1375,6 +1379,7 @@ internal class RoughWizard(
                 resultCount = plan.points.size
                 resultFormat = read.format
                 resultWarnings = read.warnings
+                resultWinners = advancedWinners(read)
                 resultRunSeconds = runSeconds
                 show(Step.RESULT)
             } else {
@@ -1505,6 +1510,9 @@ internal class RoughWizard(
         show(Step.FAILED)
     }
 
+    /** True when [result] is of an Advanced run (it has `rowsFrom`) and a point of it has a winner. */
+    private fun advancedWinners(result: DetectResult): Boolean = result.rowsFrom != null && result.rallies.any { it.winner != null }
+
     private fun mine(state: DetectState): Boolean = when (state) {
         is DetectState.Running -> state.projectDir == host.projectDir
         is DetectState.Finished -> state.projectDir == host.projectDir
@@ -1522,8 +1530,8 @@ internal class RoughWizard(
             state is DetectState.Running -> DetectTexts.running(state, left)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
-            else -> host.projectDir?.let(DetectImport::latestResult)
-                ?.let { file -> runCatching { DetectTexts.result(DetectResult.read(file)) }.getOrNull() }
+            else -> host.projectDir?.let { dir -> DetectImport.latestResult(dir)?.let { dir to it } }
+                ?.let { (dir, file) -> runCatching { DetectTexts.result(DetectResult.read(file), dir) }.getOrNull() }
                 ?: WizardTexts.NO_RESULT
         }
         if (state is DetectState.Running && mine(state)) {

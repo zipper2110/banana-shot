@@ -227,6 +227,11 @@ data class DetectResult(
     val rallyModel: String? = null,
     val settings: Map<String, Any?> = emptyMap(),
     val stageSeconds: Map<String, Double> = emptyMap(),
+    /**
+     * The time of the run that made this file, in seconds, or null in old result files. An Advanced result has only the
+     * time of the lab script; [ResultRunTime] adds the Basic part.
+     */
+    val thisRunSeconds: Double? = null,
     val created: String? = null,
     /**
      * What the run could not do, for example "the court model is not plausible": each fallback of the run (G13).

@@ -1200,8 +1200,8 @@ internal class DetectWizard(
             state is DetectState.Running -> DetectTexts.running(state, DetectProgress.of(state).leftSeconds)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
-            else -> host.projectDir?.let(DetectImport::latestResult)
-                ?.let { file -> runCatching { DetectTexts.result(DetectResult.read(file)) }.getOrNull() }
+            else -> host.projectDir?.let { dir -> DetectImport.latestResult(dir)?.let { dir to it } }
+                ?.let { (dir, file) -> runCatching { DetectTexts.result(DetectResult.read(file), dir) }.getOrNull() }
                 ?: WizardTexts.NO_RESULT
         }
         if (state is DetectState.Running && mine(state)) {

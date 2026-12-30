@@ -299,8 +299,9 @@ internal object FocusPages {
     /**
      * The main part of the Result step: the format warning (orange: it is not an error) with [startOver] (the user,
      * 2026-12-16), the three tasks of the review (.b-steps), the [warnings] of the run, and the note on the limits.
+     * [winners]: the result is of an Advanced run and has winners, so task 2 is to check them (auto-detect, 2026-12-30).
      */
-    fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = DensityStack(18, 8).apply {
+    fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent, winners: Boolean = false): JComponent = DensityStack(18, 8).apply {
         name = "detect-result"
         WizardPages.resultMismatchText(format)?.let { text ->
             add(Callout(Material2OutlinedAL.ERROR_OUTLINE, tr("detect.result.mismatch.title"), text, Tone.ORANGE, textId = "detect-result-mismatch-title",
@@ -309,7 +310,8 @@ internal object FocusPages {
         // a TIGHT card (a low tab) does not show the eyebrow: the numbered tasks stay
         add(HiddenWhenTight(eyebrow(FocusTexts.IN_REVIEW, Palette.FG_3)), gapAfter = 8)
         val icons = listOf(Material2OutlinedAL.FACT_CHECK, Material2OutlinedAL.EMOJI_EVENTS, Material2OutlinedMZ.SCORE)
-        add(TileRow(listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").mapIndexed { i, key ->
+        val step2 = if (winners) "detect.result.step2Advanced" else "detect.result.step2"
+        add(TileRow(listOf("detect.result.step1", step2, "detect.result.step3").mapIndexed { i, key ->
             ReviewStep(i + 1, icons[i], tr(key), FocusTexts.OPTIONAL.takeIf { i == 1 }, "detect-result-step${i + 1}")
                 .apply { name = "detect-result-tile${i + 1}" }
         }))

@@ -95,7 +95,7 @@ import kotlin.math.abs
 internal class RoughReview(
     private val player: SwingMediaPlayer,
     videoFile: File,
-    adjustments: AdjustmentsV1,
+    private val adjustments: AdjustmentsV1,
     private val host: ReviewPoints,
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
@@ -934,6 +934,10 @@ internal class RoughReview(
         ballRead = true
         ballFile?.let { ballReady(runCatching { ReviewBallData.read(it) }.getOrNull()) }
     }
+
+    /** The shapes of the ball marks for a video in [area] now, or none. For the snapshot programs. */
+    internal fun ballShapesForTest(area: Rectangle2D.Double): List<org.litvin.media.OverlayShape> =
+        ball?.takeIf { ballShown }?.shapes(player.currentTimeMs() / 1000.0, area).orEmpty()
 
     /** For tests: the state of the "Ball" button: shown, on, and its tooltip. */
     internal val ballButtonForTest: Triple<Boolean, Boolean, String?> get() = Triple(ballButton.isVisible, ballButton.isEnabled, ballButton.toolTipText)

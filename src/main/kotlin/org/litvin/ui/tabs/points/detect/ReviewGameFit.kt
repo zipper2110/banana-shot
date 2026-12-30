@@ -73,6 +73,10 @@ internal object ReviewGameFit {
      *   when no other single change does it; it is a hint, not a fact. [scoreEndId] is the point where the winners of now end
      *   the game too early, or null when they do not end it. The server serves until the last point that counts.
      * - [Reason.MISSING]: [afterId] and [beforeId] are the points beside the break. A null [afterId] is the start of the list.
+     *
+     * [suspects]: the points of [State.CHECK] that the list highlights, the most probable one first; empty for the other
+     * states. [Reason.WINNER]: [pointId], then the other points with no winner or with a sureness under [SUSPECT].
+     * [Reason.MISSING]: the points beside the break; [afterId] is in the game before when the break is at the start of the game.
      */
     data class Game(
         val pointIds: List<String>,
@@ -85,6 +89,7 @@ internal object ReviewGameFit {
         val scoreEndId: String? = null,
         val afterId: String? = null,
         val beforeId: String? = null,
+        val suspects: List<String> = emptyList(),
     )
 
     /**
@@ -99,6 +104,12 @@ internal object ReviewGameFit {
 
     /** The probability of a winner that the user decided, and the limit for all others: no winner is impossible. */
     private const val SURE = 0.999
+
+    /**
+     * Under it, the other winner is more probable with the score of the game. On three matches (37 games to check), the
+     * suspects were 45 points with 33 of the 59 wrong or missing winners, 1.2 points for each game (part 17 of the note).
+     */
+    private const val SUSPECT = 0.5
 
     /** Two values of the sureness with a smaller distance are equal. */
     private const val TIE = 1e-9
@@ -200,7 +211,9 @@ internal object ReviewGameFit {
         if (sides is Sides.Break && (possible(points.size + 1) || possible(points.size - 1))) {
             if (points.all { it.decided }) return run.notChecked(Reason.USER)
             val after = if (sides.place > 0) points[sides.place - 1] else before?.counted?.lastOrNull()
-            return Game(run.all.map { it.id }, run.server, State.CHECK, Reason.MISSING, afterId = after?.id, beforeId = points[sides.place].id)
+            val at = points[sides.place]
+            return Game(run.all.map { it.id }, run.server, State.CHECK, Reason.MISSING, afterId = after?.id, beforeId = at.id,
+                suspects = listOfNotNull(after?.id, at.id))
         }
         if (!possible(points.size)) return run.notChecked(Reason.LENGTH)
         if (sides != Sides.Agree) return run.notChecked(Reason.SIDES)
@@ -225,17 +238,27 @@ internal object ReviewGameFit {
         val point = best?.let { points[it.first] }
             ?: leastSure(points.filter { !it.decided }, sureness)
         return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = best?.second?.takeIf { changes.size == 1 },
-            scoreEndId = (MIN_POINTS until points.size).firstOrNull { endsAtLast(winners.take(it)) }?.let { points[it - 1].id })
+            scoreEndId = (MIN_POINTS until points.size).firstOrNull { endsAtLast(winners.take(it)) }?.let { points[it - 1].id },
+            suspects = suspects(points, point, sureness))
     }
+
+    /** [first], then the points with no winner and the points with a sureness under [SUSPECT], the lowest sureness first. */
+    private fun suspects(points: List<Point>, first: Point, sureness: Map<String, Double>): List<String> {
+        val others = points.filter { it.id != first.id }.map { it.id to sure(it, sureness) }.filter { it.second < SUSPECT }
+        return listOf(first.id) + others.sortedBy { it.second }.map { it.first }
+    }
+
+    /** The sureness of [point] for the search: 0 with no winner, 0.5 when it is not known. */
+    private fun sure(point: Point, sureness: Map<String, Double>): Double =
+        if (point.winner == null) 0.0 else sureness[point.id] ?: 0.5
 
     /**
      * The point with the lowest sureness. In a game of 4 points, all points of one winner have the same sureness: then the
      * detection decides, and not the last digit of the calculation.
      */
     private fun leastSure(points: List<Point>, sureness: Map<String, Double>): Point {
-        fun sure(point: Point) = if (point.winner == null) 0.0 else sureness[point.id] ?: 0.5
-        val lowest = points.minOf(::sure)
-        return points.filter { sure(it) <= lowest + TIE }.minBy { today(it) ?: 0.0 }
+        val lowest = points.minOf { sure(it, sureness) }
+        return points.filter { sure(it, sureness) <= lowest + TIE }.minBy { today(it) ?: 0.0 }
     }
 
     /** The probability of player 1 for the count: sure for a winner of the user, 0.5 when it is not known. */

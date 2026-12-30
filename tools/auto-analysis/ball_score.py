@@ -132,13 +132,27 @@ def cut(path, kk, P, log=None):
 # A kink that is missing (S2's review of round 1, point 67 at 2705.06: one flight goes over two arcs, fit error 20 px).
 # add_cuts: after cut(), each piece with a fit error over CUT_RMAX gets its best split into two parts (CUT_ADD_MIN finds
 # or more each) as a new kink, when the same cost (with CUT_LAMBDA for the new piece) is lower. Two rounds.
+# Switch FLIGHT_ADD=1 (with FLIGHT_CUT=1); off: it repairs point 67, but in the hand labels it put 2 of 2 new kinks in the
+# middle of a serve toss (Vika 1715, Edvard 4154: a false event), and neither the part fit nor the speed jump in the
+# picture (0.56 and 1.16 px per frame at the tosses, 0.7 at the lost kink of 67) separates them.
+ADD = os.environ.get("FLIGHT_ADD") == "1"
 CUT_ADD_MIN = 8  # each part keeps a flight (8 finds or more); 4 split short segments and lost their flights (build: 97, 109)
+CUT_ADD_LOOK = 4  # the best split is searched with parts of 4 or more; a serve toss with a short shot after the hit
+                  # then splits at the hit and is rejected, not at a false place in the toss (Vika 1715, Edvard 4154)
 
 
 def _cost(P, seg):
     n = len(seg)
     rms = gravity_fit(P, seg)[0] if n >= 4 else 0.0
     return n * np.log(rms * rms + CUT_S0 * CUT_S0) + (CUT_SHORT * n if n < MIN_PTS else 0.0), rms
+
+
+def speed_jump(seg, i, m=4):
+    """Change of the picture speed (px per frame) at find i: a line fit to the m finds before i and to the m finds from i."""
+    def v(s):
+        f = s[:, 0] - s[0, 0]
+        return np.array([np.polyfit(f, s[:, 1], 1)[0], np.polyfit(f, s[:, 2], 1)[0]])
+    return float(np.hypot(*(v(seg[max(0, i - m):i]) - v(seg[i:i + m]))))
 
 
 def add_cuts(path, kk, P, sc, rounds=2, log=None):
@@ -155,11 +169,13 @@ def add_cuts(path, kk, P, sc, rounds=2, log=None):
             if rms <= CUT_RMAX:
                 continue
             best = min(((_cost(P, seg[:i])[0] + _cost(P, seg[i:])[0] + CUT_LAMBDA, i)
-                        for i in range(CUT_ADD_MIN, len(seg) - CUT_ADD_MIN + 1)), default=(np.inf, 0))
-            if best[0] < one:
+                        for i in range(CUT_ADD_LOOK, len(seg) - CUT_ADD_LOOK + 1)), default=(np.inf, 0))
+            if best[0] < one and CUT_ADD_MIN <= best[1] <= len(seg) - CUT_ADD_MIN:
                 add.append(ball_3d.kink_row(seg, best[1], sc))
                 if log is not None:
-                    log.append((float(seg[best[1], 0]), round(float(rms), 1), len(seg)))
+                    log.append((float(seg[best[1], 0]), round(float(rms), 1), len(seg),
+                                round(float(_cost(P, seg[:best[1]])[1]), 1), round(float(_cost(P, seg[best[1]:])[1]), 1),
+                                round(speed_jump(seg, best[1]), 2)))
         if not add:
             break
         kk = np.concatenate([kk, np.array(add, np.float32)])
@@ -252,7 +268,10 @@ _ORIG = {}
 
 def _more_kinks(path, kk, P, sc, *a, **k):
     out = _ORIG["more_kinks"](path, kk, P, sc, *a, **k)
-    return add_cuts(path, cut(path, out, P), P, sc) if CUT else out
+    if not CUT:
+        return out
+    out = cut(path, out, P)
+    return add_cuts(path, out, P, sc) if ADD else out
 
 
 def install():

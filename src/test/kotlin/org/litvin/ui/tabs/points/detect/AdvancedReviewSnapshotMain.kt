@@ -59,7 +59,8 @@ import javax.swing.SwingUtilities
  * With -Dreview.real=<project copy>, the program imports the newest result-*.json of `<copy>/autodetect` into a
  * temporary copy of the project ([DetectImport.apply], default settings) and shows that result. It reads the copy
  * only. It selects the first point with a winner that is not sure and 3 bounces, and writes
- * `<out>/advanced-review-real-<size>-<lang>.png`. Use a COPY of a project of the user, never the project itself.
+ * `<out>/advanced-review-real-<size>-<lang>.png`. Use a COPY of a project of the user, never the project itself. With
+ * -Dreview.start=true the review selects its own start point (the first open point of a game to check).
  */
 object AdvancedReviewSnapshotMain {
     @JvmStatic
@@ -203,6 +204,7 @@ object AdvancedReviewSnapshotMain {
         override fun serverOf(pointId: String) = scoring.serverOf(pointId)
         override fun gamePlaces() = scoring.gamePlaces()
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
+        override fun matchRules() = scoring.matchRules
         override fun setBounds(pointId: String, startMs: Long, endMs: Long) = true
         override fun deletePoint(pointId: String) {
             list = list.filter { it.id != pointId }
@@ -228,12 +230,14 @@ object AdvancedReviewSnapshotMain {
                 scoring.setPoints(points)
                 val host = Host(points, scoring)
                 val fake = LongPlayer(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR))
-                val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, points.first().id, dir, labelMode = false, paid = { true }) {}
+                // -Dreview.start=true: the review selects its start point itself (the games list: a game to check)
+                val start = System.getProperty("review.start") == "true"
+                val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, if (start) null else points.first().id, dir, labelMode = false, paid = { true }) {}
                 fun key(k: String) {
                     review.actionMap.get("review.$k")?.actionPerformed(null) ?: println("no key $k")
                 }
                 scene.keys(::key)
-                review.selectPoint(scene.select)
+                if (!start) review.selectPoint(scene.select)
                 review.readBallNowForTest()
                 review.pointsChanged()
                 fake.seek(scene.timeMs)
@@ -260,7 +264,7 @@ object AdvancedReviewSnapshotMain {
                 review.printAll(g)
                 paintVideo(g, review, fake.component)
                 g.dispose()
-                ImageIO.write(image, "png", File(out, "${scene.name}-${width}x$height-$code.png"))
+                ImageIO.write(image, "png", File(out, "${if (start) "games-" else ""}${scene.name}-${width}x$height-$code.png"))
                 review.close()
                 frame.dispose()
             }

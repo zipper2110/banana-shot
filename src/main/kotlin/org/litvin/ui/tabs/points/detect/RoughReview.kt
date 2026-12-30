@@ -1172,7 +1172,7 @@ internal class RoughReview(
                         is LabelRowItem -> playLabel(item.row)
                         is RemovedItem -> playRemoved(item.row)
                         // A game row is not a place to select: the selection goes back to the point or the gap
-                        is GameItem -> EventQueue.invokeLater { syncListSelection() }
+                        is GameItem, is GameHeadItem -> EventQueue.invokeLater { syncListSelection() }
                         null -> Unit
                     }
                 } finally {
@@ -1694,7 +1694,7 @@ internal class RoughReview(
         }
         is GapItem, is LabelRowItem -> HintId.REVIEW_GAP
         is PointItem -> HintId.REVIEW_WARNING.takeIf { item.row.point.id in gameWarnings }
-        is GameItem -> null
+        is GameItem, is GameHeadItem -> null
     }
 
     /**

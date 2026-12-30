@@ -56,6 +56,19 @@ internal class StatsCardColumn(
         name = "stats-preview-next"
         addActionListener { onPage(preview.page + 1) }
     }
+    /** The small pictures of all pages (the tab with the Advanced numbers only, [showStrip]). */
+    val strip = StatsPageStrip(preview, onPage)
+
+    /** True in the tab with the Advanced numbers: the strip of the page pictures is above the preview. */
+    var showStrip = false
+        set(value) {
+            if (field == value) return
+            field = value
+            strip.isVisible = value
+            revalidate()
+            repaint()
+        }
+
     val pageLabel = JLabel("", SwingConstants.CENTER).apply {
         name = "stats-preview-page"
         font = UiKit.font(12.5f)
@@ -118,7 +131,7 @@ internal class StatsCardColumn(
         isOpaque = true
         background = Palette.CARD
         listOf(
-            title, summary, preview, previous, pageLabel, next, styleCaption, style, transparencyCaption, transparencyValue, transparency, solid, moreVideo,
+            title, summary, strip, preview, previous, pageLabel, next, styleCaption, style, transparencyCaption, transparencyValue, transparency, solid, moreVideo,
             compact, groupTitles, light, about,
         ).forEach { add(it) }
     }
@@ -137,6 +150,10 @@ internal class StatsCardColumn(
 
     /** Shows the page label and the page buttons. A card with one page has no page buttons. */
     fun showPage(page: Int, count: Int) {
+        if (showStrip) {
+            strip.repaint()
+            if (strip.height != strip.heightAt(strip.width)) revalidate()
+        }
         pageLabel.text = tr("stats.card.page", "number" to page + 1, "count" to count)
         val paged = count > 1
         if (previous.isVisible != paged) {
@@ -188,6 +205,11 @@ internal class StatsCardColumn(
         val summaryHeight = summary.preferredSize.height
         place(summary, left, inner, summaryHeight)
         y += summaryHeight + GAP
+        val stripHeight = if (showStrip) strip.heightAt(inner) else 0
+        if (stripHeight > 0) {
+            place(strip, left, inner, stripHeight)
+            y += stripHeight + GAP
+        } else if (apply) strip.setBounds(left, y, inner, 0)
         val previewHeight = inner * 9 / 16
         place(preview, left, inner, previewHeight)
         y += previewHeight + GAP

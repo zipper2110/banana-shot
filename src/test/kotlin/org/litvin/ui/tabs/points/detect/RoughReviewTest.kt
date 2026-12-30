@@ -2058,7 +2058,7 @@ class RoughReviewTest {
                 val heads = window.gameHeadTexts
                 assertEquals(3, heads.size, heads.toString())
                 assertTrue(heads[0].startsWith("Game 1 · Anna") && heads[0].contains("Anna serves · 4 points · Score fits · closed"), heads[0])
-                assertEquals("Game 2 · Bea serves · 4 points · Check · open", heads[1])
+                assertEquals("Game 2 · Bea won it · Bea serves · 4 points · 1 winner to check · open", heads[1])
                 assertEquals("Game 3 · Anna serves · 4 points · Not checked · open", heads[2])
                 // The game that fits is closed; the review starts in the first game to check
                 assertEquals((4 until 12).map { "g$it" }, window.shownPointIds)

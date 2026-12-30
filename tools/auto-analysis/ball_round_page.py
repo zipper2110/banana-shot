@@ -310,10 +310,10 @@ button.on{border-color:var(--lime);color:var(--lime)}kbd{font-size:11px;color:va
 </style></head><body>
 <div id="list"></div>
 <div id="main">
- <div id="help"><b>Marks:</b> &#9679; white dot = the ball that the app sees &middot; &#9675; ring = where the app expects the ball (it does not count)
+ <div id="help"><b>Marks:</b> &#9679; larger white dot = the ball that the app sees now, small white dots = its last half second &middot; small orange or blue dots = where the app expects the ball (they do not count)
   &middot; <span style="color:#ffd84a">&#9650;</span> hit &middot; <span style="color:#7dff7d">&#10006;</span> bounce.
   <b>Bar:</b> color = the app sees the ball, dark = the app does not see it while the ball is in play, lime strip = ball in play, no fill = not in play.
-  <b>Keys:</b> Space play &middot; &larr; &rarr; one picture &middot; S slow &middot; G next gap &middot; N / P next or previous point &middot;
+  <b>Keys:</b> Space play &middot; &larr; &rarr; one picture &middot; S slow &middot; G next gap &middot; H hide or show the marks &middot; N / P next or previous point &middot;
   Q good &middot; W wrong object &middot; E still lost &middot; R no ball to see. Each answer and comment saves at once.</div>
  <div><div id="title"></div><div id="sub"></div></div>
  <div id="ctl">
@@ -402,6 +402,7 @@ function buildViews() {
 const blobs = {};
 function clipUrl(path) { return blobs[path] || (blobs[path] = fetch(path).then(r => r.blob()).then(b => URL.createObjectURL(b))); }
 const main = () => vids[0] && vids[0].v;
+let hideMarks = false;
 // The time of the video for the playhead: the clip starts at the first picture of times
 function pictureAt(s) { const p = POINTS[cur]; return Math.max(0, Math.min(p.times.length - 1, Math.floor(s * p.fps + 1e-3))); }
 function now() { const p = POINTS[cur], v = main(); return p.times && v ? p.times[pictureAt(v.currentTime)] : p.start; }
@@ -424,14 +425,14 @@ function drawSide(o, t) {
   const g = c.getContext("2d"), k = c.width / W;
   g.clearRect(0, 0, c.width, c.height);
   const col = o.side === "old" ? "#ff9d4a" : "#4ad8ff";
-  // Predicted places of 0.5 s before to 0.15 s after: small rings
-  g.strokeStyle = col; g.lineWidth = 1.2 * devicePixelRatio;
-  d.pred.forEach(q => { if (q[0] > t - 0.5 && q[0] < t + 0.15) { g.beginPath(); g.arc(q[1] * k, q[2] * k, 3 * devicePixelRatio, 0, 7); g.stroke(); } });
+  // Predicted places of 0.5 s before to 0.15 s after: small dots
+  if (hideMarks) return; g.fillStyle = col;
+  d.pred.forEach(q => { if (q[0] > t - 0.5 && q[0] < t + 0.15) { g.beginPath(); g.arc(q[1] * k, q[2] * k, 1.6 * devicePixelRatio, 0, 7); g.fill(); } });
   // Seen places: a trail of 0.5 s, and the place of this picture larger
   d.seen.forEach(q => { if (q[0] > t - 0.5 && q[0] <= t + 0.004) { const a = 1 - (t - q[0]) / 0.5; g.fillStyle = `rgba(255,255,255,${0.25 + 0.6 * a})`;
-    g.beginPath(); g.arc(q[1] * k, q[2] * k, 2.5 * devicePixelRatio, 0, 7); g.fill(); } });
+    g.beginPath(); g.arc(q[1] * k, q[2] * k, 1.6 * devicePixelRatio, 0, 7); g.fill(); } });
   const here = d.seen.find(q => Math.abs(q[0] - t) < 0.009);
-  if (here) { g.strokeStyle = "#fff"; g.lineWidth = 2 * devicePixelRatio; g.beginPath(); g.arc(here[1] * k, here[2] * k, 9 * devicePixelRatio, 0, 7); g.stroke(); }
+  if (here) { g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = devicePixelRatio; g.beginPath(); g.arc(here[1] * k, here[2] * k, 3 * devicePixelRatio, 0, 7); g.fill(); g.stroke(); }
   // Hits and bounces of the last 0.6 s
   d.events.forEach(e => { if (e.t > t - 0.6 && e.t <= t + 0.004) { const x = e.x * k, y = e.y * k, r = 8 * devicePixelRatio; g.lineWidth = 2.5 * devicePixelRatio;
     if (e.kind === "hit") { g.strokeStyle = "#ffd84a"; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y + r * .8); g.lineTo(x - r, y + r * .8); g.closePath(); g.stroke(); }
@@ -484,7 +485,7 @@ document.querySelectorAll("#verdict [data-v]").forEach(b => b.onclick = () => sa
 
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
-  const k = e.key.toLowerCase(), act = {" ": play, s: () => $("slow").click(), arrowleft: () => step(-1), arrowright: () => step(1), g: nextGap,
+  const k = e.key.toLowerCase(), act = {" ": play, s: () => $("slow").click(), arrowleft: () => step(-1), arrowright: () => step(1), g: nextGap, h: () => { hideMarks = !hideMarks; draw(); },
     n: () => show(cur + 1), p: () => show(cur - 1), "1": () => $("vOld").click(), "2": () => $("vNew").click(), "3": () => $("vBoth").click(),
     q: () => save("good"), w: () => save("wrong object"), e: () => save("still lost"), r: () => save("no ball to see")}[k];
   if (act) { e.preventDefault(); act(); }

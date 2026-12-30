@@ -84,7 +84,7 @@ internal class CourtMapPanel(
         isOpaque = false
         filterChoice?.let { add(it) }
         add(check)
-        toolTipText = tr("stats.map.detection.tooltip")
+        toolTipText = if (kind == MapKind.SERVE_PLACE) tr("stats.map.servePlace.tooltip") else tr("stats.map.detection.tooltip")
     }
 
     /** Shows the maps of [maps] (bounces, positions) or the serve [directions], for the players [names]. */
@@ -113,7 +113,11 @@ internal class CourtMapPanel(
         val innerWidth = (width - 2 * PAD_X).coerceAtLeast(0)
         val titleTop = MARGIN_TOP + PAD_TOP
         val lineTop = titleTop + TITLE_HEIGHT + GAP
-        val namesTop = lineTop + FILTER_HEIGHT + GAP_LARGE
+
+        /** The note of the filter in full, on its own lines under the control (the manager: it was cut beside it). */
+        val noteLines = if (filterChoice != null) wrap(note(), UiKit.font(11.5f), innerWidth) else emptyList()
+        val noteTop = lineTop + FILTER_HEIGHT + NOTE_GAP
+        val namesTop = lineTop + FILTER_HEIGHT + (if (noteLines.isEmpty()) 0 else NOTE_GAP + noteLines.size * LEGEND_LINE) + GAP_LARGE
         val courtWidth = min(MAX_COURT_WIDTH, ((innerWidth - COLUMN_GAP) / 2).coerceAtLeast(0))
         val courtHeight = when (kind) {
             MapKind.SERVE -> (courtWidth * SERVE_BOX_SHARE * SERVE_BOX_ASPECT).roundToInt() + SERVE_NET_SPACE + SERVE_NAMES_SPACE
@@ -122,7 +126,8 @@ internal class CourtMapPanel(
         val courtsTop = namesTop + NAME_HEIGHT + GAP_SMALL
         val captionTop = courtsTop + courtHeight + GAP_SMALL
         val legendLines = legend(innerWidth).size
-        val legendTop = captionTop + CAPTION_HEIGHT + GAP
+        val captionLines = if (kind == MapKind.SERVE_PLACE) 3 else 1
+        val legendTop = captionTop + captionLines * CAPTION_HEIGHT + GAP
         val bottom = legendTop + legendLines * LEGEND_LINE + PAD_BOTTOM
 
         fun columnX(player: Int): Int {
@@ -190,21 +195,29 @@ internal class CourtMapPanel(
         g2.drawString(chipText, chipX + 6 + SPARK + 3, chipY + (chipHeight + cfm.ascent - cfm.descent) / 2)
     }
 
-    /** The filter with its note, or the note of the serve direction. */
-    private fun paintLine(g2: Graphics2D, geo: Geometry) {
-        // The note says what the present choice shows (the user did not see the difference of the choices)
+    /** The note: what the present choice shows (the user did not see the difference of the choices). */
+    private fun note(): String {
         val places = kind == MapKind.POSITIONS
-        val note = when (filterChoice?.selected) {
+        return when (filterChoice?.selected) {
             null -> if (kind == MapKind.SERVE_PLACE) tr("stats.map.servePlace.note") else tr("stats.map.serve.note")
             MapFilter.ON_SERVE -> if (places) tr("stats.map.note.places.serve") else tr("stats.map.note.shots.serve")
             MapFilter.ON_RETURN -> if (places) tr("stats.map.note.places.return") else tr("stats.map.note.shots.return")
             else -> if (places) tr("stats.map.note.places.all") else tr("stats.map.note.shots.all")
         }
-        val x = geo.innerX + (filterChoice?.preferredSize?.width?.plus(8) ?: 0)
+    }
+
+    /** The note of the serve maps on the line, or the note of the filter on its own lines under the control. */
+    private fun paintLine(g2: Graphics2D, geo: Geometry) {
         g2.font = UiKit.font(11.5f)
         g2.color = Palette.FG_3
         val fm = g2.fontMetrics
-        g2.drawString(UiKit.ellipsize(note, g2.font, (geo.innerX + geo.innerWidth - x).toFloat()), x, geo.lineTop + (FILTER_HEIGHT + fm.ascent - fm.descent) / 2)
+        if (filterChoice == null) {
+            g2.drawString(UiKit.ellipsize(note(), g2.font, geo.innerWidth.toFloat()), geo.innerX, geo.lineTop + (FILTER_HEIGHT + fm.ascent - fm.descent) / 2)
+            return
+        }
+        geo.noteLines.forEachIndexed { i, line ->
+            g2.drawString(line, geo.innerX, geo.noteTop + i * LEGEND_LINE + (LEGEND_LINE + fm.ascent - fm.descent) / 2)
+        }
     }
 
     private fun paintColumn(g2: Graphics2D, geo: Geometry, player: Int) {
@@ -286,7 +299,7 @@ internal class CourtMapPanel(
     /** The count of the values of [player] for this map, and the count that the map needs. */
     private fun counts(player: Int): Pair<Int, Int> = when (kind) {
         MapKind.SERVE -> (directions?.get(player)?.total ?: 0) to 1
-        MapKind.SERVE_PLACE -> (maps?.serves?.get(player)?.dots?.size ?: 0) to 1
+        MapKind.SERVE_PLACE -> (maps?.serves?.get(player)?.total ?: 0) to 1
         MapKind.BOUNCES -> (maps?.bounces?.get(player)?.inCount ?: 0) to 1
         MapKind.POSITIONS -> (maps?.places?.get(player)?.points ?: 0) to 1
     }
@@ -304,8 +317,9 @@ internal class CourtMapPanel(
             MapKind.SERVE -> "" to tr("stats.map.serve.caption", "count" to (directions?.get(player)?.total ?: 0))
             MapKind.SERVE_PLACE -> {
                 val s = maps?.serves?.get(player) ?: return
-                tr("stats.map.servePlace.captionIn", "count" to s.inCount) to
-                    tr("stats.map.servePlace.caption", "faults" to s.faults, "noPlace" to s.noPlace)
+                fun share(count: Int) = percent(Ratio(count, s.total))
+                tr("stats.map.servePlace.captionIn", "percent" to share(s.inCount)) to
+                    tr("stats.map.servePlace.caption", "net" to share(s.net), "out" to share(s.out))
             }
             MapKind.BOUNCES -> {
                 val b = maps?.bounces?.get(player) ?: return
@@ -342,6 +356,18 @@ internal class CourtMapPanel(
         g2.font = font
         g2.color = Palette.FG_3
         g2.drawString(restText, left, base)
+        if (kind == MapKind.SERVE_PLACE) {
+            // Do not hide the faults of a kind that is not known: they are many (the manager)
+            val s = maps?.serves?.get(player) ?: return
+            val lines = listOf(
+                tr("stats.map.servePlace.captionUnknown", "percent" to percent(Ratio(s.unknown, s.total))),
+                tr("stats.map.servePlace.captionCount", "count" to s.total, "noPlace" to s.noPlace),
+            )
+            lines.forEachIndexed { i, line ->
+                val text = UiKit.ellipsize(line, font, w.toFloat())
+                g2.drawString(text, x + (w - fm.stringWidth(text)) / 2, base + (i + 1) * CAPTION_HEIGHT)
+            }
+        }
     }
 
     private fun percent(ratio: Ratio): String = DisplayFormats.percent(ratio.percent ?: 0)
@@ -502,7 +528,7 @@ internal class CourtMapPanel(
     private fun paintZoneTexts(g2: Graphics2D, x: Double, y: Double, w: Double, h: Double, share: Double, zone: ZoneServes?) {
         val big = DisplayFormats.percent((share * 100).roundToInt())
         val won = zone?.takeIf { it.serves > 0 }?.let {
-            tr("stats.map.serve.won", "percent" to DisplayFormats.percent(Ratio(it.won, it.serves).percent ?: 0))
+            tr("stats.map.serve.wonOf", "percent" to DisplayFormats.percent(Ratio(it.won, it.serves).percent ?: 0), "count" to it.serves)
         }
         val bigFont = UiKit.font(24f, UiKit.Weight.BOLD)
         val smallFont = UiKit.font(14f)
@@ -577,6 +603,7 @@ internal class CourtMapPanel(
         private const val NAME_HEIGHT = 20
         private const val CAPTION_HEIGHT = 16
         private const val LEGEND_LINE = 17
+        private const val NOTE_GAP = 4
         private const val GAP = 8
         private const val GAP_SMALL = 6
         private const val GAP_LARGE = 12

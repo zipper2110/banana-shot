@@ -131,27 +131,33 @@ class DetectedMapsTest {
     }
 
     @Test
-    fun `the serve placement draws serves in and faults, and counts a contradiction as without a place`() {
-        val clips = listOf(clip(1))
-        fun serve(t: Double, x: Double?, y: Double?, fault: Boolean = false, side: String = "deuce") = FactShot(
-            t = t, side = "near", serve = 1, fault = fault, serveSide = side,
+    fun `the serve placement links a fault to the next point, finds double faults, and counts a contradiction as without a place`() {
+        val clips = listOf(clip(1), clip(2))                        // 10-18 s and 20-28 s; player 1 is near
+        fun serve(t: Double, x: Double?, y: Double?, fault: Boolean = false, end: String? = null, near: Boolean = true) = FactShot(
+            t = t, side = if (near) "near" else "far", serve = 1, fault = fault, end = end, serveSide = "deuce",
             bounce = if (x != null && y != null) FactPlaceAt(t + 0.5, x, y) else null,
         )
         val facts = DetectionFacts(
             shots = listOf(
-                serve(10.1, 4.0, 15.0),                     // in, in the deuce box (left, seen from the server)
-                serve(10.3, 4.0, 25.8),                     // "in", but 13.9 m from the net: a contradiction
-                serve(10.5, null, null),                    // in, no place
-                serve(10.7, 4.0, 14.0, fault = true),      // a fault inside the box: drawn as a fault
-                serve(10.9, null, null, fault = true),     // a fault with no place
+                serve(8.0, 4.0, 19.0, fault = true, end = "long"),  // before point 1, same end: a fault with a ring
+                serve(8.5, 4.0, 11.0, fault = true, end = "net"),   // into the net: counted, no dot
+                serve(9.0, 4.0, 5.0, fault = true, near = false),   // from the other end: left out
+                serve(10.1, 4.0, 15.0, end = "in"),                 // in, in the deuce box
+                serve(10.3, 4.0, 25.8, end = "in"),                 // "in", but 13.9 m from the net: a contradiction
+                serve(10.5, null, null),                            // in, no place
+                serve(20.1, null, null, end = "wide"),              // no shot after it, and player 1 lost: a double fault
             ),
         )
-        val serves = DetectedMaps.of(facts, clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices).serves.p1
+        val outcomes = mapOf("c1" to Outcome.P1, "c2" to Outcome.P2)
+        val serves = DetectedMaps.of(facts, clips, outcomes, emptyMap(), clips.indices).serves.p1
 
-        assertEquals(listOf(ServeDot(4.0, 15.0 - Court.HALF, false), ServeDot(4.0, 14.0 - Court.HALF, true)),
-            serves.dots.map { it.copy(fromNet = it.fromNet) })
-        assertEquals(1, serves.inCount)
+        assertEquals(listOf(ServeDot(4.0, 19.0 - Court.HALF, true), ServeDot(4.0, 15.0 - Court.HALF, false)), serves.dots)
+        assertEquals(3, serves.inCount)
         assertEquals(2, serves.noPlace)
-        assertEquals(2, serves.faults)
+        assertEquals(1, serves.net)
+        assertEquals(2, serves.out)
+        assertEquals(0, serves.unknown)
+        assertEquals(6, serves.total)
+        assertEquals(0, DetectedMaps.of(facts, clips, outcomes, emptyMap(), clips.indices).serves.p2.total)
     }
 }

@@ -60,11 +60,23 @@ data class PlayerBounces(val bounces: List<MapBounce> = emptyList()) {
 data class ServeDot(val x: Double, val fromNet: Double, val fault: Boolean)
 
 /**
- * The serves of one player for the serve placement map: [dots] are the serves with a place; [noPlace] are the serves in
- * with no place, or with a place more than [ServePlaces.TOLERANCE] m outside their box (a contradiction).
+ * The serves of one player for the serve placement map. [dots]: the serves in with a place in their box, and the faults
+ * with a place (not into the net). [inCount]: all serves in; [noPlace] of them have no place, or a place more than
+ * [ServePlaces.TOLERANCE] m outside their box (a contradiction). The faults by kind: [net], [out] (long or wide) and
+ * [unknown] (the detection does not know the kind).
  */
-data class PlayerServes(val dots: List<ServeDot> = emptyList(), val noPlace: Int = 0, val faults: Int = 0) {
-    val inCount: Int get() = dots.count { !it.fault }
+data class PlayerServes(
+    val dots: List<ServeDot> = emptyList(),
+    val inCount: Int = 0,
+    val noPlace: Int = 0,
+    val net: Int = 0,
+    val out: Int = 0,
+    val unknown: Int = 0,
+) {
+    val faults: Int get() = net + out + unknown
+
+    /** All found serves: in and faults. */
+    val total: Int get() = inCount + faults
 }
 
 /** The service boxes and the zone lines of the serve placement map, seen from the server. */
@@ -185,44 +197,96 @@ data class DetectedMaps(
             return DetectedMaps(
                 PerPlayer(PlayerBounces(bounces.p1), PlayerBounces(bounces.p2)),
                 PerPlayer(PlayerPlaces(places.p1, placePoints.p1.size), PlayerPlaces(places.p2, placePoints.p2.size)),
-                servesOf(facts) { seconds -> serveClips.firstOrNull { seconds * 1000 >= it.startMs && seconds * 1000 <= it.endMs } },
+                servesOf(facts, serveClips, outcomes, details, scoreServers.let { list -> range.associate { (points.getOrNull(it)?.id ?: "") to list.getOrNull(it) } }),
             )
         }
 
+        /** A fault before a point belongs to that point when the point starts this many ms later (the manager). */
+        const val FAULT_LINK_MS = 25_000
+
         /**
-         * The serves of the points for the serve placement map, seen from the server. A serve in with a place more than
-         * [ServePlaces.TOLERANCE] m outside its box is a contradiction: no dot, it counts as "no place". A fault is
-         * drawn where it has a place, also inside the box (the fault comes from the user or from the next serve).
+         * The serves for the serve placement map, seen from the server. A clip starts at the good serve, so a fault
+         * before it belongs to the NEXT point of [clips] when that point starts within [FAULT_LINK_MS] and its serve
+         * comes from the same end; else the fault is left out. A serve with no fault flag that ends in the net, long
+         * or wide, with no shot after it in the point that its server lost, is a double fault. A serve in with a place
+         * more than [ServePlaces.TOLERANCE] m outside its box is a contradiction: no dot, it counts as "no place". A
+         * fault with a place, not into the net, is a ring. A serve in a serve fault clip of the user is a fault.
          */
-        private fun servesOf(facts: DetectionFacts, clipAt: (Double) -> PointV1?): PerPlayer<PlayerServes> {
+        private fun servesOf(
+            facts: DetectionFacts,
+            clips: List<PointV1>,
+            outcomes: Map<String, Outcome>,
+            details: Map<String, PointDetailV1>,
+            scoreServers: Map<String, Int?>,
+        ): PerPlayer<PlayerServes> {
+            fun inside(clip: PointV1, ms: Double) = ms >= clip.startMs && ms <= clip.endMs
+            val shotsOf = facts.shots.groupBy { shot -> clips.firstOrNull { inside(it, shot.t * 1000) }?.id }
+            // The end of the server of each clip: the first detected serve, else the server of the score
+            fun serverNear(clip: PointV1): Boolean? =
+                shotsOf[clip.id]?.firstOrNull { it.isServe }?.near
+                    ?: scoreServers[clip.id]?.let { it == (clip.auto?.nearPlayer ?: 1) }
+
             val dots = PerPlayer(mutableListOf<ServeDot>(), mutableListOf())
-            val noPlace = intArrayOf(0, 0)
-            val faults = intArrayOf(0, 0)
+            val inCount = IntArray(2)
+            val noPlace = IntArray(2)
+            val net = IntArray(2)
+            val out = IntArray(2)
+            val unknown = IntArray(2)
+            fun addFault(shot: FactShot, server: Int) {
+                when (shot.end) {
+                    "net" -> net[server - 1]++
+                    "long", "wide" -> out[server - 1]++
+                    else -> unknown[server - 1]++
+                }
+                val bounce = shot.bounce ?: return
+                if (shot.end == "net") return                        // into the net: no place to show
+                val (x, fromNet) = view(shot, bounce)
+                if (fromNet < -ServePlaces.TOLERANCE) return         // on the side of the server: not believable
+                dots[server].add(ServeDot(x, fromNet, fault = true))
+            }
             for (shot in facts.shots) {
                 if (!shot.isServe) continue
-                val clip = clipAt(shot.t) ?: continue
-                val server = playerOf(clip, shot.near)
-                if (shot.fault) faults[server - 1]++
-                val bounce = shot.bounce
-                if (bounce == null) {
-                    if (!shot.fault) noPlace[server - 1]++
+                val ms = shot.t * 1000
+                val clip = clips.firstOrNull { inside(it, ms) }
+                if (clip == null) {
+                    if (!shot.fault) continue
+                    val next = clips.filter { it.startMs > ms && it.startMs - ms <= FAULT_LINK_MS }.minByOrNull { it.startMs } ?: continue
+                    if (serverNear(next) != shot.near) continue
+                    addFault(shot, playerOf(next, shot.near))
                     continue
                 }
-                val fromNet = if (shot.near) bounce.y - Court.HALF else Court.HALF - bounce.y
-                val x = if (shot.near) bounce.x else Court.WIDTH - bounce.x
-                if (!shot.fault) {
-                    val side = shot.serveSide ?: if (x < ServePlaces.CENTER) "deuce" else "ad"
-                    if (!ServePlaces.inBox(x, fromNet, side)) {
-                        noPlace[server - 1]++
-                        continue
-                    }
+                val server = playerOf(clip, shot.near)
+                val lost = outcomes[clip.id].let { (it == Outcome.P1 && server == 2) || (it == Outcome.P2 && server == 1) }
+                val last = shotsOf[clip.id].orEmpty().none { it.t > shot.t }
+                val doubleFault = !shot.fault && shot.end in setOf("net", "long", "wide") && last && lost
+                val faultClip = details[clip.id]?.ending == Ending.SERVE_FAULT     // the user marked a serve fault
+                if (shot.fault || doubleFault || faultClip) {
+                    addFault(shot, server)
+                    continue
                 }
-                dots[server].add(ServeDot(x, fromNet, shot.fault))
+                inCount[server - 1]++
+                val bounce = shot.bounce
+                if (bounce == null) {
+                    noPlace[server - 1]++
+                    continue
+                }
+                val (x, fromNet) = view(shot, bounce)
+                val side = shot.serveSide ?: if (x < ServePlaces.CENTER) "deuce" else "ad"
+                if (!ServePlaces.inBox(x, fromNet, side)) {
+                    noPlace[server - 1]++
+                    continue
+                }
+                dots[server].add(ServeDot(x, fromNet, fault = false))
             }
-            return PerPlayer(
-                PlayerServes(dots.p1, noPlace[0], faults[0]),
-                PlayerServes(dots.p2, noPlace[1], faults[1]),
-            )
+            fun of(i: Int) = PlayerServes(if (i == 0) dots.p1 else dots.p2, inCount[i], noPlace[i], net[i], out[i], unknown[i])
+            return PerPlayer(of(0), of(1))
+        }
+
+        /** The first bounce of [shot] seen from its hitter: the x from the left doubles side line, the distance from the net. */
+        private fun view(shot: FactShot, bounce: FactPlaceAt): Pair<Double, Double> {
+            val fromNet = if (shot.near) bounce.y - Court.HALF else Court.HALF - bounce.y
+            val x = if (shot.near) bounce.x else Court.WIDTH - bounce.x
+            return x to fromNet
         }
 
         /** The player at the near end ([near]) or at the far end of [clip]. */

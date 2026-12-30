@@ -137,7 +137,7 @@ internal class CourtMapPanel(
         val courtsTop = namesTop + NAME_HEIGHT + GAP_SMALL
         val captionTop = courtsTop + courtHeight + GAP_SMALL
         val legendLines = legend(innerWidth).size
-        val captionLines = if (kind == MapKind.SERVE_PLACE) 3 else 1
+        val captionLines = captionLines(courtWidth)
         val legendTop = captionTop + captionLines * CAPTION_HEIGHT + GAP
         val bottom = legendTop + legendLines * LEGEND_LINE + PAD_BOTTOM
 
@@ -328,62 +328,88 @@ internal class CourtMapPanel(
         MapKind.POSITIONS -> tr("stats.map.positions.none")
     }
 
-    /** The caption under the court of [player]: the first part bold. */
-    private fun paintCaption(g2: Graphics2D, geo: Geometry, x: Int, w: Int, player: Int) {
-        val (bold, rest) = when (kind) {
-            MapKind.SERVE -> "" to tr("stats.map.serve.caption", "count" to (directions?.get(player)?.total ?: 0))
-            MapKind.SERVE_PLACE -> {
-                val s = maps?.serves?.get(player) ?: return
-                fun share(count: Int) = percent(Ratio(count, s.total))
-                tr("stats.map.servePlace.captionIn", "percent" to share(s.inCount)) to
-                    tr("stats.map.servePlace.caption", "net" to share(s.net), "out" to share(s.out))
-            }
-            MapKind.BOUNCES -> {
-                val b = maps?.bounces?.get(player) ?: return
-                tr("stats.map.bounces.captionDeep", "percent" to DisplayFormats.percent(b.deep.percent ?: 0)) to tr(
-                    "stats.map.bounces.caption",
-                    "metres" to DisplayFormats.decimal(b.averageDepth ?: 0.0, 1),
-                    "count" to b.inCount,
-                    "long" to b.long,
-                    "wide" to b.wide,
-                )
-            }
-            MapKind.POSITIONS -> {
-                val p = maps?.places?.get(player) ?: return
-                tr("stats.map.positions.captionBehind", "percent" to percent(p.behind)) to tr(
-                    "stats.map.positions.caption",
-                    "percent" to percent(p.atNet),
-                    "count" to p.points,
-                )
-            }
+    /** The caption of [player]: the bold first part and the rest, or null without data. */
+    private fun captionTexts(player: Int): Pair<String, String>? = when (kind) {
+        MapKind.SERVE -> "" to tr("stats.map.serve.caption", "count" to (directions?.get(player)?.total ?: 0))
+        MapKind.SERVE_PLACE -> maps?.serves?.get(player)?.let { s ->
+            fun share(count: Int) = percent(Ratio(count, s.total))
+            tr("stats.map.servePlace.captionIn", "percent" to share(s.inCount)) to
+                tr("stats.map.servePlace.caption", "net" to share(s.net), "out" to share(s.out))
         }
-        val boldFont = UiKit.font(11f, UiKit.Weight.BOLD)
-        val font = UiKit.font(11f)
-        val separator = if (bold.isEmpty()) "" else " · "
-        val boldWidth = g2.getFontMetrics(boldFont).stringWidth(bold + separator)
-        val restText = UiKit.ellipsize(rest, font, (w - boldWidth).toFloat().coerceAtLeast(0f))
-        val total = boldWidth + g2.getFontMetrics(font).stringWidth(restText)
-        var left = x + (w - total) / 2
-        val fm = g2.getFontMetrics(font)
-        val base = geo.captionTop + (CAPTION_HEIGHT + fm.ascent - fm.descent) / 2
-        g2.font = boldFont
-        g2.color = Palette.FG
-        g2.drawString(bold + separator, left, base)
-        left += boldWidth
-        g2.font = font
-        g2.color = Palette.FG_3
-        g2.drawString(restText, left, base)
+        MapKind.BOUNCES -> maps?.bounces?.get(player)?.let { b ->
+            tr("stats.map.bounces.captionDeep", "percent" to DisplayFormats.percent(b.deep.percent ?: 0)) to tr(
+                "stats.map.bounces.caption",
+                "metres" to DisplayFormats.decimal(b.averageDepth ?: 0.0, 1),
+                "count" to b.inCount,
+                "long" to b.long,
+                "wide" to b.wide,
+            )
+        }
+        MapKind.POSITIONS -> maps?.places?.get(player)?.let { p ->
+            tr("stats.map.positions.captionBehind", "percent" to percent(p.behind)) to tr(
+                "stats.map.positions.caption",
+                "percent" to percent(p.atNet),
+                "count" to p.points,
+            )
+        }
+    }
+
+    /**
+     * The caption of [player] at the width [w]: the first line (the bold part and the parts of the rest that fit), then
+     * the other lines. A long caption (Russian, German) goes on more lines at its " · " separators in place of being cut.
+     */
+    private fun captionLayout(player: Int, w: Int): Pair<Pair<String, String>, List<String>>? {
+        val (bold, rest) = captionTexts(player) ?: return null
+        val head = if (bold.isEmpty()) "" else bold + SEPARATOR
+        val parts = rest.split(SEPARATOR)
+        val room = w.toFloat()
+        var first = ""
+        var index = 0
+        while (index < parts.size) {
+            val next = if (first.isEmpty()) parts[index] else first + SEPARATOR + parts[index]
+            if (index > 0 && UiKit.textWidth(head, CAPTION_BOLD) + UiKit.textWidth(next, CAPTION_FONT) > room) break
+            first = next
+            index++
+        }
+        val more = mutableListOf<String>()
+        while (index < parts.size) {
+            var line = parts[index++]
+            while (index < parts.size && UiKit.textWidth(line + SEPARATOR + parts[index], CAPTION_FONT) <= room) line += SEPARATOR + parts[index++]
+            more += line
+        }
         if (kind == MapKind.SERVE_PLACE) {
             // Do not hide the faults of a kind that is not known: they are many (the manager)
-            val s = maps?.serves?.get(player) ?: return
-            val lines = listOf(
-                tr("stats.map.servePlace.captionUnknown", "percent" to percent(Ratio(s.unknown, s.total))),
-                tr("stats.map.servePlace.captionCount", "count" to s.total, "noPlace" to s.noPlace),
-            )
-            lines.forEachIndexed { i, line ->
-                val text = UiKit.ellipsize(line, font, w.toFloat())
-                g2.drawString(text, x + (w - fm.stringWidth(text)) / 2, base + (i + 1) * CAPTION_HEIGHT)
+            maps?.serves?.get(player)?.let { s ->
+                more += tr("stats.map.servePlace.captionUnknown", "percent" to percent(Ratio(s.unknown, s.total)))
+                more += tr("stats.map.servePlace.captionCount", "count" to s.total, "noPlace" to s.noPlace)
             }
+        }
+        return (head to first) to more
+    }
+
+    /** The lines of the captions: the most of the two players. */
+    private fun captionLines(w: Int): Int = (1..2).maxOf { player -> captionLayout(player, w)?.let { 1 + it.second.size } ?: 1 }
+
+    /** The caption under the court of [player]: the first part bold. */
+    private fun paintCaption(g2: Graphics2D, geo: Geometry, x: Int, w: Int, player: Int) {
+        val (firstLine, more) = captionLayout(player, w) ?: return
+        val (head, first) = firstLine
+        val boldWidth = g2.getFontMetrics(CAPTION_BOLD).stringWidth(head)
+        val restText = UiKit.ellipsize(first, CAPTION_FONT, (w - boldWidth).toFloat().coerceAtLeast(0f))
+        val fm = g2.getFontMetrics(CAPTION_FONT)
+        val total = boldWidth + fm.stringWidth(restText)
+        var left = x + (w - total) / 2
+        val base = geo.captionTop + (CAPTION_HEIGHT + fm.ascent - fm.descent) / 2
+        g2.font = CAPTION_BOLD
+        g2.color = Palette.FG
+        g2.drawString(head, left, base)
+        left += boldWidth
+        g2.font = CAPTION_FONT
+        g2.color = Palette.FG_3
+        g2.drawString(restText, left, base)
+        more.forEachIndexed { i, line ->
+            val text = UiKit.ellipsize(line, CAPTION_FONT, w.toFloat())
+            g2.drawString(text, x + (w - fm.stringWidth(text)) / 2, base + (i + 1) * CAPTION_HEIGHT)
         }
     }
 
@@ -549,11 +575,13 @@ internal class CourtMapPanel(
         }
         val bigFont = UiKit.font(24f, UiKit.Weight.BOLD)
         val smallFont = UiKit.font(14f)
+        // A long text (German "gewonnen 100 % · 1") goes on 2 lines in place of being cut
+        val lines = won?.let { wrap(it, smallFont, (w - 4).toInt()) }.orEmpty()
         val bigHeight = g2.getFontMetrics(bigFont).ascent
-        val smallHeight = if (won != null) g2.getFontMetrics(smallFont).ascent + 4 else 0
-        val top = y + (h - bigHeight - smallHeight) / 2
+        val line = g2.getFontMetrics(smallFont).ascent + 4
+        val top = y + (h - bigHeight - lines.size * line) / 2
         outlined(g2, big, bigFont, x, w, top + bigHeight)
-        if (won != null) outlined(g2, won, smallFont, x, w, top + bigHeight + smallHeight)
+        lines.forEachIndexed { i, text -> outlined(g2, text, smallFont, x, w, top + bigHeight + (i + 1) * line) }
     }
 
     /** White [text] centered in [x]..[x]+[w] at the baseline [base], with a dark outline for any zone color. */
@@ -621,6 +649,9 @@ internal class CourtMapPanel(
         private const val CAPTION_HEIGHT = 16
         private const val LEGEND_LINE = 17
         private const val NOTE_GAP = 4
+        private const val SEPARATOR = " · "
+        private val CAPTION_FONT = UiKit.font(11f)
+        private val CAPTION_BOLD = UiKit.font(11f, UiKit.Weight.BOLD)
         private const val LIGHT_LUMA = 0.7
         private const val SCOPE_GAP = 12
         private val SCOPE_FONT = UiKit.font(12f, UiKit.Weight.BOLD)

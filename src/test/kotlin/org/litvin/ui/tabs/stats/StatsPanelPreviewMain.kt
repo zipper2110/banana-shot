@@ -37,6 +37,10 @@ object StatsPanelPreviewMain {
         val out = File(args[1]).apply { mkdirs() }
         val sizes = args.drop(2).ifEmpty { listOf("1280x800") }.map { it.split('x').let { (w, h) -> w.toInt() to h.toInt() } }
         System.setProperty(Edition.PROPERTY, "true")
+        // -Dpreview.language=de: the texts of the tab in that language (the card keeps the video language of the project)
+        System.getProperty("preview.language")?.let { code ->
+            org.litvin.i18n.I18n.install(org.litvin.i18n.Messages.of(org.litvin.i18n.AppLanguage.entries.first { it.code == code }))
+        }
         SwingUtilities.invokeAndWait {
             AppLook.start(AppTheme.DARK)
             AppLook.installBaseFont()

@@ -188,9 +188,22 @@ internal class StatsTableHeader : JPanel(null) {
         val w1 = min(nameWidth, names.p1.preferredSize.width)
         val w2 = min(nameWidth, names.p2.preferredSize.width)
         if (cols.compact) {
-            // The tab with the Advanced numbers: each name over its value, next to the center column
-            names.p1.setBounds(left + cols.mid - VALUE_GAP - w1, y, w1, h)
-            names.p2.setBounds(left + cols.p2 + VALUE_GAP + DOT + DOT_GAP, y, w2, h)
+            // The tab with the Advanced numbers: each name over its value, next to the center column. A long name that
+            // does not fit there goes toward "vs" (a long name was cut at the width of the value column)
+            val vs = UiKit.textWidth(tr("stats.table.vs"), VS_FONT).toInt()
+            val vsLeft = cols.mid + (cols.midWidth - vs) / 2
+            val p1End = (cols.mid - VALUE_GAP).let { end ->
+                if (names.p1.preferredSize.width <= end - PAD - DOT - DOT_GAP) end
+                else min(vsLeft - NAME_GAP, PAD + DOT + DOT_GAP + names.p1.preferredSize.width)
+            }
+            val c1 = min(p1End - PAD - DOT - DOT_GAP, names.p1.preferredSize.width).coerceAtLeast(0)
+            val p2Start = (cols.p2 + VALUE_GAP + DOT + DOT_GAP).let { start ->
+                if (names.p2.preferredSize.width <= cols.lane - PAD - start) start
+                else max(vsLeft + vs + NAME_GAP + DOT + DOT_GAP, cols.lane - PAD - names.p2.preferredSize.width)
+            }
+            val c2 = min(cols.lane - PAD - p2Start, names.p2.preferredSize.width).coerceAtLeast(0)
+            names.p1.setBounds(left + p1End - c1, y, c1, h)
+            names.p2.setBounds(left + p2Start, y, c2, h)
             return
         }
         names.p1.setBounds(left + PAD + DOT + DOT_GAP, y, w1, h)
@@ -210,13 +223,13 @@ internal class StatsTableHeader : JPanel(null) {
             }
             if (cols.compact) {
                 dot(names.p1.x - DOT_GAP - DOT, colors.p1)
-                dot(left + cols.p2 + VALUE_GAP, colors.p2)
+                dot(names.p2.x - DOT_GAP - DOT, colors.p2)
             } else {
                 dot(left + PAD, colors.p1)
                 dot(names.p2.x - DOT_GAP - DOT, colors.p2)
             }
             val statistic = tr(if (cols.compact) "stats.table.vs" else "stats.table.statistic")
-            val statisticFont = UiKit.font(15f)
+            val statisticFont = VS_FONT
             UiKit.drawText(
                 g2, statistic, statisticFont, Palette.FG,
                 left + cols.mid + (cols.midWidth - UiKit.textWidth(statistic, statisticFont)) / 2f, 0f, height - 1f,
@@ -259,6 +272,8 @@ internal class StatsTableHeader : JPanel(null) {
         const val VALUE_GAP = StatRowView.VALUE_GAP
         const val DOT = 9
         const val DOT_GAP = 7
+        const val NAME_GAP = 16
+        val VS_FONT = UiKit.font(15f)
         val CAPTION_FONT = UiKit.trackedFont(11f, 0.05, UiKit.Weight.SEMIBOLD)
         const val CAPTION_GAP = 4
         const val CAPTION_PAD = 4

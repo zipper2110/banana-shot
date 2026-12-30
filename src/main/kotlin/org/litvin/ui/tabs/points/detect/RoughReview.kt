@@ -994,13 +994,15 @@ internal class RoughReview(
         courtShots = if (next == null || bounds == null) emptyList() else PointBounds.shots(next.second, next.third, host.players, bounds.first, bounds.last)
         court.setPoint(rally, courtShots, emptyList(), bounds?.first ?: 0L, bounds?.last ?: 0L)
         // Step 5, part 4: the shots as marks under the bar, in the hitter color, with the speed
-        bar.setShotMarks(courtShots.filter { !it.afterPoint }.map { shot ->
-            ReviewBoundsBar.ShotMark(
-                shot.startMs, shot.color,
-                shot.kmh?.takeIf { ReviewEventText.speedText(it) != null }?.let { kotlin.math.round(it).toInt().toString() },
-                ReviewEventText.at(listOf(shot), maxOf(shot.startMs, shot.endMs ?: shot.startMs)).orEmpty(),
-            )
-        })
+        fun mark(shot: ShotView) = ReviewBoundsBar.ShotMark(
+            shot.startMs, shot.color,
+            shot.kmh?.takeIf { ReviewEventText.speedText(it) != null }?.let { kotlin.math.round(it).toInt().toString() },
+            ReviewEventText.at(listOf(shot), maxOf(shot.startMs, shot.endMs ?: shot.startMs)).orEmpty(),
+        )
+        // The manager (2026-12-30): each known hit inside the bounds; a hit that does not count for the winner is dimmed
+        val notCounting = if (next == null || bounds == null) emptyList() else PointBounds.notCounting(next.second, next.third, host.players, bounds.first, bounds.last)
+        bar.setShotMarks((courtShots.filter { !it.afterPoint }.map(::mark) +
+            notCounting.map { mark(it).copy(tip = tr("detect.review.shotNoCountTip"), dim = true) }).sortedBy { it.timeMs })
         drawBoard(player.currentTimeMs(), force = true)
     }
 

@@ -80,13 +80,17 @@ class PointBoundsTest {
     }
 
     @Test
-    fun `ball handling after the shot that decides does not show, and a shot after the clip end shows in a longer point`() {
+    fun `ball handling after the shot that decides does not count, and a shot after the clip end counts in a longer point`() {
         // S5 (2026-12-30): the shot at 14 s is ball handling after the shot that decides (index 1)
         val decided = rally.copy(chain = rally.chain!!.copy(last = 1))
         assertEquals(listOf(10_200L, 12_000L), PointBounds.shots(decided, near = 1, players, 10_000, 16_000).map { it.startMs })
         assertEquals(listOf(10_200L, 12_000L, 17_500L), PointBounds.shots(decided, near = 1, players, 10_000, 19_000).map { it.startMs })
         // The new outcome of the longer point decides at index 1: the shot at 17.5 s is ball handling too
         assertEquals(listOf(10_200L, 12_000L), PointBounds.shots(decided, near = 1, players, 10_000, 19_000, judged = true).map { it.startMs })
+        // The marks under the bar show these hits dimmed: each known hit inside the bounds (the manager, 2026-12-30)
+        assertEquals(listOf(14_000L), PointBounds.notCounting(decided, near = 1, players, 10_000, 16_000).map { it.startMs })
+        assertEquals(listOf(14_000L, 17_500L), PointBounds.notCounting(decided, near = 1, players, 10_000, 19_000, judged = true).map { it.startMs })
+        assertEquals(emptyList<Long>(), PointBounds.notCounting(decided, near = 1, players, 10_000, 13_000).map { it.startMs }, "nothing outside the bounds")
     }
 
     @Test

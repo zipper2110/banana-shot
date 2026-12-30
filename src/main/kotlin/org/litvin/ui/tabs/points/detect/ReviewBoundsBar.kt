@@ -43,7 +43,7 @@ internal class ReviewBoundsBar(
      * Step 5, part 4: a shot of an Advanced point as a mark under the bar: the time of the hit, the color of the hitter,
      * a short [label] (the speed in km/h, or null), and a [tip] for the pointer.
      */
-    data class ShotMark(val timeMs: Long, val color: java.awt.Color, val label: String?, val tip: String)
+    data class ShotMark(val timeMs: Long, val color: java.awt.Color, val label: String?, val tip: String, val dim: Boolean = false)
 
     private var windowStart = 0L
     private var windowEnd = 1L
@@ -428,9 +428,12 @@ internal class ReviewBoundsBar(
             g2.font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
             val metrics = g2.fontMetrics
             var labelEnd = Int.MIN_VALUE
+            val solid = g2.composite
             marks.forEach { mark ->
                 val x = xOf(mark.timeMs)
                 g2.color = mark.color
+                // The manager (2026-12-30): a hit that does not count for the winner shows dimmed
+                g2.composite = if (mark.dim) java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, DIM_ALPHA) else solid
                 g2.fillRoundRect(x - 2, upper - 3, 4, MARK_TICK, 2, 2)
                 val label = mark.label ?: return@forEach
                 val textX = x - metrics.stringWidth(label) / 2
@@ -438,6 +441,7 @@ internal class ReviewBoundsBar(
                 g2.drawString(label, textX, upper - 3 + MARK_TICK + metrics.ascent)
                 labelEnd = textX + metrics.stringWidth(label)
             }
+            g2.composite = solid
             g2.clip = null
             if (playheadMs in windowStart..windowEnd) {
                 val x = xOf(playheadMs)
@@ -461,6 +465,9 @@ internal class ReviewBoundsBar(
         /** Below the bar: two shot tracks of this height. */
         const val SHOTS_GAP = 6
         const val SHOT_TRACK = 7
+
+        /** The opacity of a shot mark that does not count for the winner ([ShotMark.dim]). */
+        private const val DIM_ALPHA = 0.35f
 
         /** Step 5, part 4: the room under the bar for the shot marks: a tick and a line of 10.5 pt text. */
         const val MARKS_ROOM = 22

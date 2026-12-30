@@ -63,6 +63,29 @@ class ReviewBallDataTest {
     }
 
     @Test
+    fun `the ball, the events and the landings outside the bounds of the point do not show (the user, 2026-12-30)`() {
+        val overlay = overlay()
+        var bounds: LongRange? = 10_000L..10_440L
+        overlay.bounds = { bounds }
+        // The end at 10.44 s: only the first ball row of the trail, no fresh ring, no bounce at 10.5 s
+        val atEnd = overlay.shapes(10.5, area)
+        assertEquals(1, atEnd.filterIsInstance<OverlayShape.Circle>().count { it.fill != null })
+        assertTrue(atEnd.none { it is OverlayShape.Line || (it is OverlayShape.Circle && it.stroke != null) })
+        assertEquals(emptyList(), overlay.eventsAt(10.8))
+        // A start after the calculated landing at 12.0 s: no ring
+        bounds = 12_100L..20_000L
+        assertEquals(emptyList(), overlay.landingsAt(12.3))
+        // A new end draws the video again: the key changes
+        val key = overlay.marksKey(10.5)
+        bounds = 10_000L..11_000L
+        assertNotEquals(key, overlay.marksKey(10.5))
+        // A longer point shows the saved ball and bounce of the new part at once
+        val longer = overlay.shapes(10.5, area)
+        assertEquals(3, longer.filterIsInstance<OverlayShape.Circle>().count { it.fill != null })
+        assertEquals(listOf(10.5), overlay.eventsAt(10.8).map { it.t })
+    }
+
+    @Test
     fun `a bounce is a cross in the color of its place, and the end of a shot of the point has the color of that end`() {
         fun bounce(t: Double, court: List<Double>?) = OverlayEvent(t = t, kind = "bounce", px = listOf(960.0, 540.0), court = court)
         val events = listOf(bounce(10.0, listOf(1.0, 5.0)), bounce(20.0, listOf(4.5, 5.0)), bounce(30.0, null))

@@ -2176,6 +2176,30 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `the bounds of the point decide which shots show, also during the drag of a bound (the user, 2026-12-30)`() {
+        advancedProject("advanced") { dir, points ->
+            advancedReview(points, dir, paid = true) {
+                window.setSize(1300, 780)
+                window.addNotify()
+                window.validate()
+                window.selectPoint("a")
+                val bar = window.find("review-bounds-bar") as ReviewBoundsBar
+                assertEquals(listOf(11_000L, 12_000L), window.shotMarksForTest.map { it.timeMs })
+                // During the drag, the start goes after the serve: the serve mark goes away at once
+                bar.dragForTest(bar.xForTest(10_000), bar.xForTest(11_500), release = false)
+                assertEquals(listOf(12_000L), window.shotMarksForTest.map { it.timeMs })
+                assertTrue(window.courtShown)
+                // The release keeps the new start
+                bar.dragForTest(bar.xForTest(11_500), bar.xForTest(11_500))
+                assertEquals(listOf(12_000L), window.shotMarksForTest.map { it.timeMs })
+                // A longer point picks up the serve again
+                bar.dragForTest(bar.xForTest(11_500), bar.xForTest(10_000))
+                assertEquals(listOf(11_000L, 12_000L), window.shotMarksForTest.map { it.timeMs })
+            }
+        }
+    }
+
+    @Test
     fun `the ball and its bounces show on the video of an Advanced result, B hides them, and a run with no ball data has the button off`() {
         val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
         val data = org.litvin.autodetect.DetectOverlayData(

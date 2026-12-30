@@ -29,6 +29,13 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
     /** The shots of the selected point: a bounce or a landing at the end of one of them has the color of that end. */
     var shotStarts: () -> List<ShotView> = { emptyList() }
 
+    /**
+     * The bounds of the selected point now in ms (also during a drag of a bound), or null for no bounds. The user
+     * (2026-12-30): "The ball tracking should not be shown outside of the point". The ball, the events and the landings
+     * outside the bounds do not show ([PointBounds]).
+     */
+    var bounds: () -> LongRange? = { null }
+
     private val ballTimes = DoubleArray(data.ball.size) { data.ball[it][0] }
 
     /** The events in time order, and their times: a draw looks up only the events of the last second. */
@@ -56,6 +63,7 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
         fun y(px: Double) = area.y + ((px / data.height - crop.y) / crop.height) * area.height
 
         val shapes = ArrayList<OverlayShape>()
+        val inside = bounds()
         // The calculated landing points of the flights that ended a short time ago: a ring in the color of the place. A
         // landing with a seen bounce has the mark of the bounce event only ([landingShown]).
         if (OverlayLayer.LANDINGS in layers) landingsAt(t).forEach { flight ->
@@ -70,10 +78,12 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
             while (index >= 0 && t - ballTimes[index] <= TRAIL_S) {
                 val age = (t - ballTimes[index]) / TRAIL_S
                 val row = data.ball[index]
-                shapes += OverlayShape.Circle(x(row[1]), y(row[2]), (3.5 - 2.0 * age) * unit, fill = Palette.LIME)
+                if (PointBounds.inside(ballTimes[index], inside)) {
+                    shapes += OverlayShape.Circle(x(row[1]), y(row[2]), (3.5 - 2.0 * age) * unit, fill = Palette.LIME)
+                }
                 index--
             }
-            if (t - ballTimes[last] <= BALL_FRESH_S) {
+            if (t - ballTimes[last] <= BALL_FRESH_S && PointBounds.inside(ballTimes[last], inside)) {
                 val row = data.ball[last]
                 shapes += OverlayShape.Circle(x(row[1]), y(row[2]), 9.0 * unit, stroke = Palette.LIME, strokeWidth = 2.0 * unit)
             }
@@ -115,14 +125,16 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
     internal fun eventsAt(t: Double): List<OverlayEvent> {
         val from = firstIndexFrom(eventTimes, t - EVENT_SHOWN_S)
         val to = firstIndexFrom(eventTimes, Math.nextUp(t))
-        return (from until to).map { data.events[eventOrder[it]] }.filter { it.kind in eventKinds }
+        val inside = bounds()
+        return (from until to).map { data.events[eventOrder[it]] }.filter { it.kind in eventKinds && PointBounds.inside(it.t, inside) }
     }
 
     /** The landings that [OverlayLayer.LANDINGS] draws at [t]: from [LAND_SHOWN_S] before [t] to [t] ([landingShown]). */
     internal fun landingsAt(t: Double): List<OverlayFlight> {
         val from = firstIndexFrom(landTimes, t - LAND_SHOWN_S)
         val to = firstIndexFrom(landTimes, Math.nextUp(t))
-        return (from until to).map { data.flights[landOrder[it]] }.filter(::landingShown)
+        val inside = bounds()
+        return (from until to).map { data.flights[landOrder[it]] }.filter { landingShown(it) && PointBounds.inside(it.landT!!, inside) }
     }
 
     /**
@@ -158,6 +170,7 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
             parts.append('|').append(firstIndexFrom(landTimes, t - LAND_SHOWN_S)).append(':').append(firstIndexFrom(landTimes, Math.nextUp(t)))
         }
         plan()?.crop?.let { parts.append('|').append(it) }
+        bounds()?.let { parts.append('|').append(it.first).append('-').append(it.last) }
         return parts.toString()
     }
 

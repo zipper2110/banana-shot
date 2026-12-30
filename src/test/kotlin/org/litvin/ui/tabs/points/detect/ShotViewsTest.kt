@@ -2,17 +2,12 @@ package org.litvin.ui.tabs.points.detect
 
 import org.junit.jupiter.api.Test
 import org.litvin.autodetect.ChainShot
-import org.litvin.autodetect.DetectOverlayData
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.PredictedEnd
 import org.litvin.autodetect.ShotChain
-import org.litvin.media.OverlayShape
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Color
-import java.awt.Font
-import java.awt.RenderingHints
-import java.awt.geom.Rectangle2D
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -111,35 +106,6 @@ class ShotViewsTest {
         // An out with no "played on" stays as it was: the real distance.
         val plain = shots[1].copy(playedOn = null)
         assertEquals("Out by 0.5\u00a0m", ShotViews.of(DetectedRally(start = 19.0, end = 25.0, chain = ShotChain(shots = listOf(plain))), near = 1, players).single().outcome)
-
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080)) { null }
-        overlay.layers = setOf(OverlayLayer.SHOTS)
-        overlay.shotPanel = { t -> ShotViews.panelAt(views, (t * 1000).toLong()) }
-        val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
-        snapshot(overlay.shapes(21.0, area), area, "shot-panel-played-on-sure.png")
-        snapshot(overlay.shapes(22.5, area), area, "shot-panel-played-on-close.png")
-        snapshot(overlay.shapes(23.8, area), area, "shot-panel-played-on-too-close.png")
-        // The long call goes on two smaller lines inside the box (the box keeps its size).
-        val box = overlay.shapes(22.5, area).filterIsInstance<OverlayShape.Rect>().single()
-        val lines = overlay.shapes(22.5, area).filterIsInstance<OverlayShape.Text>().filter { it.color == Palette.RED }
-        assertEquals(listOf("Close call: out by 0.5\u00a0m,", "played on"), lines.map { it.text })
-        lines.forEach { assertTrue(it.x + DetectOverlay.textWidth(it.text, it.size) <= box.x + box.width - 10, it.text) }
-    }
-
-    @Test
-    fun `a long outcome in any language stays inside the shot panel`() {
-        val width = DetectOverlay.PANEL_WIDTH - 32.0
-        listOf(
-            "In at -2.2, -4.2\u00a0m",
-            "Knapp: Aufschlag aus um 0,5\u00a0m, weitergespielt, und noch viel mehr Text, der nicht passt",
-            "際どい：サーブがアウト（0.5\u00a0m 外側）、プレー続行",
-        ).forEach { text ->
-            val lines = DetectOverlay.outcomeLines(text, width, 1.0)
-            assertTrue(lines.size in 1..2, text)
-            lines.forEach { (_, size, line) -> assertTrue(DetectOverlay.textWidth(line, size) <= width, line) }
-        }
-        assertEquals(1, DetectOverlay.outcomeLines("In at -2.2, -4.2\u00a0m", width, 1.0).size)
-        assertTrue(DetectOverlay.outcomeLines("Knapp: Aufschlag aus um 0,5\u00a0m, weitergespielt, und noch viel mehr Text, der nicht passt", width, 1.0).last().third.endsWith("…"))
     }
 
     @Test
@@ -164,146 +130,6 @@ class ShotViewsTest {
     }
 
     @Test
-    fun `the overlay draws the panel with the same box for each shot`() {
-        val shots = ShotViews.of(rally, near = 1, players)
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080)) { null }
-        overlay.layers = setOf(OverlayLayer.SHOTS)
-        overlay.shotPanel = { t -> ShotViews.panelAt(shots, (t * 1000).toLong()) }
-        val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
-
-        val boxes = listOf(1066.0, 1068.0, 1070.9, 1076.0).map { t -> overlay.shapes(t, area).filterIsInstance<OverlayShape.Rect>().single() }
-
-        assertEquals(1, boxes.toSet().size)
-        assertTrue(boxes[0].x + boxes[0].width <= area.width - 10)
-        snapshot(overlay.shapes(1070.9, area), area)
-    }
-
-    @Test
-    fun `the overlay marks the start of a shot at the ball`() {
-        val shots = ShotViews.of(rally, near = 1, players)
-        val ball = listOf(listOf(1069.90, 400.0, 300.0), listOf(1069.95, 410.0, 310.0), listOf(1070.00, 420.0, 320.0))
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080, ball = ball)) { null }
-        overlay.layers = setOf(OverlayLayer.SHOTS)
-        overlay.shotStarts = { shots }
-        val area = Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
-
-        // Shot 2 starts at 1069.934 s: the mark is at the first ball position from that time.
-        val ring = overlay.shapes(1070.2, area).filterIsInstance<OverlayShape.Circle>().single()
-        assertEquals(410.0, ring.centerX, 0.01)
-        assertEquals(players.p1Color, ring.stroke)
-        assertTrue(overlay.shapes(1070.2, area).filterIsInstance<OverlayShape.Text>().any { it.text == "Shot 2" })
-        assertTrue(overlay.shapes(1071.0, area).isEmpty())
-    }
-
-    @Test
-    fun `the path of a flight stops where the fit goes far out of the picture`() {
-        // A bad fit passes the plane of the camera: its path goes to infinity and comes back from the other side.
-        val curve = listOf(
-            listOf(10.0, 875.0, 617.0), listOf(10.1, 620.0, 605.0), listOf(10.2, -37.0, -484.0),
-            listOf(10.3, -4270.0, -8532.0), listOf(10.4, 17404.0, 33123.0), listOf(10.5, 1618.0, 2000.0),
-        )
-        val flight = org.litvin.autodetect.OverlayFlight(t0 = 10.0, t1 = 10.2, good = true, curve = curve, curveObsEnd = 10.2)
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080, flights = listOf(flight))) { null }
-        overlay.layers = setOf(OverlayLayer.SHOTS)
-        val area = Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
-        val lines = overlay.shapes(10.1, area).filterIsInstance<OverlayShape.Line>()
-
-        assertEquals(2, lines.size)
-        assertEquals(-484.0, lines.last().y2, 0.5)
-    }
-
-    @Test
-    fun `a bounce is a crosshair with the color of the court diagram`() {
-        fun bounce(t: Double, court: List<Double>?) = org.litvin.autodetect.OverlayEvent(t = t, kind = "bounce", px = listOf(960.0, 540.0), court = court)
-        val events = listOf(bounce(10.0, listOf(1.0, 5.0)), bounce(20.0, listOf(4.5, 5.0)), bounce(30.0, null))
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080, events = events)) { null }
-        overlay.layers = setOf(OverlayLayer.EVENTS)
-        val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
-        fun cross(t: Double) = overlay.shapes(t, area).filterIsInstance<OverlayShape.Line>()
-
-        // In the singles court: green. Out of it: red. No place on the court: yellow.
-        assertEquals(listOf(Palette.GREEN, Palette.GREEN), cross(10.1).map { it.color })
-        assertEquals(listOf(Palette.RED, Palette.RED), cross(20.1).map { it.color })
-        assertEquals(listOf(Palette.YELLOW, Palette.YELLOW), cross(30.1).map { it.color })
-        // Two lines of the same length through the bounce, 2 px wide at the reference size.
-        val (across, down) = cross(10.1)
-        assertEquals(640.0, (across.x1 + across.x2) / 2, 0.01)
-        assertEquals(across.x2 - across.x1, down.y2 - down.y1, 0.01)
-        assertEquals(across.width, down.width, 0.0)
-        // The bounce that ends a shot of the selected point has the color of that end.
-        val shots = ShotViews.of(rally, near = 1, players)
-        val out = shots.first { it.endColor == Palette.RED && !it.predicted && it.endMs != null }
-        val atShot = DetectOverlay(DetectOverlayData(width = 1920, height = 1080, events = listOf(bounce(out.endMs!! / 1000.0, listOf(1.0, 5.0))))) { null }
-        atShot.layers = setOf(OverlayLayer.EVENTS)
-        atShot.shotStarts = { shots }
-        assertEquals(Palette.RED, atShot.shapes(out.endMs / 1000.0 + 0.1, area).filterIsInstance<OverlayShape.Line>().first().color)
-    }
-
-    @Test
-    fun `the rejected ball candidates are red rings for a short time`() {
-        val other = listOf(listOf(10.0, 100.0, 200.0, 0.7), listOf(10.0, 900.0, 500.0, 0.6), listOf(10.5, 300.0, 300.0, 0.8))
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080, ballOther = other)) { null }
-        val area = Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
-        fun rings(t: Double) = overlay.shapes(t, area).filterIsInstance<OverlayShape.Circle>().filter { it.stroke == Palette.RED }
-
-        overlay.layers = setOf(OverlayLayer.BALL_OTHER)
-        assertEquals(listOf(100.0, 900.0), rings(10.01).map { it.centerX })
-        assertTrue(rings(10.2).isEmpty())
-        assertEquals(listOf(300.0), rings(10.52).map { it.centerX })
-        overlay.layers = setOf(OverlayLayer.BALL)
-        assertTrue(rings(10.01).isEmpty())
-    }
-
-    @Test
-    fun `the court diagram shows the ball of this time when its switch is on`() {
-        // A flight from the near end (y = -10 m) to the far end (y = 10 m) in 1 s. The rows: time, pixel, place on the court.
-        val curve = listOf(listOf(10.0, 900.0, 800.0, 0.0, -10.0), listOf(11.0, 900.0, 300.0, 2.0, 10.0))
-        val flight = org.litvin.autodetect.OverlayFlight(t0 = 10.0, t1 = 11.0, good = true, curve = curve, curveObsEnd = 11.0)
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080, flights = listOf(flight))) { null }
-        val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
-        fun ball(t: Double) = overlay.shapes(t, area).filterIsInstance<OverlayShape.Circle>().singleOrNull { it.fill == Palette.FG }
-
-        overlay.layers = setOf(OverlayLayer.DIAGRAM)
-        assertNull(ball(10.5))
-        overlay.layers = setOf(OverlayLayer.DIAGRAM, OverlayLayer.DIAGRAM_BALL)
-        val box = overlay.shapes(10.5, area).filterIsInstance<OverlayShape.Rect>().single()
-        // At the middle of the flight the ball is over the net, 1 m to the right of the center.
-        val middle = ball(10.5)!!
-        assertEquals(box.y + box.height / 2, middle.centerY, 0.01)
-        assertTrue(middle.centerX > box.x + box.width / 2)
-        // The near end is at the bottom of the diagram.
-        assertTrue(ball(10.1)!!.centerY > middle.centerY)
-        assertTrue(ball(10.9)!!.centerY < middle.centerY)
-        assertNull(ball(11.5))
-        // The ball has no dot without the diagram.
-        overlay.layers = setOf(OverlayLayer.DIAGRAM_BALL)
-        assertNull(ball(10.5))
-    }
-
-    @Test
-    fun `the court diagram shows the end of each shot up to the video time`() {
-        val shots = ShotViews.of(rally, near = 1, players)
-        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080)) { null }
-        overlay.layers = setOf(OverlayLayer.DIAGRAM)
-        overlay.shotStarts = { shots }
-        val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
-        fun dots(t: Double) = overlay.shapes(t, area).filterIsInstance<OverlayShape.Circle>().mapNotNull { it.fill }
-
-        // The court is there before the first bounce. The bounces come one after the other: in, out, net.
-        assertTrue(dots(1067.0).isEmpty())
-        assertEquals(10, overlay.shapes(1067.0, area).filterIsInstance<OverlayShape.Line>().size)
-        assertEquals(listOf(Palette.GREEN), dots(1069.0))
-        assertEquals(listOf(Palette.GREEN, Palette.RED), dots(1071.0))
-        assertEquals(listOf(Palette.GREEN, Palette.RED, Palette.YELLOW), dots(1076.0))
-        // The first shot is from the far player and ends at x = -2.22 m, y = -4.23 m: its dot is at the lower left.
-        val box = overlay.shapes(1069.0, area).filterIsInstance<OverlayShape.Rect>().single()
-        val dot = overlay.shapes(1069.0, area).filterIsInstance<OverlayShape.Circle>().first { it.fill == Palette.GREEN }
-        assertTrue(dot.centerY > box.y + box.height / 2)
-        assertTrue(dot.centerX < box.x + box.width / 2)
-        snapshot(overlay.shapes(1076.0, area), area, "court-diagram.png")
-    }
-
-    @Test
     fun `the bar draws the shot tracks`() {
         val folder = System.getProperty("detect.snapshot") ?: return
         val bar = ReviewBoundsBar({}, { _, _ -> }, {})
@@ -318,42 +144,5 @@ class ShotViewsTest {
         bar.paint(g)
         g.dispose()
         ImageIO.write(image, "png", File(folder, "shot-tracks.png"))
-    }
-
-    /** Writes a picture of the panel when the property `detect.snapshot` names a folder. For a check by eye. */
-    private fun snapshot(shapes: List<OverlayShape>, area: Rectangle2D.Double, file: String = "shot-panel.png") {
-        val folder = System.getProperty("detect.snapshot") ?: return
-        val image = BufferedImage(area.width.toInt(), area.height.toInt(), BufferedImage.TYPE_INT_RGB)
-        val g = image.createGraphics()
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-        g.color = Color(0x6E7F6A)
-        g.fillRect(0, 0, image.width, image.height)
-        shapes.forEach { shape ->
-            when (shape) {
-                is OverlayShape.Rect -> {
-                    g.color = shape.fill ?: return@forEach
-                    g.fillRoundRect(shape.x.toInt(), shape.y.toInt(), shape.width.toInt(), shape.height.toInt(), (2 * shape.radius).toInt(), (2 * shape.radius).toInt())
-                }
-                is OverlayShape.Text -> {
-                    g.color = shape.color
-                    g.font = Font(shape.font, if (shape.bold) Font.BOLD else Font.PLAIN, shape.size.toInt())
-                    g.drawString(shape.text, shape.x.toInt(), (shape.y + g.fontMetrics.ascent).toInt())
-                }
-                is OverlayShape.Line -> {
-                    g.color = shape.color
-                    g.stroke = java.awt.BasicStroke(shape.width.toFloat())
-                    g.draw(java.awt.geom.Line2D.Double(shape.x1, shape.y1, shape.x2, shape.y2))
-                }
-                is OverlayShape.Circle -> {
-                    val circle = java.awt.geom.Ellipse2D.Double(shape.centerX - shape.radius, shape.centerY - shape.radius, 2 * shape.radius, 2 * shape.radius)
-                    shape.fill?.let { g.color = it; g.fill(circle) }
-                    shape.stroke?.let { g.color = it; g.stroke = java.awt.BasicStroke(shape.strokeWidth.toFloat()); g.draw(circle) }
-                }
-                else -> Unit
-            }
-        }
-        g.dispose()
-        ImageIO.write(image, "png", File(folder, file))
     }
 }

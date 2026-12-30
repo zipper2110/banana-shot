@@ -37,7 +37,7 @@ internal class LabDetectSetup(val runner: DetectRunner?, private val basic: Dete
     override fun tab(host: DetectHost, openReview: (String?) -> Unit) = release.tab(host, openReview)
 
     override fun panelLab(points: ReviewPoints, dispatcher: PointsDispatcher, scoring: PointsScoring, projectDir: () -> File?) =
-        PointsReviewLab(points, dispatcher, scoring, projectDir, { roughOnly }, prefs)
+        PointsReviewLab(dispatcher, projectDir) { roughOnly }
 
     /** The release wizard on the runner of the tab. Internal for tests. */
     internal fun roughWizard(host: DetectHost) = release.wizard(host)

@@ -121,6 +121,8 @@ data class ImportRecord(
  * The detected rally of a clip of the project. [swapped] is true when player 1 of the detection is player 2 of the
  * project. [resultFile] and [importFile] are the names of the result and of the import record of the clip (G11).
  * [level] is the level of the run of the result (A159): the review window shows the shots only for [DetectLevel.ADVANCED].
+ * [rallyIndex] is the row of [rally] in "rallies" of the result (null: a row of another list), and [padBeforeMs] and
+ * [padAfterMs] are the clip times of the import: with them the review knows if the user moved a bound ([movedBounds]).
  */
 data class PointDetection(
     val rally: DetectedRally,
@@ -128,7 +130,23 @@ data class PointDetection(
     val resultFile: String? = null,
     val importFile: String? = null,
     val level: DetectLevel = DetectLevel.MEDIUM,
-)
+    val rallyIndex: Int? = null,
+    val padBeforeMs: Long = 0L,
+    val padAfterMs: Long = 0L,
+) {
+    /**
+     * True when the bounds [startMs] to [endMs] of the point are not the bounds of the import (the rally and the clip
+     * times, to [BOUNDS_SAME_MS]): the user moved a bound. The same bounds keep the saved outcome of the result.
+     */
+    fun movedBounds(startMs: Long, endMs: Long): Boolean =
+        kotlin.math.abs(startMs - (Math.round(rally.start * 1000) - padBeforeMs)) > BOUNDS_SAME_MS ||
+            kotlin.math.abs(endMs - (Math.round(rally.end * 1000) + padAfterMs)) > BOUNDS_SAME_MS
+
+    companion object {
+        /** The import rounds a bound to 10 ms. */
+        const val BOUNDS_SAME_MS = 10L
+    }
+}
 
 /** Step 4 (auto-detect): the [mark] and the winner ([outcome]) of a point that the user made from a possible point. */
 data class AcceptedValues(val mark: AutoMarkV1, val outcome: Outcome)
@@ -628,7 +646,11 @@ object DetectImport {
                 record.rows.forEach { row ->
                     val id = row.pointId ?: return@forEach
                     val rally = rallies.getOrNull(row.rally) ?: return@forEach
-                    found[id] = PointDetection(rally, record.swappedOf(rally), record.resultFile, file.name, level)
+                    found[id] = PointDetection(
+                        rally, record.swappedOf(rally), record.resultFile, file.name, level,
+                        rallyIndex = row.rally.takeIf { level == DetectLevel.ADVANCED },
+                        padBeforeMs = record.settings.padBeforeMs.toLong(), padAfterMs = record.settings.padAfterMs.toLong(),
+                    )
                     row.faultPointId?.let { faultId ->
                         faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swappedOf(rally), record.resultFile, file.name, level) }
                     }

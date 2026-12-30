@@ -299,7 +299,8 @@ object AdvancedReviewSnapshotMain {
                     val number = { id: String? -> id?.let { host.points().indexOfFirst { p -> p.id == it } + 1 } }
                     review.checkGamesForTest.forEach { (n, game) ->
                         println("facts: Game $n: ${game.reason} point=${number(game.pointId)} newWinner=${game.newWinner} " +
-                            "suspects=${game.suspects.map(number)} probable=${game.probable.map(number)}")
+                            "suspects=${game.suspects.map(number)} probable=${game.probable.map(number)} " +
+                            "changes=${game.changes.map { "${number(it.pointId)}->${it.newWinner}" }} gameWinner=${game.gameWinner} lastFirst=${game.lastPointFirst}")
                     }
                     // -Dreview.listStart=true: the list from its first row (the first game headers)
                     if (System.getProperty("review.listStart") == "true") {

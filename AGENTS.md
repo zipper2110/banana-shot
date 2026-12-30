@@ -13,6 +13,24 @@ test descriptions, and messages to other agents.
 - Do not use idioms, vague words, or unnecessary jargon.
 - Keep required technical terms when a simpler term can reduce accuracy.
 
+## The idea: delivery first
+
+The user wants to see each change on the screen as soon as possible, and
+comments on it there. The time from the request to the screen of the user is
+the measure. All rules about checks serve this idea.
+
+- Do not let the work wait for a machine or for a person: a build, a test, a
+  review, a picture, an answer. Start the check in the background, and begin
+  the next part at once.
+- Deliver in small parts. Push each part that the user can see, and report it
+  at the push.
+- Say what is not checked yet. Do not hold a part back because of it.
+- Correct a fault on top, at once.
+- If a rule makes the user wait, the rule is wrong for this case: follow the
+  idea, and tell the manager.
+- The exceptions are changes that can damage the data of the user, sent data,
+  deploys and releases.
+
 ## Checks
 
 - Use the check levels in `docs/check-levels.md`.

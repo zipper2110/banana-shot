@@ -136,10 +136,7 @@ object AdvancedReviewSnapshotMain {
         ScoreIO.writeForProjectDir(dir.path, ScoreV1(outcomes = outcomes, scoreSettingsReviewed = true, scoringMode = ScoringMode.ADVANCED))
         EndsRecord.write(dir, EndsRecord(skipped = true))
         val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
-        // The mapper writes "tend" and "tlast" for tEnd and tLast (the Jackson name of a getter getTEnd), and reads only
-        // "tEnd": the names of the detection file are put back, else the shots have no end and the court no bounce
-        val json = DetectJson.mapper.writeValueAsString(DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
-        File(folder, "result-1.json").writeText(json.replace("\"tend\"", "\"tEnd\"").replace("\"tlast\"", "\"tLast\""))
+        DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "advanced"), rallies = rallies))
         DetectJson.mapper.writeValue(
             File(folder, "import-1.json"),
             ImportRecord("2026-12-30T10:00:00", "result-1.json", DetectSettings(), rallies.indices.map { ImportRow(it, pointId = points[it].id) }),
@@ -287,12 +284,17 @@ object AdvancedReviewSnapshotMain {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)
         val metrics = g.fontMetrics
-        ReviewChipsAss.place(review.chipsForTest, area).forEach { p ->
+        ReviewChipsAss.place(review.chipsForTest, area, board = review.boardBoxForTest(area)).forEach { p ->
             val fill = p.chip.fill
             g.color = java.awt.Color(fill.red, fill.green, fill.blue, (p.chip.fillOpacity * 255).toInt())
             g.fill(java.awt.geom.RoundRectangle2D.Double(p.x, p.y, p.width, p.height, p.height, p.height))
             g.color = p.chip.ink
             g.drawString(p.chip.text, (p.x + (p.width - metrics.stringWidth(p.chip.text)) / 2).toFloat(), (p.y + (p.height + metrics.ascent - metrics.descent) / 2).toFloat())
+        }
+        // The scoreboard of the project, where the app puts it: the chips and the court image keep away from it
+        review.boardForTest?.let { (scene, style) ->
+            val at = org.litvin.export.scoreboard.ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)
+            org.litvin.ui.commons.ScoreboardSceneImage.draw(g, scene, at.x, at.y, at.scale)
         }
         drawShapes(g, review.courtShapesForTest(area))
     }

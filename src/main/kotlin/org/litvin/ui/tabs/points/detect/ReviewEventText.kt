@@ -72,7 +72,9 @@ internal object ReviewEventText {
         val text = when (shot.end) {
             "in" -> tr("detect.event.short.in")
             "out" -> tr("detect.event.short.out")
-            "own" -> tr("detect.event.short.own")
+            // The manager (2026-12-30): name the hitter and the meaning, "own side of Oksana, fault"
+            "own" -> shot.who.takeIf { shot.near != null && it != NEAR && it != FAR && it.isNotBlank() }
+                ?.let { tr("detect.event.short.ownOf", "name" to it) } ?: tr("detect.event.short.own")
             "net" -> tr("detect.event.short.net")
             "line" -> tr("detect.event.short.line")
             else -> return null

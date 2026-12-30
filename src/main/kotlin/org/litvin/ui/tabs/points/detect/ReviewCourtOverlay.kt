@@ -132,10 +132,19 @@ internal class ReviewCourtOverlay {
             val cy = map.y(place[1].coerceIn(-HALF_Y, HALF_Y))
             val newest = index == ended.lastIndex
             val radius = (if (newest) 4.5 else 3.5) * unit
-            shapes += if (shot.predicted) {
-                OverlayShape.Circle(cx, cy, radius, stroke = color, strokeWidth = 1.5 * unit)
+            if (shot.end == "own" && !shot.playedOn) {
+                // The manager (2026-12-30): a bounce on the side of the hitter (a fault) is a red ring with a cross, so
+                // that a mark inside the lines does not look like a wrong "out" (a filled red circle)
+                val arm = radius * 0.7
+                shapes += OverlayShape.Circle(cx, cy, radius, stroke = color, strokeWidth = 1.5 * unit)
+                shapes += OverlayShape.Line(cx - arm, cy - arm, cx + arm, cy + arm, color, 1.5 * unit)
+                shapes += OverlayShape.Line(cx - arm, cy + arm, cx + arm, cy - arm, color, 1.5 * unit)
             } else {
-                OverlayShape.Circle(cx, cy, radius, fill = color)
+                shapes += if (shot.predicted) {
+                    OverlayShape.Circle(cx, cy, radius, stroke = color, strokeWidth = 1.5 * unit)
+                } else {
+                    OverlayShape.Circle(cx, cy, radius, fill = color)
+                }
             }
             if (newest) {
                 shapes += OverlayShape.Circle(cx, cy, radius + 0.75 * unit, stroke = Palette.FG, strokeWidth = 1.5 * unit)

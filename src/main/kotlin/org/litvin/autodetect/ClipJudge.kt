@@ -89,7 +89,8 @@ class ClipJudge(
             val proc = launch(command, script.parentFile, lab.environment)
             p = proc
             running[request.pointId] = proc
-            if (!isNewest(request)) proc.destroyForcibly()
+            // A newer request of the same point came during the start: this answer is not needed
+            if (newest[request.pointId].let { it != null && it !== request }) proc.destroyForcibly()
             val lines = ArrayList<String>()
             val reader = thread(name = "clip-judge-out", isDaemon = true) {
                 runCatching { proc.inputStream.bufferedReader().forEachLine { synchronized(lines) { lines += it } } }

@@ -16,7 +16,7 @@ class DetectJsonNamesTest {
     )
     private val rally = DetectedRally(
         start = 10.0, end = 18.0, id = "r1", kind = "rally", prob = 0.9, pNotPoint = 0.1, winner = "P1", confidence = 0.8, server = "P2",
-        serveSpeedKmh = 150.0, fault = DetectedFault(t = 8.0, kind = "net", speed = 140.0), shots = 5, p1Near = true,
+        serveSpeedKmh = 150.0, fault = DetectedFault(t = 8.0, kind = "net", speed = 140.0, chain = ShotChain(case = "fault")), shots = 5, p1Near = true,
         view = RallyView(second = 12, picture = 3, near = listOf(0.5), far = listOf(0.4)), pBall = 0.7, pNearWins = 0.65,
         serverNear = false, endChangeBefore = true,
         lastShot = LastShot(nearWins = true, case = "old_in", t = 15.0, tRel = 0.4, toFar = true, speed = 80.0, src = 2, margin = 0.3, netZ = 1.1),

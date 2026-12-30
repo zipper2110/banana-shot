@@ -728,12 +728,30 @@ saved result on all clips. Scripts and logs: `D:\bananashot-lab\ws\s5\advanced\b
 **The rule.**
 
 1. A point that the user did not move keeps the outcome of the detection.
-2. A moved point starts from the last shot that the detection selected with its own end. The new end is no input of the last-shot model and of the 2.5 s cut.
+2. With an earlier end, a moved point starts from the last shot that the detection selected with its own end. The new end is then no input of the last-shot model and of the 2.5 s cut.
 3. A hit after the new end does not count, and all of its data goes (flights, bounces, net events). The last shot that stays decides.
-4. A hit in the part that the user added counts, and the last one decides (the wish of the user; the 4 cases above are too few for a test).
+4. With a later end, the last-shot model runs again with the new end, and it selects the last shot: a hit in the added part can count, and ball
+   handling stays out. (Changed on the same day, see "Longer points". Before: each hit in the added part counted.)
 5. The end of the last shot counts up to 2.5 s after the end of the point: the size of T_CUT and the window that the rules read today.
 
 The clip end of the import can stay.
 
 **Verdict: reliable** for the points that were not moved. **Partly reliable** for moved points: the moved ends are simulated, and this test was added after the
 first count. Not checked: real moves of the user, a second review, and moved starts with a new outcome.
+
+### Longer points (2026-12-30, question of S2, code 4664a666)
+
+Rule A: each hit in the added part counts, and the last one decides. Rule B: the last-shot model runs again with the new end. The numbers are
+the right winners against today.
+
+| Test | Points | A | B |
+|---|---|---|---|
+| The rally was complete, the end 0.3 s later | 454 | -5 | 0 |
+| The rally was complete, the end 1 s later | 454 | -11 | -6 |
+| The rally was complete, the end 2 s later | 454 | -20 | -16 |
+| The detection ended too early, the end moved to the clip end of today | 391 | -17 | 0 |
+| The detection ended too early, the end moved to 0.5 s after the last event | 391 | -22 | -4 |
+
+B is better in all five tests, so it replaces A. It does not keep the second limit of the plan (5 or less in each test): an end that is 1 or 2 s
+later on a complete rally still loses 6 and 16 right winners. The early ends are simulated, and the rally curve still shows the rally after them, which helps B.
+The code of S2 is confirmed for an earlier end: 2 changed winners, both wrong to right.

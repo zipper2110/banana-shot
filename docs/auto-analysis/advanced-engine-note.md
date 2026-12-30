@@ -827,3 +827,44 @@ sure" until the user looks. A winner that the user set stays.
 **Check for later, when the user has finished the review of the Oksana match.** Take each point with a real move of a bound. Count three things: the winner before
 the move, the winner after it, and the winner of the user. Report the start and the end, and shorter and longer points, as separate groups. A point that the user did
 not look at after the move is no truth. This is the first test with real moves.
+
+## 19. A bounce on the hitter's side after the ball was past the net (2026-12-30, quick check on saved results; links 1 to 4 written before the count)
+
+The question comes from the review of the user (Oksana, app point 65, 44:03): the far player hits, the ball flies to the near side, and the next bounce is at the
+far baseline. The chain has no shot of the near player between, so it gives this bounce to the far player ("own").
+
+1. **Hypothesis:** when the ball of a shot was past the net, a later bounce on the hitter's side is the bounce of a missed shot of the other player.
+2. **Expected:** 10 last shots of this kind, 0 to 3 changed winners, net 0 to +1; 80 % are real missed shots. Limits: at least 4 of 5 are real missed shots, and
+   the net is -2 or better. A fact from the code: "own" and "the missed shot landed in" give the same winner. So the winner can change only when the bounce is
+   out, or when later shots count again.
+3. **Impact:** the court image shows the right player, and some winners can change.
+4. **What was run:** the chain of today on the saved flights of Igor, Edvard and Oksana (457 clips, 454 marked winners), with the rule around `build`. No detection run.
+   Rule M (plan): the bounce goes to a new shot of the other player, `how` = "back" (the hit was not seen). Its time is where the two ball lines meet, else the
+   start of the flight back, else the last sample on the other side.
+5. **Result:**
+   - 38 last shots end "own"; 9 of them were past the net before. With 2 "out" beside the line there are 11 last shots. The winner of today is right in 8, wrong in 3.
+     Two more shots are inside a rally.
+   - I looked at the pictures of 11 of these 13 shots. **4 are real missed shots** (Edvard 46:51 and 82:57, Oksana 44:03 and 52:20). In Igor 9:58 the bounce
+     belongs to the shot of the far player before it. The other 6 are balls that touch the net or drop at it. Not looked at: Igor 119:17 and Oksana 44:37.
+
+   | Rule | Points with a new shot | New right | New wrong | Net |
+   |---|---|---|---|---|
+   | M: each bounce on the hitter's side | 22 | 2 (Igor 9:58, 119:17) | 3 (Igor 82:46, Oksana 21:14, 52:20) | -1 |
+   | M3: only a bounce more than 3 m from the net | 6 | 1 (Igor 9:58) | 1 (Oksana 52:20) | 0 |
+   | M3, and the point stops at the second bounce of the missed shot | 6 | 1 (Igor 9:58) | 0 | +1 |
+
+   By match: M gives Igor +2 -1, Edvard no change, Oksana 0 -2. No winner changes in the points where the new shot is not the last shot.
+6. **Interpretation:** the hypothesis is false as written: 4 of 11, not 4 of 5. Near the net, the end of a flight has an error of some meters, or the ball touched the
+   net. More than 3 m on the hitter's side, 5 of 6 bounces belong to the other player (the sixth, Edvard 75:22, is a ball after the point). The chain has this
+   limit already (`BACK_M`, `came_back`), but it asks for a seen bounce on the other side. A flight past the net can give the same proof.
+   In Oksana 52:20 the second bounce (52:29.90) ends the point. Without the stop, the chain counts the ball that the near player plays after it.
+7. **New knowledge about app point 65:**
+   - The event at 44:07.59 is the bounce of the far shot, not a hit. The near player hits the ball at about 44:08.5 (pictures). The meeting lines give 44:08.09 here.
+   - The user marked that the far player won, and the game (4-2) fits only with this mark. The chain says near, so the winner is wrong today.
+   - No rule for the missed shot repairs it. The ball lands at the far baseline: the chain says 0.57 m inside, the frames show it on the line or just inside. The far
+     player probably called it out. With the missed shot the chain is more sure of the wrong winner (0.61 to 0.83).
+8. **Action points:** the chain does not change now (the user reviews this match). M is rejected. M3 with the stop at the second bounce is right in principle, but it was
+   made after the count and on the same points. The next step is a test on the lab matches, which did not take part. After it, the manager decides.
+
+**Verdict: partly reliable.** The counts and the pictures are valid. The gain of M3 (+1) is one point and proves nothing. The first run of the rule was not valid: the
+chain did not know the name of the new shot and used the old rule without a message. The numbers above are from the corrected run, which stops on such an error.

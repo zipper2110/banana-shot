@@ -9,9 +9,13 @@ For each picture from the serve hit to the end of the point, the tool gives the 
 look at a sample of the new places (--new), and count the hand labels again.
 
 The bounds of the points are fixed in one points file, so that a changed serve or end does not change the measure.
+A point can have "play": [[hit, dead], ...], the times in which the ball is in play (a serve hit to the deciding bounce,
+net hit or last touch). Then only these times count: a clip also holds the time before the serve and the players who
+walk after the rally. "missing" = the seconds in play with no seen ball.
 
 Usage:
   python ball_coverage.py points <work> <out points.json> [--edl edl.json] [--overlay o.json] [--result r.json]
+  python ball_coverage.py play <points.json> <play.tsv> <out points.json>     (columns: point, hit, dead; "not clear" stays out)
   python ball_coverage.py run <work> <points.json> <out.json> [--overlay o.json] [--blobs file.npy]
   python ball_coverage.py compare <before.json> <after.json> [--new out.json] [--min 0.02]
 <work>: a work folder of detect.py (read only). run needs the switches of the run in the environment, because it
@@ -43,6 +47,30 @@ def make_points(edl, overlay, result):
         a = s[0] if s else x["start"]
         out.append({"point": n, "start": round(a, 3), "end": round(max(a + 0.5, min(z, x["end"])), 3), "serveSeen": bool(s)})
     return out
+
+
+def add_play(points, tsv):
+    """The points with a clear play time, each with "play". A point with one row that is not clear stays out."""
+    import csv
+    by, out = {}, []
+    for r in csv.DictReader(open(tsv, encoding="utf-8"), delimiter="\t"):
+        try:
+            by.setdefault(int(r["point"]), []).append([float(r["hit"]), float(r["dead"])])
+        except ValueError:
+            by.setdefault(int(r["point"]), []).append(None)
+    for p in points:
+        w = by.get(p["point"])
+        if w and all(w):
+            out.append(dict(p, play=sorted(w)))
+    return out
+
+
+def inside(t, spans):
+    """Which of the sorted times t are in one of the spans."""
+    m = np.zeros(len(t), bool)
+    for a, z in spans:
+        m |= (t >= a - 1e-3) & (t < z - 1e-3)
+    return m
 
 
 def stage_rows(work, blobs):
@@ -94,22 +122,27 @@ def run(work, points, overlay, blobs):
     ball = np.array([r[:3] for r in overlay["ball"]], float).reshape(-1, 3)
     out = []
     for p in points:
-        a, z = p["start"], p["end"]
+        spans = p.get("play") or [[p["start"], p["end"]]]
+        a, z = spans[0][0], spans[-1][1]
         pics = tt[np.searchsorted(tt, a - 1e-3):np.searchsorted(tt, z - 1e-3)]
+        pics = pics[inside(pics, spans)]
         n = len(pics)
         if not n:
             continue
         i0, i1 = np.searchsorted(ft, a - 1e-3), np.searchsorted(ft, z - 1e-3)
         T = {"found": np.unique(ft[i0:i1]), "linked": np.unique(ft[i0:i1][linked[i0:i1]]), "path": np.unique(ft[i0:i1][path[i0:i1]])}
-        k0, k1 = np.searchsorted(ball[:, 0], a - 1e-3), np.searchsorted(ball[:, 0], z - 1e-3)
-        T["flight"] = ball[k0:k1, 0]
-        g = gaps(T["flight"], a, z)
+        T = {s: v[inside(v, spans)] for s, v in T.items()}
+        seen = ball[inside(ball[:, 0], spans)]
+        T["flight"] = seen[:, 0]
+        g = [x for u, v in spans for x in gaps(T["flight"][inside(T["flight"], [[u, v]])], u, v)]
         row = dict(p, pictures=n, longest=round(max([y - x for x, y in g], default=0.0), 2))
         for s in STAGES:
             row[s] = round(min(1.0, len(T[s]) / n), 4)
+        row["seconds"] = round(sum(v - u for u, v in spans), 2)
+        row["missing"] = round((1 - row["flight"]) * row["seconds"], 2)
         row["gaps"] = [dict(t0=x, t1=y, s=round(y - x, 2), **{s: round(min(1.0, float(((T[s] > x + 1e-3) & (T[s] < y - 1e-3)).sum() / max(1, ((pics > x + 1e-3) & (pics < y - 1e-3)).sum()))), 2)
                                                              for s in STAGES[:3]}) for x, y in g]
-        row["seen"] = [[round(float(t), 3), round(float(x), 1), round(float(y), 1)] for t, x, y in ball[k0:k1]]
+        row["seen"] = [[round(float(t), 3), round(float(x), 1), round(float(y), 1)] for t, x, y in seen]
         out.append(row)
     return out
 
@@ -119,7 +152,8 @@ def summary(rows, name=""):
     s = " ".join(f"{k} {100 * np.mean([r[k] for r in rows]):.1f} %" for k in STAGES)
     t = sum(r["pictures"] for r in rows)
     print(f"{name}points {len(rows)} | mean of the points: {s} | coverage median {100 * np.median(c):.1f} %, by pictures "
-          f"{100 * sum(r['flight'] * r['pictures'] for r in rows) / t:.1f} % | 80 % or more: {(c >= .8).sum()}, under 40 %: {(c < .4).sum()}")
+          f"{100 * sum(r['flight'] * r['pictures'] for r in rows) / t:.1f} % | 80 % or more: {(c >= .8).sum()}, under 40 %: {(c < .4).sum()}"
+          + (f" | {sum(r['seconds'] for r in rows):.0f} s, missing {sum(r['missing'] for r in rows):.0f} s" if "missing" in rows[0] else ""))
 
 
 def new_places(b, a, px=15.0):
@@ -152,7 +186,7 @@ def compare(b, a, least=0.02):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["points", "run", "compare"]); ap.add_argument("files", nargs="+")
+    ap.add_argument("cmd", choices=["points", "play", "run", "compare"]); ap.add_argument("files", nargs="+")
     for o in ("--edl", "--overlay", "--result", "--blobs", "--new"):
         ap.add_argument(o)
     ap.add_argument("--min", type=float, default=0.02)
@@ -160,13 +194,18 @@ if __name__ == "__main__":
     if o.cmd == "points":
         w, out = o.files
         json.dump(make_points(load(o.edl)["points"], load(pick(w, o.overlay, "overlay.json")), load(pick(w, o.result, "result.json"))), open(out, "w"), indent=1)
+    elif o.cmd == "play":
+        pts, tsv, out = o.files
+        r = add_play(load(pts), tsv)
+        json.dump(r, open(out, "w"), indent=1)
+        print(f"points with a clear play time: {len(r)}, {sum(z - a for p in r for a, z in p['play']):.0f} s in play")
     elif o.cmd == "run":
         w, pts, out = o.files
         r = run(w, load(pts), load(pick(w, o.overlay, "overlay.json")), o.blobs or sorted(glob.glob(os.path.join(w, "wasb_*_k2.npy")))[-1])
         json.dump(r, open(out, "w"))
         summary(r)
-        for q in sorted(r, key=lambda q: q["flight"])[:22]:
-            print(f"  point {q['point']:3d} at {int(q['start'] // 60)}:{q['start'] % 60:04.1f}  {q['end'] - q['start']:4.1f} s  " + "  ".join(f"{s} {100 * q[s]:3.0f} %" for s in STAGES) + f"  longest gap {q['longest']:.1f} s")
+        for q in sorted(r, key=lambda q: -q["missing"])[:22]:
+            print(f"  point {q['point']:3d} at {int(q['start'] // 60)}:{q['start'] % 60:04.1f}  {q['seconds']:4.1f} s, missing {q['missing']:4.1f} s  " + "  ".join(f"{s} {100 * q[s]:3.0f} %" for s in STAGES) + f"  longest gap {q['longest']:.1f} s")
     else:
         nw = compare(load(o.files[0]), load(o.files[1]), o.min)
         if o.new:

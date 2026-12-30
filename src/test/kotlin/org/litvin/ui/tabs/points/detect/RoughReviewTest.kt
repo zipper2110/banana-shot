@@ -2052,6 +2052,31 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `a point with no winner has the warning sign until the user decides it, and a checked point has no warning look`() {
+        // The manager (2026-12-30), game 16 of a real match: Dima, Dima, Dima, none, Oksana (checked), Oksana, Dima, Dima
+        val dir = Files.createTempDirectory("no-winner").toFile()
+        try {
+            val points = (0 until 8).map { i ->
+                rough("n$i", 10_000 + i * 20_000).let { if (i == 4) it.copy(auto = it.auto!!.copy(checked = true)) else it }
+            }
+            val won = listOf(1, 1, 1, 0, 2, 2, 1, 1)
+            val winners = points.indices.filter { won[it] != 0 }.associate { points[it].id to if (won[it] == 1) Outcome.P1 else Outcome.P2 }
+            advancedReview(points, dir, paid = true, setup = { this.winners += winners }) {
+                assertEquals(listOf("n3"), window.probableRowIds)
+                assertEquals(listOf("n3" to "No winner found. Select who won this point."), window.suspectRows)
+                assertFalse("n4" in window.gameWarningIds, "a checked point has no warning look")
+                // The user decides the point: the sign goes at once
+                window.selectPoint("n3")
+                key("Q")
+                assertEquals(emptyList(), window.probableRowIds)
+                assertEquals(emptyList(), window.suspectRows)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the list of an Advanced result has a header for each game, a game that fits is closed, and T, a click and a selection open it`() {
         gamesProject { dir, points, winners ->
             advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {

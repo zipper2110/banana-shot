@@ -47,4 +47,19 @@ class FullTextLabelTest {
         label.setSize(2000, 16)
         assertEquals(long, label.fittedText())
     }
+
+    @Test
+    fun `an ellipsis label at its preferred width shows its full text, also after a new text`() {
+        // 2026-12-30: the review at 2000 px showed "Detected: no win…" with free space at its right
+        val label = EllipsisLabel().apply { this.font = UiKit.font(12.5f) }
+        listOf(
+            "Detected: no winner",
+            "Winner changed after the new bounds: Dima → Oksana. Check it. · counting again… · The game fits if Dima won this point.",
+            "Detected: Oksana · likely",
+        ).forEach { text ->
+            label.text = text
+            label.size = label.preferredSize
+            assertEquals(text, label.fittedText(), text)
+        }
+    }
 }

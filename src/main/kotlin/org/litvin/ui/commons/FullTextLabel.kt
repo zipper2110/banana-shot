@@ -28,9 +28,10 @@ open class FullTextLabel(text: String = "") : JLabel(text) {
  * the label (the tooltip, the accessible name and the tests use it). JLabel cuts the text by the whole pixels of its
  * font metrics, but the app paints with fractional widths, so the "..." of JLabel could fall after the right edge and
  * not show (2026-12-28, the warning of the run in the review: "...points of this dou"). This label cuts by the larger of
- * the two widths.
+ * the two widths. Its preferred width holds the painted text, as [FullTextLabel]: at its preferred width it shows the
+ * full text (2026-12-30, the review at 2000 px: "Detected: no win…" with free space at its right).
  */
-open class EllipsisLabel(text: String = "") : JLabel(text) {
+open class EllipsisLabel(text: String = "") : FullTextLabel(text) {
     private var painting = false
 
     override fun getText(): String? = if (painting) fittedText() else super.getText()

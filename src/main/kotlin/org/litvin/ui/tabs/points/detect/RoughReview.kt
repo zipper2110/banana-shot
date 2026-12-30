@@ -1917,6 +1917,18 @@ internal class RoughReview(
                 removedRows = removedRows.filter { ReviewGameGroups.groupAt(it.pointStartMs.toLong(), starts, layout)?.fits != true }
                 gapRows = gapRows.filter { gap -> points.getOrNull(gap.afterIndex)?.let { layout.groupOf(it.id)?.fits } != true }
             }
+            // The manager (2026-12-30): a checked point has no warning of the server, the serve side or the ends. A point
+            // after a point with no winner in the same game has none either: the score cannot count the point with no
+            // winner, so the cause is that point, and that point has the warning sign.
+            val indexOf = points.withIndex().associate { (i, point) -> point.id to i }
+            val sameGame = { a: String, b: String ->
+                gameLayout?.let { it.groupOf(a)?.key != null && it.groupOf(a)?.key == it.groupOf(b)?.key }
+                    ?: (places[a]?.game != null && places[a]?.game == places[b]?.game)
+            }
+            gameWarnings = gameWarnings.filterKeys { id ->
+                val i = indexOf[id] ?: return@filterKeys false
+                points[i].auto?.checked != true && (0 until i).none { j -> winners[j] == null && sameGame(points[j].id, id) }
+            }
             if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap } &&
                 removedRows.none { removedKey(it) == selectedGap }
             ) {
@@ -1927,6 +1939,9 @@ internal class RoughReview(
                 // Step 5, part 1: the facts of a point of an Advanced result (the paid app only)
                 val rally = advancedRally(point.id)
                 val open = point.auto?.reviewed == false
+                // The manager (2026-12-30): a point with no winner has the warning sign until the user decides or accepts it,
+                // in each game state and also in a list with no games
+                val noWinner = winners[index] == null && open
                 Row(
                     // The manager (2026-12-30): in a grouped list the row shows the server of its game, so the header and
                     // its rows never show two servers
@@ -1935,8 +1950,8 @@ internal class RoughReview(
                     sides[index], overlaps[index].orEmpty().map { it + 1 },
                     sure = rally?.takeIf { open }?.let { sureFor(point.id, it) },
                     ending = rally?.let { markup?.endingOf(point.id) }?.let { AdvancedReview.listEnding(it, checked = !open) },
-                    suspect = suspects[point.id]?.tip,
-                    probable = suspects[point.id]?.probable == true,
+                    suspect = if (noWinner) tr("review.games.noWinnerTip") else suspects[point.id]?.tip,
+                    probable = noWinner || suspects[point.id]?.probable == true,
                     calmBars = gameLayout?.groupOf(point.id)?.game?.state == ReviewGameFit.State.CHECK,
                 )
             }

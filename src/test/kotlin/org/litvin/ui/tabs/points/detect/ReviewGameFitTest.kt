@@ -82,6 +82,12 @@ class ReviewGameFitTest {
     }
 
     @Test
+    fun `with the same sureness the check names the point that the detection was less sure of`() {
+        val points = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.83) }.change("g1p3") { it.copy(p1Wins = 0.8) }
+        assertEquals("g1p3", check(points).games[0].pointId)
+    }
+
+    @Test
     fun `one point with no winner gets the winner that ends the game`() {
         val game = check(match("111-", "1")).games[0]
         assertEquals(State.CHECK, game.state)

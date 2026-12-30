@@ -100,6 +100,9 @@ internal object ReviewGameFit {
     /** The probability of a winner that the user decided, and the limit for all others: no winner is impossible. */
     private const val SURE = 0.999
 
+    /** Two values of the sureness with a smaller distance are equal. */
+    private const val TIE = 1e-9
+
     /** The read sides on each side of a break: one wrong read at the first or the last point is no clear break. */
     private const val MIN_READ = 2
 
@@ -220,9 +223,19 @@ internal object ReviewGameFit {
         }
         val best = changes.maxWithOrNull(compareBy({ (i, winner) -> of(winner, p1[i])!! }, { (i, _) -> -i }))
         val point = best?.let { points[it.first] }
-            ?: points.filter { !it.decided }.minBy { if (it.winner == null) 0.0 else sureness[it.id] ?: 0.5 }
+            ?: leastSure(points.filter { !it.decided }, sureness)
         return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = best?.second?.takeIf { changes.size == 1 },
             scoreEndId = (MIN_POINTS until points.size).firstOrNull { endsAtLast(winners.take(it)) }?.let { points[it - 1].id })
+    }
+
+    /**
+     * The point with the lowest sureness. In a game of 4 points, all points of one winner have the same sureness: then the
+     * detection decides, and not the last digit of the calculation.
+     */
+    private fun leastSure(points: List<Point>, sureness: Map<String, Double>): Point {
+        fun sure(point: Point) = if (point.winner == null) 0.0 else sureness[point.id] ?: 0.5
+        val lowest = points.minOf(::sure)
+        return points.filter { sure(it) <= lowest + TIE }.minBy { today(it) ?: 0.0 }
     }
 
     /** The probability of player 1 for the count: sure for a winner of the user, 0.5 when it is not known. */

@@ -730,8 +730,8 @@ saved result on all clips. Scripts and logs: `D:\bananashot-lab\ws\s5\advanced\b
 1. A point that the user did not move keeps the outcome of the detection.
 2. With an earlier end, a moved point starts from the last shot that the detection selected with its own end. The new end is then no input of the last-shot model and of the 2.5 s cut.
 3. A hit after the new end does not count, and all of its data goes (flights, bounces, net events). The last shot that stays decides.
-4. With a later end, the last-shot model runs again with the new end, and it selects the last shot: a hit in the added part can count, and ball
-   handling stays out. (Changed on the same day, see "Longer points". Before: each hit in the added part counted.)
+4. With a later end: if the point was over before the added part, the outcome stays. Else the last-shot model runs again with the new end, and it selects
+   the last shot: a hit in the added part can count, and ball handling stays out. "Over": see "The point was over" (rule D, changed two times on the same day).
 5. The end of the last shot counts up to 2.5 s after the end of the point: the size of T_CUT and the window that the rules read today.
 
 The clip end of the import can stay.
@@ -755,3 +755,26 @@ the right winners against today.
 B is better in all five tests, so it replaces A. It does not keep the second limit of the plan (5 or less in each test): an end that is 1 or 2 s
 later on a complete rally still loses 6 and 16 right winners. The early ends are simulated, and the rally curve still shows the rally after them, which helps B.
 The code of S2 is confirmed for an earlier end: 2 changed winners, both wrong to right.
+
+### The point was over (2026-12-30, rule of the manager; prediction and decision rule written before the count)
+
+The point was over when the last shot that the detection selected with the old end went out, into the net or down on the side of the hitter, stopped at the net, or
+bounced two times. These are facts that the chain has already; there is no new number. It is so in 321 of 457 clips.
+Rule C: over = the added hits do not count; else rule A. Rule D: over = the outcome stays; else rule B. The numbers are the right winners against the outcome with the old end.
+
+| Test | A | B | C | D |
+|---|---|---|---|---|
+| End 0.3 s later (454 points) | -6 | -1 | -2 | 0 |
+| End 0.5 s later | -7 | -4 | -2 | -1 |
+| End 1 s later | -12 | -7 | -6 | -2 |
+| End 2 s later | -21 | -17 | -7 | -4 |
+| The detection ended too early, the end moved to the clip end of today (391) | -17 | 0 | -18 | 0 |
+| The detection ended too early, the end moved to 0.5 s after the last event | -22 | -4 | -20 | -7 |
+| Together | -85 | -33 | -55 | -14 |
+
+- D has the smallest loss, so it is the rule. C alone does not repair the fault: a last shot that bounced in, with no second bounce seen, is not over for the rule.
+- The 4 marks with a hit in the added part (3 right today): A 1 right, B 3, C 2, D 3.
+- The 6 points that rule A changes at 0.3 s: the pictures from 1 s before to 1.75 s after the clip end show players who walk or stand. All 6 added hits are ball handling.
+- The weak place of D: when the detection took a ball in play for out or net, the added shots do not count (12 right to wrong in the last test, 6 with B).
+
+**Verdict: partly reliable.** All moves are simulated, on three matches that the rules were compared on.

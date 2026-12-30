@@ -4,6 +4,15 @@
 > **Known fault:** section 2 is wrong where it says that 1 picture a second loses about 10 %, and the factor 1.1 is wrong. The reference there (a mean of 0.5 s) is
 > mathematically the same as 2 readings a second. The better measure (hips at the near end; `plan_step.md`, `step2.py`, `step2.log`): 1/s with the factor 0.92 gives a match
 > total of 0.96 to 1.02 of the reference on 5 matches, and denser smoothed poses are not better. The absolute distance is not proven.
+>
+> **The independent review (own code, `players/review`): the arithmetic agrees, these claims do not hold:**
+> - "Fair, 1.5 % at most" is true for the end error only. The bounds change the ratio of the players more: with 1 s less at the start and the end, Stas 1.11 to 1.17, Edvard 1.00 to 1.05.
+>   In rallies with 2 or more marked shots, 77 % of the distance is between the serve and the last shot. The rest is walking. A later version must count from the serve to the last shot.
+> - The place works with the lower ankle and 0.10 to 0.15 m only: 0.08 m gives 3 of 6 pairs, and the middle of both ankles at 0.10 m gives 1 of 6 (a method of the plan that failed).
+> - "Real movement and not noise" of the waiting server is not proven. The limit failed, and the cause is not known. The far end is longer in depth and not sideways, so a depth error stays.
+> - Wrong counts: 1049 points (not 1070), 4 fast steps (not 5). The 10/s distance uses 5 matches (not 6).
+> - Do not show a distance in km before one known distance is measured at both ends.
+> - Right: the end of each player from the picture (111 of 111 serve labels agree), and "no net points from the poses alone".
 
 Stream S5. Kind: exploration with limits, on saved data, light CPU, no app code. Scripts, the plan (written before the numbers) and the logs:
 `D:\bananashot-lab\ws\s5\players`. Matches: Vika, Iliya, Stas, Edvard, Oksana (work), Igor and Misha (test of the final method).

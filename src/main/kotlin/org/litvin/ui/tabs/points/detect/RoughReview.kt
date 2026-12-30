@@ -1916,10 +1916,10 @@ internal class RoughReview(
                 }
                 // A game that is checked (it fits, or it has one message) shows no warnings of the server, the serve
                 // side or the ends on its points
-                gameWarnings = gameWarnings.filterKeys { id -> layout.groupOf(id)?.game?.state == ReviewGameFit.State.NOT_CHECKED }
+                gameWarnings = gameWarnings.filterKeys { id -> layout.groupOf(id)?.let { it.game.state == ReviewGameFit.State.NOT_CHECKED && !it.scoreSet } == true }
                 val starts = points.map { it.startMs.toLong() to it.id }
-                removedRows = removedRows.filter { ReviewGameGroups.groupAt(it.pointStartMs.toLong(), starts, layout)?.fits != true }
-                gapRows = gapRows.filter { gap -> points.getOrNull(gap.afterIndex)?.let { layout.groupOf(it.id)?.fits } != true }
+                removedRows = removedRows.filter { ReviewGameGroups.groupAt(it.pointStartMs.toLong(), starts, layout)?.done != true }
+                gapRows = gapRows.filter { gap -> points.getOrNull(gap.afterIndex)?.let { layout.groupOf(it.id)?.done } != true }
             }
             // The manager (2026-12-30): a point after a point with no winner in the same game has no warning of the server,
             // the serve side or the ends: the score cannot count the point with no winner, so the cause is that point, and
@@ -1962,7 +1962,7 @@ internal class RoughReview(
             }
             // The manager (2026-12-30): the count and the filter leave out the games that fit, as the progress does
             val toCheck = { row: Row ->
-                row.sure?.notSure == true && (row.point.id in winnerChanged || gameLayout?.groupOf(row.point.id)?.fits != true)
+                row.sure?.notSure == true && (row.point.id in winnerChanged || gameLayout?.groupOf(row.point.id)?.done != true)
             }
             notSureCount = rows.count(toCheck)
             if (notSureCount == 0) notSureOnly = false
@@ -3347,6 +3347,9 @@ internal class RoughReview(
         reload()
     }
 
+    /** For tests: the warning text of the point [id] (server, serve side, ends), or null. */
+    internal fun warningTextForTest(id: String): String? = gameWarnings[id]
+
     /** For tests: the point of the first-server question, or null. */
     internal val endsAskId: String? get() = endsAskPoint
 
@@ -4090,6 +4093,24 @@ internal class RoughReview(
     internal val gameHeadTexts: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? GameHeadItem)?.let(::headText) }
 
+    /** The tooltips of the game headers, in list order. For the tests. */
+    internal val gameHeadTipsForTest: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? GameHeadItem)?.group?.let(::headTip) }
+
+    /**
+     * The tooltip of the header of [group]. The manager (2026-12-30): a game that the score cannot check says why (the
+     * last game, or a score that the user typed).
+     */
+    private fun headTip(group: ReviewGameGroups.Group): String {
+        val game = group.game.takeIf { it.state == ReviewGameFit.State.NOT_CHECKED }
+        val why = when (game?.reason) {
+            ReviewGameFit.Reason.OPEN -> tr("review.games.openTip")
+            ReviewGameFit.Reason.SCORE_SET -> tr("review.games.scoreSetTip")
+            else -> null
+        }
+        return listOfNotNull(why, tr("review.games.toggleTip")).joinToString(" ")
+    }
+
     /** Opens or closes the game [number] (from 1), as a click on its header. For the tests. */
     internal fun toggleGameForTest(number: Int) {
         gameLayout?.groups?.firstOrNull { it.number == number }?.let(::toggleGame)
@@ -4101,7 +4122,7 @@ internal class RoughReview(
      */
     private fun pointsToLookAt(keep: String? = null): List<PointV1> {
         val layout = gameLayout ?: return points
-        return points.filter { it.id == keep || it.id in winnerChanged || layout.groupOf(it.id)?.fits != true }
+        return points.filter { it.id == keep || it.id in winnerChanged || layout.groupOf(it.id)?.done != true }
     }
 
     /** The ids of the point rows that the list shows, in list order. For the tests. */
@@ -4125,21 +4146,28 @@ internal class RoughReview(
         if (points.none { advancedRally(it.id) != null }) return null
         val seen = seenServes()
         val marks = host.serverMarks()
+        val typed = host.scoreSetIds()
         val input = points.mapIndexed { index, point ->
             val detection = detections[point.id]
+            val winner = when (winners[index]) {
+                Outcome.P1 -> 1
+                Outcome.P2 -> 2
+                else -> null
+            }
+            // The manager (2026-12-30): a winner that the user selected with Q or E is the decision of the user, also with
+            // no accept (R). The project does not record who set a winner, so a winner that is not the detected winner
+            // is the user's. A new winner after moved bounds is the detected winner, so it is not the user's.
+            val detected = detection?.takeIf { advancedRally(point.id) != null }?.let { AdvancedReview.detectedWinner(point, it) }
             ReviewGameFit.Point(
                 id = point.id,
-                winner = when (winners[index]) {
-                    Outcome.P1 -> 1
-                    Outcome.P2 -> 2
-                    else -> null
-                },
-                decided = point.auto?.checked != false,
+                winner = winner,
+                decided = point.auto?.checked != false || (winner != null && winner != detected),
                 p1Wins = detection?.takeIf { advancedRally(point.id) != null }?.let { ReviewGameFit.probability(point, it) },
                 detectedServer = detection?.let { org.litvin.autodetect.DetectImport.serverPlayer(it.rally, it.swapped) },
                 side = seen[point.id]?.side,
                 userServer = marks[point.id],
                 noPoint = winners[index] == Outcome.NONE,
+                scoreSet = point.id in typed,
             )
         }
         // An Advanced result is never a doubles match (the run is off for doubles)
@@ -4203,7 +4231,7 @@ internal class RoughReview(
      * missing, or one of the two points beside the break is not a point.
      */
     private fun noteOf(group: ReviewGameGroups.Group): GameNoteItem? {
-        if (group.fits) {
+        if (group.done) {
             // The manager (2026-12-30): an open game that fits accepts its open points in one click
             val layout = gameLayout ?: return null
             if ((ReviewGameGroups.toAccept(layout, points, group) - winnerChanged).isEmpty()) return null
@@ -4564,8 +4592,7 @@ internal class RoughReview(
             if (value is GameHeadItem) {
                 getAccessibleContext().accessibleName = headText(value)
                 // The manager (2026-12-30): the last game that the score cannot check says why
-                val open = value.group.game.takeIf { it.state == ReviewGameFit.State.NOT_CHECKED && it.reason == ReviewGameFit.Reason.OPEN }
-                toolTipText = listOfNotNull(open?.let { tr("review.games.openTip") }, tr("review.games.toggleTip")).joinToString(" ")
+                toolTipText = headTip(value.group)
             }
             return this
         }

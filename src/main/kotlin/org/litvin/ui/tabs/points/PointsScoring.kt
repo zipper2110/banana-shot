@@ -1108,6 +1108,9 @@ internal class PointsScoring(
     /** The ids of the clips after which the user changed the score by hand, for the server check of the review window. */
     fun scoreOverrideIds(): Set<String> = score.scoreOverrides.keys
 
+    /** The ids of the clips after which the user typed a score (an override that is not empty), for the game check. */
+    fun scoreSetIds(): Set<String> = score.scoreOverrides.filterValues { !it.isEmpty() }.keys
+
     /** The game of each clip and its point in a tie-break, for the server markers of the review window. */
     fun gamePlaces(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Place> =
         timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.places(points.map { point -> point.id }, it) }.orEmpty()

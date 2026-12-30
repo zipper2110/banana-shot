@@ -101,6 +101,9 @@ class RoughReviewTest {
             scoring?.setServerOf(pointId, player)
         }
         override fun gameMarks() = scoring?.gameMarks().orEmpty()
+        /** The clips after which the user typed the score: from [scoring], or this set with no score. */
+        var scoreSet: Set<String> = emptySet()
+        override fun scoreSetIds() = scoring?.scoreSetIds() ?: scoreSet
         override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
         override fun hasServerMark() = scoring?.serverMarkIds()?.isNotEmpty() == true
         override fun gamePlaces() = scoring?.gamePlaces().orEmpty()
@@ -1531,12 +1534,13 @@ class RoughReviewTest {
         val dir = Files.createTempDirectory("serve-accept").toFile()
         try {
             val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
-            // b: the run sees deuce, the score expects ad after a point of Anna
+            // The serve sides that the run saw: deuce, ad, ad, ad. With a, b and c for Anna, c is at 30-0 (deuce): c alone
+            // does not agree. The side check warns once for each break, so b and d must agree.
             val seen = listOf(
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
-                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
-                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
             ).mapIndexed { i, r ->
                 // Only a has a detected server: the game of b, c and d is not checked (a point with no server), so its
                 // warnings show
@@ -1559,26 +1563,27 @@ class RoughReviewTest {
                 advancedReview(points, dir, paid = true, setup = setup) {
                     assertTrue(window.gameHeadTexts.isNotEmpty(), "a list with games")
                     window.selectPoint("a")
-                    key("Q")                                                          // a: Anna, so the score expects ad at b
-                    assertTrue("b" in window.gameWarningIds, window.gameWarningIds.toString())
-                    // c is accepted before b has a winner
+                    key("Q")                                                          // a: Anna, so b is at 15-0 (ad)
+                    assertEquals(emptyList(), window.gameWarningIds)
+                    // c is accepted before b has a winner: the score does not know the place of c yet, so no warning
                     window.selectPoint("c")
                     key("Q")
                     key("R")
-                    // b: Anna. Now the score expects deuce at c, and the run saw ad: a warning that comes after the accept
-                    // of c, so it shows
+                    assertEquals(emptyList(), window.gameWarningIds)
+                    // b: Anna. Now c is at 30-0 (deuce), and the run saw ad: a warning that comes after the accept of c,
+                    // so it shows
                     window.selectPoint("b")
                     key("Q")
-                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
-                    // b shows its warning: R answers it
+                    assertEquals(listOf("c"), window.gameWarningIds)
+                    // c shows its warning: R answers it
+                    window.selectPoint("c")
+                    val warning = window.warningTextForTest("c")
                     key("R")
-                    assertFalse("b" in window.gameWarningIds, window.gameWarningIds.toString())
-                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertEquals(emptyList(), window.gameWarningIds, "before R: $warning; after R: ${window.warningTextForTest("c")}")
                 }
-                // The answer is saved: a new review of the project keeps the warning of b closed, and c keeps its warning
+                // The answer is saved: a new review of the project keeps the warning of c closed
                 advancedReview(points, dir, paid = true, setup = setup) {
-                    assertFalse("b" in window.gameWarningIds, window.gameWarningIds.toString())
-                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertEquals(emptyList(), window.gameWarningIds)
                 }
             }
         } finally {
@@ -2294,6 +2299,53 @@ class RoughReviewTest {
                 assertEquals(Outcome.P2, host.winners["g7"])
                 assertEquals("Game 2 · Bea serves · 4 points · Score fits now · closed", window.gameHeadTexts[1].replace(Regex("^Game 2 · Bea( [0-9]–[0-9])? · "), "Game 2 · "))
                 assertEquals(emptyList(), window.suspectRows)
+            }
+        }
+    }
+
+    @Test
+    fun `a winner that the user selects with Q or E is the decision of the user in the game check, also with no accept`() {
+        // The manager (2026-12-30): sure, never a suspect, never a change; "To review" does not change (no accept)
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                val toReview = text("review-count")
+                // Game 2: the detection gives g5 to Bea. The user gives it to Anna, with no R.
+                window.selectPoint("g5")
+                key("Q")
+                assertEquals(Outcome.P1, host.winners["g5"])
+                assertTrue(window.checkGamesForTest.isNotEmpty(), "game 2 does not fit")
+                assertFalse("g5" in window.suspectRows.map { it.first }, window.suspectRows.toString())
+                assertFalse("g5" in window.probableRowIds, window.probableRowIds.toString())
+                assertFalse(window.checkGamesForTest.any { (_, game) -> game.changes.any { it.pointId == "g5" } })
+                assertFalse(host.points().single { it.id == "g5" }.auto!!.checked, "Q is no accept")
+                assertEquals(toReview, text("review-count"))
+            }
+        }
+    }
+
+    @Test
+    fun `a game with a score that the user typed is done - Score set by you, closed, no suspect, not in the progress`() {
+        // The manager (2026-12-30): the players lost the score on the court (Oksana, game 11), and the user typed it
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                assertTrue(window.gameHeadTexts[1].contains("1 winner to check"), window.gameHeadTexts[1])
+                assertEquals("To review: 8 of 8 points", text("review-count"))
+            }
+            // The user typed the score after g5, inside game 2
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners; scoreSet = setOf("g5") }) {
+                val head = window.gameHeadTexts[1]
+                assertTrue(head.contains("Score set by you") && head.endsWith("closed"), head)
+                assertTrue(
+                    window.gameHeadTipsForTest[1].startsWith("You set the score in this game by hand, so the app does not check it."),
+                    window.gameHeadTipsForTest[1],
+                )
+                val game2 = listOf("g4", "g5", "g6", "g7")
+                assertTrue(window.suspectRows.none { it.first in game2 }, window.suspectRows.toString())
+                assertTrue(window.probableRowIds.none { it in game2 }, window.probableRowIds.toString())
+                assertTrue(window.gameWarningIds.none { it in game2 }, window.gameWarningIds.toString())
+                assertTrue(window.checkGamesForTest.none { (number, _) -> number == 2 })
+                // As a game that fits: its points are not in the progress
+                assertEquals("To review: 4 of 4 points", text("review-count"))
             }
         }
     }

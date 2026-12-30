@@ -1538,12 +1538,13 @@ class RoughReviewTest {
         val dir = Files.createTempDirectory("serve-accept").toFile()
         try {
             val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
-            // b: the run sees deuce, the score expects ad after a point of Anna
+            // The serve sides that the run saw: deuce, ad, ad, ad. With a, b and c for Anna, c is at 30-0 (deuce): c alone
+            // does not agree. The side check warns once for each break, so b and d must agree.
             val seen = listOf(
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
-                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
-                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
             ).mapIndexed { i, r ->
                 // Only a has a detected server: the game of b, c and d is not checked (a point with no server), so its
                 // warnings show
@@ -1566,32 +1567,27 @@ class RoughReviewTest {
                 advancedReview(points, dir, paid = true, setup = setup) {
                     assertTrue(window.gameHeadTexts.isNotEmpty(), "a list with games")
                     window.selectPoint("a")
-                    key("Q")                                                          // a: Anna, so the score expects ad at b
-                    assertTrue("b" in window.gameWarningIds, window.gameWarningIds.toString())
-                    // c is accepted before b has a winner
+                    key("Q")                                                          // a: Anna, so b is at 15-0 (ad)
+                    assertEquals(emptyList(), window.gameWarningIds)
+                    // c is accepted before b has a winner: the score does not know the place of c yet, so no warning
                     window.selectPoint("c")
                     key("Q")
                     key("R")
-                    // b: Anna. Now the score expects deuce at c, and the run saw ad: a warning that comes after the accept
-                    // of c, so it shows
+                    assertEquals(emptyList(), window.gameWarningIds)
+                    // b: Anna. Now c is at 30-0 (deuce), and the run saw ad: a warning that comes after the accept of c,
+                    // so it shows
                     window.selectPoint("b")
                     key("Q")
-                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
-                    // b shows its warning: R answers it
-                    window.selectPoint("b")
-                    val warning = window.warningTextForTest("b")
-                    assertTrue(warning != null, "b shows a warning before R")
+                    assertEquals(listOf("c"), window.gameWarningIds)
+                    // c shows its warning: R answers it
+                    window.selectPoint("c")
+                    val warning = window.warningTextForTest("c")
                     key("R")
-                    assertFalse(
-                        "b" in window.gameWarningIds,
-                        "before R: $warning; after R: ${window.warningTextForTest("b")}; heads ${window.gameHeadTexts}; selected ${window.selectedPointId}",
-                    )
-                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertEquals(emptyList(), window.gameWarningIds, "before R: $warning; after R: ${window.warningTextForTest("c")}")
                 }
-                // The answer is saved: a new review of the project keeps the warning of b closed, and c keeps its warning
+                // The answer is saved: a new review of the project keeps the warning of c closed
                 advancedReview(points, dir, paid = true, setup = setup) {
-                    assertFalse("b" in window.gameWarningIds, window.gameWarningIds.toString())
-                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertEquals(emptyList(), window.gameWarningIds)
                 }
             }
         } finally {

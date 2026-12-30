@@ -160,4 +160,55 @@ class DetectedStatsTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `the rally length counts the shots from the serve of the point, without the serve fault`() {
+        val clips = listOf(clip(1), clip(2), clip(3))
+        val facts = DetectionFacts(
+            shots = listOf(
+                serve(10.2, near = true, fault = true), serve(10.9, near = true),       // clip 1: a fault, then 3 shots
+                shot(11.5, near = false), shot(12.5, near = true),
+                serve(20.2, near = false), shot(21.0, near = true),                       // clip 2: 2 shots
+                shot(31.0, near = true), shot(32.0, near = false),                        // clip 3: no serve: no length
+            ),
+        )
+        val outcomes = mapOf("c1" to Outcome.P1, "c2" to Outcome.P2, "c3" to Outcome.P1)
+        val stats = DetectedStats.of(facts, clips, outcomes, emptyMap(), clips.indices)
+        assertEquals(Average(5.0, 2), stats.rallyLength)
+        assertEquals(3, stats.longestRally)
+        assertEquals(PerPlayer(Ratio(1, 2), Ratio(1, 2)), stats.lengthGroups[0])
+        assertEquals(PerPlayer(Ratio(0, 0), Ratio(0, 0)), stats.lengthGroups[1])
+    }
+
+    @Test
+    fun `an error kind follows the winner of the user, and a contradiction is not clear`() {
+        val clips = listOf(clip(1), clip(2), clip(3), clip(4))
+        fun last(t: Double, near: Boolean, end: String) = FactShot(t = t, side = if (near) "near" else "far", end = end)
+        val facts = DetectionFacts(
+            shots = listOf(
+                last(11.0, near = true, end = "net"),      // clip 1: player 1 hits into the net and loses: net error of player 1
+                last(21.0, near = false, end = "long"),    // clip 2: player 2 hits long, but the user says player 2 won: not clear
+                last(31.0, near = true, end = "wide"),     // clip 3: the user marked the kind LONG: the mark counts
+                last(41.0, near = true, end = "in"),       // clip 4: in: no error kind
+            ),
+        )
+        val outcomes = mapOf("c1" to Outcome.P2, "c2" to Outcome.P2, "c3" to Outcome.P2, "c4" to Outcome.P1)
+        val details = mapOf("c3" to PointDetailV1(Ending.UNFORCED_ERROR, org.litvin.scoring.ErrorKind.LONG))
+        val stats = DetectedStats.of(facts, clips, outcomes, details, clips.indices)
+        assertEquals(PerPlayer(1, 0), stats.errorKinds.getValue(org.litvin.scoring.ErrorKind.NET))
+        assertEquals(PerPlayer(1, 0), stats.errorKinds.getValue(org.litvin.scoring.ErrorKind.LONG))
+        assertEquals(PerPlayer(0, 0), stats.errorKinds.getValue(org.litvin.scoring.ErrorKind.WIDE))
+        assertEquals(1, stats.errorsNotClear)
+        val row = DetectedRows.row(MatchStat.ERRORS_NET, stats)
+        assertTrue(row.fromDetection && row.lowerIsBetter)
+        assertEquals(1, row.coverage?.count)
+    }
+
+    @Test
+    fun `a length group shows the points won only from 20 points of that length`() {
+        val few = DetectedRows.row(MatchStat.POINTS_WON_1_4_SHOTS, DetectedStats(lengthGroups = List(3) { PerPlayer(Ratio(10, 19), Ratio(9, 19)) }))
+        assertNotNull(few.unavailableReason)
+        val enough = DetectedRows.row(MatchStat.POINTS_WON_5_8_SHOTS, DetectedStats(lengthGroups = List(3) { PerPlayer(Ratio(15, 20), Ratio(5, 20)) }))
+        assertTrue(assertNotNull(enough.values).p1.text.startsWith("75"))
+    }
 }

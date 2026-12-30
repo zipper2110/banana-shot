@@ -2,6 +2,7 @@ package org.litvin.stats
 
 import org.litvin.points.PointV1
 import org.litvin.scoring.Ending
+import org.litvin.scoring.ErrorKind
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.PointDetailV1
@@ -48,8 +49,24 @@ data class DetectedStats(
     /** The rally shots in that bounced in the last [DEEP_METRES] m, of the rally shots in with a depth. */
     val deep: PerPlayer<Ratio> = PerPlayer(Ratio(0, 0), Ratio(0, 0)),
     val serveDirections: PerPlayer<ServeDirections> = PerPlayer(ServeDirections(), ServeDirections()),
+    /** The rally length (shots, the serve included) of the points with a serve in the facts. */
+    val rallyLength: Average = Average(),
+    /** The longest rally, in shots. */
+    val longestRally: Int = 0,
+    /** The points won of each player for each length group of [LENGTH_GROUPS]: the points of that length. */
+    val lengthGroups: List<PerPlayer<Ratio>> = LENGTH_GROUPS.map { PerPlayer(Ratio(0, 0), Ratio(0, 0)) },
+    /**
+     * The errors of each player by kind. The kind of the user comes first; else the end of the last shot of the point,
+     * when its hitter lost the point (the manager, 2026-12-30: the end "in" of the chain is wrong in 4 of 18).
+     */
+    val errorKinds: Map<ErrorKind, PerPlayer<Int>> = ErrorKind.entries.associateWith { PerPlayer(0, 0) },
+    /** The points whose last shot ended out or in the net, but whose hitter won the point: the ending is not clear. */
+    val errorsNotClear: Int = 0,
 ) {
     companion object {
+        /** The length groups of the points (the mockup): 1 to 4 shots, 5 to 8 shots, 9 shots or more. */
+        val LENGTH_GROUPS: List<IntRange> = listOf(1..4, 5..8, 9..Int.MAX_VALUE)
+
         /** A ball is deep when it bounces this near to the end line or nearer (the mockup: the last 3 m). */
         const val DEEP_METRES = 3.0
 
@@ -104,8 +121,86 @@ data class DetectedStats(
                     }
                 }
             }
-            return DetectedStats(serveSpeed.result, shotSpeed.result, depth.result, deep.result, directions.result)
+            val lengths = pointLengths(facts, clips, outcomes, details)
+            val kinds = errorKinds(facts, clips, outcomes, details)
+            return DetectedStats(
+                serveSpeed.result, shotSpeed.result, depth.result, deep.result, directions.result,
+                rallyLength = lengths.fold(Average()) { sum, (length, _) -> sum + length.toDouble() },
+                longestRally = lengths.maxOfOrNull { it.first } ?: 0,
+                lengthGroups = LENGTH_GROUPS.map { group ->
+                    val inGroup = lengths.filter { it.first in group }
+                    PerPlayer(Ratio(inGroup.count { it.second == 1 }, inGroup.size), Ratio(inGroup.count { it.second == 2 }, inGroup.size))
+                },
+                errorKinds = kinds.first,
+                errorsNotClear = kinds.second,
+            )
         }
+
+        /** The shots of each point clip of [clips] (no serve fault clip) in time order, without the serve faults. */
+        private fun pointShots(
+            facts: DetectionFacts,
+            clips: List<PointV1>,
+            outcomes: Map<String, Outcome>,
+            details: Map<String, PointDetailV1>,
+        ): List<Pair<PointV1, List<FactShot>>> = clips
+            .filter { details[it.id]?.ending != Ending.SERVE_FAULT && outcomes[it.id].let { o -> o == Outcome.P1 || o == Outcome.P2 } }
+            .filter { it.auto?.nearPlayer == 1 || it.auto?.nearPlayer == 2 }
+            .map { clip ->
+                clip to facts.shots.filter { !it.fault && it.t * 1000 >= clip.startMs && it.t * 1000 <= clip.endMs }.sortedBy { it.t }
+            }
+
+        /**
+         * The length (shots from the serve that started the point) and the winner of each point with a serve in the
+         * facts. A point with no serve in the facts has no known length.
+         */
+        private fun pointLengths(
+            facts: DetectionFacts,
+            clips: List<PointV1>,
+            outcomes: Map<String, Outcome>,
+            details: Map<String, PointDetailV1>,
+        ): List<Pair<Int, Int>> = pointShots(facts, clips, outcomes, details).mapNotNull { (clip, shots) ->
+            val serve = shots.indexOfLast { it.isServe }.takeIf { it >= 0 } ?: return@mapNotNull null
+            (shots.size - serve) to (if (outcomes[clip.id] == Outcome.P1) 1 else 2)
+        }
+
+        /** The errors by kind and player, and the count of the endings that are not clear. */
+        private fun errorKinds(
+            facts: DetectionFacts,
+            clips: List<PointV1>,
+            outcomes: Map<String, Outcome>,
+            details: Map<String, PointDetailV1>,
+        ): Pair<Map<ErrorKind, PerPlayer<Int>>, Int> {
+            val counts = ErrorKind.entries.associateWith { intArrayOf(0, 0) }
+            var notClear = 0
+            for ((clip, shots) in pointShots(facts, clips, outcomes, details)) {
+                val winner = if (outcomes[clip.id] == Outcome.P1) 1 else 2
+                val loser = 3 - winner
+                val detail = details[clip.id]
+                val ending = detail?.ending
+                // The kind of the user is the truth; a winner, an ace or an unreturned serve of the user has no error.
+                val userKind = detail?.errorKind
+                if (userKind != null) {
+                    counts.getValue(userKind)[loser - 1]++
+                    continue
+                }
+                if (ending != null && ending != Ending.FORCED_ERROR && ending != Ending.UNFORCED_ERROR) continue
+                val last = shots.lastOrNull() ?: continue
+                val kind = when (last.end) {
+                    END_NET -> ErrorKind.NET
+                    END_LONG -> ErrorKind.LONG
+                    END_WIDE -> ErrorKind.WIDE
+                    else -> continue
+                }
+                val nearPlayer = clip.auto?.nearPlayer ?: continue
+                val hitter = if (last.near) nearPlayer else 3 - nearPlayer
+                if (hitter == loser) counts.getValue(kind)[loser - 1]++ else notClear++
+            }
+            return counts.mapValues { (_, c) -> PerPlayer(c[0], c[1]) } to notClear
+        }
+
+        private const val END_NET = "net"
+        private const val END_LONG = "long"
+        private const val END_WIDE = "wide"
 
         private fun ZoneServes.add(won: Int) = ZoneServes(serves + 1, this.won + won)
 
@@ -152,7 +247,58 @@ object DetectedRows {
         MatchStat.SERVES_WIDE, MatchStat.SERVES_BODY, MatchStat.SERVES_T -> directionRow(stat, detected.serveDirections)
         MatchStat.AVERAGE_DEPTH -> depthRow(stat, detected.depth)
         MatchStat.DEEP_BALLS -> deepRow(stat, detected.deep)
+        MatchStat.AVERAGE_RALLY_LENGTH -> rallyRow(stat, detected)
+        MatchStat.POINTS_WON_1_4_SHOTS -> lengthRow(stat, detected.lengthGroups[0])
+        MatchStat.POINTS_WON_5_8_SHOTS -> lengthRow(stat, detected.lengthGroups[1])
+        MatchStat.POINTS_WON_9_SHOTS -> lengthRow(stat, detected.lengthGroups[2])
+        MatchStat.ERRORS_NET -> errorRow(stat, detected, ErrorKind.NET)
+        MatchStat.ERRORS_LONG -> errorRow(stat, detected, ErrorKind.LONG)
+        MatchStat.ERRORS_WIDE -> errorRow(stat, detected, ErrorKind.WIDE)
         else -> error("Not a row from the detection: $stat")
+    }
+
+    /** The rows of the error kinds: the kinds of the user, and the kinds from the detection for the other errors. */
+    val ERROR_ROWS = setOf(MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE)
+
+    /** One value for both players: the average shots in a point, from [DetectedRules.MIN_VALUES] points. */
+    private fun rallyRow(stat: MatchStat, detected: DetectedStats): StatRow {
+        val length = detected.rallyLength
+        if (length.count < DetectedRules.MIN_VALUES) {
+            return StatRow(stat, unavailableReason = tr("stats.reason.fewRallies", "min" to DetectedRules.MIN_VALUES))
+        }
+        val detail = tr("stats.detected.rally", "count" to length.count, "longest" to detected.longestRally)
+        return StatRow(stat, shared = StatValue(DisplayFormats.decimal(length.mean ?: 0.0, 1), detail))
+    }
+
+    /** The points won of a length group, from [DetectedRules.MIN_POINTS_FOR_WIN] points of that length. */
+    private fun lengthRow(stat: MatchStat, won: PerPlayer<Ratio>): StatRow {
+        val total = won.p1.total
+        if (total < DetectedRules.MIN_POINTS_FOR_WIN) {
+            return StatRow(stat, unavailableReason = tr("stats.reason.fewLengthPoints", "count" to total, "min" to DetectedRules.MIN_POINTS_FOR_WIN))
+        }
+        fun value(player: Int) = StatValue(DisplayFormats.percent(won[player].percent ?: 0), "${won[player].won}/${won[player].total}")
+        return StatRow(
+            stat,
+            values = PerPlayer(value(1), value(2)),
+            bar = PerPlayer((won.p1.percent ?: 0).toDouble(), (won.p2.percent ?: 0).toDouble()),
+            barMax = 100.0,
+        )
+    }
+
+    /**
+     * The errors of a kind: the kind of the user, else the end of the last shot from the detection, when the hitter of
+     * that shot lost the point. A contradiction counts as not clear (the coverage line).
+     */
+    private fun errorRow(stat: MatchStat, detected: DetectedStats, kind: ErrorKind): StatRow {
+        val counts = detected.errorKinds.getValue(kind)
+        return StatRow(
+            stat,
+            values = PerPlayer(StatValue(counts.p1.toString()), StatValue(counts.p2.toString())),
+            bar = PerPlayer(counts.p1.toDouble(), counts.p2.toDouble()),
+            lowerIsBetter = true,
+            fromDetection = true,
+            coverage = StatCoverage(CoverageKind.ERRORS_NOT_CLEAR, detected.errorsNotClear).takeIf { it.count > 0 },
+        )
     }
 
     /**

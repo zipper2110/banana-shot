@@ -509,6 +509,10 @@ class SwingStatsPanel(
             tr("stats.description.serveDirection", "points" to DetectedRules.MIN_POINTS_FOR_WIN)
         MatchStat.AVERAGE_DEPTH -> tr("stats.description.depth")
         MatchStat.DEEP_BALLS -> tr("stats.description.deepBalls", "metres" to DetectedStats.DEEP_METRES.toInt())
+        MatchStat.AVERAGE_RALLY_LENGTH -> tr("stats.description.rallyLength", "min" to DetectedRules.MIN_VALUES)
+        MatchStat.POINTS_WON_1_4_SHOTS, MatchStat.POINTS_WON_5_8_SHOTS, MatchStat.POINTS_WON_9_SHOTS ->
+            tr("stats.description.lengthGroup", "min" to DetectedRules.MIN_POINTS_FOR_WIN)
+        MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE -> tr("stats.description.errorKindDetected").takeIf { facts != null }
         else -> null
     }
 

@@ -710,8 +710,8 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
             else -> null
         }
         // A number from the detection has the small spark of the mockup after its label.
-        label.icon = if (stat.detection) IconPair(icon, SPARK_ICON) else icon
-        val source = tr("stats.detected.source").takeIf { stat.detection }
+        label.icon = if (row.fromDetection) IconPair(icon, SPARK_ICON) else icon
+        val source = tr("stats.detected.source").takeIf { row.fromDetection }
         label.toolTipText = (if (row.available) listOfNotNull(description, source) else listOfNotNull(row.unavailableReason, description, source))
             .joinToString(" ").ifEmpty { null }
         val values = row.values
@@ -728,7 +728,9 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
                 setParts(sides = false, bar = false, reason = false, shared = true)
             }
             values != null -> {
-                val lead = if (row.neutral) 0 else leader(row.bar, row.lowerIsBetter)
+                // The tab with the Advanced numbers colors the smaller count of the faults and errors (the build spec)
+                val lower = row.lowerIsBetter || (mirrored && stat in StatSection.LOWER_IS_BETTER)
+                val lead = if (row.neutral) 0 else leader(row.bar, lower)
                 p1.show(values.p1, if (lead == 1) Palette.FG_STRONG else Palette.FG_2, null)
                 p2.show(values.p2, if (lead == 2) Palette.FG_STRONG else Palette.FG_2, null)
                 bar.values = row.bar
@@ -842,6 +844,7 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
         fun coverageText(coverage: StatCoverage): String = when (coverage.kind) {
             CoverageKind.DETAILED_POINTS -> tr("stats.coverage.detailedPoints", "count" to coverage.count)
             CoverageKind.ERRORS_WITH_KIND -> tr("stats.coverage.errorKinds", "count" to coverage.count)
+            CoverageKind.ERRORS_NOT_CLEAR -> tr("stats.coverage.errorsNotClear", "count" to coverage.count)
         }
 
         /**

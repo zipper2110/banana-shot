@@ -51,6 +51,12 @@ enum class StatSection(
         }
 
         /** All rows in the order of the tab with the Advanced numbers: by group, then in the order of each group. */
+        /** The rows where the smaller value is better in the tab with the Advanced numbers (the build spec of S7). */
+        val LOWER_IS_BETTER: Set<MatchStat> = setOf(
+            MatchStat.DOUBLE_FAULTS, MatchStat.FORCED_ERRORS, MatchStat.UNFORCED_ERRORS,
+            MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE,
+        )
+
         val ORDER: List<MatchStat> = entries.flatMap { section ->
             when (section) {
                 RETURN -> RETURN_ROWS

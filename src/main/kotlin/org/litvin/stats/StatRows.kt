@@ -132,6 +132,12 @@ enum class MatchStat(
     AVERAGE_POINT_WON("average_point_won", StatGroup.POINT_LENGTH),
     SHORT_POINTS_WON("short_points_won", StatGroup.POINT_LENGTH, inVideoByDefault = true),
     LONG_POINTS_WON("long_points_won", StatGroup.POINT_LENGTH, inVideoByDefault = true),
+    /** The average shots in a point, the serve included (one value for both players). */
+    AVERAGE_RALLY_LENGTH("average_rally_length", StatGroup.POINT_LENGTH, detection = true),
+    /** The points of 1 to 4 shots, and the share of them that the player won. */
+    POINTS_WON_1_4_SHOTS("points_won_1_4_shots", StatGroup.POINT_LENGTH, detection = true),
+    POINTS_WON_5_8_SHOTS("points_won_5_8_shots", StatGroup.POINT_LENGTH, detection = true),
+    POINTS_WON_9_SHOTS("points_won_9_shots", StatGroup.POINT_LENGTH, detection = true),
     DURATION("duration", StatGroup.TIME, inVideoByDefault = true),
     PLAYING_TIME("playing_time", StatGroup.TIME),
     AVERAGE_POINT("average_point", StatGroup.TIME),
@@ -172,6 +178,10 @@ enum class MatchStat(
             SERVES_T -> tr("stats.row.servesT")
             AVERAGE_SHOT_SPEED -> tr("stats.row.averageShotSpeed")
             AVERAGE_DEPTH -> tr("stats.row.averageDepth")
+            AVERAGE_RALLY_LENGTH -> tr("stats.row.averageRallyLength")
+            POINTS_WON_1_4_SHOTS -> tr("stats.row.pointsWonShots", "from" to 1, "to" to 4)
+            POINTS_WON_5_8_SHOTS -> tr("stats.row.pointsWonShots", "from" to 5, "to" to 8)
+            POINTS_WON_9_SHOTS -> tr("stats.row.pointsWonManyShots", "from" to 9)
             DEEP_BALLS -> tr("stats.row.deepBalls", "metres" to DetectedStats.DEEP_METRES.toInt())
             WINNERS -> tr("stats.row.winners")
             FORCED_ERRORS -> tr("stats.row.forcedErrors")
@@ -230,6 +240,9 @@ enum class CoverageKind {
 
     /** The errors with an error kind. See [DetailStats.errorsWithKind]. */
     ERRORS_WITH_KIND,
+
+    /** The endings from the detection that are not clear: the hitter of the last ball out won the point ([DetectedStats.errorsNotClear]). */
+    ERRORS_NOT_CLEAR,
 }
 
 /**
@@ -266,6 +279,8 @@ data class StatRow(
     val lowerIsBetter: Boolean = false,
     /** True when no value is better, for example the share of the serves wide: no value has the color of a leader. */
     val neutral: Boolean = false,
+    /** True when the values come from the detection also for a row of the user's marks, for example the error kinds. */
+    val fromDetection: Boolean = stat.detection,
 ) {
     val available: Boolean get() = unavailableReason == null
 }
@@ -321,6 +336,9 @@ object StatRows {
                 stat.group == StatGroup.RATINGS -> ratingRow(stat, ratings, stats.serve != null).copy(label = label(stat, normalized, rules, sport))
                 stat.detection && detected == null -> StatRow(stat, unavailableReason = detectionReason)
                 stat.detection -> DetectedRows.row(stat, detected!!)
+                // The error kinds of the tab with the Advanced numbers: the kinds of the user, then the detection
+                stat in DetectedRows.ERROR_ROWS && detected != null ->
+                    DetectedRows.row(stat, detected).copy(label = label(stat, normalized, rules, sport))
                 else -> row(stat, stats, rules, normalized, sport)
             }
         }
@@ -345,7 +363,8 @@ object StatRows {
             }
         }
         return MatchStat.entries.filter {
-            it !in hidden && (stats.details != null || !it.advanced) && (tableTennis || !it.tableTennisOnly) &&
+            it !in hidden && (stats.details != null || !it.advanced || (detection && !tableTennis && it in DetectedRows.ERROR_ROWS)) &&
+                (tableTennis || !it.tableTennisOnly) &&
                 (!it.detection || (detection && !tableTennis))
         }
     }
@@ -520,7 +539,8 @@ object StatRows {
             MatchStat.RATING_OVERALL, MatchStat.RATING_SERVE, MatchStat.RATING_RETURN, MatchStat.RATING_ATTACK,
             MatchStat.RATING_CONSISTENCY, MatchStat.RATING_PRESSURE -> error("build() makes the rating rows: $stat")
             MatchStat.AVERAGE_SERVE_SPEED, MatchStat.SERVES_WIDE, MatchStat.SERVES_BODY, MatchStat.SERVES_T,
-            MatchStat.AVERAGE_SHOT_SPEED, MatchStat.AVERAGE_DEPTH, MatchStat.DEEP_BALLS ->
+            MatchStat.AVERAGE_SHOT_SPEED, MatchStat.AVERAGE_DEPTH, MatchStat.DEEP_BALLS, MatchStat.AVERAGE_RALLY_LENGTH,
+            MatchStat.POINTS_WON_1_4_SHOTS, MatchStat.POINTS_WON_5_8_SHOTS, MatchStat.POINTS_WON_9_SHOTS ->
                 error("build() makes the rows from the detection: $stat")
             MatchStat.SHORT_POINTS_WON ->
                 lengthShares(time.scoredDurations.filter { it.durationMs <= settings.shortPointMaxSeconds * 1000L })

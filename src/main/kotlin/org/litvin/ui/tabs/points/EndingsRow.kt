@@ -10,6 +10,7 @@ import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Dimension
 import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.plaf.basic.BasicGraphicsUtils
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -69,9 +70,9 @@ internal class EndingsRow(
         val full = groups.map { group -> group.map { (choice, button) -> button.widthFor(endings.fullLabel(choice)) } }
         val short = groups.map { group -> group.map { (choice, button) -> button.widthFor(endings.shortLabel(choice)) } }
         val font = captions[0].font
-        val oneLine = captionTexts.map { ceil(UiKit.textWidth(it, font)).toInt() + CAPTION_GAP }
+        val oneLine = captionTexts.mapIndexed { i, text -> shownWidth(captions[i], text) + CAPTION_GAP }
         val twoLines = captionTexts.map { text -> CaptionLines.split(text) { UiKit.textWidth(it, font) } }
-        val twoLineWidths = twoLines.map { lines -> ceil(lines.maxOf { UiKit.textWidth(it, font) }).toInt() + CAPTION_GAP }
+        val twoLineWidths = twoLines.mapIndexed { i, lines -> lines.maxOf { shownWidth(captions[i], it) } + CAPTION_GAP }
         fun need(widths: List<Int>, caption: Int) = caption + widths.sum() + gaps(widths.size)
         val fullNeeds = groups.indices.map { need(full[it], 0) }
         val oneLineNeeds = groups.indices.map { need(short[it], oneLine[it]) }
@@ -142,6 +143,14 @@ internal class EndingsRow(
         answers[0].setBounds(x, 0, w, HEIGHT)
         answers[1].setBounds(x + w + OUTCOME_GAP, 0, max(0, width - x - w - OUTCOME_GAP), HEIGHT)
     }
+
+    /**
+     * The width that [label] needs for [text] on one line: the larger of the measure of the tab and the measure of the
+     * label (its own font metrics). The label cuts its text with "…" when it is narrower than its own measure; that one
+     * can be 1 px wider than the measure of the tab ("Point for Player 1" at 1280 px).
+     */
+    private fun shownWidth(label: JLabel, text: String): Int =
+        max(ceil(UiKit.textWidth(text, label.font)).toInt(), ceil(BasicGraphicsUtils.getStringWidth(label, label.getFontMetrics(label.font), text)).toInt())
 
     private fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 

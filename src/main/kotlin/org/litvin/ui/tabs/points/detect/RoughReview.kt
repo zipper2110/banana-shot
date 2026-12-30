@@ -890,10 +890,24 @@ internal class RoughReview(
     internal fun courtShapesForTest(area: Rectangle2D.Double): List<org.litvin.media.OverlayShape> {
         if (!courtShown) return emptyList()
         court.board = shownBoard
-        court.chipsBox = boxOf(ReviewChipsAss.place(videoChips, area))
+        court.chipsBox = boxOf(ReviewChipsAss.place(videoChips, area, board = boardBoxForTest(area)))
         court.setTime(player.currentTimeMs())
         return court.shapes(area)
     }
+
+    /** The scoreboard on the video now, or null. For the snapshot programs. */
+    internal val boardForTest: Pair<ScoreboardScene, ScoreboardSettingsV1>? get() = shownBoard
+
+    /** The box of the scoreboard in the video [area], as the overlay places it, or null. For the snapshot programs. */
+    internal fun boardBoxForTest(area: Rectangle2D.Double): Rectangle2D? = shownBoard?.let { boardBoxOf(it, area) }
+
+    /** The box of [board] in the video [area]. */
+    private fun boardBoxOf(board: Pair<ScoreboardScene, ScoreboardSettingsV1>, area: Rectangle2D.Double): Rectangle2D? =
+        runCatching {
+            val (scene, style) = board
+            val at = ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)
+            Rectangle2D.Double(at.x, at.y, scene.width * at.scale, scene.height * at.scale)
+        }.getOrNull()
 
     /** Step 5, part 4: the shot marks under the bar. For the tests. */
     internal val shotMarksForTest: List<ReviewBoundsBar.ShotMark> get() = bar.shotMarksForTest

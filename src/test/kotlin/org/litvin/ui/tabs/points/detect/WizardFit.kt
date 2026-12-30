@@ -35,7 +35,8 @@ internal object WizardFit {
                         val text = if (child is JLabel) child.text else (child as AbstractButton).text
                         if (!text.isNullOrBlank() && !text.startsWith("<html", ignoreCase = true)) {
                             val pref = child.preferredSize
-                            if (child.width < pref.width - 1) out += "$label cuts its text (${child.width} < ${pref.width} px)"
+                            // A label or a button 1 px narrower than its text already ends it with "…": no tolerance for the width
+                            if (child.width < pref.width) out += "$label cuts its text (${child.width} < ${pref.width} px)"
                             if (child.height < pref.height - 1) out += "$label cuts its text height (${child.height} < ${pref.height} px)"
                         }
                     }

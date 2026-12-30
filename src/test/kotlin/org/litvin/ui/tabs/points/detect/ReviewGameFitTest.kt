@@ -183,6 +183,39 @@ class ReviewGameFitTest {
     }
 
     @Test
+    fun `a game with a typed score inside it is not checked, and the games beside it are`() {
+        // The players lost the score: player 1 won the game at point 6 (4:2), and they played on from 40:40.
+        val games = arrayOf("1111", "21112122", "1112", "2222", "1")
+        val before = check(match(*games)).games
+        assertEquals(State.CHECK, before[1].state)
+        val result = check(match(*games).change("g2p6") { it.copy(scoreSet = true) })
+        val game = result.games[1]
+        assertEquals(State.NOT_CHECKED to Reason.SCORE_SET, game.state to game.reason)
+        assertEquals(emptyList(), game.suspects + game.probable + game.changes.map { it.pointId })
+        assertNull(game.gameWinner)
+        // The sureness is the one of the detection.
+        (1..8).forEach { assertEquals(0.9, result.sureness.getValue("g2p$it"), 1e-9) }
+        // The games beside it are as before.
+        assertEquals(before - before[1], result.games - game)
+        // Also when the winners of such a game fit, the last game, and a typed score at a point that does not count.
+        assertEquals(Reason.SCORE_SET, check(match("1111", "2222", "1").change("g2p2") { it.copy(scoreSet = true) }).games[1].reason)
+        assertEquals(Reason.SCORE_SET, check(match("1111", "22221").change("g2p4") { it.copy(scoreSet = true) }).games[1].reason)
+        assertEquals(Reason.SCORE_SET, check(match("11121", "2222").change("g1p2") { it.copy(scoreSet = true, noPoint = true) }).games[0].reason)
+    }
+
+    @Test
+    fun `a typed score at the last point leaves a game that fits, and a game that does not fit is not checked`() {
+        val set = { points: MutableList<Point>, id: String -> check(points.change(id) { it.copy(scoreSet = true) }) }
+        val plain = check(match("1111", "2222", "1"))
+        assertEquals(plain, set(match("1111", "2222", "1"), "g2p4"))
+        assertEquals(State.FITS, set(match("1111", "2222"), "g2p4").games[1].state)
+
+        val result = set(match("1111", "2221", "1"), "g2p4")
+        assertEquals(State.NOT_CHECKED to Reason.SCORE_SET, result.games[1].let { it.state to it.reason })
+        assertEquals(0.9, result.sureness.getValue("g2p1"), 1e-9)
+    }
+
+    @Test
     fun `a winner of the user is no suspect, and a point of the user with no winner is one`() {
         val user = match("1112", "1").change("g1p4") { it.copy(decided = true) }
         assertTrue("g1p4" !in check(user).games[0].suspects)

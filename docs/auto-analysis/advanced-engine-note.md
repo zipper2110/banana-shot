@@ -894,9 +894,9 @@ chain did not know the name of the new shot and used the old rule without a mess
    (a) 2 of 5 right: **fails**. (b) No winner changes: passes. (c) 1 wrong winner gets more sure, no right winner: **fails**.
 6. **Interpretation:** the number of points was as expected, the share of real shots was not. The first check had one ball outside the point in 6 (Edvard 75:22), here 3 of 5.
    The rule does not know if the ball is in play.
-7. **New knowledge:** a missed shot of this kind is rare: 5 real ones and Igor 9:58 in 850 clips of six matches. In both checks together, the rule corrects one winner
+7. **New knowledge:** a missed shot of this kind is rare: 6 real ones and Igor 9:58 in 850 clips of six matches. In both checks together, the rule corrects one winner
    (Igor 9:58). It makes a wrong winner more sure in two points (Oksana 44:03, Vika 54:44).
    Side finding (not proven): all false shots are before the serve or after the point. A form that looks only inside the point would need new matches for its test.
-8. **Action points:** the rule is not applied, and the chain stays as it is. No follow-up now: the largest gain is about 1 point in 150, mostly only on the court image.
+8. **Action points:** the rule is not applied, and the chain stays as it is. No follow-up now: the largest gain is about 1 point in 120, mostly only on the court image.
 
 **Verdict: reliable for "do not apply"** (two of the three limits fail). The number of points is small, so the share of 2 in 5 is not exact.

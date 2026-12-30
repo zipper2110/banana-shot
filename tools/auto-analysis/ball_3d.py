@@ -742,17 +742,28 @@ def event_kinks(kk, fls):
     return kk[np.array([float(k[0]) not in inner for k in kk], bool)] if inner else kk
 
 
+# Ball round 1 (2026-12-30), off by default: with FLIGHT_NEAR=5, a segment of 5 to 7 finds at most 12 pictures (0.2 s) from a
+# segment of 8 finds or more gets a fit too.
+FLIGHT_NEAR = int(os.environ.get("FLIGHT_NEAR", "0"))
+
+
 def flights(path, kk, P, Hm=None, min_pts=8, free=None):
     """Splits the path at the kinks and fits each segment. Returns a list of dicts.
     With Hm (second pass): a kink that is a bounce gives an anchor on the ground for the
     segment after it (start) and a target for the segment before it (end).
     free: a list. The function adds a copy of the free fits (before the second pass) to it (E17d)."""
     cuts = [-1e9] + [k[0] for k in kk] + [1e9]
-    segs = []
+    segs, small = [], []
     for a, b in zip(cuts[:-1], cuts[1:]):
         seg = path[(path[:, 0] > a + 1) & (path[:, 0] < b - 1)]
         if len(seg) >= min_pts:
             segs.append((a, b, seg))
+        elif FLIGHT_NEAR and len(seg) >= FLIGHT_NEAR:
+            small.append((a, b, seg))
+    if small and segs:                                   # ball round 1: a short segment next to a flight is a flight too
+        near = [(s[2][0, 0], s[2][-1, 0]) for s in segs]
+        segs += [s for s in small if any(0 < s[2][0, 0] - z <= 12 or 0 < a0 - s[2][-1, 0] <= 12 for a0, z in near)]
+        segs.sort(key=lambda s: s[2][0, 0])
     out = []
     for a, b, seg in segs:
         ts = (seg[:, 0] - seg[0, 0]) / 60.0

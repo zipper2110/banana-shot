@@ -70,6 +70,17 @@ are frozen before round 1. The table below is therefore mostly a list of short p
 the new number and the missing seconds. The wrong bounds are a separate work after round 1: a serve into the net must end
 the point.
 
+**Start number (S5, frozen play marks, 30 December): 63.1 %** of the time in play, mean of 95 points (median 65; 17 points
+stay out, because a mark is not clear). Missing: 172 s of 478 s in play. Steps of the loss, of 100: no find 19, found but
+not linked 10, not in the path 1, no flight 7. In the 22 studied points (seconds in play): visible but not found 11.6,
+not linked 3.7, fit rejected 2.4, weak find 2.1, hidden 1.4, other 1.5.
+
+**Round 1 (general changes, behind switches):** (1) the far part of the picture also at double scale; (2) pieces of the
+track grow at their ends with weak but real finds in a tight gate; (3) short or slow pieces beside a kept flight stay.
+Expected 75 % (range 70 to 80, an estimate). Rejected: a look where green stands out (Edvard falls from 95 to 70 %) and a
+completely new link. Cost: the ball step can take up to 2 times as long (88 min today for this video). The 90 points that
+nobody studied are the honest check. S2 reviews the setup and the result.
+
 **A round (the method of the user):**
 
 1. Take the points with the lowest coverage, about 20 % of the match (22 points, table below), then the others under

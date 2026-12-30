@@ -78,8 +78,9 @@ object StatsCard {
      * The rows are the rows that [settings] selects for the video and that have a value.
      * The card makes dark player colors lighter, so that they show on the dark panel.
      * For the light card, it makes light player colors darker.
+     * With [facts] (an Advanced detection of the paid app), the rows from the detection can be on the card too.
      */
-    fun content(report: StatsReport, settings: StatsSettingsV1, scope: Int = 0): StatsCardContent {
+    fun content(report: StatsReport, settings: StatsSettingsV1, scope: Int = 0, facts: DetectionFacts? = null): StatsCardContent {
         val score = report.score
         val scoreboard = score.scoreboard.normalized()
         val stats = if (scope == 0) report.match else report.sets[scope - 1]
@@ -107,7 +108,7 @@ object StatsCard {
                 scope == 0 -> setScores.joinToString("   ")
                 else -> setScores.getOrElse(scope - 1) { "" }
             },
-            rows = StatRows.build(stats, score.rules.normalized(), settings, score.sport)
+            rows = StatRows.build(stats, score.rules.normalized(), settings, score.sport, detected(report, scope, facts))
                 .filter { it.available && settings.inVideo(it.stat) },
             credit = ScoreboardSettingsV1.APP_CREDIT.takeIf { scoreboard.showAppCredit },
             momentum = Momentum.of(report, scope).takeIf { settings.videoMomentum && it.points.size >= MIN_CHART_POINTS },
@@ -120,6 +121,14 @@ object StatsCard {
             scoreDetail = if (gamesScore != null && setScores.size > 1) setScores.joinToString("   ") else null,
             rallyGames = games,
         )
+    }
+
+    /** The points of [scope]: all points of the match (0), or the points of one set. */
+    fun range(report: StatsReport, scope: Int): IntRange =
+        if (scope == 0) 0..(report.points.size - report.pointsAfterMatchEnd - 1) else report.setRanges[scope - 1]
+
+    private fun detected(report: StatsReport, scope: Int, facts: DetectionFacts?): DetectedStats? = facts?.let {
+        DetectedStats.of(it, report.points, report.score.outcomes, report.score.details, range(report, scope))
     }
 
     /**

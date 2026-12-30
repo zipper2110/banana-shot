@@ -818,11 +818,10 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
                 setParts(sides = true, bar = row.bar != null, reason = coverage != null, shared = false)
             }
         }
-        // The video card does not show the numbers from the detection yet, so these rows have no checkbox.
-        check.isVisible = !stat.detection
-        check.isSelected = inVideo && !stat.detection
+        check.isVisible = true
+        check.isSelected = inVideo
         check.toolTipText = if (row.available) tr("stats.inVideo.tooltip") else tr("stats.inVideo.noValue.tooltip")
-        selected = inVideo && !stat.detection
+        selected = inVideo
         revalidate()
         repaint()
     }
@@ -1087,7 +1086,7 @@ internal class StatsTable(
     fun showGroupCounts(inVideo: (MatchStat) -> Boolean) {
         if (advanced) {
             for ((section, header) in sections) {
-                val sectionStats = MatchStat.entries.filter { StatSection.of(it) == section && !it.detection && rows.getValue(it).isVisible }
+                val sectionStats = MatchStat.entries.filter { StatSection.of(it) == section && rows.getValue(it).isVisible }
                 header.showCount(sectionStats.count(inVideo), sectionStats.size)
             }
             return

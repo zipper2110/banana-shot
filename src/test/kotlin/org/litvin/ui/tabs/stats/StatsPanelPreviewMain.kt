@@ -18,8 +18,9 @@ import javax.swing.SwingUtilities
  * Renders the Stats tab of a project to PNG files, with no window on the screen. Use it to compare the tab with the
  * mockup (design/stats-advanced/options-3.html) without the app. The paid edition is on.
  *
- * For each size it writes `<w>-window.png` (the tab as the window shows it) and `<w>-all.png` (the full height of
- * the rows, also the part that the window must scroll to).
+ * For each size it writes `<w>-window.png` (the tab as the window shows it), `<w>-window-page<n>.png` (the same with
+ * the next pages of the card preview) and `<w>-all.png` (the full height of the rows, also the part that the window
+ * must scroll to).
  *
  * Run it from the repository root, with the scale 1 so that one image pixel is one Swing pixel:
  * ```
@@ -28,6 +29,8 @@ import javax.swing.SwingUtilities
  * Use a copy of a project: the tab can write its stats settings and the facts file into the project.
  */
 object StatsPanelPreviewMain {
+    private const val MAX_PAGES = 8
+
     @JvmStatic
     fun main(args: Array<String>) {
         val manifest = File(args[0])
@@ -49,6 +52,15 @@ object StatsPanelPreviewMain {
                 panel.onActivated()
                 frame.validate()
                 write(panel, File(out, "$width-window.png"))
+                // The other pages of the card preview: "Next page" until it is off
+                val next = all(panel).first { it.name == "stats-preview-next" } as javax.swing.AbstractButton
+                var page = 2
+                while (next.isEnabled && page <= MAX_PAGES) {
+                    next.doClick()
+                    frame.validate()
+                    write(panel, File(out, "$width-window-page$page.png"))
+                    page++
+                }
                 // The full height of the rows: the view of the scroll pane of the table, at the width of the viewport
                 val scroll = all(panel).filterIsInstance<JScrollPane>().first { it.viewport.view is StatsTable }
                 val view = scroll.viewport.view as StatsTable

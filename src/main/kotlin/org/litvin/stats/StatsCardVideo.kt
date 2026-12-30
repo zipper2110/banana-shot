@@ -24,12 +24,19 @@ data class StatsCardVideo(
          * Makes the card for an export of [outWidth] x [outHeight]. [outWidth] is the display width (B-59).
          * Returns null when the card has no pages, for example when no row has a value.
          */
-        fun of(edl: EdlV1?, score: ScoreV1, settings: StatsSettingsV1, outWidth: Int, outHeight: Int): StatsCardVideo? {
+        fun of(
+            edl: EdlV1?,
+            score: ScoreV1,
+            settings: StatsSettingsV1,
+            outWidth: Int,
+            outHeight: Int,
+            facts: DetectionFacts? = null,
+        ): StatsCardVideo? {
             if (edl == null || outWidth <= 0 || outHeight <= 0) return null
             val report = StatsReport.build(edl, score)
             if (!report.hasScoredPoints) return null
             val frameWidth = StatsCard.HEIGHT * outWidth / outHeight
-            val pages = StatsCard.pages(StatsCard.content(report, settings), frameWidth)
+            val pages = StatsCard.pages(StatsCard.content(report, settings, facts = facts), frameWidth)
             return if (pages.isEmpty()) null else StatsCardVideo(pages)
         }
 
@@ -44,6 +51,7 @@ data class StatsCardVideo(
             settings: StatsSettingsV1,
             outWidth: Int,
             outHeight: Int,
+            facts: DetectionFacts? = null,
         ): List<SetSummaryCard> {
             if (edl == null || outWidth <= 0 || outHeight <= 0) return emptyList()
             val report = StatsReport.build(edl, score)
@@ -52,7 +60,7 @@ data class StatsCardVideo(
             return report.setRanges.mapIndexedNotNull { index, range ->
                 val completed = report.timeline.setsAfterPoint[range.last].getOrNull(index) != null
                 if (!completed) return@mapIndexedNotNull null
-                val content = StatsCard.content(report, settings, scope = index + 1).let {
+                val content = StatsCard.content(report, settings, scope = index + 1, facts = facts).let {
                     if (score.sport.usesRallyScoring) it.copy(title = tr("stats.card.game", "number" to index + 1)) else it
                 }
                 val pages = StatsCard.pages(content, frameWidth)

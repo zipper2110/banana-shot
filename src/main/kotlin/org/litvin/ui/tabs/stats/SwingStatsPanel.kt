@@ -473,8 +473,7 @@ class SwingStatsPanel(
     }
 
     /** The clips of the scope: the match without the points after its end, or one set. */
-    private fun scopeRange(report: StatsReport): IntRange =
-        if (scope == 0) 0..(report.points.size - report.pointsAfterMatchEnd - 1) else report.setRanges[scope - 1]
+    private fun scopeRange(report: StatsReport): IntRange = StatsCard.range(report, scope)
 
     private fun playerColors(): PerPlayer<Color> {
         val score = report?.score ?: return PerPlayer(Palette.FG, Palette.FG)
@@ -543,7 +542,7 @@ class SwingStatsPanel(
     private fun updatePreviewPages(report: StatsReport) {
         preview.sport = report.score.sport
         val (content, pages) = I18n.inVideo(videoLanguage) {
-            StatsCard.content(report, settings, scope).let { it to StatsCard.pages(it) }
+            StatsCard.content(report, settings, scope, facts).let { it to StatsCard.pages(it) }
         }
         preview.pages = pages
         val rowCount = content.rows.size

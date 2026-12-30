@@ -36,8 +36,8 @@ class StatsFactsMakerTest {
     }
 
     /** An import of result-20261230-035413.json, whose run had the work folder [workPath]. */
-    private fun anImport(workPath: String? = work.absolutePath) {
-        DetectJson.mapper.writeValue(File(folder, RESULT), DetectResult(work = workPath))
+    private fun anImport(workPath: String? = work.absolutePath, created: String? = null) {
+        DetectJson.mapper.writeValue(File(folder, RESULT), DetectResult(work = workPath, created = created))
         DetectJson.mapper.writeValue(File(folder, "import-20261230-115928.json"), ImportRecord("1", RESULT, DetectSettings(), emptyList()))
     }
 
@@ -77,6 +77,21 @@ class StatsFactsMakerTest {
         assertIs<StatsFactsMaker.Outcome.Made>(StatsFactsMaker(lab, script(text = "{}")).make(project))
         assertEquals(emptyList(), calls)
         assertEquals(FACTS, File(folder, "facts-20261230-035413.json").readText())
+    }
+
+    @Test
+    fun `facts of another result are made again, and the tab does not read them`() {
+        anImport(created = "2026-12-30T03:54:12")
+        val target = File(folder, "facts-20261230-035413.json")
+        target.writeText(FACTS.replace("\"version\":1", "\"version\":1,\"result\":\"2026-12-29T10:00:00\""))
+        assertEquals(null, DetectionFacts.forProject(project))
+
+        val fresh = FACTS.replace("\"version\":1", "\"version\":1,\"result\":\"2026-12-30T03:54:12\"")
+        assertIs<StatsFactsMaker.Outcome.Made>(StatsFactsMaker(lab, script(text = fresh)).make(project))
+        assertEquals(1, calls.size)
+        assertEquals(fresh, target.readText())
+        assertEquals("2026-12-30T03:54:12", DetectionFacts.forProject(project)?.result)
+        assertTrue("-B" in calls.single())
     }
 
     @Test

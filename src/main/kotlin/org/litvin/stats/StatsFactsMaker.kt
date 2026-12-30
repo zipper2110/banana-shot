@@ -54,11 +54,15 @@ class StatsFactsMaker(
         thread(name = "stats-facts", isDaemon = true) { onDone(make(projectDir)) }
     }
 
-    /** Makes the facts file of the newest import of [projectDir], when it is not there. Call it from a background thread. */
+    /**
+     * Makes the facts file of the newest import of [projectDir], when it is not there or comes from another result.
+     * Call it from a background thread. Only an Advanced result has the ball files that the script needs.
+     */
     fun make(projectDir: File): Outcome {
         val (record, result) = DetectImport.newestRun(projectDir) ?: return Outcome.Failed(Missing.NO_RESULT, "no import")
         val target = File(File(projectDir, DetectImport.FOLDER), DetectionFacts.nameOf(record.resultFile))
-        if (target.isFile) return Outcome.Made(target)
+        // A file of another result (S2's stale check) is made again
+        if (target.isFile && DetectionFacts.isCurrent(target, result)) return Outcome.Made(target)
         val work = result.work?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isDirectory }
             ?: return Outcome.Failed(Missing.NO_WORK, "no work folder: ${result.work}")
         val script = script ?: return Outcome.Failed(Missing.NO_SCRIPT, "no $SCRIPT")
@@ -67,7 +71,8 @@ class StatsFactsMaker(
         try {
             out.delete()
             val command = listOf(
-                lab.python, "-u", script.absolutePath,
+                // -B: no __pycache__ in the tools folder (S2's call details)
+                lab.python, "-B", "-u", script.absolutePath,
                 "--work", work.absolutePath,
                 "--result", resultFile.absolutePath,
                 "--out", out.absolutePath,
@@ -88,7 +93,7 @@ class StatsFactsMaker(
                 return Outcome.Failed(Missing.FAILED, error ?: "exit ${proc.exitValue()}, no facts file")
             }
             // A second call can have made the file meanwhile: keep that one
-            if (target.isFile) return Outcome.Made(target)
+            if (target.isFile && DetectionFacts.isCurrent(target, result)) return Outcome.Made(target)
             val part = File(target.parentFile, target.name + ".part")
             Files.copy(out.toPath(), part.toPath(), StandardCopyOption.REPLACE_EXISTING)
             Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)

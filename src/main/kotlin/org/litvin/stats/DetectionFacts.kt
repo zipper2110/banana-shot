@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.KotlinModule
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectResult
 import java.io.File
 
 /**
@@ -23,6 +24,8 @@ import java.io.File
 data class DetectionFacts(
     val format: String = "",
     val version: Int = 0,
+    /** The "created" stamp of the result that the facts come from ([DetectResult.created]), or null. */
+    val result: String? = null,
     val shots: List<FactShot> = emptyList(),
     val bounces: List<FactBounce> = emptyList(),
     /** The places of the two ends in play, one for each second; null when the run has no poses. */
@@ -37,6 +40,13 @@ data class DetectionFacts(
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
             // Python can write NaN for a value that it does not have.
             .configure(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS.mappedFeature(), true)
+
+        /** True when [facts] come from [result], or when one of them has no stamp. */
+        private fun DetectionFacts.isOf(result: DetectResult): Boolean =
+            this.result == null || result.created == null || this.result == result.created
+
+        /** True when [file] has the facts of [result] ([forProject] has the rule). */
+        fun isCurrent(file: File, result: DetectResult): Boolean = runCatching { read(file)?.isOf(result) == true }.getOrDefault(false)
 
         /** Reads [file], or gives null for a file of another format or of a newer version. */
         fun read(file: File): DetectionFacts? =
@@ -57,8 +67,14 @@ data class DetectionFacts(
         /** The name of the facts file of the result file [resultFile] (result-<stamp>.json): facts-<stamp>.json. */
         fun nameOf(resultFile: String): String = "facts-" + resultFile.removePrefix("result-").removeSuffix(".json") + ".json"
 
-        /** The facts of the newest import of the project, or null ([fileOf]). */
-        fun forProject(projectDir: File): DetectionFacts? = fileOf(projectDir)?.let(::read)
+        /**
+         * The facts of the newest import of the project, or null ([fileOf]). Facts of another result (an old facts.json
+         * of the work folder, S2's stale check: the stamps differ) are null too: the tab makes them again.
+         */
+        fun forProject(projectDir: File): DetectionFacts? {
+            val (_, result) = DetectImport.newestRun(projectDir) ?: return null
+            return fileOf(projectDir)?.let(::read)?.takeIf { it.isOf(result) }
+        }
     }
 }
 

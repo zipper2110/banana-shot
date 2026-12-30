@@ -65,7 +65,12 @@ class SwingStatsPanelTest {
                 val names = allComponents(panel).filterIsInstance<SectionPill>().map { it.section }.toList()
                 assertEquals(listOf(StatSection.OVERVIEW, StatSection.SERVE), names.take(2))
                 assertTrue(StatSection.RETURN in names)
-                assertFalse(StatSection.SHOTS in names)                // no rows from the detection yet
+                // No facts file and no lab to make it: the rows from the detection give the reason, with no number
+                assertTrue(StatSection.SHOTS in names)
+                val reason = panel.find<WrapText>("stats-reason-${MatchStat.AVERAGE_SHOT_SPEED.key}")!!
+                assertTrue(reason.isVisible)
+                assertEquals(org.litvin.i18n.tr("stats.reason.noFacts"), reason.text)
+                assertFalse(panel.find<CourtMapPanel>("stats-map-bounces")!!.isVisible)   // no map without facts
                 assertEquals("8", panel.label("stats-value-points_won-p1-text").text)
             }
         }

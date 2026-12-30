@@ -25,6 +25,10 @@ Methods (only measured ones):
   by the path (the chain of the smallest steps, plus 3 m for each m outside |x| 5.5 m nearer to the net than 9 m),
   once a second in the rows and 5 s around them.
 
+The format is the one of the app (S4, 2026-12-30; see shape()): places in m, x from the left doubles side line seen
+from the near end, y from the near end line; shots with side, serve 0 / 1 / 2, kmh, bounce, end and at; positions
+once a second (the poses are 1 a second).
+
 Usage (an analysis that is ready, as one_clip.py):
   python stats_facts.py --work <work folder> --result <result json> --out <file>
 Output: "@facts <file>" on stdout; an error: "@error <text>", exit 1. It reads only saved files (no ball, pose or court
@@ -272,6 +276,8 @@ def facts(work, res):
         sh = {"t": r3(s["t"]), "end": "near" if near else "far", "kind": "serve" if serve else "shot"}
         if is_fault:
             sh["fault"] = True
+        if serve:                                           # 2: the serve of a row with a first-serve fault before it
+            sh["serveN"] = 1 if is_fault or not row.get("fault") else 2
         # the hit time of the speed (E507)
         th = t_b = src = None
         if serve:
@@ -389,10 +395,50 @@ def build(work, res, paths=True):
         setup(work)
     out = {"format": FORMAT, "version": VERSION, "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
            "result": res.get("created"), "videoId": res.get("videoId"), "ballModel": ball_model(res),
-           "court": {"frame": "x across (+ = right in the picture), y along (0 = the net, y < 0 = the near half), m"},
+           "court": {"frame": "m; x from the left doubles side line seen from the near end (0 to 10.97), y from the near end line (0 to 23.77; below 0 = behind it)"},
            "methods": "E507 part 1 (speed, depth, serve direction), E507 part 2 (shot end, not reviewed), S5 positions B'"}
-    out.update(facts(work, res))
+    out.update(shape(facts(work, res)))
     return out
+
+
+DX, DY = 5.485, BL                         # m: the frame of the app: x from the left doubles side line (seen from the
+                                           # near end), y from the near end line
+
+
+def xy(x, y):
+    return {"x": r3(x + DX), "y": r3(y + DY)}
+
+
+def shape(f):
+    """The facts in the format of the app (S4, 2026-12-30): shots with side, serve 0/1/2, kmh (good values only),
+    bounce {t, x, y}, end, at (the place of the hitter); positions [{t, near, far}]; places in the frame of the app.
+    The fields that the app does not read stay as extra fields (the app ignores them)."""
+    B = f["bounces"]
+    shots = []
+    for sh in f["shots"]:
+        b = None if sh["bounce"] is None else B[sh["bounce"]]
+        p = sh["pos"][sh["end"]]
+        o = {"t": sh["t"], "side": sh["end"], "serve": sh.get("serveN", 0) if sh["kind"] == "serve" else 0,
+             "kmh": sh["speed"]["kmh"] if sh["speed"]["good"] else None,
+             "bounce": None if b is None else dict(t=b["t"], **xy(b["x"], b["y"])),
+             "end": None if sh["result"] == "unknown" else sh["result"],
+             "at": None if p is None else xy(*p),
+             "fault": bool(sh.get("fault")), "speed": sh["speed"], "depth": sh["depth"], "bounceIndex": sh["bounce"],
+             "other": None if sh["pos"][("far" if sh["end"] == "near" else "near")] is None else xy(*sh["pos"]["far" if sh["end"] == "near" else "near"])}
+        if sh["kind"] == "serve":
+            o["serveSide"], o["dir"] = sh["serve"]["side"], sh["serve"]["dir"]
+        if sh.get("why"):
+            o["why"] = sh["why"]
+        shots.append(o)
+    pos = None
+    if f["positions"] is not None:
+        at = {}
+        for end in ("near", "far"):
+            for t, x, y in f["positions"][end]:
+                at.setdefault(t, {"t": t, "near": None, "far": None})[end] = xy(x, y)
+        pos = [at[t] for t in sorted(at)]
+    bounces = [dict(t=b["t"], **xy(b["x"], b["y"]), **{"in": b["in"], "shot": b["shot"]}) for b in B]
+    return {"shots": shots, "bounces": bounces, "positions": pos, "missing": f["missing"]}
 
 
 def write(work, res, path, paths=True):

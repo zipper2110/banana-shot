@@ -36,18 +36,31 @@ class Folder(unittest.TestCase):
         S, B = d["shots"], d["bounces"]
         self.assertEqual(len(S), 2)                                   # 12.01 and 12.03 of the same end are one shot
         a, b = S
-        self.assertEqual((a["end"], a["kind"], a["result"], a["depth"]), ("near", "shot", "in", round(sf.BL - 5.0, 3)))
-        self.assertEqual(B[a["bounce"]]["t"], 10.8)
-        self.assertIsNone(a["speed"]["kmh"])                          # no poses: no hit place, so no speed and no guess
+        self.assertEqual((a["side"], a["serve"], a["end"], a["depth"]), ("near", 0, "in", round(sf.BL - 5.0, 3)))
+        self.assertEqual(a["bounce"], {"t": 10.8, "x": round(1.0 + sf.DX, 3), "y": round(5.0 + sf.BL, 3)})   # the frame of the app
+        self.assertIsNone(a["kmh"])                                   # no poses: no hit place, so no speed and no guess
         self.assertEqual(a["why"]["speed"], "noHitPlace")
         self.assertEqual(a["why"]["pos"], "noPose")
-        self.assertEqual((b["end"], b["result"]), ("far", "net"))
+        self.assertIsNone(a["at"])
+        self.assertEqual((b["side"], b["end"]), ("far", "net"))
         self.assertEqual(b["why"]["depth"], "notIn")                  # the bounce is on the half of the hitter
         out = [x for x in B if x["t"] == 18.0][0]
-        self.assertFalse(any(x["t"] == 30.0 for x in B))
         self.assertEqual((out["in"], out["shot"]), (False, None))
+        self.assertFalse(any(x["t"] == 30.0 for x in B))
         self.assertIsNone(d["positions"])
         self.assertEqual(d["missing"]["speed:noHitPlace"], 2)
+
+    def test_serve_numbers_and_positions_in_the_frame_of_the_app(self):
+        f = {"shots": [{"t": 1.0, "end": "near", "kind": "serve", "serveN": 2, "bounce": None, "result": "unknown", "depth": None,
+                        "speed": {"kmh": 90.0, "src": "serveHit", "good": True}, "serve": {"side": "ad", "dir": None},
+                        "pos": {"near": [0.0, -12.0], "far": [1.0, 11.0]}}],
+             "bounces": [], "positions": {"near": [[1.0, 0.0, -12.0]], "far": [[1.0, 1.0, 11.0], [2.0, 1.0, 11.0]]}, "missing": {}}
+        g = sf.shape(f)
+        s = g["shots"][0]
+        self.assertEqual((s["serve"], s["kmh"], s["end"], s["serveSide"]), (2, 90.0, None, "ad"))
+        self.assertEqual(s["at"], {"x": 5.485, "y": -0.115})                # behind the near end line: below 0
+        self.assertEqual(g["positions"], [{"t": 1.0, "near": {"x": 5.485, "y": -0.115}, "far": {"x": 6.485, "y": 22.885}},
+                                          {"t": 2.0, "near": None, "far": {"x": 6.485, "y": 22.885}}])
 
     def test_write_replaces_the_file(self):
         p = os.path.join(self.work, "facts.json")

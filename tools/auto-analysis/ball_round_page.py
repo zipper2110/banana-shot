@@ -11,7 +11,7 @@ review.json: {"<point>": {"verdict": "good" | "wrong object" | "still lost" | "n
 With no after.json (or no overlay-after.json) the old data is also the new data: a test of the page.
 
 Usage:
-  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 960] [--budget 290]
+  python ball_round_page.py clips <round> --pts pts.npy (--pics <dir> | --video V) [--points 7,10,43] [--width 1920] [--crf 18] [--budget 290]
   python ball_round_page.py page <round> [--project <app project folder>] [--points 7,10,43] [--min 0.02]
   python ball_round_page.py serve <round> [--port 8794] [--no-browser]
 --pics can hold each n-th picture only (for example each 4th): the clip then has 60/n pictures in each second.
@@ -576,9 +576,9 @@ window.addEventListener("resize", draw);
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["clips", "page", "serve"]); ap.add_argument("round")
-    ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=960)
+    ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--min", type=float, default=0.02); ap.add_argument("--port", type=int, default=8794)
-    ap.add_argument("--replace", action="store_true"); ap.add_argument("--crf", type=int, default=24); ap.add_argument("--preset", default="veryfast")
+    ap.add_argument("--replace", action="store_true"); ap.add_argument("--crf", type=int, default=18); ap.add_argument("--preset", default="fast")
     ap.add_argument("--budget", type=float, default=290); ap.add_argument("--project"); ap.add_argument("--no-browser", action="store_true"); ap.add_argument("--out")
     o = ap.parse_args()
     if o.cmd == "clips":

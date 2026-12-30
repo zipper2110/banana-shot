@@ -1829,8 +1829,12 @@ internal class RoughReview(
         if (!closed) reload()
     }
 
-    /** Reads the clips of the project again and shows them. The selection stays, or goes to the nearest clip. */
-    private fun reload() {
+    /**
+     * Reads the clips of the project again and shows them. The selection stays, or goes to the nearest clip. The list
+     * keeps its scroll place (the user, 2026-12-30): the row [anchor] (else the first row in view) stays at its place on
+     * the screen. Only a change of the selected point scrolls the list ([showSelected]).
+     */
+    private fun reload(anchor: String? = null) {
         val before = selectedPoint()
         points = host.points()
         judging.sync(points)
@@ -1991,6 +1995,7 @@ internal class RoughReview(
                     label + listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let(::GameItem))
                 } + extra.drop(nextExtra).map { it.second }
             }
+            val place = scrollPlace(anchor)
             if (model.size != items.size) {
                 model.clear()
                 items.forEach(model::addElement)
@@ -1998,6 +2003,7 @@ internal class RoughReview(
                 items.forEachIndexed { index, item -> if (model[index] != item) model[index] = item }
             }
             syncListSelection()
+            place?.let(::restoreScrollPlace)
         } finally {
             listSync = false
         }
@@ -2158,7 +2164,12 @@ internal class RoughReview(
         finishWhenDone(open, gapCount, pending)
         // A197 window check: a warning and its answers make the point panel taller, and the list shorter. The list
         // brings the selected row into view again after that layout, else the selected row can be under the panel.
-        SwingUtilities.invokeLater { list.selectedIndex.takeIf { it >= 0 }?.let(list::ensureIndexIsVisible) }
+        // The user (2026-12-30): only after a change of the selection; other actions keep the scroll place.
+        val selection = selectedGap ?: selectedId
+        if (selection != ensuredFor) {
+            ensuredFor = selection
+            SwingUtilities.invokeLater { list.selectedIndex.takeIf { it >= 0 }?.let(list::ensureIndexIsVisible) }
+        }
         hintOpen = open
         hintRows = gapCount
         hintsLater()
@@ -2491,9 +2502,14 @@ internal class RoughReview(
      */
     private fun showSelected(index: Int) {
         val key = rowKey(model[index])
-        val newRow = key != shownKey
         shownKey = key
-        if (!newRow || byClick) {
+        // The user (2026-12-30): the list scrolls only when the selected point (or row to check) changes. A new list of
+        // the same selection, or the closed game of the selected point, keeps the scroll place.
+        val selection = selectedGap ?: selectedId
+        val changed = selection != scrolledFor
+        scrolledFor = selection
+        if (!changed) return
+        if (byClick) {
             list.ensureIndexIsVisible(index)
             return
         }
@@ -2516,8 +2532,72 @@ internal class RoughReview(
         if (viewport.extentSize.height <= 0) return
         topPending = null
         val cell = list.getCellBounds(index, index) ?: return
+        // The user (2026-12-30): a selected row that is fully in view already does not move the list
+        val view = viewport.viewRect
+        if (cell.y >= view.y && cell.y + cell.height <= view.y + view.height) return
         val end = (list.height - viewport.extentSize.height).coerceAtLeast(0)
         viewport.viewPosition = java.awt.Point(viewport.viewPosition.x, cell.y.coerceIn(0, end))
+    }
+
+    /**
+     * The selection (a gap row, a row to check or a point) of the last scroll of the list ([showSelected]): the list
+     * scrolls only when the selection changes.
+     */
+    private var scrolledFor: String? = null
+
+    /** The selection of the last "bring the selected row into view" after a layout ([refresh]). */
+    private var ensuredFor: String? = null
+
+    /** The place of a row of the list on the screen: its key and its distance from the top of the view, in px. */
+    private data class ScrollPlace(val key: String, val gameKey: String?, val offset: Int)
+
+    /** The row [anchor] (when it is in the list), else the first row in view with a key, and its place on the screen. */
+    private fun scrollPlace(anchor: String?): ScrollPlace? {
+        val viewport = listScroll?.viewport ?: return null
+        if (model.size == 0 || viewport.extentSize.height <= 0) return null
+        val top = viewport.viewPosition.y
+        val index = anchor?.let { key -> (0 until model.size).firstOrNull { rowKey(model[it]) == key } }
+            ?: (list.locationToIndex(java.awt.Point(0, top)).takeIf { it >= 0 } ?: return null).let { first ->
+                (first until model.size).firstOrNull { rowKey(model[it]) != null }
+            } ?: return null
+        val key = rowKey(model[index]) ?: return null
+        val cell = list.getCellBounds(index, index) ?: return null
+        val gameKey = (model[index] as? PointItem)?.row?.point?.id?.let { gameLayout?.groupOf(it)?.key }?.let { "game:$it" }
+        return ScrollPlace(key, gameKey, cell.y - top)
+    }
+
+    /**
+     * Puts the row of [place] again at its place on the screen. A row that is not in the list any more (its game
+     * closed) gives the place to the header of its game.
+     */
+    private fun restoreScrollPlace(place: ScrollPlace) {
+        val viewport = listScroll?.viewport ?: return
+        val index = (0 until model.size).firstOrNull { rowKey(model[it]) == place.key }
+            ?: place.gameKey?.let { key -> (0 until model.size).firstOrNull { rowKey(model[it]) == key } }
+            ?: return
+        listScroll?.validate()
+        val cell = list.getCellBounds(index, index) ?: return
+        val end = (list.preferredSize.height - viewport.extentSize.height).coerceAtLeast(0)
+        viewport.viewPosition = java.awt.Point(viewport.viewPosition.x, (cell.y - place.offset).coerceIn(0, end))
+    }
+
+    /** For tests: the distance in px of the row of point [id] (or of the header of game N with "game#N") from the top of the list view, or null. */
+    internal fun rowScreenYForTest(id: String): Int? {
+        val index = (0 until model.size).firstOrNull { i ->
+            when (val item = model[i]) {
+                is GameHeadItem -> id == "game#${item.group.number}"
+                is PointItem -> id == item.row.point.id
+                else -> false
+            }
+        } ?: return null
+        listScroll?.validate()
+        return list.getCellBounds(index, index)?.y?.minus(listScroll?.viewport?.viewPosition?.y ?: 0)
+    }
+
+    /** For tests: scrolls the list view to [y] px. */
+    internal fun scrollListToForTest(y: Int) {
+        listScroll?.validate()
+        listScroll?.viewport?.viewPosition = java.awt.Point(0, y)
     }
 
     /** For tests: the index of the first row in view of the list. */
@@ -4300,10 +4380,13 @@ internal class RoughReview(
         return true
     }
 
-    /** A click on a game header: opens or closes the game. The selection stays. */
+    /**
+     * A click on a game header: opens or closes the game. The selection stays, and the header stays at its place on the
+     * screen (the user, 2026-12-30); the rows open or close under it.
+     */
     private fun toggleGame(group: ReviewGameGroups.Group) {
         gameOpen.set(group, !gameOpen.isOpen(group))
-        reload()
+        reload(anchor = "game:${group.key}")
     }
 
     /** T: opens or closes the game of the selected point (the game headers with the keyboard). */

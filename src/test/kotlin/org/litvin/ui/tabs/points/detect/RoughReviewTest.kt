@@ -289,11 +289,15 @@ class RoughReviewTest {
                 }
                 window.selectPoint("p3")
                 settle()
+                // The user (2026-12-30): a selected row that is in view already does not move the list
+                assertEquals(0, window.firstVisibleRowForTest)
+                window.selectPoint("p12")
+                settle()
                 assertEquals(list.selectedIndex, window.firstVisibleRowForTest)          // a switch: the point is on top
                 key("R")
                 settle()
-                assertEquals("p4", window.selectedPointId)
-                assertEquals(list.selectedIndex, window.firstVisibleRowForTest)
+                assertEquals("p13", window.selectedPointId)
+                assertEquals(list.selectedIndex - 1, window.firstVisibleRowForTest)      // in view: the list does not move
                 val top = window.firstVisibleRowForTest
                 key("Q")                                                                 // an edit of the current point
                 settle()
@@ -2048,6 +2052,54 @@ class RoughReviewTest {
             block(dir, points, points.indices.associate { points[it].id to if (won[it] == 1) Outcome.P1 else Outcome.P2 })
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `opening or closing a game and a new winner keep the scroll place of the list`() {
+        // The user (2026-12-30): "if I do something that doesn't change the selected point, I don't want it to scroll back"
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                val frame = javax.swing.JFrame().apply {
+                    contentPane = window
+                    setSize(1300, 420)
+                    addNotify()
+                    validate()
+                }
+                try {
+                    frame.validate()
+                    window.scrollForTest()
+                    // Scroll away from the selected point: the header of game 2 near the top of the view
+                    window.scrollListToForTest(0)
+                    val head = window.rowScreenYForTest("game#2")!!
+                    window.scrollListToForTest((head - 10).coerceAtLeast(0))
+                    frame.validate()
+                    val y = window.rowScreenYForTest("game#2")!!
+                    // Close and open game 2 (a click or T): its header stays at its place
+                    window.toggleGameForTest(2)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    window.toggleGameForTest(2)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    // Open game 1 above: the header that was in view stays at its place too
+                    window.toggleGameForTest(1)
+                    frame.validate()
+                    window.toggleGameForTest(1)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    // A new winner of the selected point: the list is made again, but it does not scroll
+                    val selected = window.selectedPointId!!
+                    val before = window.rowScreenYForTest("game#2")
+                    key("W")
+                    frame.validate()
+                    assertEquals(selected, window.selectedPointId)
+                    assertEquals(before, window.rowScreenYForTest("game#2"))
+                } finally {
+                    frame.dispose()
+                }
+            }
         }
     }
 

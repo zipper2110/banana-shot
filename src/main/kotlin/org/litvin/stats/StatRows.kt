@@ -428,7 +428,9 @@ object StatRows {
         fun counts(values: PerPlayer<Int>) = perPlayer(values.map(::count), values.map { it.toDouble() })
         fun shares(values: PerPlayer<Ratio>) =
             perPlayer(values.map(::share), values.map { (it.percent ?: 0).toDouble() }).copy(barMax = PERCENT_MAX)
-        fun fractions(values: PerPlayer<Ratio>) = perPlayer(values.map(::fraction), values.map { it.won.toDouble() })
+        // The bar and the better value use the percentage: 6 of 9 is better than 7 of 13 (the user, 2026-12-31)
+        fun fractions(values: PerPlayer<Ratio>) =
+            perPlayer(values.map(::fraction), values.map { (it.percent ?: 0).toDouble() }).copy(barMax = PERCENT_MAX)
         fun shared(value: StatValue?) = if (value == null) unavailable(NO_VALUE) else StatRow(stat, shared = value)
         /** The share of the points of one length that each player won. */
         fun lengthShares(points: List<ScoredDuration>): StatRow {

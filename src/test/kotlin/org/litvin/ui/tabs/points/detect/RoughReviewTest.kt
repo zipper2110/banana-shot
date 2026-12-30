@@ -2090,6 +2090,49 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `the ball and its bounces show on the video of an Advanced result, B hides them, and a run with no ball data has the button off`() {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        val data = org.litvin.autodetect.DetectOverlayData(
+            ball = listOf(listOf(11.5, 900.0, 500.0), listOf(11.55, 910.0, 520.0)),
+            events = listOf(org.litvin.autodetect.OverlayEvent(t = 11.6, kind = "bounce", px = listOf(920.0, 540.0), court = listOf(1.0, 4.0))),
+        )
+        fun writeBall(dir: File) =
+            org.litvin.autodetect.DetectJson.mapper.writeValue(File(File(dir, org.litvin.autodetect.DetectImport.FOLDER), "overlay-1.json"), data)
+        advancedProject("advanced") { dir, points ->
+            // No overlay file: the button shows, it is off, and its tooltip says why
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                assertEquals(true to false, window.ballButtonForTest.let { it.first to it.second })
+                assertEquals(tr("detect.review.ballMissingTip"), window.ballButtonForTest.third)
+                assertEquals(false, window.ballShown)
+            }
+            writeBall(dir)
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                window.readBallNowForTest()
+                assertTrue(window.ballShown)
+                assertEquals(true to true, window.ballButtonForTest.let { it.first to it.second })
+                player.seek(11_700)
+                val with = player.overlay!!.assEvents(area).size
+                key("B")
+                assertEquals(false, window.ballShown)
+                assertTrue(player.overlay!!.assEvents(area).size < with)
+                key("B")
+                assertTrue(window.ballShown)
+            }
+        }
+        // A Basic result has no "Near end" line: no button and no ball
+        advancedProject("basic") { dir, points ->
+            writeBall(dir)
+            advancedReview(points, dir, paid = true) {
+                window.selectPoint("a")
+                window.readBallNowForTest()
+                assertEquals(false, window.ballShown)
+            }
+        }
+    }
+
+    @Test
     fun `step 5 - only the lab tools show the Expert texts and the note of an Advanced point`() {
         advancedProject("advanced") { dir, points ->
             advancedReview(points, dir, paid = true) {

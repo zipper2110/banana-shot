@@ -722,6 +722,11 @@ internal class RoughReview(
         tr("detect.review.courtImage"), Material2MZ.SPORTS_TENNIS, "review-court", tr("detect.review.courtImageTip"), keys = listOf("C"),
     ) { toggleCourt() }
 
+    /** The user (2026-12-30): "Ball" (B) shows or hides the ball and its bounces on the video ([ReviewBallData]). */
+    private val ballButton = button(
+        tr("detect.review.ball"), Material2MZ.TRIP_ORIGIN, "review-ball", tr("detect.review.ballTip"), keys = listOf("B"),
+    ) { toggleBall() }
+
     /** Step 5, part 2: the line over the winner buttons; it shows only for a point of an Advanced result. */
     private val advancedLine = ChipLine().apply {
         name = "review-advanced-line"
@@ -736,6 +741,7 @@ internal class RoughReview(
         add(swapButton)
         add(detectedLabel)
         add(courtButton)
+        add(ballButton)
         isVisible = false
     }
 
@@ -857,6 +863,80 @@ internal class RoughReview(
         host.setOverlayLayers(if (courtHidden) kept - COURT_HIDDEN else kept + COURT_HIDDEN)
         drawBoard(player.currentTimeMs(), force = true)
     }
+
+    /**
+     * The overlay file of the imported result (null: the run saved none), for the ball on the video. Only an Advanced
+     * result in the paid app has the ball.
+     */
+    private val ballFile: File? by lazy {
+        val record = newestRun?.first ?: return@lazy null
+        reviewDir?.let { ReviewBallData.fileOf(it, record.resultFile) }
+    }
+
+    /** The ball, the landings and the bounces on the video, or null until the data is read (or with no data). */
+    private var ball: DetectOverlay? = null
+
+    /** True after the start of the read of [ballFile] (one time for each review). */
+    private var ballRead = false
+
+    /** True when the user hid the ball (B). The review keeps the choice with its other kept choices. */
+    private val ballHidden: Boolean get() = BALL_HIDDEN in host.overlayLayers()
+
+    /** True when the video shows the ball of an Advanced result. */
+    internal val ballShown: Boolean get() = ball != null && !ballHidden && advancedLine.isVisible
+
+    /** The state of the ball marks that the video shows now ([drawBoard]), or null for no marks. */
+    private var shownBall: String? = null
+
+    /** B and "Ball": hides or shows the ball on the video. */
+    private fun toggleBall() {
+        if (!advancedLine.isVisible || ballFile == null) return
+        val kept = host.overlayLayers()
+        host.setOverlayLayers(if (ballHidden) kept - BALL_HIDDEN else kept + BALL_HIDDEN)
+        drawBoard(player.currentTimeMs(), force = true)
+    }
+
+    /**
+     * Starts the read of the ball data in the background, at the first point of an Advanced result. The review does
+     * not wait: the marks come when the data is ready. With no file, the button is off and its tooltip says why.
+     */
+    private fun readBall() {
+        if (ballRead) return
+        ballRead = true
+        val file = ballFile
+        if (file == null) {
+            ballButton.isEnabled = false
+            ballButton.toolTipText = tr("detect.review.ballMissingTip")
+            return
+        }
+        Thread({
+            val data = runCatching { ReviewBallData.read(file) }.getOrNull()
+            EventQueue.invokeLater { ballReady(data) }
+        }, "review-ball-read").apply { isDaemon = true }.start()
+    }
+
+    /** The ball data is read ([readBall]); null: the file cannot be read. */
+    private fun ballReady(data: org.litvin.autodetect.DetectOverlayData?) {
+        if (closed) return
+        if (data == null) {
+            ballButton.isEnabled = false
+            ballButton.toolTipText = tr("detect.review.ballFailedTip")
+            return
+        }
+        ball = ReviewBallData.overlayOf(data) {
+            player.videoSize()?.let { size -> org.litvin.adjustments.GeometryTimeline.planAt(adjustments, player.currentTimeMs(), size.width, size.height) }
+        }.apply { shotStarts = { courtShots } }
+        drawBoard(player.currentTimeMs(), force = true)
+    }
+
+    /** For tests: reads the ball data now, on this thread. */
+    internal fun readBallNowForTest() {
+        ballRead = true
+        ballFile?.let { ballReady(runCatching { ReviewBallData.read(it) }.getOrNull()) }
+    }
+
+    /** For tests: the state of the "Ball" button: shown, on, and its tooltip. */
+    internal val ballButtonForTest: Triple<Boolean, Boolean, String?> get() = Triple(ballButton.isVisible, ballButton.isEnabled, ballButton.toolTipText)
 
     /** Step 5, part 3: the court image of [point] (null: none). It shows only with shots of an Advanced result. */
     private fun setCourtPoint(point: PointV1?) {
@@ -1500,6 +1580,7 @@ internal class RoughReview(
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
         bind("C") { toggleCourt() }
+        bind("B") { toggleBall() }
         bind(AppShortcuts.TOGGLE_FAVORITE.keyStroke) { toggleFavoriteSelected() }
         // On macOS also Backspace: the delete key of a Mac keyboard (the user, 2026-12-18)
         AppShortcuts.deleteStrokes().forEach { stroke ->
@@ -1948,6 +2029,7 @@ internal class RoughReview(
         }
         refreshExpert(point.takeIf { shown }, rally, if (shown) AdvancedReview.nearPlayer(point!!, detection!!) else null)
         if (!shown) return
+        readBall()
         val near = AdvancedReview.nearPlayer(point!!, detection!!)
         nearLabel.text = near?.let { tr("detect.review.near", "name" to host.players.name(it)) } ?: tr("detect.review.nearUnknown")
         nearLabel.icon = near?.let { AdvancedReview.PlayerDot(host.players.color(it)) }
@@ -2145,13 +2227,16 @@ internal class RoughReview(
         val warning = videoWarning
         val watermark = host.watermark.takeIf { shownWatermark }
         val courtOn = courtShown
-        if (board == null && shown.isEmpty() && warning == null && watermark == null && !courtOn) {
+        val marks = ball?.takeIf { ballShown }
+        if (board == null && shown.isEmpty() && warning == null && watermark == null && !courtOn && marks == null) {
             videoWarningBox = null
             player.setPreviewOverlay(null)
             return
         }
         player.setPreviewOverlay(VideoOverlay { area ->
             val events = ArrayList<String>()
+            // The ball and its bounces come first: the court image, the chips, the board and the watermark are over them
+            marks?.let { events += it.events(player.currentTimeMs(), area) }
             // The chips keep away from the box of the board (the user, 2026-12-18). The overlay draws again when the
             // board, its style or its corner changes ([drawBoard]), or when the video area changes.
             var boardBox: Rectangle2D? = null
@@ -2195,10 +2280,12 @@ internal class RoughReview(
         val board = host.scoreboardAt(nowMs)
         val watermark = host.watermark?.isShown == true
         val courtState = courtStateAt(nowMs)
-        if (!force && board == shownBoard && watermark == shownWatermark && courtState == shownCourt) return
+        val ballState = if (ballShown) ball?.marksKey(nowMs / 1000.0) else null
+        if (!force && board == shownBoard && watermark == shownWatermark && courtState == shownCourt && ballState == shownBall) return
         shownBoard = board
         shownWatermark = watermark
         shownCourt = courtState
+        shownBall = ballState
         showOverlay()
     }
 
@@ -3996,6 +4083,9 @@ internal class RoughReview(
 
         /** Step 5, part 3: the kept choice "the court image is hidden" (C). */
         const val COURT_HIDDEN = "review-court-hidden"
+
+        /** The kept choice "the ball is hidden" (B, the user, 2026-12-30). */
+        const val BALL_HIDDEN = "review-ball-hidden"
 
         const val DOCK_GAP = 8
 

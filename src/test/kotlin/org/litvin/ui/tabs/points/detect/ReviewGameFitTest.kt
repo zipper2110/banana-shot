@@ -81,6 +81,8 @@ class ReviewGameFitTest {
         assertNull(game.newWinner)
         // The other three winners of player 1 are not sure too (0.77). Points 2 and 4 are sure (0.98 and 0.86).
         assertEquals(listOf("g1p6", "g1p1", "g1p3", "g1p5"), game.suspects)
+        // No winner is under 0.5, so only the point to look at first is a probable fault.
+        assertEquals(listOf("g1p6"), game.probable)
     }
 
     @Test
@@ -88,10 +90,12 @@ class ReviewGameFitTest {
         // 4 points: 2222 has 0.95, so both winners of player 1 are suspects.
         val two = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.7) }.change("g1p3") { it.copy(p1Wins = 0.65) }
         assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].suspects)
+        assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].probable)
         assertEquals(listOf("g1p4"), check(match("1112", "1")).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].suspects)
+        assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].probable)
         // A game that fits, and a game that is not checked, have no suspects.
-        assertEquals(listOf(emptyList(), emptyList()), check(match("1111", "1212")).games.map { it.suspects })
+        assertEquals(listOf(emptyList(), emptyList()), check(match("1111", "1212")).games.map { it.suspects + it.probable })
     }
 
     @Test
@@ -143,6 +147,7 @@ class ReviewGameFitTest {
         assertEquals(State.CHECK to Reason.MISSING, game.state to game.reason)
         assertEquals("g2p2" to "g2p4", game.afterId to game.beforeId)
         assertEquals(listOf("g2p2", "g2p4"), game.suspects)
+        assertEquals(game.suspects, game.probable)
 
         // The user adds the point. It has no server and no side of the detection.
         points.add(points.indexOfFirst { it.id == "g2p4" }, Point("new", 1, true, null, null, null))

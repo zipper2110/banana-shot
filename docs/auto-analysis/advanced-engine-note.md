@@ -718,6 +718,8 @@ came with the new goal; the numbers of a to e were known then.
 - The 10 wrong winners that e does not find have a sureness of 0.88 to 0.98. No limit finds them without most rows.
 - Other calculation, with the marked winners as the user: if the user corrects or accepts the points of c and the check runs again until the game fits, the user looks at 79 of the
   263 points and finds 52 of the 59. This is the "1 by 1" way that the user does not want.
+- **Final choice (manager, 2026-12-30): two levels.** `Game.suspects` (rule e) has the yellow background: 111 points, 49 of the 59 found. `Game.probable` (rule c, always a
+  part of `suspects`) also has the warning sign: 45 points, 33 found, so 73 % of them are wrong. Of the other 66 points, 16 are wrong (24 %).
 - `ReviewGameFit.Game.suspects` has the points of e, `pointId` first. For MISSING it has the two points beside the break. A winner with no known probability is no suspect.
 
 **Verdict: partly reliable.** The counts are right, but the game check was made on the same three matches, and 59 wrong winners are few. Count it again on the next match.

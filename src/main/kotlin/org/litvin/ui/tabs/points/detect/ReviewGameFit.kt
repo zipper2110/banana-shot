@@ -79,6 +79,10 @@ internal object ReviewGameFit {
      * with a sureness that is not sure ([AdvancedReview.checkWinner]). On three matches (37 games), these were 111 of 263
      * points, with 49 of the 59 wrong or missing winners (part 17 of the note).
      * [Reason.MISSING]: the points beside the break; [afterId] is in the game before when the break is at the start of the game.
+     *
+     * [probable]: the part of [suspects] with the most probable faults (the warning sign), in the same order.
+     * [Reason.WINNER]: [pointId], and the other points with no winner or with a sureness under [PROBABLE]: 45 points, with
+     * 33 of the 59 wrong or missing winners. [Reason.MISSING]: the same points as [suspects].
      */
     data class Game(
         val pointIds: List<String>,
@@ -92,6 +96,7 @@ internal object ReviewGameFit {
         val afterId: String? = null,
         val beforeId: String? = null,
         val suspects: List<String> = emptyList(),
+        val probable: List<String> = emptyList(),
     )
 
     /**
@@ -106,6 +111,9 @@ internal object ReviewGameFit {
 
     /** The probability of a winner that the user decided, and the limit for all others: no winner is impossible. */
     private const val SURE = 0.999
+
+    /** Under this sureness, the other winner is more probable with the score of the game. */
+    private const val PROBABLE = 0.5
 
     /** Two values of the sureness with a smaller distance are equal. */
     private const val TIE = 1e-9
@@ -208,8 +216,9 @@ internal object ReviewGameFit {
             if (points.all { it.decided }) return run.notChecked(Reason.USER)
             val after = if (sides.place > 0) points[sides.place - 1] else before?.counted?.lastOrNull()
             val at = points[sides.place]
+            val beside = listOfNotNull(after?.id, at.id)
             return Game(run.all.map { it.id }, run.server, State.CHECK, Reason.MISSING, afterId = after?.id, beforeId = at.id,
-                suspects = listOfNotNull(after?.id, at.id))
+                suspects = beside, probable = beside)
         }
         if (!possible(points.size)) return run.notChecked(Reason.LENGTH)
         if (sides != Sides.Agree) return run.notChecked(Reason.SIDES)
@@ -233,20 +242,22 @@ internal object ReviewGameFit {
         val best = changes.maxWithOrNull(compareBy({ (i, winner) -> of(winner, p1[i])!! }, { (i, _) -> -i }))
         val point = best?.let { points[it.first] }
             ?: leastSure(points.filter { !it.decided }, sureness)
+        val suspects = suspects(points, point, sureness)
         return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = best?.second?.takeIf { changes.size == 1 },
             scoreEndId = (MIN_POINTS until points.size).firstOrNull { endsAtLast(winners.take(it)) }?.let { points[it - 1].id },
-            suspects = suspects(points, point, sureness))
+            suspects = suspects.map { it.id },
+            probable = suspects.filter { it.id == point.id || sure(it, sureness) < PROBABLE }.map { it.id })
     }
 
     /**
      * [first], then the points with no winner and the points that are not sure: the lowest sureness first, then in list
      * order. A winner with no known sureness is no suspect: else a result with no probabilities marks each row.
      */
-    private fun suspects(points: List<Point>, first: Point, sureness: Map<String, Double>): List<String> {
+    private fun suspects(points: List<Point>, first: Point, sureness: Map<String, Double>): List<Point> {
         val others = points.filter { point ->
             point.id != first.id && (point.winner == null || sureness[point.id]?.let(AdvancedReview::checkWinner) == true)
         }
-        return listOf(first.id) + others.sortedBy { Math.round(sure(it, sureness) / TIE) }.map { it.id }
+        return listOf(first) + others.sortedBy { Math.round(sure(it, sureness) / TIE) }
     }
 
     /** The sureness of [point] for the order: 0 with no winner, 0.5 when it is not known. */

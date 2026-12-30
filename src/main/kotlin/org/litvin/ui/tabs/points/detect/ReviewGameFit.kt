@@ -74,15 +74,25 @@ internal object ReviewGameFit {
      *   the game too early, or null when they do not end it. The server serves until the last point that counts.
      * - [Reason.MISSING]: [afterId] and [beforeId] are the points beside the break. A null [afterId] is the start of the list.
      *
+     * [changes] (the user, 2026-12-30), only for [Reason.WINNER]: each single change of a winner that makes the game fit, the
+     * most probable one first. A winner that the user decided is not changed. Empty: no single change is sufficient, so two
+     * winners or more are wrong. On three matches, a really wrong winner was in the list in 25 of 28 games.
+     *
+     * [gameWinner]: the winner of the game when all [changes] lead to the same player, or when the user decided the last
+     * point (its winner wins the game); right in 23 of 25 games. [lastPointFirst]: the changes lead to both players, so the
+     * user must look at the last point first. The winner of a game that fits is in [winner].
+     *
      * [suspects]: all points of [State.CHECK] that the list highlights at the same time (the user, 2026-12-30), the most
-     * probable one first; empty for the other states. [Reason.WINNER]: [pointId], then the other points with no winner or
-     * with a sureness that is not sure ([AdvancedReview.checkWinner]). On three matches (37 games), these were 111 of 263
-     * points, with 49 of the 59 wrong or missing winners (part 17 of the note).
+     * probable one first; empty for the other states. [Reason.WINNER] with [changes]: their points, and the points with no
+     * winner. With no change: the points with no winner or with a sureness that is not sure ([AdvancedReview.checkWinner]),
+     * and the last point, because it gives the game winner. On three matches (37 games), these were 115 of 263 points, with
+     * 48 of the 59 wrong or missing winners (part 20 of the note).
      * [Reason.MISSING]: the points beside the break; [afterId] is in the game before when the break is at the start of the game.
      *
      * [probable]: the part of [suspects] with the most probable faults (the warning sign), in the same order.
-     * [Reason.WINNER]: [pointId], and the other points with no winner or with a sureness under [PROBABLE]: 45 points, with
-     * 33 of the 59 wrong or missing winners. [Reason.MISSING]: the same points as [suspects].
+     * [Reason.WINNER] with [changes]: only [pointId], the last point ([lastPointFirst]) or the point of the most probable
+     * change. With no change: [pointId], and the other points with no winner or with a sureness under [PROBABLE].
+     * [Reason.MISSING]: the same points as [suspects].
      */
     data class Game(
         val pointIds: List<String>,
@@ -97,7 +107,13 @@ internal object ReviewGameFit {
         val beforeId: String? = null,
         val suspects: List<String> = emptyList(),
         val probable: List<String> = emptyList(),
+        val changes: List<Change> = emptyList(),
+        val gameWinner: Int? = null,
+        val lastPointFirst: Boolean = false,
     )
+
+    /** The game fits when [newWinner] wins the point [pointId] and all other winners stay. */
+    data class Change(val pointId: String, val newWinner: Int)
 
     /**
      * [games]: in list order. [sureness]: for each point, the probability of its winner with the score of its game; for a
@@ -234,19 +250,32 @@ internal object ReviewGameFit {
         val ids = run.all.map { it.id }
         if (fits) return Game(ids, run.server, State.FITS, winner = winners.last())
 
-        // The changes of one winner that make the game fit. The most probable one names the point. A new winner is named only
-        // when no other change fits: in three matches it was right in 10 of 12 such games, and in 7 of 16 of the other games.
+        // The changes of one winner that make the game fit, the most probable one first, then in list order. A new winner is
+        // named only when no other change fits: in three matches it was right in 10 of 12 such games, and in 7 of 13 of the
+        // other games where all changes lead to the same game winner.
         val changes = points.indices.filter { !points[it].decided }.flatMap { i ->
             listOf(1, 2).filter { it != winners[i] && endsAtLast(winners.toMutableList().also { list -> list[i] = it }) }.map { i to it }
+        }.sortedByDescending { (i, winner) -> Math.round(of(winner, p1[i])!! / TIE) }
+        // The winner of the last point wins the game.
+        val last = points.last()
+        val gameWinners = changes.map { (i, winner) -> if (i == points.lastIndex) winner else last.winner }.toSet()
+        val lastPointFirst = gameWinners.size > 1
+        val point = when {
+            lastPointFirst -> last
+            changes.isNotEmpty() -> points[changes.first().first]
+            else -> leastSure(points.filter { !it.decided }, sureness)
         }
-        val best = changes.maxWithOrNull(compareBy({ (i, winner) -> of(winner, p1[i])!! }, { (i, _) -> -i }))
-        val point = best?.let { points[it.first] }
-            ?: leastSure(points.filter { !it.decided }, sureness)
-        val suspects = suspects(points, point, sureness)
-        return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = best?.second?.takeIf { changes.size == 1 },
+        val suspects = if (changes.isEmpty()) {
+            val notSure = suspects(points, point, sureness)
+            if (last in notSure || last.decided) notSure else notSure + last
+        } else {
+            (listOf(point) + changes.map { points[it.first] } + points.filter { it.winner == null }).distinct()
+        }
+        val probable = if (changes.isEmpty()) suspects.filter { it.id == point.id || sure(it, sureness) < PROBABLE } else listOf(point)
+        return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = changes.singleOrNull()?.second,
             scoreEndId = (MIN_POINTS until points.size).firstOrNull { endsAtLast(winners.take(it)) }?.let { points[it - 1].id },
-            suspects = suspects.map { it.id },
-            probable = suspects.filter { it.id == point.id || sure(it, sureness) < PROBABLE }.map { it.id })
+            suspects = suspects.map { it.id }, probable = probable.map { it.id }, changes = changes.map { (i, winner) -> Change(points[i].id, winner) },
+            gameWinner = gameWinners.singleOrNull() ?: last.winner.takeIf { last.decided }, lastPointFirst = lastPointFirst)
     }
 
     /**

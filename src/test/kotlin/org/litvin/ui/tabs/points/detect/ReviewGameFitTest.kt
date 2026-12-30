@@ -7,6 +7,7 @@ import org.litvin.points.PointV1
 import org.litvin.scoring.DeuceRule
 import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.MatchStructure
+import org.litvin.ui.tabs.points.detect.ReviewGameFit.Change
 import org.litvin.ui.tabs.points.detect.ReviewGameFit.Point
 import org.litvin.ui.tabs.points.detect.ReviewGameFit.Reason
 import org.litvin.ui.tabs.points.detect.ReviewGameFit.State
@@ -79,23 +80,50 @@ class ReviewGameFitTest {
         assertEquals(Reason.WINNER, game.reason)
         assertEquals("g1p6", game.pointId)
         assertNull(game.newWinner)
-        // The other three winners of player 1 are not sure too (0.77). Points 2 and 4 are sure (0.98 and 0.86).
+        // Point 6 gives the game to player 1, and the other changes give it to player 2.
+        assertTrue(game.lastPointFirst)
+        assertNull(game.gameWinner)
+        assertEquals(listOf(Change("g1p6", 1), Change("g1p1", 2), Change("g1p3", 2), Change("g1p5", 2)), game.changes)
         assertEquals(listOf("g1p6", "g1p1", "g1p3", "g1p5"), game.suspects)
-        // No winner is under 0.5, so only the point to look at first is a probable fault.
         assertEquals(listOf("g1p6"), game.probable)
     }
 
     @Test
-    fun `the suspects are the first point, the points with no winner and all points that are not sure`() {
-        // 4 points: 2222 has 0.95, so both winners of player 1 are suspects.
+    fun `with no single change the suspects are the points with no winner, the points that are not sure and the last point`() {
+        // 4 points: 2222 has 0.95, so both winners of player 1 are suspects. The last point is sure, but it gives the game winner.
         val two = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.7) }.change("g1p3") { it.copy(p1Wins = 0.65) }
-        assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].suspects)
+        assertEquals(listOf("g1p3", "g1p1", "g1p4"), check(two).games[0].suspects)
+        assertEquals(listOf("g1p3", "g1p1"), check(two.toMutableList().change("g1p4") { it.copy(decided = true) }).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].probable)
-        assertEquals(listOf("g1p4"), check(match("1112", "1")).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].suspects)
         assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].probable)
         // A game that fits, and a game that is not checked, have no suspects.
         assertEquals(listOf(emptyList(), emptyList()), check(match("1111", "1212")).games.map { it.suspects + it.probable })
+    }
+
+    @Test
+    fun `the changes that lead to the same player give the game winner`() {
+        // 3:3, and point 6 of player 1 is decided by the user: only a change of a point of player 2 fits.
+        val user = check(match("212121", "1").change("g1p6") { it.copy(decided = true) }.change("g1p3") { it.copy(p1Wins = 0.3) }).games[0]
+        assertEquals(listOf(Change("g1p3", 1), Change("g1p1", 1), Change("g1p5", 1)), user.changes)
+        assertEquals(1 to false, user.gameWinner to user.lastPointFirst)
+        assertEquals("g1p3", user.pointId)
+        assertEquals(listOf("g1p3", "g1p1", "g1p5"), user.suspects)
+        assertEquals(listOf("g1p3"), user.probable)
+        assertNull(user.newWinner)
+
+        // The only change is the last point: the game goes to the other player.
+        val last = check(match("1112", "1")).games[0]
+        assertEquals(listOf(Change("g1p4", 1)), last.changes)
+        assertEquals(1 to false, last.gameWinner to last.lastPointFirst)
+        assertEquals(listOf("g1p4"), last.suspects)
+
+        // No single change: the game winner is known only when the user decided the last point.
+        assertNull(check(match("1212", "1")).games[0].gameWinner)
+        val decided = check(match("1212", "1").change("g1p4") { it.copy(decided = true) }).games[0]
+        assertEquals(emptyList<Change>() to 2, decided.changes to decided.gameWinner)
+        // A game that fits has its winner in the field winner.
+        assertEquals(1 to null, check(match("1111", "1")).games[0].let { it.winner to it.gameWinner })
     }
 
     @Test

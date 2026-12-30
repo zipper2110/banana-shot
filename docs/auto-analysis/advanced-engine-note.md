@@ -778,3 +778,17 @@ Rule C: over = the added hits do not count; else rule A. Rule D: over = the outc
 - The weak place of D: when the detection took a ball in play for out or net, the added shots do not count (12 right to wrong in the last test, 6 with B).
 
 **Verdict: partly reliable.** All moves are simulated, on three matches that the rules were compared on.
+
+### What the app does with a new winner (decision of the manager, 2026-12-30)
+
+When the new bounds give another winner, the point gets the new winner. It shows the note "Winner changed after the new bounds. Check it.", and it counts as "not
+sure" until the user looks. A winner that the user set stays.
+
+- Reason: a user makes a point longer mostly when its rally was cut.
+- The simulated cuts agree (391 points): the winner with the early end is right in 284. After the move to the clip end, rule D gives 334 right, and after the move
+  to 0.5 s after the last event 327.
+- Against it: on a complete rally, rule D loses 2 right winners of 454 (end 1 s later) or 4 (2 s later). The note on the point is for these cases.
+
+**Check for later, when the user has finished the review of the Oksana match.** Take each point with a real move of a bound. Count three things: the winner before
+the move, the winner after it, and the winner of the user. Report the start and the end, and shorter and longer points, as separate groups. A point that the user did
+not look at after the move is no truth. This is the first test with real moves.

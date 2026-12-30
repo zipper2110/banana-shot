@@ -13,7 +13,9 @@ import org.litvin.scoring.Sport
 import org.litvin.stats.AdvancedStats
 import org.litvin.stats.CardStyle
 import org.litvin.stats.DetectedRules
+import org.litvin.stats.DetectedMaps
 import org.litvin.stats.DetectedStats
+import org.litvin.stats.MapFilter
 import org.litvin.stats.DetectionFacts
 import org.litvin.stats.StatsFactsMaker
 import org.litvin.stats.MatchStat
@@ -100,6 +102,12 @@ class SwingStatsPanel(
     /** The facts of the Advanced result, or null without a facts file. The sums follow the points of the user. */
     private var facts: DetectionFacts? = null
 
+    /**
+     * The one filter of the bounce map and of the positions map. It stays while the app runs, for all projects (the
+     * stats file does not keep it yet).
+     */
+    private var mapFilter = MapFilter.ALL
+
     /** Why the rows from the detection have no numbers: for example, the app still makes the facts. */
     private var factsReason: String? = null
 
@@ -119,6 +127,7 @@ class SwingStatsPanel(
         onShortLimit = { value -> setPointLimits(settings.copy(shortPointMaxSeconds = value)) },
         onLongLimit = { value -> setPointLimits(settings.copy(longPointMinSeconds = value)) },
         onOpenPoint = { pointId -> onOpenPoint(pointId) },
+        onMapFilter = ::setMapFilter,
     )
     private val jumpRow = SectionJumpRow(::jumpTo).apply { isVisible = false }
     private lateinit var tableScroll: JScrollPane
@@ -433,10 +442,32 @@ class SwingStatsPanel(
             table.rows[row.stat]?.show(row, description(row.stat, report.score.sport), settings.inVideo(row.stat), colors)
         }
         table.showGroupCounts(settings::inVideo)
+        showMaps(report, colors)
         table.revalidate()
         table.repaint()
         tableScroll.columnHeader?.view?.revalidate()
         if (advanced) SwingUtilities.invokeLater { markSectionInView() }
+    }
+
+    /** Shows the maps of the scope with [mapFilter], or hides them without facts. */
+    private fun showMaps(report: StatsReport, colors: PerPlayer<Color>) {
+        val score = report.score
+        val names = PerPlayer(
+            displayName(score.player1Name, score.sport.defaultSideName(1)),
+            displayName(score.player2Name, score.sport.defaultSideName(2)),
+        )
+        val range = scopeRange(report)
+        val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter) }
+        val directions = facts?.let { DetectedStats.of(it, report.points, score.outcomes, score.details, range).serveDirections }
+        table.showMaps(names, colors, maps, directions, mapFilter)
+    }
+
+    private fun setMapFilter(filter: MapFilter) {
+        if (mapFilter == filter) return
+        mapFilter = filter
+        val report = report ?: return
+        showMaps(report, playerColors())
+        table.repaint()
     }
 
     /** The clips of the scope: the match without the points after its end, or one set. */

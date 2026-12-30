@@ -314,6 +314,14 @@ internal object Palette {
     /** The outer lines of the court of the Detect step 3 (rgba(255,255,255,.75)), and its net band (rgba(16,21,28,.45)). */
     val COURT_LINE_3 = withAlpha(Color.WHITE, 191)
     val COURT_NET_BAND = withAlpha(Color(0x10151C), 115)
+    /** The maps of the Stats tab (the build spec of S7): the area around the court, the net band, the lines, and the edge of a bounce dot. */
+    val COURT_HARD_SURROUND = Color(0x2E5573)
+    val COURT_NET_DARK = withAlpha(Color(0x10151C), 217)
+    val COURT_MAP_LINE = withAlpha(Color.WHITE, 230)
+    val COURT_DOT_EDGE = withAlpha(Color(0x0B0F14), 128)
+    /** The line around the service box of the serve direction map, and the white texts on its zones. */
+    val SERVE_BOX_LINE = Color(0xE9E9E9)
+    val COURT_TEXT: Color = Color.WHITE
     /** The blue turf of a padel court. */
     val COURT_PADEL = Color(0x2C5DA0)
     /** The glass walls of a padel court: a light tint and a brighter edge. */

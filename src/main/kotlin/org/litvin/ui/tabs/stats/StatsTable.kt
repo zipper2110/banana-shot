@@ -5,6 +5,9 @@ import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.scoring.PerPlayer
 import org.litvin.stats.CoverageKind
+import org.litvin.stats.DetectedMaps
+import org.litvin.stats.MapFilter
+import org.litvin.stats.ServeDirections
 import org.litvin.stats.MatchStat
 import org.litvin.stats.StatCoverage
 import org.litvin.stats.StatGroup
@@ -865,6 +868,7 @@ internal class StatsTable(
     onShortLimit: (Int) -> Unit,
     onLongLimit: (Int) -> Unit,
     onOpenPoint: (String) -> Unit,
+    onMapFilter: (MapFilter) -> Unit = {},
 ) : JPanel(null), Scrollable {
     val scope = ScopeControl(onScope)
     /** The row of the Match / Set control. It is in the fixed [StatsTableTop], not in the scrolled rows. */
@@ -892,6 +896,13 @@ internal class StatsTable(
     val sections: Map<StatSection, GroupHeaderRow> =
         StatSection.entries.associateWith { section -> section.classic?.let { groups.getValue(it) } ?: GroupHeaderRow(section) }
     private val limitsRow = LimitsRow(LimitsBox(shortLimit, longLimit)).apply { name = "stats-point-limits" }
+
+    /** The maps of the tab with the Advanced numbers, at the end of their group. */
+    val maps: Map<StatSection, CourtMapPanel> = mapOf(
+        StatSection.SERVE to CourtMapPanel(MapKind.SERVE, onMapFilter),
+        StatSection.SHOTS to CourtMapPanel(MapKind.BOUNCES, onMapFilter),
+        StatSection.POINT_LENGTH to CourtMapPanel(MapKind.POSITIONS, onMapFilter),
+    ).onEach { (_, map) -> map.isVisible = false }
     private val momentumRow = MomentumRow(chart, momentumCheck)
 
     /** True for the tab with the Advanced numbers: other groups, and one column of rows in the center. */
@@ -918,6 +929,7 @@ internal class StatsTable(
                 add(sections.getValue(section))
                 if (section == StatSection.POINT_LENGTH) add(limitsRow)
                 StatSection.ORDER.filter { StatSection.of(it) == section }.forEach { add(rows.getValue(it)) }
+                maps[section]?.let { add(it) }
             }
             return
         }
@@ -942,6 +954,18 @@ internal class StatsTable(
         addRows()
         revalidate()
         repaint()
+    }
+
+    /**
+     * Shows the maps with the bounces and the positions of [maps] and the serve [directions], or hides them without
+     * [maps] (no facts of the detection). [filter] is the one filter of the bounces and of the positions.
+     */
+    fun showMaps(names: PerPlayer<String>, colors: PlayerColors, maps: DetectedMaps?, directions: PerPlayer<ServeDirections>?, filter: MapFilter) {
+        for (map in this.maps.values) {
+            map.isVisible = advanced && maps != null
+            if (map.isVisible) map.show(names, colors, maps, directions, filter)
+        }
+        revalidate()
     }
 
     /** The groups of the tab with the Advanced numbers that have a shown row, in display order. */

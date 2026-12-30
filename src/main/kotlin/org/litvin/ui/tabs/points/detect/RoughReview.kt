@@ -2233,7 +2233,7 @@ internal class RoughReview(
 
     /** Step 5, part 2: the texts of the line of an Advanced point, or null when it hides. For the tests. */
     internal val advancedLineForTest: List<String>?
-        get() = if (!advancedLine.isVisible) null else listOf(nearLabel.text, detectedLabel.text)
+        get() = if (!advancedLine.isVisible) null else listOf(nearLabel.text, detectedLabel.text.orEmpty())
 
     private fun refreshPlayButton() {
         playbackBar.setPlaying(player.status() == PlayerStatus.PLAYING)

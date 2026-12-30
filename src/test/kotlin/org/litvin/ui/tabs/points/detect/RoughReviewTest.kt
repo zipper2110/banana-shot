@@ -1975,24 +1975,30 @@ class RoughReviewTest {
      * import reads an Advanced result as a Basic one in the free app (DetectImport.levelOf).
      */
     private fun advancedReview(
-        points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, setup: Host.() -> Unit = {}, block: Opened.() -> Unit,
+        points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean = false, setup: Host.() -> Unit = {},
+        analytics: org.litvin.analytics.Analytics = org.litvin.analytics.DisabledAnalytics, block: Opened.() -> Unit,
     ) {
         val edition = System.getProperty(org.litvin.shared.util.Edition.PROPERTY)
         System.setProperty(org.litvin.shared.util.Edition.PROPERTY, paid.toString())
         try {
-            advancedReviewOf(points, dir, paid, labTools, setup, block)
+            advancedReviewOf(points, dir, paid, labTools, setup, analytics, block)
         } finally {
             if (edition == null) System.clearProperty(org.litvin.shared.util.Edition.PROPERTY)
             else System.setProperty(org.litvin.shared.util.Edition.PROPERTY, edition)
         }
     }
 
-    private fun advancedReviewOf(points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean, setup: Host.() -> Unit, block: Opened.() -> Unit) {
+    private fun advancedReviewOf(
+        points: List<PointV1>, dir: File, paid: Boolean, labTools: Boolean, setup: Host.() -> Unit,
+        analytics: org.litvin.analytics.Analytics, block: Opened.() -> Unit,
+    ) {
         SwingUtilities.invokeAndWait {
             val host = Host(points).apply(setup)
             val player = Player()
             lateinit var opened: Opened
-            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, paid = { paid }, labTools = labTools) {
+            val window = RoughReview(
+                player, File("video.mp4"), AdjustmentsV1(), host, null, dir, labelMode = false, analytics = analytics, paid = { paid }, labTools = labTools,
+            ) {
                 opened.closedCalls++
             }
             opened = Opened(window, host, player)
@@ -2134,6 +2140,29 @@ class RoughReviewTest {
                 window.undoLast()
                 assertEquals(listOf("g0", "g1", "g2", "g3"), host.points().filter { it.auto?.gameAccepted == true }.map { it.id })
             }
+        }
+    }
+
+    @Test
+    fun `a review that ends with good games not looked at sends as before - the marked points count in no sent value`() {
+        gamesProject { dir, points, winners ->
+            val analytics = org.litvin.analytics.RecordingAnalytics()
+            advancedReview(points, dir, paid = true, analytics = analytics, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                window.selectPoint("g4")
+                repeat(8) { key("R") }
+                window.finishForTest()
+                assertEquals(4, host.points().count { it.auto?.gameAccepted == true })
+            }
+            // Not all points are checked by the user: no "review done", but the "review left" of today, with the share of
+            // the points that the user looked at. The points of game 1 are not looked at.
+            val looked = org.litvin.autodetect.ReviewStatsRecord.read(dir)!!.looked
+            assertTrue(looked.none { it in setOf("g0", "g1", "g2", "g3") }, looked.toString())
+            assertEquals(false, org.litvin.autodetect.ReviewStatsRecord.read(dir)!!.sent)
+            assertEquals(emptyList(), analytics.events.filterIsInstance<org.litvin.analytics.AnalyticsEvent.DetectReviewDone>())
+            assertEquals(
+                listOf<Double?>(100.0 * looked.size / 12),
+                analytics.events.filterIsInstance<org.litvin.analytics.AnalyticsEvent.DetectReviewLeft>().map { it.lookedPercent },
+            )
         }
     }
 

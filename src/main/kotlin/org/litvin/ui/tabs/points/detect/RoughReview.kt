@@ -3875,7 +3875,9 @@ internal class RoughReview(
      */
     private fun finished(now: List<PointV1>, detected: List<String>, record: ReviewStatsRecord): Boolean {
         if (detected.isEmpty()) return false
-        if (now.any { it.auto?.reviewed == false }) return false
+        // The manager (2026-12-30): the sent values keep the old rule. A point with only the mark "accepted with its game"
+        // is not checked by the user, so a review with such points is not finished here, and sends as before.
+        if (now.any { it.auto?.checked == false }) return false
         if (!finishedByUser && !record.sent && readRemoved().isNotEmpty()) return false
         return detected.count { it in record.looked } * 2 >= detected.size
     }

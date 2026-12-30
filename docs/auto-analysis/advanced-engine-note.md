@@ -841,6 +841,22 @@ sure" until the user looks. A winner that the user set stays.
 the move, the winner after it, and the winner of the user. Report the start and the end, and shorter and longer points, as separate groups. A point that the user did
 not look at after the move is no truth. This is the first test with real moves.
 
+### The first real moves (2026-12-30, the review of the Oksana match; the state saved at 16:57)
+
+The user moved the bounds of three points. The app judged none of them (S2 looks for the cause), so `one_clip.py` ran on a copy of the work files. Known answer: with
+the bounds of the import, it gives the saved probability of all three points.
+
+| Point | Move | Before | After, `one_clip.py` | The user |
+|---|---|---|---|---|
+| 7 (15:42) | start 0.15 s later, end 3.6 s earlier | Oksana, 0.88 | Oksana, 0.55: "not sure" | Dima |
+| 108 (67:32) | end 2.9 s earlier | no winner | no winner | Oksana |
+| 89 (56:46) | end 1.8 s later | Dima, 0.90 | Dima, 0.90 | Oksana |
+
+- No winner gets right, and none gets wrong. Point 7 is better, because its wrong winner is no longer sure. A move of the start alone changes nothing.
+- Point 89 is the known weak place of rule D: the detection has a bounce 0.4 m outside, so the point was over for the rule, and the added part did not count. Rule B gives "no
+  winner" here: not right, but the list would ask the user.
+- Three points are too few to change a rule.
+
 ## 19. A bounce on the hitter's side after the ball was past the net (2026-12-30, quick check on saved results; links 1 to 4 written before the count)
 
 The question comes from the review of the user (Oksana, app point 65, 44:03): the far player hits, the ball flies to the near side, and the next bounce is at the
@@ -955,19 +971,60 @@ with the last point first. The 21 unit tests pass.
 
 ### The last game (2026-12-30, from the review of the user)
 
-No server change shows the end of the last game, but it must not end before its last point. When a point has no winner, or when the winners end the game too early, the game now has
-the state CHECK with the reason WINNER. Else it stays NOT_CHECKED; it never has the state FITS, and `gameWinner` stays empty. The field `open` tells the list that it is this game.
+No server change shows the end of the last game. Final rule (the first form never had the state FITS; the user expects a green game when their winners end it):
+
+- the winners end the game exactly at its last point: FITS, with its winner;
+- the winners end it earlier, or a point has no winner: CHECK with the reason WINNER, and `gameWinner` stays empty;
+- it does not end, and nothing is wrong: NOT_CHECKED, because the match or the video ends in this game.
+
+The field `open` tells the list that a game with FITS or CHECK is this game.
 
 **Expected (written before the count):** no last game with a check for the winners of the user, and no change in the other 64 games. **Result:** both are right.
+With the detected winners, 0 of 3 last games fit, so there is no wrong winner in a green last game. With the winners of the user, all 3 fit.
 
 | Last game | With the detected winners | With the winners of the user |
 |---|---|---|
-| Igor 137:37 | not checked; 1 wrong winner that the score cannot show | not checked |
-| Edvard 84:44 | check, no single change; 6 of 10 points marked, with all 3 wrong or missing winners | not checked |
-| Oksana 66:14 | check, one change: the point with no winner goes to Oksana, which is right | not checked |
+| Igor 137:37 | not checked; 1 wrong winner that the score cannot show | fits |
+| Edvard 84:44 | check, no single change; 6 of 10 points marked, with all 3 wrong or missing winners | fits |
+| Oksana 66:14 | check, one change: the point with no winner goes to Oksana, which is right | fits |
 
 - No check, as before: no server change before the game, fewer than 4 points or an unknown server at the end of the game before, or serve sides that do not agree.
 - A point with no winner that both players can win is the only suspect, with no change: the score says nothing about it.
-- In the state CHECK, the sureness of the last game uses the score, as in the other games. Else it stays the sureness of the detection.
+- **A green last game is a weaker proof than another green game.** When the video ends inside a game, wrong winners can end the game by accident. Test on 56 closed games, cut after
+  each point as if the video ended there: 15 of 320 cuts (5 %) are green, but the game is really open. With the full game, 21 are green, and none has a wrong winner.
+- In the states FITS and CHECK, the sureness of the last game uses the score, as in the other games. Else it stays the sureness of the detection.
 
 **Verdict: partly reliable.** The rule comes from the score rules, but only three last games are counted, and the example of Oksana gave the idea.
+
+### The first real review of a match (2026-12-30, Oksana; comparison of the manager, the state saved at 16:57)
+
+This is a match of the counts above, so it proves the way of working, not the rule. The reference is the original project of the user.
+
+| | Right | Wrong | No winner |
+|---|---|---|---|
+| Detected | 89 | 17 | 6 |
+| After the review | 108 | 4 | 0 |
+
+- All 16 game winners and the set scores (6-4, 4-2) are right. The user changed 19 winners, all to the right one.
+- The user handled 53 of the 112 points: 43 have the mark "accepted", and 10 more have a new winner without this mark. All 53 are right. Of the 59 points that the user did not
+  touch, 55 are right.
+- The 4 games that were green from the start have no wrong winner.
+- The 4 wrong winners are 2 pairs that cancel each other: points 73 and 74 (game 11), 87 and 88 (game 13). Both games turned green after the user corrected the other wrong winners.
+- **Points 73 and 74 are no truth for now.** The detection is sure of both (0.96 and 0.88) and says the opposite of the original. The user looks at them.
+
+**Does the sureness with the score show such a pair?** (Quick check; the prediction was written before the count: 3 or 4 games with a pair, a third of their points under 0.85.)
+**No.** The table has the points that the user did not look at, in the games that turned green after a correction. The simulation has 37 games of Igor, Edvard and Oksana, and the user gives the marked winner.
+
+| Case | Green games | Games with an unseen wrong winner | Unseen points: wrong / right | Under 0.85: wrong / right |
+|---|---|---|---|---|
+| Simulation, the user looks at all marked points | 36 | 3 | 5 / 135 | 1 / 3 |
+| Simulation, one point after the other until the game is green | 36 | 4 | 7 / 179 | 1 / 13 |
+| The real review, without points 73 and 74 | 12 | 1 | 2 / 36 | 1 / 5 |
+| Games that are green from the start (three matches) | 21 | 0 | 0 / 123 | 0 / 5 |
+
+- The wrong winners of the pairs have a sureness of 0.80 to 0.99, the same as the right points beside them. A limit of 0.95 finds 4 of the 7, but it also marks 53 right points.
+- Reason: two wrong winners that cancel each other fit the score, so the score makes both more sure. Points 73 and 74 have 0.97 each.
+- What the numbers show: a game that turned green after a correction is a weaker proof (3 or 4 of 36 games have a wrong winner) than a game that was green from the start (0 of 21).
+  The user has fewer such games when they look at all marked points of the game, and not only until it is green (5 against 7 wrong winners, 123 against 77 looks).
+
+**Verdict: partly reliable.** The counts are right, but 7 wrong winners in 4 games are few, and the matches are the same three.

@@ -23,6 +23,7 @@ internal object ReviewGameFit {
      * - [side]: the serve side that the detection read. Null: not read.
      * - [userServer]: the server that the user set for this point. It wins over [detectedServer].
      * - [noPoint]: the user marked it as no point. It stays in its game of the list, but it does not count.
+     * - [scoreSet]: the user typed the score at the end of this point (a [org.litvin.scoring.ScoreOverrideV1] that is not empty).
      */
     data class Point(
         val id: String,
@@ -33,6 +34,7 @@ internal object ReviewGameFit {
         val side: ServeSide?,
         val userServer: Int? = null,
         val noPoint: Boolean = false,
+        val scoreSet: Boolean = false,
     )
 
     enum class State { FITS, CHECK, NOT_CHECKED }
@@ -68,6 +70,13 @@ internal object ReviewGameFit {
 
         /** NOT_CHECKED: the user decided all points, and the game still does not fit. The user is right. */
         USER,
+
+        /**
+         * NOT_CHECKED: the user typed a score inside the game ([Point.scoreSet]), so the winners alone do not give its score.
+         * Example: the players lost the score and played on after the end of the game. The sureness of the points is the one
+         * of the detection. A typed score at the last point leaves a game that fits as it is.
+         */
+        SCORE_SET,
     }
 
     /**
@@ -226,6 +235,19 @@ internal object ReviewGameFit {
 
     /** The check of the run [index], and the new sureness of its points in [sureness]. */
     private fun game(runs: List<Run>, index: Int, sureness: MutableMap<String, Double>): Game {
+        val run = runs[index]
+        if (run.all.none { it.scoreSet }) return winnersGame(runs, index, sureness)
+        val last = run.all.indexOfLast { !it.noPoint }
+        if (run.all.take(maxOf(last, 0)).none { it.scoreSet }) {
+            val withScore = HashMap(sureness)
+            val game = winnersGame(runs, index, withScore)
+            if (game.state == State.FITS) return game.also { sureness.putAll(withScore) }
+        }
+        return run.notChecked(Reason.SCORE_SET)
+    }
+
+    /** The check of the run [index] when its winners alone give the score. */
+    private fun winnersGame(runs: List<Run>, index: Int, sureness: MutableMap<String, Double>): Game {
         val run = runs[index]
         val points = run.counted
         val before = runs.getOrNull(index - 1)

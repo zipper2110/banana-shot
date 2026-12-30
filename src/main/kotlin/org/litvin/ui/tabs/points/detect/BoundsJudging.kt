@@ -96,21 +96,44 @@ internal class BoundsJudging(
 
     /**
      * The user moved the bounds of [before] (the point before the move) to [startMs]..[endMs]; call it after the project
-     * has them. Returns the step for Ctrl+Z, or null when the point is not judged (no Advanced row, or the switch is off).
+     * has them. The judge gets the bounds that the project keeps (in steps of 10 ms, PointsDispatcher.updatePoint), not
+     * the time of the player: the answer must have the bounds of the point. Returns the step for Ctrl+Z, or null when the
+     * point has no Advanced row. A point of an Advanced row that cannot be judged keeps the outcome of the old bounds
+     * ([failed]); each move that is not judged gets a log line with the reason.
      */
     fun moved(before: PointV1, startMs: Long, endMs: Long): Moved? {
-        val judge = judge ?: return null
-        val d = base()[before.id] ?: return null
-        val detection = detections(listOf(before))[before.id]
-        val rally = d.rallyIndex ?: return null
-        val resultName = d.resultFile ?: return null
-        if (d.level != DetectLevel.ADVANCED || projectDir == null) return null
+        val id = before.id
+        val kept = host.points().firstOrNull { it.id == id }
+        val start = kept?.startMs?.toLong() ?: startMs
+        val end = kept?.endMs?.toLong() ?: endMs
+        val d = base()[id]
+        if (d == null || d.level != DetectLevel.ADVANCED) {
+            logger.info { "Moved bounds of point $id are not judged: ${if (d == null) "no row of a result" else "the result is not Advanced"}" }
+            return null
+        }
+        val detection = detections(listOf(before))[id]
         val step = Moved(
-            before.id, before.startMs.toLong(), before.endMs.toLong(), host.winnerOf(before.id), before.auto?.winnerPercent,
-            entries[before.id], changedFrom[before.id]?.first?.takeIf { before.id in winnerChanged },
+            id, before.startMs.toLong(), before.endMs.toLong(), host.winnerOf(id), before.auto?.winnerPercent,
+            entries[id], changedFrom[id]?.first?.takeIf { id in winnerChanged },
         )
-        failed -= before.id
-        if (!d.movedBounds(startMs, endMs)) {
+        failed -= id
+        val rally = d.rallyIndex
+        val resultName = d.resultFile
+        val reason = when {
+            judge == null -> "no judge (the switch is off, or no lab script)"
+            projectDir == null -> "no project folder"
+            rally == null -> "no row index in the import record"
+            resultName == null -> "no result file in the import record"
+            else -> null
+        }
+        if (reason != null || judge == null || rally == null || resultName == null || projectDir == null) {
+            logger.info { "Moved bounds of point $id are not judged: $reason" }
+            pending -= id
+            // The bounds of the import keep the outcome of the result: no text
+            if (d.movedBounds(start, end)) failed += id
+            return step
+        }
+        if (!d.movedBounds(start, end)) {
             // The bounds of the import: the outcome of the result
             pending -= before.id
             setEntry(before.id, null)
@@ -120,11 +143,14 @@ internal class BoundsJudging(
         val resultFile = File(File(projectDir, DetectImport.FOLDER), resultName)
         val work = works.getOrPut(resultName) { workOf(resultFile) }
         if (work == null) {
-            failed += before.id
+            logger.info { "Moved bounds of point $id are not judged: the result $resultName has no work folder" }
+            pending -= id
+            failed += id
             return step
         }
-        val request = ClipJudge.Request(before.id, work, resultFile, rally, startMs, endMs, d.padBeforeMs, d.padAfterMs)
-        pending += before.id
+        val request = ClipJudge.Request(id, work, resultFile, rally, start, end, d.padBeforeMs, d.padAfterMs)
+        logger.info { "Moved bounds of point $id: judge of row $rally of $resultName at $start..$end ms" }
+        pending += id
         judge.judge(request) { answer -> post { answered(answer, resultName) } }
         return step
     }
@@ -135,7 +161,10 @@ internal class BoundsJudging(
         if (judge?.isNewest(request) != true) return
         val point = host.points().firstOrNull { it.id == id }
         // An answer for other bounds than the bounds of now (an undo, a new move): thrown away
-        if (point == null || point.startMs.toLong() != request.startMs || point.endMs.toLong() != request.endMs) return
+        if (point == null || point.startMs.toLong() != request.startMs || point.endMs.toLong() != request.endMs) {
+            logger.info { "The judge answer of point $id is for other bounds than the bounds of now: not used" }
+            return
+        }
         pending -= id
         when (answer) {
             is ClipJudge.Answer.Failed -> {
@@ -143,6 +172,7 @@ internal class BoundsJudging(
                 failed += id
             }
             is ClipJudge.Answer.Judged -> {
+                logger.info { "The judge of point $id: winner ${answer.rally.winner}, ${answer.rally.confidence}" }
                 val shown = detections(listOf(point))[id]
                 setEntry(id, BoundsOutcomes.entryOf(request, resultName, answer.rally))
                 val now = detections(listOf(point))[id]

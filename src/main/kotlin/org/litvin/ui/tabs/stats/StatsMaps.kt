@@ -5,6 +5,7 @@ import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.Ratio
+import org.litvin.stats.CardMap
 import org.litvin.stats.Court
 import org.litvin.stats.DetectedMaps
 import org.litvin.stats.DetectedRules
@@ -31,10 +32,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The three maps of the tab with the Advanced numbers (the build spec of S7, part 4). */
-internal enum class MapKind(val componentName: String) {
-    SERVE("stats-map-serve"),
-    BOUNCES("stats-map-bounces"),
-    POSITIONS("stats-map-positions"),
+internal enum class MapKind(val componentName: String, val card: CardMap) {
+    SERVE("stats-map-serve", CardMap.SERVE),
+    BOUNCES("stats-map-bounces", CardMap.BOUNCES),
+    POSITIONS("stats-map-positions", CardMap.POSITIONS),
 }
 
 /**
@@ -43,7 +44,11 @@ internal enum class MapKind(val componentName: String) {
  * that player shows no dots and a "Too few" box ([DetectedMaps.MIN_BOUNCES], [DetectedMaps.MIN_POINTS]). The filter of
  * the bounces and of the positions is one setting: the tab shows the same value in the two panels.
  */
-internal class CourtMapPanel(val kind: MapKind, onFilter: (MapFilter) -> Unit) : JPanel(null), HeightForWidth {
+internal class CourtMapPanel(
+    val kind: MapKind,
+    onFilter: (MapFilter) -> Unit,
+    onInVideo: (CardMap, Boolean, InVideoCheck) -> Unit = { _, _, _ -> },
+) : JPanel(null), HeightForWidth {
     private var names = PerPlayer("", "")
     private var colors: PlayerColors = PerPlayer(Palette.FG, Palette.FG_2)
     private var maps: DetectedMaps? = null
@@ -63,10 +68,17 @@ internal class CourtMapPanel(val kind: MapKind, onFilter: (MapFilter) -> Unit) :
         onChange(onFilter)
     }
 
+    /** The "In video" checkbox at the right of the title: the map gets a card page of its own. */
+    val check = InVideoCheck("${kind.componentName}-in-video").apply {
+        toolTipText = tr("stats.inVideo.tooltip")
+        addActionListener { onInVideo(kind.card, isSelected, this) }
+    }
+
     init {
         name = kind.componentName
         isOpaque = false
         filterChoice?.let { add(it) }
+        add(check)
         toolTipText = tr("stats.map.detection.tooltip")
     }
 
@@ -121,8 +133,11 @@ internal class CourtMapPanel(val kind: MapKind, onFilter: (MapFilter) -> Unit) :
     override fun heightForWidth(width: Int): Int = Geometry(width).bottom + MARGIN_BOTTOM
 
     override fun doLayout() {
-        val choice = filterChoice ?: return
         val g = Geometry(width)
+        val checkSize = check.preferredSize
+        check.setBounds(g.innerX + g.innerWidth - checkSize.width + CHECK_OUTSET, g.titleTop + (TITLE_HEIGHT - checkSize.height) / 2,
+            checkSize.width, checkSize.height)
+        val choice = filterChoice ?: return
         val size = choice.preferredSize
         choice.setBounds(g.innerX, g.lineTop + (FILTER_HEIGHT - size.height) / 2, size.width, size.height)
     }
@@ -495,6 +510,8 @@ internal class CourtMapPanel(val kind: MapKind, onFilter: (MapFilter) -> Unit) :
 
     companion object {
         private const val MARGIN_TOP = 10
+        /** The checkbox has an empty border: this moves its box to the right edge of the text. */
+        private const val CHECK_OUTSET = 4
         private const val MARGIN_BOTTOM = 6
         private const val PAD_X = 16
         private const val PAD_TOP = 12

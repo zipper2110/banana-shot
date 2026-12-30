@@ -10,6 +10,7 @@ import org.litvin.projects.ManifestIO
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Sport
+import org.litvin.stats.CardMap
 import org.litvin.stats.AdvancedStats
 import org.litvin.stats.CardStyle
 import org.litvin.stats.DetectedRules
@@ -128,6 +129,7 @@ class SwingStatsPanel(
         onLongLimit = { value -> setPointLimits(settings.copy(longPointMinSeconds = value)) },
         onOpenPoint = { pointId -> onOpenPoint(pointId) },
         onMapFilter = ::setMapFilter,
+        onMapInVideo = ::setMapInVideo,
     )
     private val jumpRow = SectionJumpRow(::jumpTo).apply { isVisible = false }
     private lateinit var tableScroll: JScrollPane
@@ -461,7 +463,7 @@ class SwingStatsPanel(
         val range = scopeRange(report)
         val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter) }
         val directions = facts?.let { DetectedStats.of(it, report.points, score.outcomes, score.details, range).serveDirections }
-        table.showMaps(names, colors, maps, directions, mapFilter)
+        table.showMaps(names, colors, maps, directions, mapFilter, settings::inVideo)
     }
 
     private fun setMapFilter(filter: MapFilter) {
@@ -665,6 +667,21 @@ class SwingStatsPanel(
         } catch (failure: Exception) {
             logger.warn(failure) { "Cannot save stats.json in $dir" }
             table.momentumCheck.isSelected = !selected
+            dialogs.showError(this, ErrorTexts.of(failure), tr("stats.error.save"))
+        }
+    }
+
+    /** Puts the map [map] on a card page of its own, or takes it off. */
+    private fun setMapInVideo(map: CardMap, selected: Boolean, check: InVideoCheck) {
+        val dir = projectDir ?: return
+        val updated = settings.withInVideo(map, selected)
+        try {
+            StatsIO.writeForProjectDir(dir, updated)
+            settings = updated
+            updatePreview()
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot save stats.json in $dir" }
+            check.isSelected = !selected
             dialogs.showError(this, ErrorTexts.of(failure), tr("stats.error.save"))
         }
     }

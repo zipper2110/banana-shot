@@ -45,6 +45,8 @@ data class StatsCardContent(
     val scoreDetail: String? = null,
     /** True when the units of the match are table tennis games: the chart lines say "Game 2", not "Set 2". */
     val rallyGames: Boolean = false,
+    /** The maps of the detection that the card shows, each on a page of its own after the rows ([StatsCardMaps]). */
+    val maps: List<CardMapPage> = emptyList(),
 ) {
     /** The player colors on the card: [colors] on the dark card, or [lightColors] on the light card. */
     val cardColors: PerPlayer<Int> get() = if (light) lightColors else colors
@@ -120,7 +122,20 @@ object StatsCard {
             lightColors = lightColors,
             scoreDetail = if (gamesScore != null && setScores.size > 1) setScores.joinToString("   ") else null,
             rallyGames = games,
+            maps = mapPages(report, settings, scope, facts),
         )
+    }
+
+    /** The maps that [settings] selects for the video, with the data of [scope]. No facts: no maps. */
+    private fun mapPages(report: StatsReport, settings: StatsSettingsV1, scope: Int, facts: DetectionFacts?): List<CardMapPage> {
+        if (facts == null) return emptyList()
+        val selected = CardMap.entries.filter { settings.inVideo(it) }
+        if (selected.isEmpty()) return emptyList()
+        val range = range(report, scope)
+        val score = report.score
+        val maps = DetectedMaps.of(facts, report.points, score.outcomes, score.details, range, MapFilter.ALL)
+        val directions = DetectedStats.of(facts, report.points, score.outcomes, score.details, range).serveDirections
+        return selected.map { CardMapPage(it, maps, directions) }
     }
 
     /** The points of [scope]: all points of the match (0), or the points of one set. */
@@ -140,15 +155,19 @@ object StatsCard {
         val layout = RowLayout.of(content.compact)
         val chunks = splitRows(content.rows, layout, content.groupTitles)
         val chart = content.momentum
-        val count = chunks.size + if (chart != null) 1 else 0
         // All pages have the same height, so the card does not change size between pages.
         // The chart needs the height of some rows.
         val mostHeight = chunks.maxOfOrNull { layout.height(it, content.groupTitles) } ?: 0.0
-        val bodyHeight = if (chart != null) maxOf(mostHeight, CHART_SLOTS * NORMAL_ROW_HEIGHT) else mostHeight
+        val maps = content.maps
+        val count = chunks.size + maps.size + if (chart != null) 1 else 0
+        var bodyHeight = if (chart != null) maxOf(mostHeight, CHART_SLOTS * NORMAL_ROW_HEIGHT) else mostHeight
+        if (maps.isNotEmpty()) bodyHeight = maxOf(bodyHeight, StatsCardMaps.BODY_HEIGHT)
         val pages = chunks.mapIndexed { index, rows ->
             page(content, bodyHeight, index, count, frameWidth) { area -> StatsCardRows.items(content, layout, rows, area) }
+        } + maps.mapIndexed { index, map ->
+            page(content, bodyHeight, chunks.size + index, count, frameWidth) { area -> StatsCardMaps.items(content, map, area) }
         }
-        return if (chart == null) pages else pages + page(content, bodyHeight, chunks.size, count, frameWidth) { area ->
+        return if (chart == null) pages else pages + page(content, bodyHeight, chunks.size + maps.size, count, frameWidth) { area ->
             chartItems(content, chart, area)
         }
     }

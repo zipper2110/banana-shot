@@ -55,4 +55,31 @@ class StatsIOTest {
         assertEquals(listOf("points_won", "deuce_games_won"), settings.videoStats)
         assertEquals(true, settings.inVideo(MatchStat.DEUCE_GAMES_WON))
     }
+
+    @Test
+    fun anOldFileHasNoMapsAndKeepsItsRows() {
+        java.io.File(dir, "stats.json").writeText("""{"version":1,"videoStats":["points_won","aces"],"shortPointMaxSeconds":9}""")
+
+        val settings = StatsIO.readForProjectDir(dir.absolutePath)
+
+        assertEquals(emptyList(), settings.videoMaps)
+        assertEquals(listOf("points_won", "aces"), settings.videoStats)
+        assertEquals(9, settings.shortPointMaxSeconds)
+    }
+
+    @Test
+    fun theMapsInTheVideoAreSavedAndUnknownMapKeysStay() {
+        val settings = StatsSettingsV1(videoMaps = listOf("heat_map_of_a_newer_app"))
+            .withInVideo(CardMap.POSITIONS, true)
+            .withInVideo(CardMap.SERVE, true)
+            .withInVideo(CardMap.POSITIONS, false)
+        StatsIO.writeForProjectDir(dir.absolutePath, settings)
+
+        val read = StatsIO.readForProjectDir(dir.absolutePath)
+
+        assertEquals(listOf("serve_direction", "heat_map_of_a_newer_app"), read.videoMaps)
+        assertEquals(true, read.inVideo(CardMap.SERVE))
+        assertEquals(false, read.inVideo(CardMap.POSITIONS))
+        assertEquals(settings.videoStats, read.videoStats)
+    }
 }

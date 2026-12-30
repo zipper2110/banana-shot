@@ -47,6 +47,8 @@ data class StatsCardContent(
     val rallyGames: Boolean = false,
     /** The maps of the detection that the card shows, each on a page of its own after the rows ([StatsCardMaps]). */
     val maps: List<CardMapPage> = emptyList(),
+    /** True for a card with the Advanced numbers: the rows have the order and the groups of that tab ([StatSection]). */
+    val sections: Boolean = false,
 ) {
     /** The player colors on the card: [colors] on the dark card, or [lightColors] on the light card. */
     val cardColors: PerPlayer<Int> get() = if (light) lightColors else colors
@@ -111,7 +113,9 @@ object StatsCard {
                 else -> setScores.getOrElse(scope - 1) { "" }
             },
             rows = StatRows.build(stats, score.rules.normalized(), settings, score.sport, detected(report, scope, facts))
-                .filter { it.available && settings.inVideo(it.stat) },
+                .filter { it.available && settings.inVideo(it.stat) }
+                .let { rows -> if (facts == null) rows else rows.sortedBy { StatSection.ORDER.indexOf(it.stat) } },
+            sections = facts != null,
             credit = ScoreboardSettingsV1.APP_CREDIT.takeIf { scoreboard.showAppCredit },
             momentum = Momentum.of(report, scope).takeIf { settings.videoMomentum && it.points.size >= MIN_CHART_POINTS },
             panelOpacity = 1.0 - settings.normalized().cardTransparencyPercent / 100.0,
@@ -154,11 +158,11 @@ object StatsCard {
      */
     fun pages(content: StatsCardContent, frameWidth: Double = WIDTH_16_9): List<ScoreboardScene> {
         val layout = RowLayout.of(content.compact)
-        val chunks = splitRows(content.rows, layout, content.groupTitles)
+        val chunks = splitRows(content.rows, layout, content.groupTitles, content.sections)
         val chart = content.momentum
         // All pages have the same height, so the card does not change size between pages.
         // The chart needs the height of some rows.
-        val mostHeight = chunks.maxOfOrNull { layout.height(it, content.groupTitles) } ?: 0.0
+        val mostHeight = chunks.maxOfOrNull { layout.height(it, content.groupTitles, content.sections) } ?: 0.0
         val maps = content.maps
         val count = chunks.size + maps.size + if (chart != null) 1 else 0
         var bodyHeight = if (chart != null) maxOf(mostHeight, CHART_SLOTS * NORMAL_ROW_HEIGHT) else mostHeight
@@ -181,9 +185,21 @@ object StatsCard {
      * When two splits are equal, the first pages get more rows.
      * With [groupTitles], a page shows the title of each group that it has, so that the title uses some space.
      */
-    internal fun splitRows(rows: List<StatRow>, layout: RowLayout = RowLayout.NORMAL, groupTitles: Boolean = false): List<List<StatRow>> {
+    /**
+     * The title of the group of [stat] on the card: with [sections] (a card with the Advanced numbers), the groups of
+     * that tab, so that the return rows have the group "Return" (S7); else the groups of the classic tab.
+     */
+    internal fun groupTitle(stat: MatchStat, sections: Boolean): String =
+        if (sections) StatSection.of(stat).title else stat.group.title
+
+    internal fun splitRows(
+        rows: List<StatRow>,
+        layout: RowLayout = RowLayout.NORMAL,
+        groupTitles: Boolean = false,
+        sections: Boolean = false,
+    ): List<List<StatRow>> {
         if (rows.isEmpty()) return emptyList()
-        fun height(start: Int, end: Int) = layout.height(rows.subList(start, end), groupTitles)
+        fun height(start: Int, end: Int) = layout.height(rows.subList(start, end), groupTitles, sections)
         // The smallest number of pages: fill each page before the next page starts.
         var pageCount = 0
         var start = 0
@@ -193,7 +209,7 @@ object StatsCard {
             pageCount++
             start = end
         }
-        val groupStarts = rows.indices.filter { it > 0 && rows[it].stat.group != rows[it - 1].stat.group }
+        val groupStarts = rows.indices.filter { it > 0 && groupTitle(rows[it].stat, sections) != groupTitle(rows[it - 1].stat, sections) }
         val breaks = bestBreaks(rows.size, pageCount, groupStarts, layout.bodyHeight, ::height)
             ?: bestBreaks(rows.size, pageCount, (1 until rows.size).toList(), layout.bodyHeight, ::height)
             ?: error("No split of ${rows.size} rows into $pageCount pages")
@@ -265,8 +281,10 @@ object StatsCard {
         val bodyHeight: Double get() = ROWS_PER_PAGE * NORMAL_ROW_HEIGHT
 
         /** The height of [rows] on one page, with the title of each group when [groupTitles] is true. */
-        fun height(rows: List<StatRow>, groupTitles: Boolean): Double {
-            val titles = if (groupTitles) rows.indices.count { it == 0 || rows[it].stat.group != rows[it - 1].stat.group } else 0
+        fun height(rows: List<StatRow>, groupTitles: Boolean, sections: Boolean = false): Double {
+            val titles = if (!groupTitles) 0 else rows.indices.count {
+                it == 0 || groupTitle(rows[it].stat, sections) != groupTitle(rows[it - 1].stat, sections)
+            }
             return rows.size * rowHeight + titles * groupTitleHeight
         }
 

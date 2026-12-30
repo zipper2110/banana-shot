@@ -134,6 +134,20 @@ class StatsCardTest {
     }
 
     @Test
+    fun aCardWithTheAdvancedNumbersHasTheReturnGroup() {
+        // The return rows are in the Serve group of the classic card, and in the Return group of the Advanced card (S7)
+        val serve = StatRow(MatchStat.SERVICE_POINTS_WON)
+        val returned = StatRow(MatchStat.RETURN_POINTS_WON)
+        val rows = listOf(serve, returned)
+
+        assertEquals(1, StatsCard.splitRows(rows, groupTitles = true).size)
+        assertEquals(StatsCard.RowLayout.NORMAL.height(rows, groupTitles = true) + StatsCard.RowLayout.NORMAL.groupTitleHeight,
+            StatsCard.RowLayout.NORMAL.height(rows, groupTitles = true, sections = true))
+        assertEquals(StatSection.RETURN.title, StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = true))
+        assertEquals(StatGroup.SERVE.title, StatsCard.groupTitle(MatchStat.RETURN_POINTS_WON, sections = false))
+    }
+
+    @Test
     fun groupTitlesUseTheSpaceOfSomeRows() {
         // 7 rows fit on one page without titles. With two titles, the serve group goes to a second page.
         val rows = rowsOf(StatGroup.OVERVIEW, 3) + rowsOf(StatGroup.SERVE, 4)

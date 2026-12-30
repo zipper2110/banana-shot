@@ -15,6 +15,8 @@ Usage:
   python ball_round_page.py page <round> [--project <app project folder>] [--points 7,10,43] [--min 0.02]
   python ball_round_page.py serve <round> [--port 8794] [--no-browser]
 --pics can hold each n-th picture only (for example each 4th): the clip then has 60/n pictures in each second.
+--replace: make the clips again (for example --width 1920 --crf 18) with the same pictures, and swap each one in one step
+when it is complete, also while the page is open. A clip of each n-th picture needs --pics, a full clip --video.
 --budget: the clip step starts no new point when the estimated end is after this many seconds.
 --project: the app project of the match (edl.json, score.json, read only): the player names, near player and winner.
 The page has a short list (the worse points, the 8 largest gains and 4 random points) and a switch to all points.
@@ -84,7 +86,18 @@ def pick_points(rd, given, least):
 
 # ---- Clips ---------------------------------------------------------------------------------------------------------
 
-def cut_clips(rd, video, pics, pts_file, points, width, budget):
+def swap_in(new, old):
+    """Replace old by new in one step. The server can hold old open for a moment: then try again."""
+    for k in range(50):
+        try:
+            os.replace(new, old)
+            return
+        except PermissionError:
+            time.sleep(0.2)
+    raise SystemExit(f"cannot replace {old}: the file stays in use")
+
+
+def cut_clips(rd, video, pics, pts_file, points, width, budget, replace=False, crf=24, preset="veryfast"):
     import numpy as np
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import platform_cfg
@@ -101,10 +114,25 @@ def cut_clips(rd, video, pics, pts_file, points, width, budget):
         i0, i1 = np.searchsorted(pts, r["start"] - PAD_S), np.searchsorted(pts, r["end"] + PAD_S)
         fps, idx = 60, list(range(i0, i1))
         mp4, info = os.path.join(out, f"p{n}.mp4"), os.path.join(out, f"p{n}.json")
-        if os.path.exists(mp4) and os.path.exists(info):
+        old = load(info)
+        if replace:
+            # A new clip of the same pictures (the same times, so that the marks of the open page fit), only wider or better
+            if not old or not os.path.exists(mp4):
+                print(f"point {n}: no clip to replace", flush=True)
+                continue
+            if old.get("width", 960) == width and old.get("crf", 24) == crf:
+                print(f"point {n}: done before", flush=True)
+                continue
+            use_pics = old["fps"] < 60
+            if use_pics and not pics or not use_pics and not video:
+                print(f"point {n}: the clip has {old['fps']} pictures a second; it needs {'--pics' if use_pics else '--video'}", flush=True)
+                continue
+        elif os.path.exists(mp4) and old:
             print(f"point {n}: done before", flush=True)
             continue
-        if pics:
+        else:
+            use_pics = bool(pics)
+        if use_pics:
             folder = os.path.join(pics, str(n))
             if not os.path.isdir(folder):
                 print(f"point {n}: no pictures in {folder}", flush=True)
@@ -119,23 +147,37 @@ def cut_clips(rd, video, pics, pts_file, points, width, budget):
             open(lst, "w").write("".join(f"file '{os.path.join(folder, '%06d.jpg' % i).replace(os.sep, '/')}'\nduration {1 / fps:.6f}\n" for i in have))
             src = ["-f", "concat", "-safe", "0", "-i", lst]
         else:
-            if done_s and time.time() - t_start + (i1 - i0) * done_s / done_pics > budget:
-                print(f"stop before point {n}: the time budget of {budget} s is used", flush=True)
-                break
             # -ss half a picture before the first picture: ffmpeg gives the first picture at or after it
             src = ["-hwaccel", "cuda", "-ss", "%.4f" % (pts[i0] - .008), "-i", video]
+        times = [round(float(pts[i]), 4) for i in idx]
+        if replace and (fps != old["fps"] or times != old["times"]):
+            print(f"point {n}: the new clip has other pictures than the old one; not replaced", flush=True)
+            continue
+        if done_s and time.time() - t_start + len(idx) * done_s / done_pics > budget:
+            print(f"stop before point {n}: the time budget of {budget} s is used", flush=True)
+            break
         # Each picture once, at k/60 s. A key picture each 10 pictures, so that a step back in the page is fast.
         t0 = time.time()
+        target = os.path.join(out, f"p{n}.new.mp4") if replace else mp4
         subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-y", *src, "-frames:v", str(len(idx)), "-an",
-                        "-vf", f"setpts=N/{fps}/TB,scale={width}:-2", "-r", str(fps), "-fps_mode", "cfr",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "10", "-pix_fmt", "yuv420p",
-                        "-movflags", "+faststart", mp4], check=True)
+                        "-vf", f"setpts=N/{fps}/TB,scale={width}:-2:flags=lanczos", "-r", str(fps), "-fps_mode", "cfr",
+                        "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-g", "10", "-pix_fmt", "yuv420p",
+                        "-movflags", "+faststart", target], check=True)
+        got = int(subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                                  "stream=nb_read_frames", "-of", "csv=p=0", target], capture_output=True, text=True).stdout.strip() or 0)
+        if got != len(idx):
+            print(f"point {n}: the new clip has {got} pictures in place of {len(idx)}; not used", flush=True)
+            os.remove(target)
+            continue
+        if replace:
+            swap_in(target, mp4)
         # The json last: a clip with its json is complete, so that a stopped run can continue
-        json.dump({"point": n, "fps": fps, "times": [round(float(pts[i]), 4) for i in idx]}, open(info, "w"))
-        if pics:
+        tmp = info + ".tmp"
+        json.dump({"point": n, "fps": fps, "width": width, "crf": crf, "times": times}, open(tmp, "w"))
+        os.replace(tmp, info)
+        if use_pics:
             os.remove(lst)
-        else:
-            done_pics, done_s = done_pics + len(idx), done_s + time.time() - t0
+        done_pics, done_s = done_pics + len(idx), done_s + time.time() - t0
         print(f"point {n}: {len(idx)} pictures at {fps} a second, {os.path.getsize(mp4) / 1e6:.1f} MB, {time.time() - t0:.1f} s", flush=True)
 
 
@@ -505,10 +547,11 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=["clips", "page", "serve"]); ap.add_argument("round")
     ap.add_argument("--video"); ap.add_argument("--pics"); ap.add_argument("--pts"); ap.add_argument("--points"); ap.add_argument("--width", type=int, default=960)
     ap.add_argument("--min", type=float, default=0.02); ap.add_argument("--port", type=int, default=8794)
+    ap.add_argument("--replace", action="store_true"); ap.add_argument("--crf", type=int, default=24); ap.add_argument("--preset", default="veryfast")
     ap.add_argument("--budget", type=float, default=290); ap.add_argument("--project"); ap.add_argument("--no-browser", action="store_true")
     o = ap.parse_args()
     if o.cmd == "clips":
-        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width, o.budget)
+        cut_clips(o.round, o.video, o.pics, o.pts, pick_points(o.round, o.points, o.min), o.width, o.budget, o.replace, o.crf, o.preset)
     elif o.cmd == "page":
         make_page(o.round, [int(x) for x in o.points.split(",")] if o.points else None, o.min, o.project)
     else:

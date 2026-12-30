@@ -25,7 +25,7 @@ Run it with the heavy lock. With no --points, the changed points (by --min of co
 Picture k of a clip shows at k/60 s of the clip, and its video time is times[k] (pts.npy), also for a video with a
 changing picture rate.
 """
-import argparse, datetime, http.server, json, os, random, re, shutil, subprocess, sys, time, webbrowser
+import argparse, datetime, http.server, json, os, random, re, shutil, socket, subprocess, sys, time, webbrowser
 
 PAD_S = 0.4
 MIN_FREE_GB = 10.0
@@ -159,7 +159,8 @@ PLAIN = [("WORSE: ", "Worse: "), ("Closer look at the far half: ", "The closer l
 def plain(s):
     for a, b in PLAIN:
         s = s.replace(a, b)
-    return s
+    # Video times as the user sees them (m:ss.ss), not raw seconds
+    return re.sub(r"at (\d+(?:\.\d+)?) s", lambda m: "at %d:%05.2f" % divmod(float(m.group(1)), 60), s)
 
 
 def app_points(project):
@@ -214,6 +215,7 @@ def make_page(rd, points, least, project):
 # ---- Server: the page and review.json ------------------------------------------------------------------------------
 
 def serve(rd, port, browser=True):
+    rd = os.path.normpath(rd)
     path = os.path.join(rd, "review.json")
 
     class H(http.server.SimpleHTTPRequestHandler):
@@ -250,10 +252,19 @@ def serve(rd, port, browser=True):
 
     if not os.path.exists(os.path.join(rd, "index.html")):
         sys.exit(f"No page in {rd}. Make it first: python ball_round_page.py page {rd}")
+    class Server(http.server.ThreadingHTTPServer):
+        # No shared port: on Windows the address reuse lets a second server take a port that is in use
+        allow_reuse_address = False
+
+        def server_bind(self):
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
     srv = None
     for p in range(port, port + 20):
         try:
-            srv = http.server.ThreadingHTTPServer(("127.0.0.1", p), H)
+            srv = Server(("127.0.0.1", p), H)
             break
         except OSError:
             print(f"Port {p} is in use. I try port {p + 1}.", flush=True)
@@ -348,7 +359,9 @@ function listHtml() {
   $("list").innerHTML = s;
   document.querySelectorAll(".item").forEach(e => e.onclick = () => show(+e.dataset.i));
   $("mode").onclick = () => { const n = POINTS[cur] && POINTS[cur].point; quick = !quick; pickPoints();
-    const j = POINTS.findIndex(p => p.point === n); show(j < 0 ? 0 : j); };
+    const j = POINTS.findIndex(p => p.point === n);
+    // The same point stays: no new video, so the picture stays
+    if (j >= 0) { cur = j; listHtml(); } else show(0); };
 }
 
 let vids = [];
@@ -358,7 +371,8 @@ function show(i) {
   const p = POINTS[cur], a = p.app || {};
   $("title").textContent = `Point ${p.point} of the app \u00b7 video time ${mmss(p.start)}` + (a.near ? ` \u00b7 ${players(p)}` : "") + (a.winner ? ` \u00b7 won by ${a.winner}` : "");
   $("sub").textContent = `The app sees the ball in ${pct(p.old.flight)} of the play time before, ${pct(p.new.flight)} after.` +
-    ` Longest gap: ${p.old.longest} s before, ${p.new.longest} s after.` + (p.repair ? " " + ss(p.repair) : "");
+    ` Longest gap: ${p.old.longest} s before, ${p.new.longest} s after.` + (p.repair ? " " + ss(p.repair) : "") +
+    (p.fps < 60 ? ` This clip has only each ${60 / p.fps}th picture of the video, so it is less smooth.` : "");
   const r = reviews[p.point] || {};
   $("comment").value = r.comment || ""; typed = false;
   $("saved").textContent = r.verdict || r.comment ? `Saved${r.verdict ? ": " + r.verdict : ""} (${r.at || "this browser"})` : "";
@@ -398,7 +412,7 @@ function seekTo(t) { const p = POINTS[cur]; if (!p.times) return;
 function step(d) { const p = POINTS[cur]; if (!p.times) return; pause(); const k = frameIndex(now()) + d;
   seekTo(p.times[Math.max(0, Math.min(p.times.length - 1, k))]); }
 function pause() { vids.forEach(o => o.v && o.v.pause()); $("play").classList.remove("on"); }
-function play() { const v = main(); if (!v) return; if (v.paused) { vids.forEach(o => o.v && o.v.play()); $("play").classList.add("on"); } else pause(); }
+function play() { const v = main(); if (!v) return; if (v.paused) { vids.forEach(o => o.v && o.v.play().catch(() => {})); $("play").classList.add("on"); } else pause(); }
 function nextGap() { const p = POINTS[cur], t = now(); pause();
   const g = [...p.old.gaps, ...p.new.gaps].map(x => x[0]).sort((a, b) => a - b).find(x => x > t + 0.02);
   seekTo(g === undefined ? (p.old.gaps[0] || p.new.gaps[0] || [p.start])[0] : g); }

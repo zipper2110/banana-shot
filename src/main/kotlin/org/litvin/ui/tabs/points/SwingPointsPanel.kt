@@ -350,6 +350,8 @@ class SwingPointsPanel internal constructor(
 
         override fun serverMarks() = scoring.serverMarkIds().mapNotNull { id -> scoring.serverOf(id)?.let { id to it } }.toMap()
 
+        override fun scoreSetIds() = scoring.scoreSetIds()
+
         override fun gamePlaces() = scoring.gamePlaces()
 
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)

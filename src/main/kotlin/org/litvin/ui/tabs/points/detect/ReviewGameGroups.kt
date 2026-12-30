@@ -23,6 +23,15 @@ internal object ReviewGameGroups {
     /** A game of the list. [key]: the id of its first point; it names the open choice of the user. [number] counts from 1. */
     data class Group(val key: String, val number: Int, val game: ReviewGameFit.Game) {
         val fits: Boolean get() = game.state == ReviewGameFit.State.FITS
+
+        /** The user typed the score in this game ([ReviewGameFit.Reason.SCORE_SET]): the app does not check it. */
+        val scoreSet: Boolean get() = game.state == ReviewGameFit.State.NOT_CHECKED && game.reason == ReviewGameFit.Reason.SCORE_SET
+
+        /**
+         * The manager (2026-12-30): the game needs no look. It fits, or the user typed its score: no warning, no suspect,
+         * no row to check, it is closed, and its points are accepted with the game.
+         */
+        val done: Boolean get() = fits || scoreSet
     }
 
     /** The games of the list, and the game of each point. */
@@ -69,7 +78,7 @@ internal object ReviewGameGroups {
         private val choices = HashMap<String, Pair<ReviewGameFit.State, Boolean>>()
 
         fun isOpen(group: Group): Boolean =
-            choices[group.key]?.takeIf { it.first == group.game.state }?.second ?: !group.fits
+            choices[group.key]?.takeIf { it.first == group.game.state }?.second ?: !group.done
 
         fun set(group: Group, open: Boolean) {
             choices[group.key] = group.game.state to open
@@ -93,7 +102,7 @@ internal object ReviewGameGroups {
         points.filter { point ->
             val mark = point.auto ?: return@filter false
             val group = layout.groupOf(point.id) ?: return@filter false
-            !mark.checked && !mark.gameAccepted && group.fits && (only == null || group.key == only.key)
+            !mark.checked && !mark.gameAccepted && group.done && (only == null || group.key == only.key)
         }.map { it.id }.toSet()
 
     /**
@@ -106,7 +115,7 @@ internal object ReviewGameGroups {
         before ?: return emptySet()
         return points.filter { point ->
             val mark = point.auto ?: return@filter false
-            mark.gameAccepted && !mark.checked && before.groupOf(point.id)?.fits == true && now.groupOf(point.id)?.fits != true
+            mark.gameAccepted && !mark.checked && before.groupOf(point.id)?.done == true && now.groupOf(point.id)?.done != true
         }.map { it.id }.toSet()
     }
 
@@ -213,6 +222,10 @@ internal object ReviewGameGroups {
         group.game.gameWinner?.takeIf { group.game.state == ReviewGameFit.State.CHECK }?.let {
             return tr("review.games.titleWon", "number" to group.number, "name" to name(it))
         }
+        // A game with a typed score: the score of the project after its last point ("Game 11 · Oksana 2–2")
+        if (group.scoreSet && mark != null) {
+            return tr("review.games.titleScore", "number" to group.number, "name" to name(mark.winner), "score" to "${mark.won}–${mark.lost}")
+        }
         val winner = group.game.winner?.takeIf { group.fits } ?: return tr("review.games.title", "number" to group.number)
         val score = mark?.takeIf { it.winner == winner }?.let { "${it.won}–${it.lost}" }
         return if (score != null) {
@@ -235,7 +248,7 @@ internal object ReviewGameGroups {
     fun stateText(group: Group, fitsNow: Boolean): String = when (group.game.state) {
         ReviewGameFit.State.FITS -> tr(if (fitsNow) "review.games.fitsNow" else "review.games.fits")
         ReviewGameFit.State.CHECK -> tr(if (group.game.gameWinner != null) "review.games.oneToCheck" else "review.games.check")
-        ReviewGameFit.State.NOT_CHECKED -> tr("review.games.notChecked")
+        ReviewGameFit.State.NOT_CHECKED -> tr(if (group.scoreSet) "review.games.scoreSet" else "review.games.notChecked")
     }
 
     /** The text of the header for a screen reader and the tests: title, detail, state, and open or closed. */

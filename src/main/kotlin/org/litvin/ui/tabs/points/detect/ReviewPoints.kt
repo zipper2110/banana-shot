@@ -71,6 +71,9 @@ internal interface ReviewPoints {
     /** The server marks of the project score: the server (1 or 2) of each clip with a mark, by clip id. */
     fun serverMarks(): Map<String, Int> = emptyMap()
 
+    /** The ids of the clips after which the user typed the score ("Override score", an override that is not empty). */
+    fun scoreSetIds(): Set<String> = emptySet()
+
     /** The manager (2026-12-18): true when the project score has a server mark (the user said who serves at a point). */
     fun hasServerMark(): Boolean = false
 

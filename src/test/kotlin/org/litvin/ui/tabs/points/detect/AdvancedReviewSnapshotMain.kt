@@ -155,6 +155,9 @@ object AdvancedReviewSnapshotMain {
         val source = File(copy, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("result-") && f.name.endsWith(".json") }!!.maxBy { it.name }
         val resultFile = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, source.name)
         source.copyTo(resultFile)
+        // The ball data of the same run, for the ball on the video
+        File(source.parentFile, source.name.replaceFirst("result-", "overlay-")).takeIf { it.isFile }
+            ?.let { it.copyTo(File(resultFile.parentFile, it.name)) }
         DetectImport.apply(dir, resultFile, DetectSettings())
         val result = DetectResult.read(resultFile)
         val record = DetectImport.newestRun(dir)!!.first
@@ -231,6 +234,7 @@ object AdvancedReviewSnapshotMain {
                 }
                 scene.keys(::key)
                 review.selectPoint(scene.select)
+                review.readBallNowForTest()
                 review.pointsChanged()
                 fake.seek(scene.timeMs)
                 review.onTime(fake.currentTimeMs())
@@ -281,6 +285,8 @@ object AdvancedReviewSnapshotMain {
         g.draw(Rectangle2D.Double(area.x + w * 0.2, area.y + h * 0.48, w * 0.6, h * 0.42))
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        // The ball and its bounces first: the chips, the board and the court image are over them
+        drawShapes(g, review.ballShapesForTest(area))
         g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)
         val metrics = g.fontMetrics
         ReviewChipsAss.place(review.chipsForTest, area, board = review.boardBoxForTest(area)).forEach { p ->

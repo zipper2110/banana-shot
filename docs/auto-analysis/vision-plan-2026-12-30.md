@@ -39,10 +39,12 @@ Counted by the manager with quick scripts (`D:\bananashot-lab\ws\mgr\oksana-revi
 Ways to measure the speed: player place to bounce place and the time; the fit of the flight; bounce to the next hit;
 hit to the net to the bounce.
 
-Directions 2 and 5 probably need denser poses inside the points or only around the hits. The distance run does not (S5,
-30 December, preliminary, not reviewed): with 1 pose for each second and the factor 0.92 the match total is 0.96 to 1.02
-of a smoothed path with 10 for each second. That path is a reference and no measured truth. Cost of 10 poses for each
-second inside the rallies: 7.8 min for one hour of video on the PC with the NVIDIA card.
+Directions 2 and 5 probably need denser poses inside the points or only around the hits. Distance run (S5, 30 December,
+reviewed): for the match total, denser poses gave no gain. For one point they do: 90 % of the points are within 10 to
+12 % with 10 poses for each second, and within 19 to 23 % with 1. All this compares one path with another and proves no
+distance: the factor is 0.9 to 1.05 by the choice of the reference. So the app shows no km before one known distance is
+measured. Count from the serve to the last shot, because the bounds of the points change the ratio of the two players.
+Cost of 10 poses for each second inside the rallies: 7.8 min for one hour of video on the PC with the NVIDIA card.
 
 ## Work now: only direction 1, the ball path (the user, 30 December 2026)
 
@@ -54,7 +56,10 @@ in which the path has a ball that was SEEN. The match number is the average of t
 that is hidden or out of the picture sets a lower possible limit, which we also report. A predicted place never counts.
 
 **Start:** 46 % on average (median 45 %; 2 of 112 points at 80 % or more; 46 points under 40 %). The model had a find
-in 69 % of the pictures, but a find can be a wrong object. Script: `D:\bananashot-lab\ws\mgr\ball\cover.py`.
+in 69 % of the pictures, but a find can be a wrong object. Tool:
+`tools/auto-analysis/ball_coverage.py` (S5; the same numbers as the first count of the manager). The steps, mean of the
+112 points: found by the model 69 %, linked in a moving track 51 %, in the path 50 %, in a flight 46 %. So the largest
+loss after the model is the linking.
 
 **A round (the method of the user):**
 

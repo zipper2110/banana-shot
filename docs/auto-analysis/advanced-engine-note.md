@@ -935,14 +935,15 @@ give both game winners, look at the last point first: its winner wins the game.
 
    | Marks | New: found / marked | Before (rules e and c): found / marked |
    |---|---|---|
-   | `suspects` | 48 / 115 | 49 / 111 |
+   | `suspects` | 48 / 111 | 49 / 111 |
    | `probable` | 34 / 45 | 33 / 45 |
-   | Points that the user looks at until the check has no more marks: found / looked at | 54 / 127 | 56 / 125 |
+   | Points that the user looks at until the check has no more marks: found / looked at | 54 / 123 | 56 / 125 |
 
    **If the app sets the most probable change itself** (25 games with the same game winner; not built, and the user decided against it): 17 winners become right, and 8 right winners
    become wrong. All winners are right after it in 15 games. The game winner is right in 23, before in 19. With exactly one change: 10 of 12 right; with more: 7 of 13.
 6. **Interpretation:** the hypothesis is false: the finds are the same, but the marks are not fewer. A game of 6 points at 3:3 often has 4 changes, and they include sure winners
-   that rule e does not mark. In 9 games with 23 wrong winners, no single change helps; there the last point adds 4 marks and no find.
+   that rule e does not mark. In 9 games with 23 wrong winners, no single change helps; these games keep rule e.
+   The first form also marked the last point in these 9 games: 4 more marks (115) and no find. The manager removed it (2026-12-30).
 7. **New knowledge:** the score gives the game winner with good sureness (23 of 25), but not the wrong point: between 2 or more changes, the most probable one is right in about
    half of the games. In the 3 games with both game winners, the most probable change is never the wrong point.
 8. **Action points:** `ReviewGameFit.Game` has `changes`, `gameWinner` and `lastPointFirst`, and the new `suspects` and `probable` (request of the manager for the idea of the user).

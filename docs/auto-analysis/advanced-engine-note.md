@@ -563,3 +563,32 @@ The formula 0.46 and 1.80 is the table, rounded up: 156 min.
 **Verdict:** reliable for the winners, the clips, the time and the limits of this match. That 80 % is true in general is not proven by one match. The court check of 27 December used pictures of Oksana, so the match is not fully unseen; no winner rule used it.
 
 **Not checked:** faults and serve speeds (no truth), possible points, the review of the user in the app, other courts and cameras.
+
+## 17. The server changes as game borders, to correct the winners (links 1 to 3, written before the count)
+
+Idea of the user (2026-12-30): "we could check if the server changes at the moment where we think the game ends based on the score." The manager tried it on Oksana first: 88 to 99 right winners of 111 (not independent).
+
+**Kind:** quick check on saved results: Igor (`forms.json`, `form2`), Edvard (`forms_edvard.json`, `app2`) and Oksana (part 16). No detection run. Known before the count: the detected servers of the three matches, and the result of the manager on Oksana. The winners of Igor and Edvard after a correction are not known.
+
+**Earlier results (journal E14, E16e, E21, E63, E66, E142):** with true game borders, the same idea gave +5.2 right winners in 100 (E14a, 70 % right before). With detected clips, missed and false points removed the gain, and one wrong point changed its full game. So the user decided on 26 November that the score does not change a winner. The user kept the merge of event and score evidence as a later wish. New since then: the server is read almost without a fault, and the clips are cleaner.
+
+**The rules**
+- **F (fixed borders):** clips in time order, a new game at each change of `server`. For each game: the most probable winners for which the game ends exactly at its last point (4 points or more, 2 ahead). The last game can be open: it only must not end earlier. A game with an impossible length stays as it is. A clip with no server belongs to no game. If two best answers differ in a point, this point has no winner.
+- **G (guarded):** as F, but only for a game that passes these checks, and only if the game before and the game after pass too: 4 points or more; the read serve sides are deuce, ad, deuce, ad from the first point; no clip with no server in it or beside it; for 8 points or more, two games in place of one must not be more probable. The last, open game stays as it is. No number in this guard is fitted.
+- **New sureness:** the probability of the winner over all possible courses of the game (sum, not only the best one).
+
+**1. Hypotheses**
+1. F gives at least 4 more right winners on Igor and at least 3 more on Edvard (net), and in each match the new wrong ones are not more than half of the new right ones.
+2. G makes no fault type worse than no correction (mean over all places of the fault).
+3. The new sureness separates right and wrong better than the one of today: when the user looks at the same number of the least sure points, fewer wrong winners stay unseen, in the three matches together.
+
+**2. Expected (guess):** Igor net +8 to +14 of 28 points that are wrong or have no winner. Edvard net +4 to +9 of 19. Game winners right: 26 or more of 30 on Igor, 18 or more of 21 on Edvard. Reason: Oksana recovered half of its 23.
+**Limits:** "yes" = hypothesis 1 holds in both matches. "No" = net 0 or less in one of them. Between = not decided. The count has no random part; the error comes from the small number of points.
+
+**Faults that the test makes, at each possible place, one at a time:** a border one point too early or too late; a border that is not there; one wrong server inside a game; one missing point; one false point (winner with 0.75, the next side in the count, the server of the game). The missing clips and the marks with no winner of the real data are in the first count already.
+
+**3. Impact:** "yes" = the user gets a proposal for a rule that repairs about half of the wrong winners, or a check that shows the games to look at. It changes the decision of 26 November, so only the user can switch it on. "No" = the server changes serve only as a check in the review.
+
+**Truth:** the user's marks; the true borders from `sides.json` (Igor, Edvard) and from the score (Oksana). One clip for one point, overlap of half of the shorter one or more. **Gate:** before the correction the count must be 167 / 22 / 6 (Igor), 128 / 13 / 6 (Edvard), 89 / 17 / 6 (Oksana).
+
+**What it cannot show:** a tie-break (none in the marks), doubles, no-ad games. Edvard was used to make the Basic model and the chain rules.

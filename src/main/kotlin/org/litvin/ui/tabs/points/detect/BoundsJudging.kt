@@ -123,7 +123,7 @@ internal class BoundsJudging(
             failed += before.id
             return step
         }
-        val request = ClipJudge.Request(before.id, work, resultFile, rally, startMs, endMs, d.padBeforeMs)
+        val request = ClipJudge.Request(before.id, work, resultFile, rally, startMs, endMs, d.padBeforeMs, d.padAfterMs)
         pending += before.id
         judge.judge(request) { answer -> post { answered(answer, resultName) } }
         return step

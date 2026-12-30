@@ -15,9 +15,12 @@ shot again with the new end.
 
 Usage:
   python one_clip.py --work <folder> --result <result.json> --index <i> --start <s> --end <s> [--pad-before <s>]
+                     [--pad-after <s>]
     --index       the row of "rallies" of the result (the server and the serve side stay as the row has them)
     --start/end   the bounds of the point in the app (s of the video)
     --pad-before  the clip time that the app put before the rally (s): the rally of the chain starts this much later
+    --pad-after   the clip time that the app put after the rally (s): an end that is still the end of the import is the
+                  end of the row, not a longer point (S5, 2026-12-30)
 Output: one line on stdout, "@clip <json>": the new values of the row (see clip()). An error: "@error <text>", exit 1.
 """
 import argparse, json, os, sys, time
@@ -75,6 +78,12 @@ def evidence(row, a, t_model, t_from, t_to, prob, full, serves):
     return r, (got[-1] if got else None)
 
 
+def end_of(row, end, pad_after):
+    """The end (s) to judge: the end of the row when end is still the end of the import (row end + pad_after; the user
+    moved only the start, S5), else end."""
+    return row["end"] if abs(end - pad_after - row["end"]) <= SAME_S else end
+
+
 def judge(row, a, t_from, end, prob, full, serves):
     """The chain result (chain.evidence) of the row for the bounds t_from..end (s); a: the start of the rally of the
     chain. An end that is not later than the end of the row cuts the point (S5 rule 1 to 3). A later end (S5, part
@@ -89,7 +98,7 @@ def judge(row, a, t_from, end, prob, full, serves):
     return evidence(row, a, end, t_from, end, prob, full, serves)[0]
 
 
-def clip(work, result, index, start, end, pad_before=0.0):
+def clip(work, result, index, start, end, pad_before=0.0, pad_after=0.0):
     """The new values of the row index of result (a dict of result.json) for the bounds start to end (s) of the point."""
     import detect, lab, chain, given_rows, confidence
     cfg = setup(work)
@@ -101,6 +110,7 @@ def clip(work, result, index, start, end, pad_before=0.0):
     _, serves = chain.segments(prob, full, cfg) if rng is None else chain.segments(prob, full, cfg, *rng)
     # The rally of the chain: the row of the detection (a later start moves it), with the rally end model of the run.
     # A start that is not later than the start of the import (the row start minus the pad) cuts nothing at the start.
+    end = end_of(row, end, pad_after)
     later = start + pad_before > row["start"] + SAME_S
     a = min(start + pad_before, end) if later else row["start"]
     r = judge(row, a, start if later else float("-inf"), end, prob, full, serves)
@@ -127,11 +137,12 @@ def main():
     ap.add_argument("--start", type=float, required=True)
     ap.add_argument("--end", type=float, required=True)
     ap.add_argument("--pad-before", type=float, default=0.0)
+    ap.add_argument("--pad-after", type=float, default=0.0)
     a = ap.parse_args()
     t = time.time()
     try:
         result = json.load(open(a.result, encoding="utf-8"))
-        out = clip(os.path.abspath(a.work), result, a.index, a.start, a.end, a.pad_before)
+        out = clip(os.path.abspath(a.work), result, a.index, a.start, a.end, a.pad_before, a.pad_after)
     except Exception as e:
         print("@error " + str(e).replace("\n", " "), flush=True)
         sys.exit(1)

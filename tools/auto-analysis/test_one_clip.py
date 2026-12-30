@@ -74,6 +74,12 @@ class LaterEnd(unittest.TestCase):
         with mock.patch.object(one_clip, "evidence", lambda row, a, tm, tf, tt, *r: ({"m": (tm, tt)}, None)):
             self.assertEqual(one_clip.judge(self.row, 10.0, float("-inf"), 13.0, None, None, None)["m"], (15.0, 13.0))
 
+    def test_the_end_of_the_import_is_not_a_longer_point(self):
+        # S5: the import put 0.5 s after the row end; the user moved only the start
+        self.assertEqual(one_clip.end_of(self.row, 15.5, 0.5), 15.0)
+        self.assertEqual(one_clip.end_of(self.row, 16.0, 0.5), 16.0)
+        self.assertEqual(one_clip.end_of(self.row, 15.5, 0.0), 15.5)
+
     def test_over(self):
         def shot(end="bounce", bounces=1):
             return {"last": 0, "shots": [{"end": end, "bounces": [None] * bounces, "net": None}]}

@@ -65,7 +65,7 @@ class ClipJudgeTest {
         assertEquals(1.11, answer.seconds)
         val args = command.drop(2)
         assertTrue(args.first().endsWith(ClipJudge.SCRIPT))
-        assertEquals(listOf("--work", "--result", "--index", "--start", "--end", "--pad-before"), args.drop(1).filterIndexed { i, _ -> i % 2 == 0 })
+        assertEquals(listOf("--work", "--result", "--index", "--start", "--end", "--pad-before", "--pad-after"), args.drop(1).filterIndexed { i, _ -> i % 2 == 0 })
         assertEquals(listOf("5", "890.500", "912.000", "0.500"), listOf(args[6], args[8], args[10], args[12]))
     }
 

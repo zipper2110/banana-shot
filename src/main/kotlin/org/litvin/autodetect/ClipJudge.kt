@@ -22,7 +22,10 @@ class ClipJudge(
 ) {
     private val logger = KotlinLogging.logger {}
 
-    /** The point, the result row and the new bounds. [padBeforeMs]: the clip time that the import put before the rally. */
+    /**
+     * The point, the result row and the new bounds. [padBeforeMs] and [padAfterMs]: the clip time that the import put
+     * before and after the rally.
+     */
     data class Request(
         val pointId: String,
         val work: File,
@@ -31,6 +34,7 @@ class ClipJudge(
         val startMs: Long,
         val endMs: Long,
         val padBeforeMs: Long,
+        val padAfterMs: Long = 0L,
     )
 
     sealed interface Answer {
@@ -83,6 +87,7 @@ class ClipJudge(
             "--start", seconds(request.startMs),
             "--end", seconds(request.endMs),
             "--pad-before", seconds(request.padBeforeMs),
+            "--pad-after", seconds(request.padAfterMs),
         )
         var p: Process? = null
         return try {

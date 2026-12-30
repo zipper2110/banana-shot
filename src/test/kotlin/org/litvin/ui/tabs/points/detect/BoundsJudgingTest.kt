@@ -34,10 +34,15 @@ class BoundsJudgingTest {
     }
 
     /** A script process that prints [line]. */
-    private class Answer(line: String) : Process() {
+    private class Answer(line: String, private val gate: CountDownLatch = CountDownLatch(0)) : Process() {
         private val out = ByteArrayInputStream((line + "\n").toByteArray())
         override fun getOutputStream(): OutputStream = OutputStream.nullOutputStream()
-        override fun getInputStream(): InputStream = out
+        override fun getInputStream(): InputStream = object : InputStream() {
+            override fun read(): Int {
+                gate.await(5, TimeUnit.SECONDS)
+                return out.read()
+            }
+        }
         override fun getErrorStream(): InputStream = InputStream.nullInputStream()
         override fun waitFor(): Int = 0
         override fun waitFor(timeout: Long, unit: TimeUnit): Boolean = true
@@ -65,9 +70,6 @@ class BoundsJudgingTest {
         override fun markChecked(pointIds: Collection<String>) {
             list = list.map { if (it.id in pointIds) it.copy(auto = it.auto?.copy(checked = true)) else it }
         }
-        override fun pointsChanged() {}
-        override fun close() {}
-        override fun toFront() {}
     }
 
     // Detected: P1 (Anna) wins with 0.9; the import end is 18.0 + 0.5 s
@@ -76,7 +78,9 @@ class BoundsJudgingTest {
         rallyIndex = 0, padBeforeMs = 500, padAfterMs = 500)
     private val point = PointV1(id = "a", startMs = 9_500, endMs = 18_500, auto = AutoMarkV1(nearPlayer = 1))
 
-    private fun setup(answer: String, changed: CountDownLatch = CountDownLatch(1)): Triple<Host, BoundsJudging, MutableSet<String>> {
+    private fun setup(answer: String, changed: CountDownLatch = CountDownLatch(1)) = setup(changed) { Answer(answer) }
+
+    private fun setup(changed: CountDownLatch, launch: (List<String>) -> Process): Triple<Host, BoundsJudging, MutableSet<String>> {
         val work = File(dir, "work").apply { mkdirs() }
         File(dir, "autodetect").mkdirs()
         File(dir, "autodetect/" + BoundsOutcomes.FILE).delete()      // each setup is a new project
@@ -86,7 +90,7 @@ class BoundsJudgingTest {
         val lab = DetectLab(python = "python", script = File(dir, "detect.py").absolutePath, workRoot = dir.absolutePath)
         val host = Host(listOf(point)).apply { winners["a"] = Outcome.P1 }
         val changedSet = LinkedHashSet<String>()
-        val judging = BoundsJudging(dir, ClipJudge(lab, launch = { _, _, _ -> Answer(answer) }), host, { mapOf("a" to detection) },
+        val judging = BoundsJudging(dir, ClipJudge(lab, launch = { command, _, _ -> launch(command) }), host, { mapOf("a" to detection) },
             changedSet, { it() }) { changed.countDown() }
         return Triple(host, judging, changedSet)
     }
@@ -114,6 +118,31 @@ class BoundsJudgingTest {
         assertTrue(changed.isEmpty())
         assertTrue(BoundsOutcomes.read(dir).isEmpty())
         assertEquals("P1", judging.detections(host.points()).getValue("a").rally.winner)
+    }
+
+    @Test
+    fun `a start and then an end moved quickly give the outcome of the newest bounds`() {
+        val first = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val ends = mutableListOf<String>()
+        val (host, judging, changed) = setup(done) { command ->
+            val end = command[command.indexOf("--end") + 1].also { synchronized(ends) { ends += it } }
+            // The first call (only the start moved) answers after the second call started; it must not count
+            if (end == "18.500") Answer("""@clip {"winner": "P1", "confidence": 0.9}""", first)
+            else Answer(p2Wins).also { first.countDown() }
+        }
+        host.setBounds("a", 10_000, 18_500)
+        judging.moved(point, 10_000, 18_500)
+        val second = host.list.single()
+        host.setBounds("a", 10_000, 16_000)
+        judging.moved(second, 10_000, 16_000)
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        Thread.sleep(300)
+        assertEquals(setOf("18.500", "16.000"), synchronized(ends) { ends.toSet() })
+        assertEquals(Outcome.P2, host.winnerOf("a"))
+        assertEquals(setOf("a"), changed)
+        assertTrue(judging.pending.isEmpty())
+        assertEquals(10_000L to 16_000L, BoundsOutcomes.read(dir).getValue("a").let { it.startMs to it.endMs })
     }
 
     @Test

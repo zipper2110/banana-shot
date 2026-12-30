@@ -1927,7 +1927,9 @@ internal class RoughReview(
                     sides[index], overlaps[index].orEmpty().map { it + 1 },
                     sure = rally?.takeIf { open }?.let { sureFor(point.id, it) },
                     ending = rally?.let { markup?.endingOf(point.id) }?.let { AdvancedReview.listEnding(it, checked = !open) },
-                    suspect = suspects[point.id],
+                    suspect = suspects[point.id]?.tip,
+                    probable = suspects[point.id]?.probable == true,
+                    calmBars = gameLayout?.groupOf(point.id)?.game?.state == ReviewGameFit.State.CHECK,
                 )
             }
             // The manager (2026-12-30): the count and the filter leave out the games that fit, as the progress does
@@ -4106,11 +4108,11 @@ internal class RoughReview(
      * that ReviewGameFit names, then the points with no winner or a low sureness. MISSING: the two points beside the break
      * (the possible points between them are rows to check already). A point that the user checked is not suspicious. The map is new after each count.
      */
-    private fun suspectsOf(layout: ReviewGameGroups.Layout?, winners: List<Outcome?>): Map<String, String> {
+    private fun suspectsOf(layout: ReviewGameGroups.Layout?, winners: List<Outcome?>): Map<String, Suspect> {
         layout ?: return emptyMap()
         val index = points.withIndex().associate { (i, point) -> point.id to i }
         val number = { id: String -> (index[id] ?: -1) + 1 }
-        val result = LinkedHashMap<String, String>()
+        val result = LinkedHashMap<String, Suspect>()
         layout.groups.filter { it.game.state == ReviewGameFit.State.CHECK }.forEach { group ->
             val game = group.game
             val (ids, reason) = when (game.reason) {
@@ -4121,7 +4123,16 @@ internal class RoughReview(
                         tr("review.games.endsEarly", "end" to number(end), "name" to server, "last" to number(last))
                     } ?: tr("review.games.notEnded", "last" to number(last), "name" to server)
                     val noWinner = layout.idsOf(group).filter { id -> index[id]?.let { winners[it] } == null }
-                    game.suspects.ifEmpty { listOfNotNull(game.pointId) + noWinner } to reason
+                    // The manager (2026-12-30): the triangle only on the most probable faults (rule c of S5): the named
+                    // point, a point with no winner, or a game sureness under 0.5. The others: "the winner is not sure".
+                    val probable = (listOfNotNull(game.pointId) + noWinner + game.suspects.filter { id ->
+                        gameSureness[id]?.let { it < PROBABLE_FAULT_BELOW } == true
+                    }).toSet()
+                    game.suspects.ifEmpty { listOfNotNull(game.pointId) + noWinner }.forEach { id ->
+                        val tip = tr(if (id in probable) "review.games.probableTip" else "review.games.notSureTip", "reason" to reason)
+                        if (index[id]?.let { points[it].auto?.checked } != true) result.putIfAbsent(id, Suspect(tip, id in probable))
+                    }
+                    return@forEach
                 }
                 ReviewGameFit.Reason.MISSING -> {
                     val before = game.beforeId ?: return@forEach
@@ -4131,14 +4142,18 @@ internal class RoughReview(
                     } else {
                         tr("review.games.missing", "after" to number(after), "before" to number(before))
                     }
+                    // The two points beside the break have the background and the triangle
                     game.suspects.ifEmpty { listOfNotNull(after, before) } to reason
                 }
                 else -> return@forEach
             }
-            ids.filter { id -> index[id]?.let { points[it].auto?.checked } != true }.forEach { result.putIfAbsent(it, reason) }
+            ids.filter { id -> index[id]?.let { points[it].auto?.checked } != true }.forEach { result.putIfAbsent(it, Suspect(reason, true)) }
         }
         return result
     }
+
+    /** A suspicious point: the [tip] of its row, and [probable]: a most probable fault, with the triangle. */
+    private data class Suspect(val tip: String, val probable: Boolean)
 
     /**
      * The user (2026-12-30): "The game fits if Oksana won this point." for the point that ReviewGameFit names in a game
@@ -4279,9 +4294,21 @@ internal class RoughReview(
     internal val rowSides: List<ServeSide?>
         get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.side }
 
+    /** The facts of each game to check: the reason, the named point, the new winner and the suspects (point numbers). For the snapshot program. */
+    internal val gameFactsForTest: List<String>
+        get() = gameLayout?.groups.orEmpty().filter { it.game.state == ReviewGameFit.State.CHECK }.map { group ->
+            val number = { id: String? -> id?.let { points.indexOfFirst { p -> p.id == it } + 1 } }
+            val game = group.game
+            "Game ${group.number}: ${game.reason} point=${number(game.pointId)} newWinner=${game.newWinner} suspects=${game.suspects.map(number)}"
+        }
+
     /** The ids of the suspicious point rows of the games that do not fit, in list order, and their reasons. For the tests. */
     internal val suspectRows: List<Pair<String, String>>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.let { row -> row.suspect?.let { row.point.id to it } } }
+
+    /** The ids of the suspicious point rows with the warning sign (the most probable faults), in list order. For the tests. */
+    internal val probableRowIds: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.probable }?.point?.id }
 
     /** A197 item 20: the ids of the point rows with the game check warning, in list order. For the tests. */
     internal val gameWarningIds: List<String>
@@ -4328,9 +4355,16 @@ internal class RoughReview(
         val ending: org.litvin.scoring.Ending? = null,
         /** The user (2026-12-30): why the point is suspicious in a game that does not fit ([suspectsOf]), or null. */
         val suspect: String? = null,
+        /** The manager (2026-12-30): a most probable fault of its game: the triangle too, not only the background. */
+        val probable: Boolean = false,
+        /** The manager (2026-12-30): in a game that does not fit, the bars keep their level, with no yellow color. */
+        val calmBars: Boolean = false,
     ) {
-        /** The row has the warning look: a server warning of the score, or a suspicious point of its game. */
+        /** The row has the warning background: a server warning of the score, or a suspicious point of its game. */
         val warning: Boolean get() = midGame || suspect != null
+
+        /** The row has the warning sign: a server warning, or a most probable fault of its game. */
+        val sign: Boolean get() = midGame || probable
     }
 
     /**
@@ -4510,7 +4544,7 @@ internal class RoughReview(
                 current.server?.let { server -> paintServer(g2, host.players.color(server), height / 2) }
                 // No winner name: the warning sign and the serve side come right after the serve racket
                 var markX = WHO_X
-                if (warning) {
+                if (current.sign) {
                     if (lime) {
                         WarningSign.paint(g2, markX.toDouble(), height / 2.0, Palette.ON_LIME_GOLD, Palette.ON_LIME_GOLD_INK)
                     } else {
@@ -4535,7 +4569,7 @@ internal class RoughReview(
                 var advancedRight = rightLeft - SIGN_GAP
                 current.sure?.let { sure ->
                     advancedRight -= AdvancedReview.BARS_WIDTH
-                    paintSure(g2, sure, advancedRight, lime)
+                    paintSure(g2, if (current.calmBars) sure.copy(notSure = false) else sure, advancedRight, lime)
                     advancedRight -= SIGN_GAP
                 }
                 // The ending of a checked point, only when it fits in full; the hover tip always has it
@@ -4591,6 +4625,12 @@ internal class RoughReview(
     }
 
     internal companion object {
+        /**
+         * The manager (2026-12-30, rule c of S5): under this game sureness a suspicious point is a most probable fault
+         * (the warning sign). Above it, up to [AdvancedReview.NOT_SURE_BELOW], the row has only the background.
+         */
+        private const val PROBABLE_FAULT_BELOW = 0.5
+
         /**
          * The point that R plays after [currentId] (the user, 2026-12-27): the next point of [points] (time order), also a
          * reviewed one. The possible points and the removed clips are rows, not points, so R does not stop there. After

@@ -48,8 +48,9 @@ internal object ReviewGameFit {
         MISSING,
 
         /**
-         * NOT_CHECKED: the last game. No server change shows its end, so it never has the state FITS. It has CHECK with
-         * [WINNER] when a point has no winner, or when the winners end the game before its last point ([Game.open]).
+         * NOT_CHECKED: the match or the video ends in the last game, and nothing is wrong. No server change shows the end of
+         * the last game ([Game.open]): it has FITS when the winners end it exactly at its last point, and CHECK with [WINNER]
+         * when they end it earlier or when a point has no winner.
          */
         OPEN,
 
@@ -85,9 +86,10 @@ internal object ReviewGameFit {
      * point (its winner wins the game); right in 23 of 25 games. [lastPointFirst]: the changes lead to both players, so the
      * user must look at the last point first. The winner of a game that fits is in [winner].
      *
-     * [open]: CHECK of the last game (the user, 2026-12-30). Its end is not known: a change "makes the game fit" when the game
-     * does not end before its last point. [gameWinner] is null. A point with no winner that both players can win is the only
-     * suspect, with no change, because the score says nothing about it.
+     * [open]: the last game with FITS or CHECK (the user, 2026-12-30). No server change shows its end, so FITS is a weaker proof
+     * here. CHECK: a change "makes the game fit" when the game does not end before its last point. [gameWinner] is null. A
+     * point with no winner that both players can win is the only suspect, with no change, because the score says nothing
+     * about it.
      *
      * [suspects]: all points of [State.CHECK] that the list highlights at the same time (the user, 2026-12-30), the most
      * probable one first; empty for the other states. [Reason.WINNER] with [changes]: their points, and the points with no
@@ -256,14 +258,20 @@ internal object ReviewGameFit {
     }
 
     /**
-     * The last game: no server change shows its end, but it must not end before its last point. With no server change before
-     * it, or with a doubt about its start, it is not checked.
+     * The last game: no server change shows its end. It fits when it ends at its last point, and it must not end earlier. With
+     * no server change before it, or with a doubt about its start, it is not checked.
      */
     private fun openGame(run: Run, before: Run?, sureness: MutableMap<String, Double>): Game {
         val points = run.counted
         val sure = before != null && !run.unknown && !before.endUnknown && before.counted.size >= MIN_POINTS && sides(points) == Sides.Agree
+        val winners = points.map { it.winner }
         return when {
-            !sure || notEndedEarly(points.map { it.winner }) -> run.notChecked(Reason.OPEN)
+            !sure -> run.notChecked(Reason.OPEN)
+            endsAtLast(winners) -> {
+                scoreSureness(points, open = true, sureness)
+                Game(run.all.map { it.id }, run.server, State.FITS, winner = winners.last(), open = true)
+            }
+            notEndedEarly(winners) -> run.notChecked(Reason.OPEN)
             points.all { it.decided } -> run.notChecked(Reason.USER)
             else -> winnerCheck(run, open = true, sureness)
         }

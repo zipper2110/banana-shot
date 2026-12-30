@@ -147,8 +147,16 @@ class ReviewGameFitTest {
     }
 
     @Test
-    fun `the last game never fits, and it is not checked when nothing breaks it`() {
-        listOf("1", "22", "2222", "2212", "221122", "2211212").forEach { last ->
+    fun `the last game fits when it ends at its last point, and it is not checked when it does not end`() {
+        // The example of the user: the point with no winner gets player 1, and the game ends 5:3 at its last point.
+        listOf("2222", "221122", "22211122").forEach { last ->
+            val game = check(match("1111", last)).games[1]
+            assertEquals(State.FITS to 2, game.state to game.winner, last)
+            assertTrue(game.open)
+            assertEquals(emptyList(), game.suspects)
+        }
+        assertEquals(State.FITS, check(match("1111", "2222").map { it.copy(decided = true) }).games[1].state)
+        listOf("1", "22", "2212", "2211212").forEach { last ->
             val result = check(match("1111", last))
             assertEquals(State.NOT_CHECKED to Reason.OPEN, result.games[1].let { it.state to it.reason }, last)
             assertEquals(0.9, result.sureness.getValue("g2p1"), 1e-9)

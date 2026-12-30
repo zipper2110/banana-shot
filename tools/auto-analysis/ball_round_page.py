@@ -261,18 +261,26 @@ function show(i) {
   listHtml();
 }
 
+let shownPoint = -1;
 function buildViews() {
   const p = DATA.points[cur];
+  // A new view of the same point keeps the picture
+  const keep = shownPoint === cur && main() ? main().currentTime : 0; shownPoint = cur; pause();
   const sides = view === "both" ? ["old", "new"] : [view];
   $("views").innerHTML = sides.map(s => `<div class="view"><span class="lab" style="color:var(--${s})">${s === "old" ? "Old" : "New"}</span>` +
-    (p.clip ? `<video src="${p.clip}" muted playsinline preload="auto"></video>` : `<div style="padding:40px;color:var(--fg2)">No clip for this point</div>`) +
+    (p.clip ? `<video muted playsinline preload="auto"></video>` : `<div style="padding:40px;color:var(--fg2)">No clip for this point</div>`) +
     `<canvas></canvas></div>`).join("");
   vids = [...document.querySelectorAll(".view")].map((e, k) => ({side: sides[k], v: e.querySelector("video"), c: e.querySelector("canvas")}));
-  vids.forEach(o => { if (o.v) { o.v.playbackRate = slow ? 0.25 : 1; o.v.addEventListener("loadeddata", draw); o.v.addEventListener("seeked", draw); } });
+  vids.forEach(o => { if (o.v) { o.v.addEventListener("loadeddata", draw); o.v.addEventListener("seeked", draw); } });
+  // The clip as a blob: the small server has no byte ranges, and a video without them cannot seek
+  if (p.clip) clipUrl(p.clip).then(u => { const t = keep;
+    vids.forEach(o => { if (o.v && DATA.points[cur] === p) { o.v.src = u; o.v.playbackRate = slow ? 0.25 : 1; o.v.currentTime = t; } }); });
   ["vOld", "vNew", "vBoth"].forEach(id => $(id).classList.toggle("on", id === {old: "vOld", new: "vNew", both: "vBoth"}[view]));
   $("slow").classList.toggle("on", slow);
 }
 
+const blobs = {};
+function clipUrl(path) { return blobs[path] || (blobs[path] = fetch(path).then(r => r.blob()).then(b => URL.createObjectURL(b))); }
 const main = () => vids[0] && vids[0].v;
 // The time of the video for the playhead: the clip starts at the first picture of times
 function pictureAt(s) { const p = DATA.points[cur]; return Math.max(0, Math.min(p.times.length - 1, Math.floor(s * p.fps + 1e-3))); }

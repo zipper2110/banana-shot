@@ -2098,25 +2098,27 @@ class RoughReviewTest {
     }
 
     @Test
-    fun `a game to check has one message with its buttons, and Set gives the winner, so the game fits and closes`() {
+    fun `a game to check shows its suspicious point with the warning look, and the winner that fits makes the game close`() {
         gamesProject { dir, points, winners ->
             advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
-                // One message for the game to check; the game that fits and the last game have none
-                val notes = window.gameNoteTexts
-                assertEquals(1, notes.size, notes.toString())
-                assertTrue(notes.single().contains("Bea serves until point 8") || notes.single().contains("point 8"), notes.single())
-                val buttons = window.gameNoteButtonsForTest(2)
-                assertEquals(listOf("Set Bea at point 8", "Play point 8"), buttons)
-                // Play selects the point and plays it
-                window.runGameNoteForTest(2, 1)
-                assertEquals("g7", window.selectedPointId)
-                assertEquals(PlayerStatus.PLAYING, player.status())
-                // The app changes no winner without a click. Set gives the winner: the game fits now and closes.
+                // No message with buttons: the game to check has only its header and its rows
+                assertEquals(emptyList(), window.gameNoteTexts)
+                // Point 8 is the suspicious point of game 2; the tooltip says why in one sentence
+                val suspects = window.suspectRows
+                assertEquals(listOf("g7"), suspects.map { it.first })
+                assertEquals("The score does not end this game at point 8, the last point that Bea serves.", suspects.single().second)
+                assertTrue(window.gameWarningIds.isEmpty(), "no server warning for the same reason")
+                // Selected: the line beside the winner buttons tells which winner makes the game fit
+                window.selectPoint("g7")
+                val line = window.advancedLineForTest?.get(1).orEmpty()
+                assertTrue(line.endsWith(" · The game fits if Bea won this point."), line)
+                // The app changes no winner by itself. E (as for each point) makes the game fit: it closes, and the
+                // highlight goes at once.
                 assertEquals(Outcome.P1, host.winners["g7"])
-                window.runGameNoteForTest(2, 0)
+                key("E")
                 assertEquals(Outcome.P2, host.winners["g7"])
                 assertEquals("Game 2 · Bea serves · 4 points · Score fits now · closed", window.gameHeadTexts[1].replace(Regex("^Game 2 · Bea( [0-9]–[0-9])? · "), "Game 2 · "))
-                assertEquals(emptyList(), window.gameNoteTexts)
+                assertEquals(emptyList(), window.suspectRows)
             }
         }
     }

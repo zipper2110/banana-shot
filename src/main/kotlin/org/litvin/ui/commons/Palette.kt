@@ -237,6 +237,9 @@ internal object Palette {
     val GAME_FITS_TEXT by onBackground(dark = 0x7FCE94, light = 0x2E7D44)
     val GAME_CHECK_ROW by surface(0x2C2611)
 
+    /** The message of a game to check, under its header (the mockup: .hint). */
+    val GAME_NOTE_ROW by surface(0x221E10)
+
     /** Quiet text on [WARNING_ROW], in place of [FG_3]. */
     val WARNING_ROW_TEXT by token { if (isLight(background)) Color(0x635A34) else shiftText(Color(0xA9A07A)) }
 

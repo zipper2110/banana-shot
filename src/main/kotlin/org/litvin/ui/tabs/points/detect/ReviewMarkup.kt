@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.scoring.Outcome
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.tabs.points.PointControlsState
 import org.litvin.ui.tabs.points.PointsScoringControls
@@ -132,6 +133,16 @@ internal class ReviewMarkup(private val scoring: ReviewScoring) : ReviewRenderer
     }
 
     /** X, L, and the ending keys work only in advanced mode, as in the Points tab. In basic mode they do nothing. */
+    /**
+     * The user (2026-12-30): a button of the review (for example "Set Oksana at point 14" of a game to check) gives the
+     * point [pointId] the winner [outcome], as Q or E on that point.
+     */
+    fun setWinner(pointId: String, outcome: Outcome) {
+        scoring.apply(ScoreRequest.Winner(outcome), pointId)
+        onChanged(pointId)
+        render()
+    }
+
     private fun advanced(action: (String) -> Unit) {
         if (scoring.isAdvanced) act(action)
     }

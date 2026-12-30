@@ -2001,7 +2001,8 @@ class RoughReviewTest {
 
     /**
      * An Advanced result of 12 points in [dir] for the games list: Anna serves points 1 to 4 and wins them (a game that
-     * fits), Bea serves points 5 to 8 and the winners do not end the game there (a game to check), and Anna serves
+     * fits), Bea serves points 5 to 8 and wins 3 of them, so the score does not end the game there (a game to check;
+     * Bea at point 8 makes it fit), and Anna serves
      * points 9 to 12 (the last game: no check). [winners] has the winner of each point.
      */
     private fun gamesProject(block: (File, List<PointV1>, Map<String, Outcome>) -> Unit) {
@@ -2009,7 +2010,7 @@ class RoughReviewTest {
         try {
             val points = (0 until 12).map { rough("g$it", 10_000 + it * 20_000) }
             val servers = listOf("P1", "P1", "P1", "P1", "P2", "P2", "P2", "P2", "P1", "P1", "P1", "P1")
-            val won = listOf(1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1)
+            val won = listOf(1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1)
             val rallies = points.indices.map { i ->
                 org.litvin.autodetect.DetectedRally(
                     start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P${won[i]}", confidence = 0.9, confidentLevel = 3,
@@ -2076,6 +2077,30 @@ class RoughReviewTest {
             // The free app: no groups
             advancedReview(points, dir, paid = false, setup = { rules = org.litvin.scoring.MatchRulesV1() }) {
                 assertEquals(emptyList(), window.gameHeadTexts)
+            }
+        }
+    }
+
+    @Test
+    fun `a game to check has one message with its buttons, and Set gives the winner, so the game fits and closes`() {
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                // One message for the game to check; the game that fits and the last game have none
+                val notes = window.gameNoteTexts
+                assertEquals(1, notes.size, notes.toString())
+                assertTrue(notes.single().contains("Bea serves until point 8") || notes.single().contains("point 8"), notes.single())
+                val buttons = window.gameNoteButtonsForTest(2)
+                assertEquals(listOf("Set Bea at point 8", "Play point 8"), buttons)
+                // Play selects the point and plays it
+                window.runGameNoteForTest(2, 1)
+                assertEquals("g7", window.selectedPointId)
+                assertEquals(PlayerStatus.PLAYING, player.status())
+                // The app changes no winner without a click. Set gives the winner: the game fits now and closes.
+                assertEquals(Outcome.P1, host.winners["g7"])
+                window.runGameNoteForTest(2, 0)
+                assertEquals(Outcome.P2, host.winners["g7"])
+                assertEquals("Game 2 · Bea serves · 4 points · Score fits now · closed", window.gameHeadTexts[1].replace(Regex("^Game 2 · Bea( [0-9]–[0-9])? · "), "Game 2 · "))
+                assertEquals(emptyList(), window.gameNoteTexts)
             }
         }
     }

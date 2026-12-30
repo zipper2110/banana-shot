@@ -694,25 +694,31 @@ checks a point, it gives the same results as the Python count (67 games):
   made after a look at these three matches: count it again on the next match.
 - 4 games have one break of the serve sides. A missing point and a clip that is no point look the same there.
 
-### The points to highlight in a game that does not fit (2026-12-30, quick check; prediction and decision rule written before the count)
+### The points to highlight in a game that does not fit (2026-12-30, quick check on saved results)
 
-**Question (manager).** Which points of a game with the reason WINNER does the list highlight? The rule must find most wrong or missing winners, with a mean of
-about 2 points for each game. Data: the 37 such games of Igor, Edvard and Oksana: 263 points, 59 wrong or missing winners.
+**Question (manager).** Which points of a game with the reason WINNER does the list highlight? Data: the 37 such games of Igor, Edvard and Oksana: 263 points, 59
+wrong or missing winners.
 
-| Rule (a point with no winner is always marked) | Marked | Wrong winners found | Right points marked | Marked for each game | Games with half or more marked |
+**The goal changed after the first count.** First goal: most finds with a mean of about 2 points for each game; the rule was c. Then the user: "all suspicious points should be
+highlighted at the same time, not 1 by 1". Now the finds come first. Only a rule that marks more than half of the rows in more than half of the games is out. Rules f and g
+came with the new goal; the numbers of a to e were known then.
+
+| Rule (a point with no winner is always marked) | Marked | Wrong winners found | Right points marked | Marked for each game | Games with more than half marked |
 |---|---|---|---|---|---|
 | a. only `pointId` | 39 | 30 | 9 | 1.05 | 0 |
-| b. in a change of one or two winners that fits, sureness under 0.5 | 42 | 31 | 11 | 1.14 | 1 |
-| **c. sureness under 0.5, else `pointId`** | 45 | 33 | 12 | 1.22 | 1 |
-| d. another winner in the most probable course of the game | 53 | 35 | 18 | 1.43 | 1 |
-| e. sureness under 0.85 | 111 | 49 | 62 | 3.00 | 17 |
+| b. in a change of one or two winners that fits, sureness under 0.5 | 42 | 31 | 11 | 1.14 | 0 |
+| c. sureness under 0.5, else `pointId` | 45 | 33 | 12 | 1.22 | 0 |
+| d. another winner in the most probable course of the game (f, "c or d", is the same) | 53 | 35 | 18 | 1.43 | 0 |
+| g. as b, with 0.85 | 82 | 43 | 39 | 2.22 | 4 |
+| **e. sureness under 0.85, else `pointId`** | 111 | 49 | 62 | 3.00 | 9 |
 
-- The decision rule: the most finds with a mean of 2 or less; inside 2 finds, the rule with fewer right points marked. So c. Expected for c: 1.6 marks, 33 found, 23 right points.
-- c finds 15 of 26 (Igor), 6 of 11 (Edvard) and 12 of 22 (Oksana). In 9 of the 37 games, no wrong winner is marked.
-- After the count, not a part of the decision: the user corrects or accepts each marked point, and the check runs again until the game fits. A calculation with the
-  marked winners as the user: 79 of the 263 points looked at, 52 of the 59 wrong winners found, 36 of the 37 games fit. 7 wrong winners stay in games that fit. The
-  other rules give almost the same (80 and 82 points). So the new check after each answer is more important than the rule.
-- `ReviewGameFit.Game.suspects` has these points, `pointId` first. For MISSING it has the two points beside the break.
+- e finds 22 of 26 (Igor), 9 of 11 (Edvard) and 18 of 22 (Oksana). In 2 of the 37 games, no wrong winner is marked. No game has all rows marked; 17 have half or more.
+- More than half of the marked points (62 of 111) are right: the highlight means "please look", not "wrong".
+- 0.85 is the limit of the yellow mark that the list has already, so in these games both marks are on the same points.
+- The 10 wrong winners that e does not find have a sureness of 0.88 to 0.98. No limit finds them without most rows.
+- Other calculation, with the marked winners as the user: if the user corrects or accepts the points of c and the check runs again until the game fits, the user looks at 79 of the
+  263 points and finds 52 of the 59. This is the "1 by 1" way that the user does not want.
+- `ReviewGameFit.Game.suspects` has the points of e, `pointId` first. For MISSING it has the two points beside the break. A winner with no known probability is no suspect.
 
 **Verdict: partly reliable.** The counts are right, but the game check was made on the same three matches, and 59 wrong winners are few. Count it again on the next match.
 

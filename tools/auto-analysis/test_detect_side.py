@@ -630,7 +630,7 @@ class ProgressLines(unittest.TestCase):
             orig = detect.court_alive(m, 600)
         finally:
             detect.alive_say = saved_say
-        self.assertEqual(sorted(orig), ["best3_dts", "best3_refine", "drift_fit", "drift_edge"])
+        self.assertEqual(sorted(orig), ["best3_dts", "best3_refine", "drift_edge", "drift_fit"])
         self.assertEqual(m.drift_fit("x", 600)(120, {"B": 1, "next": 2}), ("fit", 120, ["B", "next"]))
         self.assertEqual(m.drift_edge("x", 600)(62, "H"), ("edge", 62, "H"))
         self.assertEqual(m.best3_dts("x", 60, 120, 600), ["dt", 60, 120])

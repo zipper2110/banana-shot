@@ -1,6 +1,7 @@
 package org.litvin.autodetect
 
 import org.litvin.points.EdlIO
+import org.litvin.points.reviewed
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.Sport
 import java.io.File
@@ -37,7 +38,7 @@ enum class DetectionUse {
         }
 
         private fun hasOpenReview(projectDir: File): Boolean = runCatching {
-            EdlIO.readForProjectDir(projectDir.absolutePath).points.any { it.auto?.checked == false }
+            EdlIO.readForProjectDir(projectDir.absolutePath).points.any { it.auto?.reviewed == false }
         }.getOrDefault(false)
     }
 }

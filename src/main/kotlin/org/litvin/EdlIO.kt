@@ -59,13 +59,24 @@ enum class AutoKind {
  * then shows no dot for it. [nearPlayer] is the player of the project (1 or 2) that the detection saw at the near end
  * in this clip, or null when the detection does not know it. The review window shows it, so the user sees if the
  * detection has the players right.
+ *
+ * [gameAccepted] (the manager, 2026-12-30): the review accepted the clip with its game, because the score of the game
+ * fits, and the user did not look at the clip ("Accept all points of this game", or the end of the review). [checked]
+ * stays false: the lab uses [checked] as the truth of the user. The file has the field only when it is true, and an
+ * older app ignores it (it then shows the clip as not reviewed).
  */
 data class AutoMarkV1(
     val kind: AutoKind = AutoKind.RALLY,
     val winnerPercent: Int? = null,
     val checked: Boolean = false,
     val nearPlayer: Int? = null,
+    @field:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val gameAccepted: Boolean = false,
 )
+
+/** True when the user checked the clip, or the review accepted it with its game ([AutoMarkV1.gameAccepted]). */
+val AutoMarkV1.reviewed: Boolean get() = checked || gameAccepted
 
 /** How the video goes into a replay and out of it (B-50, decision 3 of `docs/replay/b-50-tasks.md`). */
 enum class ReplayEffect {

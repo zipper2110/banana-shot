@@ -1,6 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.junit.jupiter.api.Test
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
 import org.litvin.ui.tabs.points.detect.ReviewGameFit.State
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,5 +73,26 @@ class ReviewGameGroupsTest {
         assertEquals("Game 3 · Oksana serves · 4 points · Check · open", ReviewGameGroups.accessibleText(
             ReviewGameGroups.title(third, names::getValue), ReviewGameGroups.detail(third, 4, names::getValue), "Check", open = true,
         ))
+    }
+
+    @Test
+    fun `the end of the review accepts the open points of the games that fit, and a game that stops to fit loses the marks`() {
+        fun point(id: String, mark: AutoMarkV1?) = PointV1(id = id, startMs = 0, endMs = 1, auto = mark)
+        val ids = listOf("a", "b", "c", "d")
+        val fits = ReviewGameGroups.layout(ids, listOf(game(State.FITS, "a", "b", winner = 1), game(State.CHECK, "c", "d")))
+        val points = listOf(point("a", AutoMarkV1()), point("b", AutoMarkV1(checked = true)), point("c", AutoMarkV1()), point("d", null))
+        // Only the open automatic point of the game that fits; the checked point and the game to check stay as they are
+        assertEquals(setOf("a"), ReviewGameGroups.toAccept(fits, points))
+        assertEquals(setOf("a"), ReviewGameGroups.toAccept(fits, points, fits.groups[0]))
+        assertEquals(emptySet(), ReviewGameGroups.toAccept(fits, points, fits.groups[1]))
+        // A point with the mark already is not accepted again
+        val marked = listOf(point("a", AutoMarkV1(gameAccepted = true))) + points.drop(1)
+        assertEquals(emptySet(), ReviewGameGroups.toAccept(fits, marked))
+        // The game does not fit any more: its marks go. A game that did not fit before keeps its marks.
+        val check = ReviewGameGroups.layout(ids, listOf(game(State.CHECK, "a", "b"), game(State.CHECK, "c", "d")))
+        assertEquals(setOf("a"), ReviewGameGroups.toUnaccept(fits, check, marked))
+        assertEquals(emptySet(), ReviewGameGroups.toUnaccept(check, check, marked))
+        assertEquals(emptySet(), ReviewGameGroups.toUnaccept(null, check, marked))
+        assertEquals(emptySet(), ReviewGameGroups.toUnaccept(fits, fits, marked))
     }
 }

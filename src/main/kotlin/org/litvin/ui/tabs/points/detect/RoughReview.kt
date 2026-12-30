@@ -28,6 +28,7 @@ import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointOverlaps
 import org.litvin.points.PointV1
+import org.litvin.points.reviewed
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
@@ -1865,6 +1866,15 @@ internal class RoughReview(
                 selectedId?.let { layoutBefore?.groupOf(it)?.key }?.takeIf { it in fitting }?.let { key ->
                     EventQueue.invokeLater { if (!closed) nextGameToCheck(key) }
                 }
+                // The manager (2026-12-30): while the review is not finished, a game that does not fit any more loses the
+                // mark "accepted with its game", in the same undo step as the change
+                if (!closedDone) {
+                    val cleared = ReviewGameGroups.toUnaccept(layoutBefore, layout, points).takeIf { it.isNotEmpty() }?.let { host.setGameAccepted(it, false) }
+                    if (!cleared.isNullOrEmpty()) {
+                        points = host.points()
+                        joinUnaccepted(cleared)
+                    }
+                }
                 // A game that is checked (it fits, or it has one message) shows no warnings of the server, the serve
                 // side or the ends on its points
                 gameWarnings = gameWarnings.filterKeys { id -> layout.groupOf(id)?.game?.state == ReviewGameFit.State.NOT_CHECKED }
@@ -1880,9 +1890,12 @@ internal class RoughReview(
             val rows = points.mapIndexed { index, point ->
                 // Step 5, part 1: the facts of a point of an Advanced result (the paid app only)
                 val rally = advancedRally(point.id)
-                val open = point.auto?.checked == false
+                val open = point.auto?.reviewed == false
                 Row(
-                    index + 1, point, winners[index], gaps[index], servers[point.id], point.id in gameWarnings,
+                    // The manager (2026-12-30): in a grouped list the row shows the server of its game, so the header and
+                    // its rows never show two servers
+                    index + 1, point, winners[index], gaps[index], gameLayout?.groupOf(point.id)?.game?.server ?: servers[point.id],
+                    point.id in gameWarnings,
                     sides[index], overlaps[index].orEmpty().map { it + 1 },
                     sure = rally?.takeIf { open }?.let(AdvancedReview::sureOf),
                     ending = rally?.let { markup?.endingOf(point.id) }?.let { AdvancedReview.listEnding(it, checked = !open) },
@@ -1979,16 +1992,18 @@ internal class RoughReview(
                 },
             )
         }
-        val open = points.count { it.auto?.checked == false }
+        // The user (2026-12-30): the progress counts only the points outside the games that fit
+        val look = pointsToLookAt()
+        val open = look.count { it.auto?.reviewed == false }
         sub.text = if (open > 0) {
-            tr("detect.review.toReview", "open" to open, "count" to points.size)
+            tr("detect.review.toReview", "open" to open, "count" to look.size)
         } else {
             tr("detect.review.allReviewed", "count" to points.size)
         }
         sub.foreground = if (open > 0) Palette.FG_3 else Palette.LIME
         dockCount.text = sub.text
         dockCount.foreground = sub.foreground
-        doneBar.part = if (points.isEmpty()) 0.0 else (points.size - open).toDouble() / points.size
+        doneBar.part = if (look.isEmpty()) 0.0 else (look.size - open).toDouble() / look.size
         // S2 (option B): the rows to check in one quiet line. Gap items: the open items do not block the reviewed mark.
         // Idea 6: the same for the possible points of the warning gaps.
         val candidates = removedRows.count { it.candidate }
@@ -2008,7 +2023,7 @@ internal class RoughReview(
         // Any selected rule row, also a fault serve that a rule removed, names itself on the video
         val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
         acceptButton.isEnabled = point != null
-        val reviewed = point != null && point.auto?.checked != false
+        val reviewed = point != null && point.auto?.reviewed != false
         acceptButton.text = tr(if (reviewed) "detect.review.next" else "detect.review.accept")
         acceptButton.toolTipText = tr(if (reviewed) "detect.review.nextTip" else "detect.review.acceptTip")
         deleteButton.isEnabled = point != null
@@ -2246,9 +2261,14 @@ internal class RoughReview(
 
     /** Closes the review as done: the Detect tab shows step 0 ("Reviewed"). */
     private fun finish() {
+        // The user (2026-12-30): the end of the review accepts the open points of the games that fit, with their game
+        gameLayout?.let { layout -> host.setGameAccepted(ReviewGameGroups.toAccept(layout, host.points()), true) }
         closedDone = true
         close()
     }
+
+    /** The end of the review, as after the last open point. For the tests. */
+    internal fun finishForTest() = finish()
 
     /** Selects the point [id] with no playback. For the snapshot programs and the tests. */
     internal fun selectPoint(id: String) = select(id, play = false)
@@ -2728,8 +2748,23 @@ internal class RoughReview(
 
     /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
     internal fun undoLast() {
-        when (val step = undoSteps.removeLastOrNull()) {
-            null -> say(tr("detect.review.nothingToUndo"))
+        val step = undoSteps.removeLastOrNull()
+        if (step == null) say(tr("detect.review.nothingToUndo")) else undo(step)
+    }
+
+    private fun undo(step: UndoStep) {
+        if (freshStep === step) freshStep = null
+        when (step) {
+            is UndoStep.GameAccepted -> {
+                host.setGameAccepted(step.ids, false)
+                reload()
+                say(tr("review.games.acceptUndone"))
+            }
+            is UndoStep.Unaccepted -> {
+                undo(step.step)
+                host.setGameAccepted(step.ids, true)
+                reload()
+            }
             is UndoStep.Deleted -> undoDelete(step)
             is UndoStep.Added -> undoAdd(step)
             is UndoStep.BroughtBack -> undoBringBack(step)
@@ -2814,7 +2849,25 @@ internal class RoughReview(
     /** Adds an undo step of a user action, and tells the analytics the action (detection steps). */
     private fun pushUndo(step: UndoStep) {
         undoSteps.addLast(step)
-        analytics.record(AnalyticsEvent.DetectReviewAction(DetectStepAnalytics.reviewAction(step)))
+        DetectStepAnalytics.reviewAction(step)?.let { analytics.record(AnalyticsEvent.DetectReviewAction(it)) }
+        freshStep = step
+        EventQueue.invokeLater { if (freshStep === step) freshStep = null }
+    }
+
+    /** The undo step of the action that runs now, until the end of its event, or null ([joinUnaccepted]). */
+    private var freshStep: UndoStep? = null
+
+    /**
+     * The clips [ids] lost the mark "accepted with its game" after the action of [freshStep]: Ctrl+Z of that action puts
+     * the marks back too (the manager, 2026-12-30). A change with no undo step (a winner) keeps no record.
+     */
+    private fun joinUnaccepted(ids: Set<String>) {
+        val step = freshStep?.takeIf { undoSteps.lastOrNull() === it } ?: return
+        undoSteps.removeLast()
+        val joined = UndoStep.Unaccepted(step, ids)
+        undoSteps.addLast(joined)
+        freshStep = joined
+        EventQueue.invokeLater { if (freshStep === joined) freshStep = null }
     }
 
     internal sealed interface UndoStep {
@@ -2822,6 +2875,12 @@ internal class RoughReview(
 
         /** [afterId]: the point that was selected when the user added [pointId]. [labelKey]: the row of label mode. */
         data class Added(val pointId: String, val afterId: String, val labelKey: String? = null) : UndoStep
+
+        /** The manager (2026-12-30): "Accept all points of this game" marked the clips [ids] ([AutoMarkV1.gameAccepted]). */
+        data class GameAccepted(val ids: Set<String>) : UndoStep
+
+        /** [step] made a game not fit any more, and the clips [ids] lost the mark "accepted with its game". */
+        data class Unaccepted(val step: UndoStep, val ids: Set<String>) : UndoStep
 
         /** A197 item 32: the user brought back the removed row [row]. */
         data class BroughtBack(val row: DeclinedPoint) : UndoStep
@@ -3816,7 +3875,7 @@ internal class RoughReview(
      */
     private fun finished(now: List<PointV1>, detected: List<String>, record: ReviewStatsRecord): Boolean {
         if (detected.isEmpty()) return false
-        if (now.any { it.auto?.checked == false }) return false
+        if (now.any { it.auto?.reviewed == false }) return false
         if (!finishedByUser && !record.sent && readRemoved().isNotEmpty()) return false
         return detected.count { it in record.looked } * 2 >= detected.size
     }
@@ -3882,6 +3941,7 @@ internal class RoughReview(
         val rules = host.matchRules() ?: return null
         if (points.none { advancedRally(it.id) != null }) return null
         val seen = seenServes()
+        val marks = host.serverMarks()
         val input = points.mapIndexed { index, point ->
             val detection = detections[point.id]
             ReviewGameFit.Point(
@@ -3895,6 +3955,7 @@ internal class RoughReview(
                 p1Wins = detection?.takeIf { advancedRally(point.id) != null }?.let { ReviewGameFit.probability(point, it) },
                 detectedServer = detection?.let { org.litvin.autodetect.DetectImport.serverPlayer(it.rally, it.swapped) },
                 side = seen[point.id]?.side,
+                userServer = marks[point.id],
                 noPoint = winners[index] == Outcome.NONE,
             )
         }
@@ -3930,6 +3991,7 @@ internal class RoughReview(
     private sealed interface NoteAct {
         data class Play(val pointId: String) : NoteAct
         data class SetWinner(val pointId: String, val winner: Int) : NoteAct
+        data class AcceptGame(val key: String) : NoteAct
     }
 
     /** The message under the header of a game to check (the user, 2026-12-30), with its buttons. */
@@ -3948,6 +4010,16 @@ internal class RoughReview(
      */
     private fun noteOf(group: ReviewGameGroups.Group): GameNoteItem? {
         val game = group.game
+        if (group.fits) {
+            // The manager (2026-12-30): an open game that fits accepts its open points in one click
+            val layout = gameLayout ?: return null
+            if (ReviewGameGroups.toAccept(layout, points, group).isEmpty()) return null
+            return GameNoteItem(
+                group, tr("review.games.fitsNote"),
+                listOf(ReviewGameGroups.NoteButton(tr("review.games.acceptGame"), true)),
+                listOf(NoteAct.AcceptGame(group.key)),
+            )
+        }
         if (game.state != ReviewGameFit.State.CHECK) return null
         val number = { id: String -> points.indexOfFirst { it.id == id } + 1 }
         val name = { player: Int -> host.players.name(player) }
@@ -4003,7 +4075,23 @@ internal class RoughReview(
                 select(act.pointId, play = false)
                 markup?.setWinner(act.pointId, if (act.winner == 1) Outcome.P1 else Outcome.P2)
             }
+            is NoteAct.AcceptGame -> acceptGame(act.key)
         }
+    }
+
+    /**
+     * "Accept all points of this game": the open points of the game that fits get the mark "accepted with its game"
+     * ([AutoMarkV1.gameAccepted]); [AutoMarkV1.checked] stays false, because the user did not look at them. Ctrl+Z
+     * removes the marks.
+     */
+    private fun acceptGame(key: String) {
+        val layout = gameLayout ?: return
+        val group = layout.groups.firstOrNull { it.key == key } ?: return
+        val ids = host.setGameAccepted(ReviewGameGroups.toAccept(layout, points, group), true)
+        if (ids.isEmpty()) return
+        pushUndo(UndoStep.GameAccepted(ids))
+        reload()
+        say(tr("review.games.acceptedSay", "number" to group.number, "count" to ids.size))
     }
 
     /** The layout of the message [note] in the list. */
@@ -4031,7 +4119,7 @@ internal class RoughReview(
         val next = order.firstOrNull { it.game.state == ReviewGameFit.State.CHECK }
         val target = next?.let { group ->
             val ids = layout.idsOf(group)
-            points.firstOrNull { it.id in ids && it.auto?.checked == false } ?: points.firstOrNull { it.id in ids }
+            points.firstOrNull { it.id in ids && it.auto?.reviewed == false } ?: points.firstOrNull { it.id in ids }
         }
         target?.let { select(it.id, play = false) }
         say(tr("review.games.fitsSay", "number" to layout.groups[from].number))
@@ -4399,7 +4487,7 @@ internal class RoughReview(
                 val mark = point.auto
                 val x = width - STATE_RIGHT
                 val y = height / 2
-                if (mark != null && !mark.checked) {
+                if (mark != null && !mark.reviewed) {
                     g2.color = if (lime) Palette.ON_LIME_BLUE else Palette.BLUE
                     g2.fillOval(x, y - 4, 8, 8)
                 } else if (mark != null) {
@@ -4422,7 +4510,7 @@ internal class RoughReview(
         internal fun nextAfterAccept(points: List<PointV1>, currentId: String): PointV1? {
             val index = points.indexOfFirst { it.id == currentId }
             if (index >= 0) points.getOrNull(index + 1)?.let { return it }
-            return points.firstOrNull { it.auto?.checked == false }
+            return points.firstOrNull { it.auto?.reviewed == false }
         }
 
         /**

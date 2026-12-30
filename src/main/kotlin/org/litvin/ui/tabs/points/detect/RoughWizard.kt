@@ -18,6 +18,7 @@ import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.LeftTime
 import org.litvin.autodetect.VideoIdentity
 import org.litvin.i18n.tr
+import org.litvin.points.reviewed
 import org.litvin.shared.util.Edition
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
@@ -514,7 +515,7 @@ internal class RoughWizard(
      */
     private fun resultAgain(run: EarlierRun): Boolean {
         val auto = host.autoPoints()
-        return run.finished && run.imported && auto.isNotEmpty() && auto.none { it.auto?.checked == true }
+        return run.finished && run.imported && auto.isNotEmpty() && auto.none { it.auto?.reviewed == true }
     }
 
     /** The work folder of the project video, or null when the project has no single video file. */
@@ -957,7 +958,7 @@ internal class RoughWizard(
         // The author (2026-12-18): a run with added points shows the clips of the Result step with the count under them
         val art: HeroArt = if (FocusPages.earlierHasClips(run, auto)) {
             val count = FocusPages.earlierCount(auto)
-            clipsArt(check = count.part == null && auto.all { it.auto?.checked == true }, count = count)
+            clipsArt(check = count.part == null && auto.all { it.auto?.reviewed == true }, count = count)
         } else {
             FocusPages.earlierArt(run)
         }
@@ -992,7 +993,7 @@ internal class RoughWizard(
                         addResult(run.result)
                     }), id = "detect-earlier-next")
             auto.isEmpty() -> null
-            auto.all { it.auto?.checked == true } -> {
+            auto.all { it.auto?.reviewed == true } -> {
                 // S2 (2026-12-16): the review closes itself after the last open item; then this page shows
                 val points = onPointsTab
                 val back = footButton(WizardTexts.BACK_TO_REVIEW, "detect-earlier-review-open", Material2OutlinedMZ.UNDO,
@@ -1003,7 +1004,7 @@ internal class RoughWizard(
                     listOfNotNull(open, back), id = "detect-earlier-next")
             }
             else -> {
-                val started = auto.any { it.auto?.checked == true }
+                val started = auto.any { it.auto?.reviewed == true }
                 NextBox(Material2OutlinedAL.FACT_CHECK, tr(if (started) "detect.focus.earlier.nextReview" else "detect.focus.earlier.nextStartReview"),
                     tr("detect.focus.earlier.nextReviewText"),
                     listOf(bigButton(if (started) WizardTexts.CONTINUE_REVIEW else WizardTexts.START_REVIEW, "detect-earlier-review-open",

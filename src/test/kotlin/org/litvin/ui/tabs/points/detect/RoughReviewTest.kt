@@ -137,6 +137,11 @@ class RoughReviewTest {
         override fun markChecked(pointIds: Collection<String>) {
             list = list.map { if (it.id in pointIds && it.auto != null) it.copy(auto = it.auto.copy(checked = true)) else it }
         }
+        override fun setGameAccepted(pointIds: Collection<String>, accepted: Boolean): Set<String> {
+            val changed = list.filter { it.id in pointIds && it.auto != null && !it.auto.checked && it.auto.gameAccepted != accepted }.map { it.id }.toSet()
+            list = list.map { if (it.id in changed) it.copy(auto = it.auto!!.copy(gameAccepted = accepted)) else it }
+            return changed
+        }
         /** Step 5, part 2: the point ids of each "Swap players"; the fake swaps the near player of the marks. */
         val swaps = mutableListOf<Set<String>>()
         override fun swapPlayers(pointIds: Set<String>, nearFallback: Map<String, Int>) {
@@ -2101,6 +2106,52 @@ class RoughReviewTest {
                 assertEquals(Outcome.P2, host.winners["g7"])
                 assertEquals("Game 2 · Bea serves · 4 points · Score fits now · closed", window.gameHeadTexts[1].replace(Regex("^Game 2 · Bea( [0-9]–[0-9])? · "), "Game 2 · "))
                 assertEquals(emptyList(), window.gameNoteTexts)
+            }
+        }
+    }
+
+    @Test
+    fun `the progress leaves out the games that fit, Accept all points of a game marks them, and Ctrl+Z removes the marks`() {
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                // Game 1 fits: its 4 points are not in the progress
+                assertEquals("To review: 8 of 8 points", text("review-count"))
+                window.toggleGameForTest(1)
+                assertEquals(listOf("Accept all points of this game"), window.gameNoteButtonsForTest(1))
+                window.runGameNoteForTest(1, 0)
+                val marked = host.points().filter { it.auto?.gameAccepted == true }.map { it.id }
+                assertEquals(listOf("g0", "g1", "g2", "g3"), marked)
+                // The lab truth stays: the user did not check these points
+                assertTrue(host.points().filter { it.id in marked }.none { it.auto!!.checked })
+                assertEquals(emptyList(), window.gameNoteButtonsForTest(1))
+                window.undoLast()
+                assertTrue(host.points().none { it.auto?.gameAccepted == true })
+                // Accept again, then delete a point of game 1: the game does not fit, the marks go in the same undo step
+                window.runGameNoteForTest(1, 0)
+                window.selectPoint("g1")
+                window.deleteSelectedAs(null)
+                assertTrue(host.points().none { it.auto?.gameAccepted == true })
+                window.undoLast()
+                assertEquals(listOf("g0", "g1", "g2", "g3"), host.points().filter { it.auto?.gameAccepted == true }.map { it.id })
+            }
+        }
+    }
+
+    @Test
+    fun `the end of the review accepts the games that fit with their game, and the review is reviewed`() {
+        gamesProject { dir, points, winners ->
+            advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
+                // The user looks at the 8 points of games 2 and 3: no point is left to review, so the review ends (later
+                // in the event queue) with no question about game 1
+                window.selectPoint("g4")
+                repeat(8) { key("R") }
+                assertEquals("All 12 points are reviewed", text("review-count"))
+                assertTrue(host.points().filter { it.id in setOf("g0", "g1", "g2", "g3") }.none { it.auto!!.gameAccepted })
+                window.finishForTest()
+                val now = host.points().associateBy { it.id }
+                assertEquals(listOf(true, true, true, true), listOf("g0", "g1", "g2", "g3").map { now.getValue(it).auto!!.gameAccepted })
+                assertEquals(listOf(false, false, false, false), listOf("g0", "g1", "g2", "g3").map { now.getValue(it).auto!!.checked })
+                assertTrue((4 until 12).all { now.getValue("g$it").auto!!.checked })
             }
         }
     }

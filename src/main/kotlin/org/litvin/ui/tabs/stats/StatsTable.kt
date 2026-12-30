@@ -22,6 +22,7 @@ import org.litvin.ui.commons.UiKit
 import java.awt.AWTEvent
 import java.awt.BasicStroke
 import java.awt.Color
+import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
@@ -52,17 +53,24 @@ import org.litvin.i18n.DisplayFormats
 internal data class StatsColumns(val mid: Int, val p2: Int, val lane: Int, val end: Int) {
     val sideWidth get() = mid
     val midWidth get() = p2 - mid
+    val laneWidth get() = end - lane
+
+    /** True for the narrow lane of the tab with the Advanced numbers: only the checkbox, no lime column. */
+    val compact get() = laneWidth < LANE
 
     companion object {
         const val LANE = 88
+
+        /** The lane of the tab with the Advanced numbers (the build spec of S7): 34 px, only the checkbox. */
+        const val COMPACT_LANE = 34
         private const val SIDE_MIN = 100
         private const val MID_MIN = 228
 
         /** The smallest row width that shows all columns. */
         const val MIN_WIDTH = SIDE_MIN * 2 + MID_MIN + LANE
 
-        fun of(width: Int): StatsColumns {
-            val lane = (width - LANE).coerceAtLeast(0)
+        fun of(width: Int, laneWidth: Int = LANE): StatsColumns {
+            val lane = (width - laneWidth).coerceAtLeast(0)
             var side = max(SIDE_MIN, (lane / 4.2).toInt())
             var mid = lane - side * 2
             if (mid < MID_MIN) {
@@ -75,7 +83,34 @@ internal data class StatsColumns(val mid: Int, val p2: Int, val lane: Int, val e
 }
 
 /** Paints the "In video" column of a row: a light lime background with a line on its left. */
-internal fun paintLane(g: Graphics, x: Int, width: Int, height: Int, selected: Boolean = false) {
+/**
+ * The key of a client property: true on a parent of the rows when they use the compact lane ([columnsAt]). The tab
+ * with the Advanced numbers sets it.
+ */
+internal const val COMPACT_LANE_PROPERTY = "stats.compactLane"
+
+/** The columns of a row of [width] in this component, with the compact lane when a parent has [COMPACT_LANE_PROPERTY]. */
+internal fun Component.columnsAt(width: Int): StatsColumns {
+    var c: Component? = this
+    while (c != null) {
+        if (c is JComponent && c.getClientProperty(COMPACT_LANE_PROPERTY) == true) return StatsColumns.of(width, StatsColumns.COMPACT_LANE)
+        c = c.parent
+    }
+    return StatsColumns.of(width)
+}
+
+/**
+ * The "In video" lane from [x] to [width]. With [compact] (the build spec of S7), there is no lane column: a row in
+ * the video gets a soft wash over all its width.
+ */
+internal fun paintLane(g: Graphics, x: Int, width: Int, height: Int, selected: Boolean = false, compact: Boolean = false) {
+    if (compact) {
+        if (selected) {
+            g.color = Palette.LIME_WASH
+            g.fillRect(0, 0, width, height)
+        }
+        return
+    }
     g.color = if (selected) Palette.LIME_TINT else Palette.LIME_WASH
     g.fillRect(x, 0, width - x, height)
     g.color = Palette.LIME_EDGE
@@ -141,7 +176,7 @@ internal class StatsTableHeader : JPanel(null) {
     override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH + StatsTable.PAD_LEFT, HEIGHT)
 
     private val area get() = rowArea(width, maxRowWidth)
-    private val columns get() = StatsColumns.of(area.second)
+    private val columns get() = columnsAt(area.second)
 
     override fun doLayout() {
         val cols = columns
@@ -174,12 +209,20 @@ internal class StatsTableHeader : JPanel(null) {
                 left + cols.mid + (cols.midWidth - UiKit.textWidth(statistic, statisticFont)) / 2f, 0f, height - 1f,
             )
             g2.translate(left, 0)
-            paintLane(g2, cols.lane, cols.end, height - 1)
+            paintLane(g2, cols.lane, cols.end, height - 1, compact = cols.compact)
+            if (cols.compact) {
+                // Only the film icon over the narrow lane
+                laneIcon.paintIcon(this, g2, cols.lane + (cols.laneWidth - laneIcon.iconWidth) / 2, (height - 1 - laneIcon.iconHeight) / 2)
+                g2.translate(-left, 0)
+                g2.color = Palette.LINE
+                g2.fillRect(0, height - 1, width, 1)
+                return
+            }
             val caption = DisplayFormats.upper(tr("stats.table.inVideo"))
-            val room = StatsColumns.LANE - laneIcon.iconWidth - CAPTION_GAP - CAPTION_PAD * 2f
+            val room = cols.laneWidth - laneIcon.iconWidth - CAPTION_GAP - CAPTION_PAD * 2f
             val lines = captionLines(caption, room, CAPTION_FONT)
             val textWidth = lines.maxOf { UiKit.textWidth(it, CAPTION_FONT) }
-            val x = max(cols.lane + CAPTION_PAD.toFloat(), cols.lane + (StatsColumns.LANE - laneIcon.iconWidth - CAPTION_GAP - textWidth) / 2f)
+            val x = max(cols.lane + CAPTION_PAD.toFloat(), cols.lane + (cols.laneWidth - laneIcon.iconWidth - CAPTION_GAP - textWidth) / 2f)
             laneIcon.paintIcon(this, g2, x.toInt(), (height - 1 - laneIcon.iconHeight) / 2)
             val blockTop = (height - 1 - lines.size * CAPTION_LINE) / 2f
             lines.forEachIndexed { index, line ->
@@ -296,22 +339,25 @@ internal class MomentumRow(private val chart: MomentumChart, private val check: 
         add(check)
     }
 
-    override fun heightForWidth(width: Int) = PAD_TOP + TITLE + 2 + CHART + PAD_BOTTOM + 1
+    override fun heightForWidth(width: Int) = PAD_TOP + TITLE + 2 + chartHeight(width) + PAD_BOTTOM + 1
+
+    /** The mockup of the tab with the Advanced numbers has a chart of 64 px (the build spec of S7). */
+    private fun chartHeight(width: Int) = if (columnsAt(width).compact) COMPACT_CHART else CHART
 
     override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, heightForWidth(width))
 
     override fun doLayout() {
-        val cols = StatsColumns.of(width)
-        chart.setBounds(PAD_X, PAD_TOP + TITLE + 2, (cols.lane - PAD_X * 2).coerceAtLeast(0), CHART)
+        val cols = columnsAt(width)
+        chart.setBounds(PAD_X, PAD_TOP + TITLE + 2, (cols.lane - PAD_X * 2).coerceAtLeast(0), chartHeight(width))
         val size = check.preferredSize
-        check.setBounds(cols.lane + (StatsColumns.LANE - size.width) / 2, LANE_TOP, size.width, size.height)
+        check.setBounds(cols.lane + (cols.laneWidth - size.width) / 2, LANE_TOP, size.width, size.height)
     }
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            val cols = StatsColumns.of(width)
-            paintLane(g2, cols.lane, width, height)
+            val cols = columnsAt(width)
+            paintLane(g2, cols.lane, width, height, compact = cols.compact)
             val titleFont = UiKit.font(13f, UiKit.Weight.BOLD)
             val helpFont = UiKit.font(11.5f)
             val title = tr("stats.group.momentum")
@@ -338,6 +384,7 @@ internal class MomentumRow(private val chart: MomentumChart, private val check: 
         private const val PAD_BOTTOM = 8
         private const val TITLE = 18
         private const val CHART = 160
+        private const val COMPACT_CHART = 64
         private const val LANE_TOP = 10
     }
 }
@@ -374,19 +421,22 @@ internal class GroupHeaderRow(
         repaint()
     }
 
-    override fun heightForWidth(width: Int) = HEIGHT
+    override fun heightForWidth(width: Int) = padTop(width) + LINE + PAD_BOTTOM
 
-    override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, HEIGHT)
+    override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, heightForWidth(width))
+
+    /** The space above the title: 16 in the tab with the Advanced numbers (the build spec of S7), else 18. */
+    private fun padTop(width: Int) = if (columnsAt(width).compact) COMPACT_PAD_TOP else PAD_TOP
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            val cols = StatsColumns.of(width)
-            paintLane(g2, cols.lane, width, height)
+            val cols = columnsAt(width)
+            paintLane(g2, cols.lane, width, height, compact = cols.compact)
             val title = DisplayFormats.upper(titleOf())
             val spark = if (detection) SparkIcon.SIZE + GAP / 2 else 0
             val titleWidth = UiKit.textWidth(title, TITLE_FONT) + spark
-            val lineTop = PAD_TOP.toFloat()
+            val lineTop = padTop(width).toFloat()
             val free = (cols.lane - PAD_X * 2 - titleWidth - GAP * 2).coerceAtLeast(0f)
             val before = min(BEFORE_MAX, free / 2)
             val lineY = (lineTop + LINE / 2).toInt()
@@ -404,7 +454,7 @@ internal class GroupHeaderRow(
             val countWidth = UiKit.textWidth(countText, COUNT_FONT)
             UiKit.drawText(
                 g2, countText, COUNT_FONT, if (hasSelected) Palette.LIME else Palette.FG_3,
-                cols.lane + (StatsColumns.LANE - countWidth) / 2f, (height - PAD_BOTTOM - LINE).toFloat(), LINE.toFloat(),
+                cols.lane + (cols.laneWidth - countWidth) / 2f, (height - PAD_BOTTOM - LINE).toFloat(), LINE.toFloat(),
             )
         } finally {
             g2.dispose()
@@ -416,7 +466,7 @@ internal class GroupHeaderRow(
         const val PAD_TOP = 18
         const val PAD_BOTTOM = 6
         const val LINE = 16
-        const val HEIGHT = PAD_TOP + LINE + PAD_BOTTOM
+        const val COMPACT_PAD_TOP = 16
         const val GAP = 12
         const val BEFORE_MAX = 64f
         val TITLE_FONT = UiKit.trackedFont(11.5f, 0.08, UiKit.Weight.BOLD)
@@ -526,7 +576,7 @@ internal class LimitsRow(private val box: LimitsBox) : JPanel(null), HeightForWi
         add(box)
     }
 
-    private fun boxWidth(width: Int) = (StatsColumns.of(width).lane - PAD_X * 2).coerceAtLeast(0)
+    private fun boxWidth(width: Int) = (columnsAt(width).lane - PAD_X * 2).coerceAtLeast(0)
 
     override fun heightForWidth(width: Int) = box.heightForWidth(boxWidth(width)) + PAD_BOTTOM
 
@@ -536,7 +586,7 @@ internal class LimitsRow(private val box: LimitsBox) : JPanel(null), HeightForWi
         box.setBounds(PAD_X, 0, boxWidth(width), height - PAD_BOTTOM)
     }
 
-    override fun paintComponent(g: Graphics) = paintLane(g, StatsColumns.of(width).lane, width, height)
+    override fun paintComponent(g: Graphics) = columnsAt(width).let { paintLane(g, it.lane, width, height, compact = it.compact) }
 
     private companion object {
         const val PAD_X = 12
@@ -778,7 +828,7 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
     private fun innerMidWidth(cols: StatsColumns) = (cols.midWidth - MID_PAD_X * 2).coerceAtLeast(0)
 
     override fun heightForWidth(width: Int): Int {
-        val cols = StatsColumns.of(width)
+        val cols = columnsAt(width)
         val sides = if (p1.isVisible) max(p1.contentHeight(), p2.contentHeight()) else 0
         return maxOf(MIN_HEIGHT, midHeight(innerMidWidth(cols)) + PAD_Y * 2, sides + PAD_Y * 2)
     }
@@ -786,7 +836,7 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
     override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, heightForWidth(if (width > 0) width else StatsColumns.MIN_WIDTH))
 
     override fun doLayout() {
-        val cols = StatsColumns.of(width)
+        val cols = columnsAt(width)
         val rowHeight = height - 1
         val sideWidth = (cols.sideWidth - SIDE_PAD_X).coerceAtLeast(0)
         fun side(cell: ValueCell, x: Int) {
@@ -814,16 +864,16 @@ internal class StatRowView(val stat: MatchStat, onInVideo: (MatchStat, Boolean, 
         if (shared.isVisible) shared.setBounds(midX, y - SHARED_OVERLAP, midWidth, shared.contentHeight())
 
         val size = check.preferredSize
-        check.setBounds(cols.lane + (StatsColumns.LANE - size.width) / 2, (rowHeight - size.height) / 2, size.width, size.height)
+        check.setBounds(cols.lane + (cols.laneWidth - size.width) / 2, (rowHeight - size.height) / 2, size.width, size.height)
     }
 
     override fun paintComponent(g: Graphics) {
-        val cols = StatsColumns.of(width)
+        val cols = columnsAt(width)
         if (hovered) {
             g.color = Palette.ROW_HOVER
             g.fillRect(0, 0, width, height)
         }
-        paintLane(g, cols.lane, width, height, selected)
+        paintLane(g, cols.lane, width, height, selected, cols.compact)
         g.color = Palette.ROW_LINE
         g.fillRect(0, height - 1, width, 1)
     }
@@ -1091,9 +1141,9 @@ internal class StatsTable(
         const val MIN_WIDTH = StatsColumns.MIN_WIDTH + PAD_LEFT
 
         /**
-         * The largest width of a row in the tab with the Advanced numbers: the 684 px of the mockup, with the wider
-         * "In video" column of the app in place of the 34 px column of the mockup.
+         * The largest width of a row in the tab with the Advanced numbers: the 684 px of the mockup, with its 34 px
+         * "In video" lane ([StatsColumns.COMPACT_LANE]).
          */
-        const val ADVANCED_ROW_WIDTH = 684 - 34 + StatsColumns.LANE
+        const val ADVANCED_ROW_WIDTH = 684
     }
 }

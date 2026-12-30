@@ -400,6 +400,8 @@ class SwingStatsPanel(
         val colors = PerPlayer(parseColor(score.player1ColorHex), parseColor(score.player2ColorHex))
         header.show(names, colors)
         table.useAdvancedLayout(advanced)
+        // The narrow "In video" lane of the mockup, for the header and the rows (columnsAt)
+        putClientProperty(COMPACT_LANE_PROPERTY, advanced)
         header.maxRowWidth = table.maxRowWidth
         jumpRow.isVisible = advanced
         setSides(advanced)

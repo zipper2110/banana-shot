@@ -30,6 +30,10 @@ enum class StatSection(
     val title: String
         get() = classic?.title ?: tr("stats.group.return")
 
+    /** The name in the row of group names: short for the ratings, so that the row stays on one line. */
+    val chipTitle: String
+        get() = if (this == RATINGS) tr("stats.jump.ratings") else title
+
     /** True for a group with only numbers from the detection. */
     val detection: Boolean get() = this == SHOTS
 

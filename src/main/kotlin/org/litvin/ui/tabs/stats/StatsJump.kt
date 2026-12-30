@@ -24,7 +24,8 @@ internal class SectionPill(val section: StatSection) : JToggleButton() {
         model.addChangeListener { repaint() }
     }
 
-    val title: String get() = section.title
+    // The row of group names uses the short name, for example "Ratings" (one line at 1280 px, S7)
+    val title: String get() = section.chipTitle
 
     override fun getPreferredSize(): Dimension {
         val icon = if (section.detection) SparkIcon.SIZE + ICON_GAP else 0

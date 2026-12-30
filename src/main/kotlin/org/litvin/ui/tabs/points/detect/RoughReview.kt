@@ -1921,9 +1921,10 @@ internal class RoughReview(
                 removedRows = removedRows.filter { ReviewGameGroups.groupAt(it.pointStartMs.toLong(), starts, layout)?.fits != true }
                 gapRows = gapRows.filter { gap -> points.getOrNull(gap.afterIndex)?.let { layout.groupOf(it.id)?.fits } != true }
             }
-            // The manager (2026-12-30): a checked point has no warning of the server, the serve side or the ends. A point
-            // after a point with no winner in the same game has none either: the score cannot count the point with no
-            // winner, so the cause is that point, and that point has the warning sign.
+            // The manager (2026-12-30): a point after a point with no winner in the same game has no warning of the server,
+            // the serve side or the ends: the score cannot count the point with no winner, so the cause is that point, and
+            // that point has the warning sign. (A checked point keeps its warning: the serve check of the score warns on
+            // the points that the user decided; question to the manager.)
             val indexOf = points.withIndex().associate { (i, point) -> point.id to i }
             val sameGame = { a: String, b: String ->
                 gameLayout?.let { it.groupOf(a)?.key != null && it.groupOf(a)?.key == it.groupOf(b)?.key }
@@ -1931,7 +1932,7 @@ internal class RoughReview(
             }
             gameWarnings = gameWarnings.filterKeys { id ->
                 val i = indexOf[id] ?: return@filterKeys false
-                points[i].auto?.checked != true && (0 until i).none { j -> winners[j] == null && sameGame(points[j].id, id) }
+                (0 until i).none { j -> winners[j] == null && sameGame(points[j].id, id) }
             }
             if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap } &&
                 removedRows.none { removedKey(it) == selectedGap }

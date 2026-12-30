@@ -611,7 +611,8 @@ class RoughReviewTest {
             val pressed = java.awt.event.MouseEvent.MOUSE_PRESSED
             val tip = tr("points.favorite.tooltip", "key" to "A")
             assertEquals(tip, list.getToolTipText(mouse(java.awt.event.MouseEvent.MOUSE_MOVED, star)))
-            assertNull(list.getToolTipText(mouse(java.awt.event.MouseEvent.MOUSE_MOVED, RoughReview.START_X)))
+            // The manager (2026-12-30): a point with no winner has the warning sign, and its tip says it
+            assertEquals(tr("review.games.noWinnerTip"), list.getToolTipText(mouse(java.awt.event.MouseEvent.MOUSE_MOVED, RoughReview.START_X)))
             list.dispatchEvent(mouse(pressed, star))
             assertEquals(listOf("a", "c"), window.favoriteIds)
             assertEquals("a", window.selectedPointId)                                 // the star does not select its row
@@ -1039,9 +1040,9 @@ class RoughReviewTest {
                 assertEquals(
                     listOf(
                         tr("points.outcome.won.tooltip", "name" to "Anna"), tr("points.outcome.won.tooltip", "name" to "Bea"),
-                        tr("points.outcome.noWinner"), null,
+                        tr("points.outcome.noWinner"), tr("review.games.noWinnerTip"),
                     ),
-                    window.rowWinnerTips,                                             // d: no winner set: no tip
+                    window.rowWinnerTips,                                             // d: no winner set: the no-winner sign says it
                 )
                 list.selectedIndex = 3
                 snapshot(window, "a197-review-winner-bar", height = 784, width = 1320)
@@ -2067,43 +2068,47 @@ class RoughReviewTest {
     fun `opening or closing a game and a new winner keep the scroll place of the list`() {
         // The user (2026-12-30): "if I do something that doesn't change the selected point, I don't want it to scroll back"
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
-        gamesProject { dir, points, winners ->
+        // 7 games: game 1 fits (closed), games 2 to 6 do not end where the server changes (open), game 7 is the last game
+        val won = listOf(1, 1, 1, 1) + listOf(2, 2, 2, 1, 1, 1, 1, 2).let { it + it + listOf(2, 2, 2, 1) } + listOf(1, 1, 2, 1)
+        val servers = (0 until 7).flatMap { game -> List(4) { if (game % 2 == 0) "P1" else "P2" } }
+        gamesProject(won = won, servers = servers) { dir, points, winners ->
             advancedReview(points, dir, paid = true, setup = { rules = org.litvin.scoring.MatchRulesV1(); this.winners += winners }) {
                 val frame = javax.swing.JFrame().apply {
                     contentPane = window
-                    setSize(1300, 420)
+                    setSize(1300, 700)
                     addNotify()
                     validate()
                 }
                 try {
                     frame.validate()
                     window.scrollForTest()
-                    // Scroll away from the selected point: the header of game 2 near the top of the view
+                    assertEquals(7, window.gameHeadTexts.size, window.gameHeadTexts.toString())
+                    // Scroll away from the selected point: the header of game 4 near the top of the view
                     window.scrollListToForTest(0)
-                    val head = window.rowScreenYForTest("game#2")!!
-                    window.scrollListToForTest((head - 10).coerceAtLeast(0))
+                    val head = window.rowScreenYForTest("game#4")!!
+                    window.scrollListToForTest(head - 10)
                     frame.validate()
-                    val y = window.rowScreenYForTest("game#2")!!
-                    // Close and open game 2 (a click or T): its header stays at its place
+                    val y = window.rowScreenYForTest("game#4")!!
+                    assertEquals(10, y, "the list can scroll to the header of game 4")
+                    // Close and open game 4 (a click or T): its header stays at its place
+                    window.toggleGameForTest(4)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#4"))
+                    window.toggleGameForTest(4)
+                    frame.validate()
+                    assertEquals(y, window.rowScreenYForTest("game#4"))
+                    // Close and open game 2 above the view: game 4 is at its place again after the two clicks
                     window.toggleGameForTest(2)
                     frame.validate()
-                    assertEquals(y, window.rowScreenYForTest("game#2"))
                     window.toggleGameForTest(2)
                     frame.validate()
-                    assertEquals(y, window.rowScreenYForTest("game#2"))
-                    // Open game 1 above: the header that was in view stays at its place too
-                    window.toggleGameForTest(1)
-                    frame.validate()
-                    window.toggleGameForTest(1)
-                    frame.validate()
-                    assertEquals(y, window.rowScreenYForTest("game#2"))
+                    assertEquals(y, window.rowScreenYForTest("game#4"))
                     // A new winner of the selected point: the list is made again, but it does not scroll
                     val selected = window.selectedPointId!!
-                    val before = window.rowScreenYForTest("game#2")
                     key("W")
                     frame.validate()
                     assertEquals(selected, window.selectedPointId)
-                    assertEquals(before, window.rowScreenYForTest("game#2"))
+                    assertEquals(y, window.rowScreenYForTest("game#4"))
                 } finally {
                     frame.dispose()
                 }
@@ -2124,7 +2129,7 @@ class RoughReviewTest {
             advancedReview(points, dir, paid = true, setup = { this.winners += winners }) {
                 assertEquals(listOf("n3"), window.probableRowIds)
                 assertEquals(listOf("n3" to "No winner found. Select who won this point."), window.suspectRows)
-                assertFalse("n4" in window.gameWarningIds, "a checked point has no warning look")
+                assertFalse("n4" in window.gameWarningIds, "no warning after a point with no winner in the same game")
                 // The user decides the point: the sign goes at once
                 window.selectPoint("n3")
                 key("Q")

@@ -497,3 +497,69 @@ and in all 16 games the near end changes exactly as the rules say. Each of the 1
 **What it cannot show:** serve faults (the old project has no fault marks), the points that Basic does not find, other cameras and courts.
 
 **How it is counted:** `ws\s5\advanced\oksana\compare_oksana.py`, ready before the result, and tested with made winners. A point belongs to the clip with the largest overlap (at least half of the shorter one), and one clip counts for one point. It reads the project as a copy and the work folder read only.
+
+### Result of the Oksana run (links 4 to 8, written after the run)
+
+**4. What was run:** the run of the user in the app (commit 4d3df3c5), 2026-12-30, 00:56 to 03:54: Basic 16 min, the script 162 min. No change of the plan, the count or the limits after the result. The scripts and their logs are in `ws\s5\advanced\oksana`: `compare_oksana.py` (as before the run), `look.py` and `overflow.py` (both written after the result).
+
+**5. Actual result (measured)**
+
+| | Expected | Limit | Result | |
+|---|---|---|---|---|
+| New tries, warnings of the result | none | none | none | yes |
+| Clips, servers, sides equal to Basic | all | all | 112 of 112 | yes |
+| Right winners | 82 to 90 % | 80 % or more = yes | 89 of 106 = **84.0 %** (chance: 76 to 90 %) | yes |
+| Points with no winner | 2 to 8 | more than 9 = look for a fault | 6 of 112 | yes |
+| Winners under 0.85 | about 45 % | 50 % or less | 57 of 106 = 54 % | no |
+| Wrong winners that this group holds | 60 to 80 % | 60 % or more | 10 of 17 = 59 % | no |
+| Time of the script | 125 to 156 min (the app told the user 99 min) | 156 min | 162 min | no |
+
+| Winners | Right | Wrong | Right share |
+|---|---|---|---|
+| 0.85 or more | 42 | 7 | 86 % |
+| under 0.85 | 47 | 10 | 82 % |
+
+| Stage (min) | Rate table | Real | Difference |
+|---|---|---|---|
+| court | 19.9 | 33.6 | +13.7 |
+| court2 | 6.4 | 12.6 | +6.2 |
+| pose | 15.8 | 19.0 | +3.2 |
+| ball with the net masks | 96.9 | 87.8 | -9.1 |
+| all others | 13.1 | 9.0 | -4.1 |
+| sum | 152.1 | 162.0 | +9.9 |
+
+The formula 0.46 and 1.80 is the table, rounded up: 156 min.
+
+- **Count by hand:** each 11th mark (points 5, 16, 27, ... 104), from the raw files: 8 right, 2 with no winner. The script gives the same.
+- **Names:** player 1 of the result is Oksana (she serves the first point), player 1 of the project is Dima. This is the same in all 112 points, so one answer of the user puts all names right, or swaps all winners.
+- **The overflow warning (`ball_3d.py`, lines 74 and 75):** it comes 2 s after the end of the winners stage, from the drawn ball path (`detect.py`, `curve`). One flight of 2154 gives it again: 51:19, 0.15 s long, between two clips. No clip and no shot uses it. It ends 2.7 s before the clip at 51:22, and it could be a lost first serve; this is not checked. 205 of the fits have a speed over 400 km/h; the filter of the shot chain does not use them.
+  The flights stage has overflow warnings too (also from lines 74 and 75), in steps of the fit. This part is from reading the code, not from a test. `ball_bounce.py` gives these steps a large error, so the fit does not take them. The fit at `ball_3d.py` line 618 takes a step only when the error becomes smaller, and a step with no number never does.
+- **Memory:** 3.8 GB was free at the start of the script. All stages ran one after the other, with no error. The lowest value is not recorded. **Disk:** 3.5 GB for the work folder.
+
+**6. Interpretation**
+- Hypothesis 1 (ends, same clips) and 2 (80 % right) are not false. Hypotheses 3 and 4 are false, both by a small amount.
+- **Winners:** as expected. The share can be 76 to 90 % by chance, so one match does not prove 80 %. With Igor and Edvard: 384 of 436 = 88 %. One model of the chain learned from Edvard, so the share there can be too high.
+- **The 0.85 mark did not help in this match:** 82 % right under it and 86 % over it is no difference (p = 0.8). In the three matches together it does help: 163 of 199 = 82 % under it, 221 of 237 = 93 % over it. The limit was chosen on Igor and Edvard, so only Oksana is a test of it, and one match with 17 wrong winners cannot decide. The limit stays.
+- **Time:** the cause is the camera. In 45 of the 112 minutes of the video the court lines show that the camera moved. The drift step of the court stage split these minutes into parts of 10 s (112 windows became 337). This step took 15.9 min, and court2 then had 3 times more windows. The rate table does not know such a video. The cause of the +3.2 min of pose is not known.
+
+**7. New knowledge**
+- The advanced run works in the app from start to end on a new match, also with 3.8 GB of free memory.
+- The time formula needs a part for a moving camera: here court and court2 took 0.41 s for each second of the video, and the table says 0.24.
+- **A risk for long videos (calculated):** the drift step writes no line. It was silent for 15.9 min, about 21 s for each minute with a moving camera. The guard stops a run after 60 min with no line. A video of about 3 h with a moving camera in all minutes reaches this.
+- Side findings, not proven (found after the result):
+  - The points where no bounce was seen and only the calculated flight lands in (cases `old_in`, `old_in_early`): 3 of 7 wrong. Igor and Edvard together: 7 of 14. So such a winner is close to a guess: 10 of 21 wrong. In this match, the 3 wrong ones are under 0.85 already.
+  - The larger group "the ball bounced in, no return was seen" (these two, and `in`, `in_early`, `in_line`, `in_line_early`): 9 of 33 wrong, all other cases 8 of 73.
+  - Court, court2 and pose use the full video, also the 53 minutes out of the range. Only 194 of the 337 court windows are in the range.
+
+**8. Action points**
+1. S2: put the measured rates into the estimate, with a part for a moving camera.
+2. S3: a progress line in the drift step of `court_track.py`.
+3. No change of the winner rules now. Count the `old_in` cases again on the next reviewed match.
+4. Check if court, court2 and pose can stay inside the range: up to 29 min less for this video (calculated, not tested).
+5. The limit 0.85 stays. Count it again on the next match that the user reviews.
+
+**Review of the result** by a second agent with its own count: the same 89, 17 and 6, and the same split at 0.85. No limit and no rule changed after the result. It found the wrong name of the "bounced in" group, and this text has the correction.
+
+**Verdict:** reliable for the winners, the clips, the time and the limits of this match. That 80 % is true in general is not proven by one match. The court check of 27 December used pictures of Oksana, so the match is not fully unseen; no winner rule used it.
+
+**Not checked:** faults and serve speeds (no truth), possible points, the review of the user in the app, other courts and cameras.

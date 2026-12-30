@@ -102,15 +102,23 @@ internal class ReviewCourtOverlay {
         val (left, top) = map.x(-HALF_X) to map.y(HALF_Y)
         val boxWidth = 2 * HALF_X * map.scale
         val courtHeight = 2 * HALF_Y * map.scaleY
-        // Step 5: the last event under the court lines, in the same dark box, on lines that fit its width
+        // Step 5: under the court lines, in the same dark box, the label of the last hit and then the label of the last
+        // bounce (the user, 2026-12-30). Each label has its own place, and the place stays empty before the first event
+        // of its kind. Each label has the lines that the longest label of its kind in the point needs (at most 2), thus
+        // the box keeps its height during the play.
         val captionSize = CAPTION_SIZE * unit
-        val caption = if (!eventInside) emptyList()
-        else ReviewEventText.at(shots, timeMs)?.let { wrap(it, boxWidth - 2 * CAPTION_PAD * unit, captionSize) }.orEmpty()
+        val caption = if (!eventInside) emptyList() else {
+            val width = boxWidth - 2 * CAPTION_PAD * unit
+            val played = shots.filter { !it.afterPoint }
+            labelLines(ReviewEventText.hitLabel(shots, timeMs), played.map { ReviewEventText.hitLabel(it) }, width, captionSize) +
+                labelLines(ReviewEventText.bounceLabel(shots, timeMs), played.mapNotNull { ReviewEventText.bounceLabel(it) }, width, captionSize)
+        }
         val captionHeight = if (caption.isEmpty()) 0.0 else caption.size * captionSize * 1.3 + CAPTION_PAD * unit
         shapes += OverlayShape.Rect(left, top, boxWidth, courtHeight + captionHeight, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
         caption.forEachIndexed { i, line ->
-            val x = left + (boxWidth - textWidth(line, captionSize)) / 2
-            shapes += OverlayShape.Text(x, top + courtHeight + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
+            if (line.isNotEmpty()) {
+                shapes += OverlayShape.Text(left + CAPTION_PAD * unit, top + courtHeight + i * captionSize * 1.3, line, captionSize, Palette.FG, DetectOverlay.FONT, bold = false)
+            }
         }
         DetectOverlay.COURT_LINES.forEach { (x1, y1, x2, y2) ->
             shapes += OverlayShape.Line(map.x(x1), map.y(y1), map.x(x2), map.y(y2), Palette.FG_2, 1.0 * unit)
@@ -214,13 +222,34 @@ internal class ReviewCourtOverlay {
 
     private fun textWidth(text: String, size: Double) = UiKit.textWidth(text, LABEL_FONT) / 100.0 * size
 
+    private fun captionWidth(text: String, size: Double) = UiKit.textWidth(text, CAPTION_FONT) / 100.0 * size
+
+    /**
+     * The lines of the label [text] (null: an empty place) in [width] px at the font [size]. The count of lines is the
+     * count that the longest of [all] labels of its kind needs: 1 or 2. A text that needs more ends with "…".
+     */
+    private fun labelLines(text: String?, all: List<String>, width: Double, size: Double): List<String> {
+        val count = (all.maxOfOrNull { wrap(it, width, size).size } ?: 1).coerceIn(1, MAX_LABEL_LINES)
+        val lines = text?.let { wrap(it, width, size) }.orEmpty()
+        if (lines.size <= count) return lines + List(count - lines.size) { "" }
+        return lines.take(count - 1) + ellipsis(lines.drop(count - 1).joinToString(" "), width, size)
+    }
+
+    /** [text] cut at the end with "…" so that it fits in [width] px at the font [size]. */
+    private fun ellipsis(text: String, width: Double, size: Double): String {
+        if (captionWidth(text, size) <= width) return text
+        var end = text.length
+        while (end > 1 && captionWidth(text.take(end).trimEnd() + "…", size) > width) end--
+        return text.take(end).trimEnd() + "…"
+    }
+
     /** The words of [text] on lines of at most [width] px at the font [size]. A long word stays on its own line. */
     private fun wrap(text: String, width: Double, size: Double): List<String> {
         val lines = ArrayList<String>()
         var line = ""
         text.split(' ').filter { it.isNotEmpty() }.forEach { word ->
             val next = if (line.isEmpty()) word else "$line $word"
-            if (line.isNotEmpty() && textWidth(next, size) > width) {
+            if (line.isNotEmpty() && captionWidth(next, size) > width) {
                 lines += line
                 line = word
             } else {
@@ -270,9 +299,15 @@ internal class ReviewCourtOverlay {
     }
 
     companion object {
-        /** The font size and the side space of the event inside the court image (px at 1280 px). */
-        const val CAPTION_SIZE = 11.0
+        /**
+         * The font size and the side space of the hit and bounce labels inside the court image (px at 1280 px). The
+         * size was 11 px up to 2026-12-30; the user asked for a slightly larger font.
+         */
+        const val CAPTION_SIZE = 13.0
         const val CAPTION_PAD = 6.0
+        /** The most lines of one label. A longer label ends with "…". */
+        const val MAX_LABEL_LINES = 2
+        private val CAPTION_FONT = Font(DetectOverlay.FONT, Font.PLAIN, 100)
 
         /** The court height in the release review: 1.25 times less than the true shape (the user, 2026-12-30). */
         const val SHORT_HEIGHT = 1 / 1.25

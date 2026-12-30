@@ -110,4 +110,29 @@ class ReviewCourtOverlayTest {
         assertEquals(listOf("No shot yet."), ReviewCourtOverlay.sentences("No shot yet."))
         assertEquals(emptyList(), ReviewCourtOverlay.sentences(""))
     }
+
+    @Test
+    fun `the release review shows the last hit and the last bounce in their own places, and the box keeps its height`() {
+        val court = overlay().apply { eventInside = true; secondServeChip = false; heightScale = ReviewCourtOverlay.SHORT_HEIGHT }
+        fun at(ms: Long): Pair<OverlayShape.Rect, String> {
+            court.setTime(ms)
+            val shapes = court.shapes(area)
+            val box = shapes.filterIsInstance<OverlayShape.Rect>().first()
+            val caption = shapes.filterIsInstance<OverlayShape.Text>().filter { kotlin.math.abs(it.x - (box.x + ReviewCourtOverlay.CAPTION_PAD)) < 1e-9 }
+            return box to caption.joinToString(" ") { it.text }
+        }
+        val (before, empty) = at(10_000)
+        assertEquals("", empty)
+        assertEquals("Serve: Anna, 150\u00a0km/h", at(10_900).second)
+        assertEquals("Serve: Anna, 150\u00a0km/h Bounce: in", at(11_500).second)
+        // A new hit does not remove the bounce text, and a new bounce does not remove the hit text.
+        assertEquals("Hit: Bea, 72\u00a0km/h Bounce: in", at(12_500).second)
+        assertEquals("Hit: Bea, 72\u00a0km/h Bounce: out", at(13_500).second)
+        listOf(10_900L, 11_500L, 12_500L, 13_500L).forEach { assertEquals(before.height, at(it).first.height, 1e-9, "box height at $it ms") }
+        // The court is 1.25 times less tall than its true shape.
+        val full = overlay().apply { eventInside = true; secondServeChip = false }
+        full.setTime(10_000)
+        val fullBox = full.shapes(area).filterIsInstance<OverlayShape.Rect>().first()
+        assertEquals(2 * ReviewCourtOverlay.HALF_Y * (fullBox.width / (2 * ReviewCourtOverlay.HALF_X)) * (1 - 1 / 1.25), fullBox.height - before.height, 1e-9)
+    }
 }

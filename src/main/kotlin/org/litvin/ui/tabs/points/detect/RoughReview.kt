@@ -4123,11 +4123,13 @@ internal class RoughReview(
                         tr("review.games.endsEarly", "end" to number(end), "name" to server, "last" to number(last))
                     } ?: tr("review.games.notEnded", "last" to number(last), "name" to server)
                     val noWinner = layout.idsOf(group).filter { id -> index[id]?.let { winners[it] } == null }
-                    // The manager (2026-12-30): the triangle only on the most probable faults (rule c of S5): the named
-                    // point, a point with no winner, or a game sureness under 0.5. The others: "the winner is not sure".
-                    val probable = (listOfNotNull(game.pointId) + noWinner + game.suspects.filter { id ->
-                        gameSureness[id]?.let { it < PROBABLE_FAULT_BELOW } == true
-                    }).toSet()
+                    // The manager (2026-12-30): the triangle only on the most probable faults (rule c of S5,
+                    // ReviewGameFit.Game.probable). The others: "the winner is not sure".
+                    val probable = game.probable.ifEmpty {
+                        listOfNotNull(game.pointId) + noWinner + game.suspects.filter { id ->
+                            gameSureness[id]?.let { it < PROBABLE_FAULT_BELOW } == true
+                        }
+                    }.toSet()
                     game.suspects.ifEmpty { listOfNotNull(game.pointId) + noWinner }.forEach { id ->
                         val tip = tr(if (id in probable) "review.games.probableTip" else "review.games.notSureTip", "reason" to reason)
                         if (index[id]?.let { points[it].auto?.checked } != true) result.putIfAbsent(id, Suspect(tip, id in probable))
@@ -4294,13 +4296,9 @@ internal class RoughReview(
     internal val rowSides: List<ServeSide?>
         get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.side }
 
-    /** The facts of each game to check: the reason, the named point, the new winner and the suspects (point numbers). For the snapshot program. */
-    internal val gameFactsForTest: List<String>
-        get() = gameLayout?.groups.orEmpty().filter { it.game.state == ReviewGameFit.State.CHECK }.map { group ->
-            val number = { id: String? -> id?.let { points.indexOfFirst { p -> p.id == it } + 1 } }
-            val game = group.game
-            "Game ${group.number}: ${game.reason} point=${number(game.pointId)} newWinner=${game.newWinner} suspects=${game.suspects.map(number)}"
-        }
+    /** The games to check, with their numbers in the list. For the snapshot program. */
+    internal val checkGamesForTest: List<Pair<Int, ReviewGameFit.Game>>
+        get() = gameLayout?.groups.orEmpty().filter { it.game.state == ReviewGameFit.State.CHECK }.map { it.number to it.game }
 
     /** The ids of the suspicious point rows of the games that do not fit, in list order, and their reasons. For the tests. */
     internal val suspectRows: List<Pair<String, String>>

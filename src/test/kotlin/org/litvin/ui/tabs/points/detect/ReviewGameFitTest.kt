@@ -79,6 +79,27 @@ class ReviewGameFitTest {
         assertEquals(Reason.WINNER, game.reason)
         assertEquals("g1p6", game.pointId)
         assertNull(game.newWinner)
+        // No point is under 0.5, so only the point to look at first is a suspect.
+        assertEquals(listOf("g1p6"), game.suspects)
+    }
+
+    @Test
+    fun `the suspects are the first point, the points with no winner and the points under one half`() {
+        // 4 points: only 2222 is probable, so both winners of player 1 are suspects.
+        val two = match("1212", "1").change("g1p1") { it.copy(p1Wins = 0.83) }.change("g1p3") { it.copy(p1Wins = 0.8) }
+        assertEquals(listOf("g1p3", "g1p1"), check(two).games[0].suspects)
+        assertEquals(listOf("g1p4"), check(match("1112", "1")).games[0].suspects)
+        assertEquals(listOf("g1p3", "g1p4"), check(match("11--", "1")).games[0].suspects)
+        // A game that fits, and a game that is not checked, have no suspects.
+        assertEquals(listOf(emptyList(), emptyList()), check(match("1111", "1212")).games.map { it.suspects })
+    }
+
+    @Test
+    fun `a winner of the user is no suspect, and a point of the user with no winner is one`() {
+        val user = match("1112", "1").change("g1p4") { it.copy(decided = true) }
+        assertTrue("g1p4" !in check(user).games[0].suspects)
+        val added = match("1111", "1").change("g1p2") { it.copy(winner = null, decided = true, p1Wins = null) }
+        assertTrue("g1p2" in check(added).games[0].suspects)
     }
 
     @Test
@@ -119,6 +140,7 @@ class ReviewGameFitTest {
         val game = check(points).games[1]
         assertEquals(State.CHECK to Reason.MISSING, game.state to game.reason)
         assertEquals("g2p2" to "g2p4", game.afterId to game.beforeId)
+        assertEquals(listOf("g2p2", "g2p4"), game.suspects)
 
         // The user adds the point. It has no server and no side of the detection.
         points.add(points.indexOfFirst { it.id == "g2p4" }, Point("new", 1, true, null, null, null))
@@ -131,7 +153,10 @@ class ReviewGameFitTest {
         val points = match("1111", "22122", "1").apply { removeAll { it.id == "g2p1" } }
         val game = check(points).games[1]
         assertEquals("g1p4" to "g2p2", game.afterId to game.beforeId)
-        assertNull(check(match("11211", "2").drop(1)).games[0].afterId)
+        assertEquals(listOf("g1p4", "g2p2"), game.suspects)
+        val first = check(match("11211", "2").drop(1)).games[0]
+        assertNull(first.afterId)
+        assertEquals(listOf(first.beforeId), first.suspects)
 
         // An added point at the border goes to the game that starts on the ad side.
         points.add(4, Point("new", 2, true, null, null, null))

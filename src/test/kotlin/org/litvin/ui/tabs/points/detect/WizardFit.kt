@@ -36,7 +36,10 @@ internal object WizardFit {
                         if (!text.isNullOrBlank() && !text.startsWith("<html", ignoreCase = true)) {
                             val pref = child.preferredSize
                             // A label or a button 1 px narrower than its text already ends it with "…": no tolerance for the width
-                            if (child.width < pref.width) out += "$label cuts its text (${child.width} < ${pref.width} px)"
+                            // An EllipsisLabel ends its text with "…" on purpose (its tooltip gives the full text)
+                            if (child.width < pref.width && child !is org.litvin.ui.commons.EllipsisLabel) {
+                                out += "$label cuts its text (${child.width} < ${pref.width} px)"
+                            }
                             if (child.height < pref.height - 1) out += "$label cuts its text height (${child.height} < ${pref.height} px)"
                         }
                     }

@@ -1526,6 +1526,63 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `in an Advanced list with games, R on a point with a serve warning answers it, and a new warning after the accept shows`() {
+        // The manager (2026-12-30): R on a point that shows the warning is the answer "it is right" (as Dismiss)
+        val dir = Files.createTempDirectory("serve-accept").toFile()
+        try {
+            val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            // b: the run sees deuce, the score expects ad after a point of Anna
+            val seen = listOf(
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "ad", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20, winner = "P1", confidence = 0.9, confidentLevel = 3) }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(settings = mapOf("level" to "advanced"), rallies = seen),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-30T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    seen.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            withScoring(points) { scoring ->
+                val setup: Host.() -> Unit = { this.scoring = scoring; rules = org.litvin.scoring.MatchRulesV1() }
+                advancedReview(points, dir, paid = true, setup = setup) {
+                    assertTrue(window.gameHeadTexts.isNotEmpty(), "a list with games")
+                    window.selectPoint("a")
+                    key("Q")                                                          // a: Anna, so the score expects ad at b
+                    assertTrue("b" in window.gameWarningIds, window.gameWarningIds.toString())
+                    // c is accepted before b has a winner
+                    window.selectPoint("c")
+                    key("Q")
+                    key("R")
+                    // b: Anna. Now the score expects deuce at c, and the run saw ad: a warning that comes after the accept
+                    // of c, so it shows
+                    window.selectPoint("b")
+                    key("Q")
+                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                    // b shows its warning: R answers it
+                    key("R")
+                    assertFalse("b" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                }
+                // The answer is saved: a new review of the project keeps the warning of b closed, and c keeps its warning
+                advancedReview(points, dir, paid = true, setup = setup) {
+                    assertFalse("b" in window.gameWarningIds, window.gameWarningIds.toString())
+                    assertTrue("c" in window.gameWarningIds, window.gameWarningIds.toString())
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the serve check warns where the sure server end or serve side of the run does not agree with the score`() {
         val dir = Files.createTempDirectory("serve-check").toFile()
         try {

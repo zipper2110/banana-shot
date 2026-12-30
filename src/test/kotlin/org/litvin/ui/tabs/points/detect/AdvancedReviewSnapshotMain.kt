@@ -62,6 +62,10 @@ import javax.swing.SwingUtilities
  * `<out>/advanced-review-real-<size>-<lang>.png`. Use a COPY of a project of the user, never the project itself. With
  * -Dreview.start=true the review selects its own start point (the first open point of a game to check).
  * -Dreview.swapped and -Dreview.lookSwaps give the players of the import of the project (its import-*.json).
+ * Step B: -Dreview.row=<i> selects the point of row i of the result. With -Dreview.moveEnd=<ms> and
+ * -Dreview.lab=<python>;<detect.py>, the review moves the end of the selected point there and judges it again with the
+ * lab script ([org.litvin.autodetect.ClipJudge]); the picture shows the new outcome. The "work" folder of the result
+ * must be a COPY.
  */
 object AdvancedReviewSnapshotMain {
     @JvmStatic
@@ -167,8 +171,10 @@ object AdvancedReviewSnapshotMain {
         val result = DetectResult.read(resultFile)
         val record = DetectImport.newestRun(dir)!!.first
         val points = EdlIO.readForProjectDir(dir.path).points
-        // The first row with a winner that is not sure and 3 bounces on the court
+        // The first row with a winner that is not sure and 3 bounces on the court, or the row -Dreview.row
+        val wanted = System.getProperty("review.row")?.toInt()
         val row = record.rows.first { row ->
+            if (wanted != null) return@first row.rally == wanted && row.pointId != null
             val rally = result.rallies[row.rally]
             row.pointId != null && rally.winner != null && (rally.confidence ?: 1.0) < AdvancedReview.NOT_SURE_BELOW &&
                 (rally.chain?.shots?.take(3)?.count { it.court != null } ?: 0) == 3
@@ -209,7 +215,12 @@ object AdvancedReviewSnapshotMain {
         override fun gamePlaces() = scoring.gamePlaces()
         override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
         override fun matchRules() = scoring.matchRules
-        override fun setBounds(pointId: String, startMs: Long, endMs: Long) = true
+        override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
+            list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
+            scoring.setPoints(list)
+            return true
+        }
+        override fun setDetectedWinner(pointId: String, winner: Outcome, percent: Int?) = scoring.setDetectedWinner(pointId, winner)
         override fun deletePoint(pointId: String) {
             list = list.filter { it.id != pointId }
         }
@@ -225,6 +236,14 @@ object AdvancedReviewSnapshotMain {
         try {
             val scene = prepare(dir)
             val points = scene.points
+            lateinit var review: RoughReview
+            lateinit var fake: LongPlayer
+            lateinit var host: Host
+            val start = System.getProperty("review.start") == "true"
+            val moveEnd = System.getProperty("review.moveEnd")?.toLong()
+            val judge = System.getProperty("review.lab")?.split(";")?.let { (python, script) ->
+                org.litvin.autodetect.ClipJudge(org.litvin.autodetect.DetectLab(python = python, script = script, workRoot = dir.path))
+            }
             SwingUtilities.invokeAndWait {
                 val scoring = PointsScoring(
                     onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
@@ -232,16 +251,31 @@ object AdvancedReviewSnapshotMain {
                 )
                 scoring.load(dir.path)
                 scoring.setPoints(points)
-                val host = Host(points, scoring)
-                val fake = LongPlayer(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR))
+                host = Host(points, scoring)
+                fake = LongPlayer(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR))
                 // -Dreview.start=true: the review selects its start point itself (the games list: a game to check)
-                val start = System.getProperty("review.start") == "true"
-                val review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, if (start) null else points.first().id, dir, labelMode = false, paid = { true }) {}
+                review = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, if (start) null else points.first().id, dir, labelMode = false,
+                    paid = { true }, clipJudge = judge) {}
                 fun key(k: String) {
                     review.actionMap.get("review.$k")?.actionPerformed(null) ?: println("no key $k")
                 }
                 scene.keys(::key)
                 if (!start) review.selectPoint(scene.select)
+                if (moveEnd != null) {
+                    val p = host.points().first { it.id == scene.select }
+                    review.moveBoundsForTest(p.startMs.toLong(), moveEnd)
+                }
+            }
+            // Step B: the judge answers on its own thread, then on the UI thread
+            val t0 = System.nanoTime()
+            while (moveEnd != null && judge != null && (System.nanoTime() - t0) < 30_000_000_000L) {
+                Thread.sleep(100)
+                var busy = true
+                SwingUtilities.invokeAndWait { busy = review.judgingForTest }
+                if (!busy) break
+            }
+            if (moveEnd != null) println("judge: ${(System.nanoTime() - t0) / 1_000_000} ms; winner now ${host.winnerOf(scene.select)}")
+            SwingUtilities.invokeAndWait {
                 review.readBallNowForTest()
                 review.pointsChanged()
                 fake.seek(scene.timeMs)

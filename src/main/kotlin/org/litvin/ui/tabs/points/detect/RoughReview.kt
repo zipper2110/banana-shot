@@ -2674,6 +2674,12 @@ internal class RoughReview(
         commitBounds(point.startMs.toLong(), player.currentTimeMs())
     }
 
+    /** Step B: a move of the bounds of the selected point, as the bar does it. For the snapshot programs. */
+    internal fun moveBoundsForTest(startMs: Long, endMs: Long) = commitBounds(startMs, endMs)
+
+    /** Step B: true while a new judge of a point runs. For the snapshot programs. */
+    internal val judgingForTest: Boolean get() = judging.pending.isNotEmpty()
+
     private fun commitBounds(startMs: Long, endMs: Long) {
         val point = selectedPoint() ?: return
         if (startMs == point.startMs.toLong() && endMs == point.endMs.toLong()) return

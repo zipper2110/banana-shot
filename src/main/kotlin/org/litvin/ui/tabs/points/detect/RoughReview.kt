@@ -305,7 +305,7 @@ internal class RoughReview(
     private var gapView: Pair<String, LongRange>? = null
 
     private val bar = ReviewBoundsBar(
-        onPreview = { ms -> stopAtMs = null; player.pause(); player.seek(ms); showTime(ms) },
+        onPreview = { ms -> stopAtMs = null; previewBounds(); player.pause(); player.seek(ms); showTime(ms) },
         onCommit = { start, end -> commitBounds(start, end) },
         onSeek = { ms -> seekInRange(ms) },
         onDeleteOther = { id -> deleteCovered(id) },
@@ -861,6 +861,12 @@ internal class RoughReview(
     /** The shots of the court image now. */
     private var courtShots: List<ShotView> = emptyList()
 
+    /**
+     * The bounds of the selected point now in ms, also during a drag of a bound ([previewBounds]), or null: no point.
+     * The shots, the marks under the bar and the ball show only inside them ([PointBounds], the user, 2026-12-30).
+     */
+    private var pointBounds: LongRange? = null
+
     /** The state of the court image that the video shows now ([drawBoard]), or null for no court image. */
     private var shownCourt: String? = null
 
@@ -939,7 +945,10 @@ internal class RoughReview(
         }
         ball = ReviewBallData.overlayOf(data) {
             player.videoSize()?.let { size -> org.litvin.adjustments.GeometryTimeline.planAt(adjustments, player.currentTimeMs(), size.width, size.height) }
-        }.apply { shotStarts = { courtShots } }
+        }.apply {
+            shotStarts = { courtShots }
+            bounds = { pointBounds }
+        }
         drawBoard(player.currentTimeMs(), force = true)
     }
 
@@ -956,16 +965,29 @@ internal class RoughReview(
     /** For tests: the state of the "Ball" button: shown, on, and its tooltip. */
     internal val ballButtonForTest: Triple<Boolean, Boolean, String?> get() = Triple(ballButton.isVisible, ballButton.isEnabled, ballButton.toolTipText)
 
-    /** Step 5, part 3: the court image of [point] (null: none). It shows only with shots of an Advanced result. */
-    private fun setCourtPoint(point: PointV1?) {
+    /**
+     * During a drag of a bound of the selected point: the shots, the marks under the bar and the ball follow the bounds
+     * of the drag.
+     */
+    private fun previewBounds() {
+        val point = selectedPoint() ?: return
+        setCourtPoint(point, bar.shownStart..bar.shownEnd)
+    }
+
+    /**
+     * Step 5, part 3: the court image of [point] (null: none) with the [bounds] of the point now. It shows only with
+     * shots of an Advanced result.
+     */
+    private fun setCourtPoint(point: PointV1?, bounds: LongRange? = point?.let { it.startMs.toLong()..it.endMs.toLong() }) {
         val detection = point?.let { detections[it.id] }
         val rally = point?.let { advancedRally(it.id) }?.takeIf { it.chain?.shots.orEmpty().isNotEmpty() }
         val next = if (point != null && detection != null && rally != null) Triple(point.id, rally, AdvancedReview.nearPlayer(point, detection)) else null
         courtButton.isVisible = next != null
-        if (next == courtOf) return
+        if (next == courtOf && bounds == pointBounds) return
         courtOf = next
-        courtShots = if (next == null) emptyList() else ShotViews.of(next.second, next.third, host.players)
-        court.setPoint(rally, courtShots, emptyList(), point?.startMs?.toLong() ?: 0L, point?.endMs?.toLong() ?: 0L)
+        pointBounds = bounds
+        courtShots = if (next == null || bounds == null) emptyList() else PointBounds.shots(next.second, next.third, host.players, bounds.first, bounds.last)
+        court.setPoint(rally, courtShots, emptyList(), bounds?.first ?: 0L, bounds?.last ?: 0L)
         // Step 5, part 4: the shots as marks under the bar, in the hitter color, with the speed
         bar.setShotMarks(courtShots.filter { !it.afterPoint }.map { shot ->
             ReviewBoundsBar.ShotMark(

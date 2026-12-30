@@ -1,0 +1,305 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.autodetect.PointDetection
+import org.litvin.points.PointV1
+import org.litvin.scoring.DeuceRule
+import org.litvin.scoring.MatchRulesV1
+import org.litvin.scoring.MatchStructure
+import kotlin.math.abs
+
+/**
+ * The server check of the Advanced review (the user, 2026-12-30; rule H of docs/auto-analysis/advanced-engine-note.md,
+ * part 17). A new game starts where the detected server changes. In each game, the winners must end the game exactly at
+ * its last point: 4 points or more, 2 ahead. The check only tells the user where to look: it changes no winner.
+ *
+ * No UI and no state: call [check] again after each change of the list. All players are players of the project (1 or 2).
+ */
+internal object ReviewGameFit {
+    /**
+     * One point of the list, in list order.
+     * - [winner]: the winner in the score now, or null.
+     * - [decided]: the user set or accepted the winner, or added the point. Such a winner counts as sure.
+     * - [p1Wins]: the probability of the detection that player 1 wins ([probability]). Null: not known.
+     * - [deuceSide]: the serve side that the detection read (true: deuce). Null: not read.
+     * - [userServer]: the server that the user set for this point. It wins over [detectedServer].
+     * - [noPoint]: the user marked it as no point. It stays in its game of the list, but it does not count.
+     */
+    data class Point(
+        val id: String,
+        val winner: Int?,
+        val decided: Boolean,
+        val p1Wins: Double?,
+        val detectedServer: Int?,
+        val deuceSide: Boolean?,
+        val userServer: Int? = null,
+        val noPoint: Boolean = false,
+    )
+
+    enum class State { FITS, CHECK, NOT_CHECKED }
+
+    enum class Reason {
+        /** CHECK: a winner is most probably wrong or not known. See [Game.pointId] and [Game.newWinner]. */
+        WINNER,
+
+        /**
+         * CHECK: the serve sides show one break, between [Game.afterId] and [Game.beforeId]. A point is missing there, or
+         * one of the two is not a point: the serve sides look the same in both cases.
+         */
+        MISSING,
+
+        /** NOT_CHECKED: the rules of the match have no check (no-ad, star point, tiebreak only, doubles, manual score). */
+        RULES,
+
+        /** NOT_CHECKED: the last game. No server change shows its end. */
+        OPEN,
+
+        /** NOT_CHECKED: a point with no server is in the game or beside it. */
+        NO_SERVER,
+
+        /** NOT_CHECKED: no game can have this number of points (also the runs of a tiebreak). */
+        LENGTH,
+
+        /** NOT_CHECKED: the read serve sides do not agree with the count, and they show no clear place. */
+        SIDES,
+
+        /** NOT_CHECKED: a run of less than [MIN_POINTS] points is beside the game, so its border is not sure. */
+        BORDER,
+
+        /** NOT_CHECKED: the user decided all points, and the game still does not fit. The user is right. */
+        USER,
+    }
+
+    /**
+     * A game of the list. [pointIds]: all its points, also those that do not count; each point of the list is in exactly
+     * one game. [winner]: only for [State.FITS]. [pointId]: the point to look at ([Reason.WINNER]); [newWinner]: the winner
+     * that makes the game fit, only when this one change is sufficient. [afterId], [beforeId]: see [Reason.MISSING]; a null
+     * [afterId] is the start of the list.
+     */
+    data class Game(
+        val pointIds: List<String>,
+        val server: Int?,
+        val state: State,
+        val reason: Reason? = null,
+        val winner: Int? = null,
+        val pointId: String? = null,
+        val newWinner: Int? = null,
+        val afterId: String? = null,
+        val beforeId: String? = null,
+    )
+
+    /**
+     * [games]: in list order. [sureness]: for each point, the probability of its winner with the score of its game; for a
+     * game that is not checked, or with a break of the serve sides, the probability of the detection. A winner that the
+     * user decided has 1. No entry: the point has no winner, no probability, or does not count.
+     */
+    data class Result(val games: List<Game>, val sureness: Map<String, Double>)
+
+    /** The smallest number of points of a game. */
+    const val MIN_POINTS = 4
+
+    /** The probability of a winner that the user decided, and the limit for all others: no winner is impossible. */
+    private const val SURE = 0.999
+
+    /** The read sides on each side of a break: one wrong read at the first or the last point is no clear break. */
+    private const val MIN_READ = 2
+
+    /** The probability that player 1 of the project wins [point], or null when the detection does not know it. */
+    fun probability(point: PointV1, detection: PointDetection): Double? {
+        val nearWins = detection.rally.pNearWins ?: return null
+        val near = AdvancedReview.nearPlayer(point, detection) ?: return null
+        return if (near == 1) nearWins else 1 - nearWins
+    }
+
+    fun check(points: List<Point>, rules: MatchRulesV1, doubles: Boolean): Result {
+        val runs = runs(points)
+        val scored = !doubles && !rules.manualScoring && rules.deuce == DeuceRule.ADVANTAGE &&
+            (rules.structure == MatchStructure.SETS || rules.structure == MatchStructure.GAMES_ONLY)
+        val sureness = HashMap<String, Double>()
+        points.filter { !it.noPoint }.forEach { point -> today(point)?.let { sureness[point.id] = it } }
+        val games = runs.mapIndexed { index, run ->
+            if (scored) game(runs, index, sureness) else run.notChecked(Reason.RULES)
+        }
+        return Result(games, sureness)
+    }
+
+    /**
+     * A run of points with the same server. [counted]: the points that count. [unknown]: one of them has no server.
+     * [endUnknown]: the last one has no server, so it can also be the first point of the next run.
+     */
+    private class Run(val server: Int?) {
+        val all = ArrayList<Point>()
+        val counted get() = all.filter { !it.noPoint }
+        var unknown = false
+        var endUnknown = false
+
+        fun notChecked(reason: Reason) = Game(all.map { it.id }, server, State.NOT_CHECKED, reason)
+    }
+
+    /** A new run at each change of the server. A point with no server stays in the run before it. */
+    private fun runs(points: List<Point>): List<Run> {
+        val servers = servers(points)
+        val runs = ArrayList<Run>()
+        points.forEachIndexed { index, point ->
+            val server = servers[index]
+            val last = runs.lastOrNull()
+            val run = when {
+                last == null -> Run(server ?: servers.firstOrNull { it != null }).also(runs::add)
+                server == null || server == last.server -> last
+                else -> Run(server).also(runs::add)
+            }
+            run.all += point
+            if (!point.noPoint) {
+                run.endUnknown = server == null
+                run.unknown = run.unknown || run.endUnknown
+            }
+        }
+        return runs
+    }
+
+    /**
+     * The server of each point: the one of the user, else the detected one. A point that the user decided (also a point
+     * that the user added) can have no server: it takes the server of the points beside it. Between two games, it belongs to
+     * the next game only when the first point of that game was read on the ad side. A point that does not count, and a
+     * detected point with no server, has null.
+     */
+    private fun servers(points: List<Point>): List<Int?> {
+        val servers = points.map { if (it.noPoint) null else it.userServer ?: it.detectedServer }.toMutableList()
+        points.forEachIndexed { index, point ->
+            if (point.noPoint || !point.decided || servers[index] != null) return@forEachIndexed
+            val before = (index - 1 downTo 0).firstOrNull { !points[it].noPoint }?.let { servers[it] }
+            val next = (index + 1..points.lastIndex).firstOrNull { !points[it].noPoint && servers[it] != null }
+            servers[index] = when {
+                next == null -> before
+                before == null && (0 until index).any { !points[it].noPoint } -> null
+                before == null || servers[next] == before || points[next].deuceSide == false -> servers[next]
+                else -> before
+            }
+        }
+        return servers
+    }
+
+    /** The check of the run [index], and the new sureness of its points in [sureness]. */
+    private fun game(runs: List<Run>, index: Int, sureness: MutableMap<String, Double>): Game {
+        val run = runs[index]
+        val points = run.counted
+        val before = runs.getOrNull(index - 1)
+        val next = runs.getOrNull(index + 1)
+        if (next == null) return run.notChecked(Reason.OPEN)
+        if (run.unknown || before?.endUnknown == true) return run.notChecked(Reason.NO_SERVER)
+        // One wrong server in a game makes a short run, and the parts of the game beside it only look like games. The last run is open.
+        val beside = listOfNotNull(before, next.takeIf { index + 1 < runs.lastIndex })
+        if (beside.any { it.counted.size < MIN_POINTS }) return run.notChecked(Reason.BORDER)
+
+        val sides = sides(points)
+        if (sides is Sides.Break && (possible(points.size + 1) || possible(points.size - 1))) {
+            if (points.all { it.decided }) return run.notChecked(Reason.USER)
+            val after = if (sides.place > 0) points[sides.place - 1] else before?.counted?.lastOrNull()
+            return Game(run.all.map { it.id }, run.server, State.CHECK, Reason.MISSING, afterId = after?.id, beforeId = points[sides.place].id)
+        }
+        if (!possible(points.size)) return run.notChecked(Reason.LENGTH)
+        if (sides != Sides.Agree) return run.notChecked(Reason.SIDES)
+
+        val winners = points.map { it.winner }
+        val fits = endsAtLast(winners)
+        if (!fits && points.all { it.decided }) return run.notChecked(Reason.USER)
+        val p1 = points.map(::p1Of)
+        withScore(p1).forEachIndexed { i, p ->
+            val point = points[i]
+            if (!point.decided && point.p1Wins != null) of(point.winner, p)?.let { sureness[point.id] = it }
+        }
+        val ids = run.all.map { it.id }
+        if (fits) return Game(ids, run.server, State.FITS, winner = winners.last())
+
+        // The one change that makes the game fit; if there are more, the one that is the most probable.
+        val change = points.indices.filter { !points[it].decided }.flatMap { i ->
+            listOf(1, 2).filter { it != winners[i] && endsAtLast(winners.toMutableList().also { list -> list[i] = it }) }.map { i to it }
+        }.maxWithOrNull(compareBy({ (i, winner) -> of(winner, p1[i])!! }, { (i, _) -> -i }))
+        val point = change?.let { points[it.first] }
+            ?: points.filter { !it.decided }.minBy { if (it.winner == null) 0.0 else sureness[it.id] ?: 0.5 }
+        return Game(ids, run.server, State.CHECK, Reason.WINNER, pointId = point.id, newWinner = change?.second)
+    }
+
+    /** The probability of player 1 for the count: sure for a winner of the user, 0.5 when it is not known. */
+    private fun p1Of(point: Point): Double = when {
+        point.decided && point.winner != null -> if (point.winner == 1) SURE else 1 - SURE
+        else -> (point.p1Wins ?: 0.5).coerceIn(1 - SURE, SURE)
+    }
+
+    /** The sureness of today: 1 for a winner of the user, else the probability of the detection for the winner. */
+    private fun today(point: Point): Double? = when {
+        point.winner == null -> null
+        point.decided -> 1.0
+        else -> point.p1Wins?.let { of(point.winner, it) }
+    }
+
+    private fun of(winner: Int?, p1: Double): Double? = when (winner) {
+        1 -> p1
+        2 -> 1 - p1
+        else -> null
+    }
+
+    /** The read serve sides of a run against the order deuce, ad, deuce, ad. */
+    private sealed interface Sides {
+        data object Agree : Sides
+
+        /** One clear break: from the point [place] on, all sides are the other ones (0: the run starts on the ad side). */
+        data class Break(val place: Int) : Sides
+
+        data object Unclear : Sides
+    }
+
+    private fun sides(points: List<Point>): Sides {
+        // True: the side agrees with the count from the first point.
+        val read = points.indices.mapNotNull { i -> points[i].deuceSide?.let { i to (it == (i % 2 == 0)) } }
+        val (agree, other) = read.partition { it.second }
+        if (other.isEmpty()) return Sides.Agree
+        val place = other.first().first
+        val clear = agree.all { it.first < place } && other.size >= MIN_READ && (agree.isEmpty() || agree.size >= MIN_READ)
+        // With no side read before it, the break is at the start of the run.
+        return if (clear) Sides.Break(if (agree.isEmpty()) 0 else place) else Sides.Unclear
+    }
+
+    /** True when a game with advantage can have [size] points: 4, 5, 6, 8, 10, ... */
+    private fun possible(size: Int): Boolean = size in MIN_POINTS..6 || size > 6 && size % 2 == 0
+
+    private fun ended(p1: Int, p2: Int): Boolean = maxOf(p1, p2) >= MIN_POINTS && abs(p1 - p2) >= 2
+
+    /** True when the game with [winners] ends at its last point, and not earlier. */
+    private fun endsAtLast(winners: List<Int?>): Boolean {
+        var p1 = 0
+        var p2 = 0
+        winners.forEachIndexed { index, winner ->
+            when (winner) {
+                1 -> p1++
+                2 -> p2++
+                else -> return false
+            }
+            if (ended(p1, p2) != (index == winners.lastIndex)) return false
+        }
+        return true
+    }
+
+    /**
+     * The probability that player 1 wins each point, over all courses of a game that ends exactly at the last point. [p1]: the
+     * same probabilities without the score. The number of points must be [possible].
+     */
+    private fun withScore(p1: List<Double>): List<Double> {
+        val n = p1.size
+        // from[i][a], to[i][a]: the probability to come to, and to go on from, a points of player 1 after i points.
+        val from = Array(n + 1) { DoubleArray(it + 1) }
+        val to = Array(n + 1) { DoubleArray(it + 1) }
+        from[0][0] = 1.0
+        for (i in 0 until n) for (a in 0..i) {
+            if (ended(a, i - a)) continue
+            from[i + 1][a + 1] += from[i][a] * p1[i]
+            from[i + 1][a] += from[i][a] * (1 - p1[i])
+        }
+        for (a in 0..n) if (ended(a, n - a)) to[n][a] = 1.0
+        for (i in n - 1 downTo 0) for (a in 0..i) {
+            if (!ended(a, i - a)) to[i][a] = p1[i] * to[i + 1][a + 1] + (1 - p1[i]) * to[i + 1][a]
+        }
+        return p1.indices.map { i ->
+            (0..i).sumOf { a -> if (ended(a, i - a)) 0.0 else from[i][a] * p1[i] * to[i + 1][a + 1] } / to[0][0]
+        }
+    }
+}

@@ -1,0 +1,199 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.junit.jupiter.api.Test
+import org.litvin.autodetect.DetectedRally
+import org.litvin.autodetect.PointDetection
+import org.litvin.points.PointV1
+import org.litvin.scoring.DeuceRule
+import org.litvin.scoring.MatchRulesV1
+import org.litvin.scoring.MatchStructure
+import org.litvin.ui.tabs.points.detect.ReviewGameFit.Point
+import org.litvin.ui.tabs.points.detect.ReviewGameFit.Reason
+import org.litvin.ui.tabs.points.detect.ReviewGameFit.State
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** All points are made up. */
+class ReviewGameFitTest {
+    private val rules = MatchRulesV1()
+
+    /**
+     * The points of games, each a text with a winner for each point: "1", "2", or "-" (no winner). Player 1 serves the first
+     * game. The ids are "g<game>p<point>", from 1. The detection is 90 % sure of each winner.
+     */
+    private fun match(vararg games: String): MutableList<Point> = games.flatMapIndexed { g, winners ->
+        winners.mapIndexed { i, char ->
+            val winner = char.digitToIntOrNull()
+            Point("g${g + 1}p${i + 1}", winner, false, if (winner == null) 0.5 else if (winner == 1) 0.9 else 0.1, 1 + g % 2, i % 2 == 0)
+        }
+    }.toMutableList()
+
+    private fun MutableList<Point>.change(id: String, change: (Point) -> Point) = apply { replaceAll { if (it.id == id) change(it) else it } }
+
+    private fun check(points: List<Point>) = ReviewGameFit.check(points, rules, doubles = false)
+
+    @Test
+    fun `games that end at the server change fit, and the last game is open`() {
+        val result = check(match("1111", "21222", "11122211", "1212"))
+        assertEquals(listOf(State.FITS, State.FITS, State.FITS, State.NOT_CHECKED), result.games.map { it.state })
+        assertEquals(listOf(1, 2, 1, null), result.games.map { it.winner })
+        assertEquals(listOf(1, 2, 1, 2), result.games.map { it.server })
+        assertEquals(Reason.OPEN, result.games.last().reason)
+        assertEquals(21, result.games.sumOf { it.pointIds.size })
+        assertTrue(result.sureness.getValue("g1p1") > 0.9)
+        assertEquals(0.9, result.sureness.getValue("g4p1"), 1e-9)
+    }
+
+    @Test
+    fun `the sureness is the probability over all courses of the game`() {
+        // 4 points end a game only as 1111 or 2222.
+        val points = match("1112", "1")
+        val one = 0.9 * 0.9 * 0.9 * 0.1
+        val two = 0.1 * 0.1 * 0.1 * 0.9
+        val result = check(points)
+        assertEquals(one / (one + two), result.sureness.getValue("g1p1"), 1e-9)
+        assertEquals(two / (one + two), result.sureness.getValue("g1p4"), 1e-9)
+    }
+
+    @Test
+    fun `one wrong winner gives the point and the winner that make the game fit`() {
+        val points = match("1111", "1212", "1").change("g2p2") { it.copy(p1Wins = 0.4) }
+        // 1212 fits with no single change.
+        val open = check(points).games[1]
+        assertEquals(Reason.WINNER, open.reason)
+        assertNull(open.newWinner)
+
+        val game = check(match("112111", "1").change("g1p3") { it.copy(p1Wins = 0.1) }).games[0]
+        assertEquals(State.CHECK, game.state)
+        val more = check(match("11211", "2222", "1").change("g1p5") { it.copy(winner = 2, p1Wins = 0.45) }).games[0]
+        assertEquals("g1p5" to 1, more.pointId to more.newWinner)
+    }
+
+    @Test
+    fun `one point with no winner gets the winner that ends the game`() {
+        val game = check(match("111-", "1")).games[0]
+        assertEquals(State.CHECK, game.state)
+        assertEquals("g1p4" to 1, game.pointId to game.newWinner)
+        assertNull(check(match("11--", "1")).games[0].newWinner)
+    }
+
+    @Test
+    fun `the check never asks to change a winner of the user`() {
+        // Only the last point can make this game fit, and the user decided it.
+        val points = match("1112", "1").change("g1p4") { it.copy(decided = true) }
+        val game = check(points).games[0]
+        assertEquals(Reason.WINNER, game.reason)
+        assertNull(game.newWinner)
+        assertTrue(game.pointId != "g1p4")
+        assertEquals(1.0, check(points).sureness.getValue("g1p4"))
+    }
+
+    @Test
+    fun `a game that the user checked in full has no message`() {
+        val points = match("1112", "1").map { it.copy(decided = true) }
+        assertEquals(State.NOT_CHECKED to Reason.USER, check(points).games[0].let { it.state to it.reason })
+        assertEquals(State.FITS, check(match("1111", "1").map { it.copy(decided = true) }).games[0].state)
+    }
+
+    @Test
+    fun `a break of the serve sides gives the two points beside it, and an added point closes the game`() {
+        val points = match("1111", "212222", "1").apply { removeAll { it.id == "g2p3" } }
+        val game = check(points).games[1]
+        assertEquals(State.CHECK to Reason.MISSING, game.state to game.reason)
+        assertEquals("g2p2" to "g2p4", game.afterId to game.beforeId)
+
+        // The user adds the point. It has no server and no side of the detection.
+        points.add(points.indexOfFirst { it.id == "g2p4" }, Point("new", 1, true, null, null, null))
+        assertEquals(listOf("g2p1", "g2p2", "new", "g2p4", "g2p5", "g2p6"), check(points).games[1].pointIds)
+        assertEquals(State.FITS, check(points).games[1].state)
+    }
+
+    @Test
+    fun `a game that starts on the ad side has its place at the game border`() {
+        val points = match("1111", "22122", "1").apply { removeAll { it.id == "g2p1" } }
+        val game = check(points).games[1]
+        assertEquals("g1p4" to "g2p2", game.afterId to game.beforeId)
+        assertNull(check(match("11211", "2").drop(1)).games[0].afterId)
+
+        // An added point at the border goes to the game that starts on the ad side.
+        points.add(4, Point("new", 2, true, null, null, null))
+        val games = check(points).games
+        assertEquals("new", games[1].pointIds.first())
+        assertEquals(listOf(State.FITS, State.FITS), games.take(2).map { it.state })
+    }
+
+    @Test
+    fun `one wrong side is no clear place`() {
+        assertEquals(Reason.SIDES, check(match("112111", "1").change("g1p3") { it.copy(deuceSide = false) }).games[0].reason)
+        assertEquals(Reason.SIDES, check(match("1111", "1").change("g1p4") { it.copy(deuceSide = true) }).games[0].reason)
+        assertEquals(State.FITS, check(match("1111", "1").change("g1p4") { it.copy(deuceSide = null) }).games[0].state)
+    }
+
+    @Test
+    fun `a point that is no point stays in the list of its game and does not count`() {
+        val points = match("1111", "2222", "1")
+        points.add(2, Point("x", null, true, 0.5, 1, true, noPoint = true))
+        val result = check(points)
+        assertEquals(listOf("g1p1", "g1p2", "x", "g1p3", "g1p4"), result.games[0].pointIds)
+        assertEquals(State.FITS, result.games[0].state)
+        assertNull(result.sureness["x"])
+    }
+
+    @Test
+    fun `a detected point with no server blocks its game and the next one`() {
+        val points = match("1111", "2222", "1111", "2")
+        points.add(4, Point("x", 1, false, 0.7, null, null))
+        assertEquals(listOf(Reason.NO_SERVER, Reason.NO_SERVER, null, Reason.OPEN), check(points).games.map { it.reason })
+        // The server of the user, or "no point", takes the block away.
+        assertEquals(State.FITS, check(points.toMutableList().change("x") { it.copy(noPoint = true) }).games[1].state)
+        assertEquals(State.FITS, check(points.toMutableList().change("x") { it.copy(userServer = 1) }).games[1].state)
+    }
+
+    @Test
+    fun `the server of the user wins over the detected one`() {
+        val points = match("112111", "2222", "1111", "2").change("g1p3") { it.copy(detectedServer = 2) }
+        assertEquals(5 + 1, check(points).games.size)
+        assertEquals(4, check(points.change("g1p3") { it.copy(userServer = 1) }).games.size)
+    }
+
+    @Test
+    fun `a wrong server in a game closes no part of it as good`() {
+        // 11112111 with a wrong server at point 5: the first 4 points look like a game.
+        val points = match("2222", "11112211", "2222", "1").change("g2p5") { it.copy(detectedServer = 1) }
+        val games = check(points).games
+        assertEquals(listOf(4, 4, 1, 3, 4, 1), games.map { it.pointIds.size })
+        assertEquals(listOf(State.FITS, State.NOT_CHECKED, State.NOT_CHECKED, State.NOT_CHECKED, State.NOT_CHECKED, State.NOT_CHECKED), games.map { it.state })
+        assertEquals(Reason.BORDER, games[1].reason)
+    }
+
+    @Test
+    fun `a tiebreak and other rules are not checked`() {
+        val tiebreak = match("1111", "2222", "1", "22", "11", "22", "1111")
+        assertEquals(setOf(State.NOT_CHECKED), check(tiebreak).games.drop(2).map { it.state }.toSet())
+        assertEquals(Reason.LENGTH, check(match("1111", "1212121", "1")).games[1].reason)
+
+        val points = match("1111", "2222", "1")
+        listOf(MatchRulesV1(deuce = DeuceRule.NO_AD), MatchRulesV1(manualScoring = true), MatchRulesV1(structure = MatchStructure.SINGLE_TIEBREAK)).forEach {
+            assertEquals(setOf(Reason.RULES), ReviewGameFit.check(points, it, doubles = false).games.map { game -> game.reason }.toSet())
+        }
+        assertEquals(setOf(Reason.RULES), ReviewGameFit.check(points, rules, doubles = true).games.map { it.reason }.toSet())
+        assertEquals(State.FITS, ReviewGameFit.check(points, MatchRulesV1(structure = MatchStructure.GAMES_ONLY), doubles = false).games[0].state)
+    }
+
+    @Test
+    fun `an empty list and a list with no server give no message`() {
+        assertTrue(check(emptyList()).games.isEmpty())
+        assertEquals(listOf(Reason.OPEN), check(match("1111").map { it.copy(detectedServer = null) }).games.map { it.reason })
+    }
+
+    @Test
+    fun `the probability of player 1 follows the near player and a swap`() {
+        val rally = DetectedRally(p1Near = true, pNearWins = 0.8)
+        val point = PointV1(id = "a", startMs = 0, endMs = 5_000)
+        assertEquals(0.8, ReviewGameFit.probability(point, PointDetection(rally, swapped = false))!!, 1e-9)
+        assertEquals(0.2, ReviewGameFit.probability(point, PointDetection(rally, swapped = true))!!, 1e-9)
+        assertNull(ReviewGameFit.probability(point, PointDetection(rally.copy(pNearWins = null), swapped = false)))
+        assertNull(ReviewGameFit.probability(point, PointDetection(rally.copy(p1Near = null), swapped = false)))
+    }
+}

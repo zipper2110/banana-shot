@@ -158,3 +158,30 @@ readers see a contact; the contact time = their picture. Raw: `check/events-read
   costs half of the gain and protects almost none of the lost hits. The weak point of the cut is the far-player hit
   with a slow ball (the kind of the event changes).
 - Not done: the winners. They need a replay of the last stage of the app run (basic rows, rally probabilities, poses).
+
+## Round 3: new hits of HIT_LOCAL and the winners (S3, 2026-12-31; information only, not in the app)
+
+Kind: quick check on the build data (Oksana). Code: ball_score.py (99e7d2a0), switches off by default.
+
+**HIT_LOCAL (hit kind from the local direction).** Cause of the 7 real hits that the plain cut loses: ball_bounce makes
+"hit" only when the START speeds along the court of the flights before and after a vertex have opposite signs; the cut
+joins the far bounce into the flight before a far-player hit, so its start speed is about 0 and the event stays "other".
+The switch reads the direction from short gravity fits next to the event. Version 3 repairs 2 of the 7 (11:15.6 point
+18, 39:27.5 point 56); the manager stopped more tries on these 7 (they would fit the rule to 7 cases).
+Side result, version 1 on today's chain: 28 new hit events in play. Blind read (2 readers; 9 read before, 19 now; controls:
+5 of 6 flight places "none", 3 of 4 known hits real): 19 real hits, 3 BOUNCES called hits (13:25.7, 13:36.0,
+1:07:59.5), 4 no event, 2 one reader. Far balls are small on the pages (crop 1920 x 1440): readers often not sure.
+Page for the user: `D:\bananashot-lab\ws\s3\r2\view\newhits.html`.
+
+**Winners: a replay of the last stages** (detect.py on copies of S5's work folder `ball/full/start`, today's finds; only
+flights, rallies and winners run; `D:\bananashot-lab\ws\s3\win`, `detect_s3.py`, `cmp_s3.py`; truth = the user's newest
+project, 112 points with a winner). The control equals S5's control and the first run exactly.
+
+| Version | Hits (in play) | Bounces (in play) | Winners right / wrong (of 106 given) | Changed points |
+|---|---|---|---|---|
+| Today | 193 (126) | 295 (203) | 90 / 16 | - |
+| B plain cut | 223 (153) | 298 (209) | 91 / 15 | right now: 61, 102; wrong now: 30; wrong -> no decision: 29, 78; no decision -> wrong: 59 |
+| Today + HIT_LOCAL v3 | 239 (155) | 295 (203) | 90 / 16 | none |
+
+- Interpretation: the cut changes 6 winners, net +1 right, -1 wrong: inside the noise of 6 changes. HIT_LOCAL adds hits
+  but changes no winner and no shot count (the chain of the winners does not use these hits). Not a proof (build data).

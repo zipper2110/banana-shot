@@ -201,3 +201,23 @@ project, 112 points with a winner). The control equals S5's control and the firs
   readers; controls 3/4 same hits, 4/4 same bounces, 4/4 flights "none"): hits new 9 = 6 real + 3 bounces; lost 8 = 3
   real + 3 bounces that far called hits + 2 not real: **real hits +3, false hits -1**. Bounces new 10 = 9 real + 1 none;
   lost 4 = 4 real: **real bounces +5, false +1**. Small numbers; direction: the better track gives better facts.
+
+## Plain cut on the track v6 (S3, 2026-12-31; information only)
+
+Runs on S5's v6 finds with my code (`D:\bananashot-lab\ws\s3\r2\runs6`, FLIGHT_GUARD=1 as S5's v6; finished 05:51).
+Control: v6ctl = S5's v6 exactly (ball rows 65498, all 2754 events the same). v6cut switches: FLIGHT_CUT=1
+FLIGHT_NOISE=1 FLIGHT_GUARD=1 (log). Events in play of the 20 studied points with play (about 47 s):
+
+| | Hits | Bounces |
+|---|---|---|
+| v6 | 17 | 29 |
+| v6 + plain cut | 16: same 15, new 1, lost 2, moved 0 | 29: no change |
+
+Cases (pictures read by me; 2 of them also by the 2 blind readers before):
+- new 29:20.2 (point 35, far player forehand): real hit (my look only). In v6 it is "other".
+- lost 67:58.6 (point 109, far serve): real hit (both readers and my look); the cut makes it "other".
+- lost 68:29.4 (point 110, ball at the net): not a hit (both readers: bounce; my look: at the net); the cut removes it.
+- Net on v6: real hits 0 (+1 -1), false hits -1, bounces 0. Too few cases for a decision; the plain cut adds
+  much less on the better track than on today's track (build data: +30 real hits in 95 points).
+- v6 + HIT_LOCAL (closed switch, for the record only): +3 hit events, not read.
+- Not checked: the unstudied points (no v6 finds there yet), the times outside play, the winners.

@@ -91,6 +91,9 @@ internal object StatsCardMaps {
             val x = if (player == 1) left else left + columnWidth + COLUMN_GAP
             val center = x + columnWidth / 2
             val color = colors[player]
+            // The dots and the places on the blue court use the normal player color, also on the light card: the darker
+            // color of the light card has little contrast on the blue court (the export of the user, 2026-12-31)
+            val courtColor = content.colors[player]
             items += StatsCard.label(center, area.top + NAMES_Y, content.names[player], 32.0, color, TextAnchor.CENTER, maxWidth = columnWidth)
             val (count, minimum) = counts(page, player)
             val enough = count >= minimum
@@ -102,7 +105,7 @@ internal object StatsCardMaps {
                         val r = BOUNCE_RADIUS * scale
                         val cx = toX(d.x)
                         val cy = toY(Court.HALF - d.fromNet)
-                        if (!d.fault) listOf(circle(cx, cy, r + 2, DOT_EDGE, 0.5), circle(cx, cy, r, color, 0.9))
+                        if (!d.fault) listOf(circle(cx, cy, r + 2, DOT_EDGE, 0.5), circle(cx, cy, r, courtColor, 0.9))
                         else listOf(ring(cx, cy, r, (0.07 * scale).coerceAtLeast(3.0), palette.error))
                     }
                 }
@@ -110,16 +113,16 @@ internal object StatsCardMaps {
                     if (!enough) return@court emptyList()
                     page.maps.bounces[player].bounces.flatMap { b ->
                         val r = BOUNCE_RADIUS * scale
-                        if (b.inCourt) listOf(circle(toX(b.x), toY(b.depth), r + 2, DOT_EDGE, 0.5), circle(toX(b.x), toY(b.depth), r, color, 0.9))
+                        if (b.inCourt) listOf(circle(toX(b.x), toY(b.depth), r + 2, DOT_EDGE, 0.5), circle(toX(b.x), toY(b.depth), r, courtColor, 0.9))
                         else listOf(ring(toX(b.x), toY(b.depth), r, (0.07 * scale).coerceAtLeast(3.0), palette.error))
                     }
                 }
                 CardMap.POSITIONS -> items += court(x, courtsTop, columnWidth, height, baselineTop = false) { scale, toX, toY ->
                     if (!enough) return@court emptyList()
                     // A light color makes a white cloud that hides the court lines (S7): less of it
-                    val luma = (0.299 * (color shr 16 and 0xFF) + 0.587 * (color shr 8 and 0xFF) + 0.114 * (color and 0xFF)) / 255
+                    val luma = (0.299 * (courtColor shr 16 and 0xFF) + 0.587 * (courtColor shr 8 and 0xFF) + 0.114 * (courtColor and 0xFF)) / 255
                     val alpha = if (luma > 0.7) 0.12 else 0.2
-                    page.maps.places[player].places.map { circle(toX(it.x), toY(it.fromBaseline), PLACE_RADIUS * scale, color, alpha) }
+                    page.maps.places[player].places.map { circle(toX(it.x), toY(it.fromBaseline), PLACE_RADIUS * scale, courtColor, alpha) }
                 }
             }
             // Two caption lines: the main number, then the counts

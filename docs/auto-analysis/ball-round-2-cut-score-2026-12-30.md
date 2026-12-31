@@ -166,7 +166,7 @@ Kind: quick check on the build data (Oksana). Code: ball_score.py (99e7d2a0), sw
 **HIT_LOCAL (hit kind from the local direction).** Cause of the 7 real hits that the plain cut loses: ball_bounce makes
 "hit" only when the START speeds along the court of the flights before and after a vertex have opposite signs; the cut
 joins the far bounce into the flight before a far-player hit, so its start speed is about 0 and the event stays "other".
-The switch reads the direction from short gravity fits next to the event. Version 3 repairs 2 of the 7 (11:15.6 point
+The switch reads the direction from short gravity fits next to the event. Version 3 repairs 2 of the 7 (21:15.6 point
 18, 39:27.5 point 56); the manager stopped more tries on these 7 (they would fit the rule to 7 cases).
 Side result, version 1 on today's chain: 28 new hit events in play. Blind read (2 readers; 9 read before, 19 now; controls:
 5 of 6 flight places "none", 3 of 4 known hits real): 19 real hits, 3 BOUNCES called hits (13:25.7, 13:36.0,

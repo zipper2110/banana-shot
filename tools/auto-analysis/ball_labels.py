@@ -13,6 +13,8 @@ EXT frames, but not through a bounce: this adds positives for the ball near
 the camera, where the detector fails.
 Output: D:/bananashot-lab/data/train/<match>/<point>_<frame>.jpg (one JPEG
 for each frame) and labels.json.
+WARNING (E508): the labels of 2026-11-22 are beside the ball in 20 to 24 % of the groups (m1021, m1030). This
+script does not compare a label with the picture: check each label before a training.
 Usage: python ball_labels.py <match id> [...]
 """
 import json, os, sys, time

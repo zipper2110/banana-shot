@@ -474,6 +474,8 @@ object SwingApplicationFactory {
                 // The Points tab scores the points.
                 onOpenPoints = { clickInCode(btnPoints) },
                 onOpenPoint = openPoint,
+                // The facts of an older Advanced result come from the lab script (only with the lab tools)
+                factsMaker = org.litvin.autodetect.DetectLab.load(services.paths.root)?.let { org.litvin.stats.StatsFactsMaker(it) },
             )
 
             val exportSettings = ExportSettingsPreferences(services.preferences.node(PreferencesProvider.EXPORT))

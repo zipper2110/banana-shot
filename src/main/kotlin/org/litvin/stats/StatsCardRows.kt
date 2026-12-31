@@ -22,8 +22,9 @@ internal object StatsCardRows {
         val palette = content.palette
         var top = area.top
         rows.forEachIndexed { index, row ->
-            if (content.groupTitles && (index == 0 || row.stat.group != rows[index - 1].stat.group)) {
-                items += groupTitle(row.stat.group.title, layout, palette, area, top)
+            val title = StatsCard.groupTitle(row.stat, content.sections, content.sport)
+            if (content.groupTitles && (index == 0 || title != StatsCard.groupTitle(rows[index - 1].stat, content.sections, content.sport))) {
+                items += groupTitle(title, layout, palette, area, top)
                 top += layout.groupTitleHeight
             }
             val place = Place(top, index, layout, area, palette, content.cardColors)

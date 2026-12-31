@@ -4,50 +4,24 @@ The user decided this on 2026-12-17. Do not run the full regression, the
 UI-flow suite, or the language and fit checks after each change. That gives
 too much overhead. Use the three levels below.
 
-All Maven runs take the heavy work lock (`tools/auto-analysis/heavy_lock.py`
-on the `auto-detect` branch). A snapshot JVM does not take it. Never wait for
+Maven runs with tests take the heavy work lock
+(`tools/auto-analysis/heavy_lock.py` on the `auto-detect` branch). A plain
+compile and a snapshot JVM do not take it. The only exception: while the text
+of the lock starts with "TIME", a compile waits too. Never wait for
 free memory.
 
 ## Level 1: task check
 
-Changed by the user on 2026-12-27: the tests run after the push, and not
-before it. Reason: the time from a request to a usable `master` is more
-important than a `master` with no fault. Only a release must have no fault.
+The steps are in `development-process.md`: compile on the PC, push, report,
+next part. The checks run after the push and hold nothing back.
 
-Before the push to `master` (about one minute):
-
-- Read the diff one time. Merge the present `origin/master` into the change.
-- Push. Do not wait in the queue of the PC for a compile, a test or a picture
-  (2026-12-27: a finished change waited 26 minutes in that queue, only for
-  compiles).
-- If the queue is free, you can compile first
-  (`mvn -B -Dkotlin.compiler.incremental=true test-compile`).
-- Run the related test classes first only for these changes:
-  - code that writes, converts or deletes the projects or the settings of
-    the user;
-  - data that the app sends.
-  A fault there can damage real data, and a later fix does not repair it.
-
-The worker pushes its change itself and waits for no approval (the user,
-2026-12-27). Pictures of a visible change go to the manager after the push.
-
-After the push:
-
-- Look at the workflow "Build" (`build.yml`) of your commit. It compiles each
-  push, and a newer push does not stop it. If it fails, correct it at once, or
-  revert your commit. The manager tells the user to pull only a commit with a
-  green "Build". A push starts only "Build": no unit tests and no UI flows
-  (the user, 2026-12-28). The tests run in the daily full run (see "Test
-  worker").
-- If the change is visible: make one picture, and look at it.
+- If the change is visible: make one picture after the push, and look at it.
 - Send a test request to the test worker: the commit, what changed, and your
-  name. Then take the next task. Do not wait for the result.
+  name. Then take the next part.
 - Do not run the regression yourself. You can run the tests that you made or
   changed, and a specific test that you need for a reason.
-- When the test worker reports a failure of your change, correct it at once
-  with a new commit, and send a new request.
-- If the app does not start, or if the correction takes more than about
-  30 minutes, revert the change on `master` first.
+- When the test worker reports a failure of your change, correct it with a new
+  commit, and send a new request.
 
 For all tests:
 

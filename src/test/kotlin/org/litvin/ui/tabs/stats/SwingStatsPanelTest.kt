@@ -1,5 +1,10 @@
 package org.litvin.ui.tabs.stats
 
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectJson
+import org.litvin.autodetect.DetectResult
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.ImportRecord
 import org.litvin.points.EdlIO
 import org.litvin.points.EdlV1
 import org.litvin.points.PointV1
@@ -11,11 +16,13 @@ import org.litvin.scoring.ScorePairV1
 import org.litvin.scoring.ScoreV1
 import org.litvin.stats.MatchStat
 import org.litvin.stats.StatRows
+import org.litvin.stats.StatSection
 import org.litvin.stats.StatsIO
 import org.litvin.stats.StatsSettingsV1
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.UserDialogService
+import org.litvin.shared.util.Edition
 import java.awt.Component
 import java.awt.Container
 import java.awt.event.MouseEvent
@@ -42,6 +49,62 @@ class SwingStatsPanelTest {
     @AfterTest
     fun cleanUp() {
         projectDir.deleteRecursively()
+    }
+
+    @Test
+    fun aPaidProjectWithAnAdvancedResultShowsTheAdvancedLayout() {
+        writeProject("1111" + "2222" + "1111")
+        writeDetection("advanced")
+
+        withPaid(true) {
+            onEdt {
+                val panel = openPanel()
+
+                assertTrue(panel.find<SectionJumpRow>("stats-jump")!!.isVisible)
+                val names = allComponents(panel).filterIsInstance<SectionPill>().map { it.section }.toList()
+                // The ratings come first when they have rows, then Overview and Serve
+                assertEquals(listOf(StatSection.OVERVIEW, StatSection.SERVE), names.filter { it != StatSection.RATINGS }.take(2))
+                if (StatSection.RATINGS in names) assertEquals(StatSection.RATINGS, names.first())
+                assertEquals(names.distinct(), names)                                  // one "Serve & return" name
+                // No facts file and no lab to make it: the rows from the detection give the reason, with no number
+                assertTrue(StatSection.SHOTS in names)
+                val reason = panel.find<WrapText>("stats-reason-${MatchStat.AVERAGE_SHOT_SPEED.key}")!!
+                assertTrue(reason.isVisible)
+                assertEquals(org.litvin.i18n.tr("stats.reason.noFacts"), reason.text)
+                assertFalse(panel.find<CourtMapPanel>("stats-map-bounces")!!.isVisible)   // no map without facts
+                assertEquals("8", panel.label("stats-value-points_won-p1-text").text)
+            }
+        }
+    }
+
+    @Test
+    fun withoutAnAdvancedResultOrInTheFreeAppTheTabStaysClassic() {
+        writeProject("1111" + "2222" + "1111")
+        writeDetection("basic")
+        withPaid(true) { onEdt { assertClassic(openPanel()) } }
+        writeDetection("advanced")
+        withPaid(false) { onEdt { assertClassic(openPanel()) } }
+    }
+
+    private fun assertClassic(panel: SwingStatsPanel) {
+        assertFalse(panel.find<SectionJumpRow>("stats-jump")!!.isVisible)
+    }
+
+    private fun writeDetection(level: String) {
+        val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
+        val stamp = (folder.listFiles()?.size ?: 0).toString()
+        DetectJson.mapper.writeValue(File(folder, "result-$stamp.json"), DetectResult(settings = mapOf("level" to level)))
+        DetectJson.mapper.writeValue(File(folder, "import-$stamp.json"), ImportRecord(stamp, "result-$stamp.json", DetectSettings(), emptyList()))
+    }
+
+    private fun <T> withPaid(paid: Boolean, block: () -> T): T {
+        val old = System.getProperty(Edition.PROPERTY)
+        System.setProperty(Edition.PROPERTY, paid.toString())
+        try {
+            return block()
+        } finally {
+            if (old == null) System.clearProperty(Edition.PROPERTY) else System.setProperty(Edition.PROPERTY, old)
+        }
     }
 
     @Test

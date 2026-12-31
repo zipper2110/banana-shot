@@ -90,6 +90,8 @@ data class ExportRenderPlanRequest(
     val includeSetSummaries: Boolean = false,
     /** The rows of the statistics cards. */
     val statsSettings: StatsSettingsV1 = StatsSettingsV1(),
+    /** The facts of an Advanced detection (paid app), for the rows from the detection on the card; null without. */
+    val statsFacts: org.litvin.stats.DetectionFacts? = null,
     /** The color, crop and rotate adjustments of the project when the user queues the export. */
     val adjustments: AdjustmentsV1 = AdjustmentsV1(),
     /** The language of the texts in the video (B-11 E5). */
@@ -283,10 +285,11 @@ object ExportPlanner {
         keptPoints: List<PointV1>,
         outWidth: Int,
         outHeight: Int,
+        facts: org.litvin.stats.DetectionFacts? = null,
     ): List<SetSummaryCard> {
         if (keptPoints.isEmpty()) return emptyList()
         val keptIds = keptPoints.mapTo(HashSet()) { it.id }
-        return StatsCardVideo.setSummaries(edl, score, settings, outWidth, outHeight)
+        return StatsCardVideo.setSummaries(edl, score, settings, outWidth, outHeight, facts)
             .filter { summary -> summary.pointIds.any { it in keptIds } }
     }
 
@@ -333,12 +336,17 @@ object ExportPlanner {
             emptyList()
         }
         val statsCard = if (request.includeStatsCard) {
-            StatsCardVideo.of(request.edl, request.score, request.statsSettings, request.resolution.displayWidth, request.resolution.height)
+            StatsCardVideo.of(
+                request.edl, request.score, request.statsSettings, request.resolution.displayWidth, request.resolution.height, request.statsFacts,
+            )
         } else {
             null
         }
         val setSummaries = if (request.includeSetSummaries && effectiveIdleTrim) {
-            setSummaryCards(request.edl, request.score, request.statsSettings, keptPoints, request.resolution.displayWidth, request.resolution.height)
+            setSummaryCards(
+                request.edl, request.score, request.statsSettings, keptPoints, request.resolution.displayWidth, request.resolution.height,
+                request.statsFacts,
+            )
         } else {
             emptyList()
         }

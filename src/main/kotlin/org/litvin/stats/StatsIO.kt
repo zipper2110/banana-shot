@@ -35,8 +35,23 @@ data class StatsSettingsV1(
     val cardStyle: String = CardStyle.CLASSIC.key,
     /** True when the card has dark text on a light panel. The default card is dark. */
     val lightCard: Boolean = false,
+    /**
+     * The [CardMap.key] values of the maps of the detection that the card shows, each on a page of its own (paid app,
+     * Advanced detection). An old file has no maps. The app ignores unknown keys.
+     */
+    val videoMaps: List<String> = emptyList(),
 ) {
     fun inVideo(stat: MatchStat): Boolean = stat.key in videoStats
+
+    fun inVideo(map: CardMap): Boolean = map.key in videoMaps
+
+    /** Returns a copy where [map] is in the video or not. The keys keep the order of [CardMap]. */
+    fun withInVideo(map: CardMap, selected: Boolean): StatsSettingsV1 {
+        val keys = videoMaps.toMutableSet()
+        if (selected) keys += map.key else keys -= map.key
+        // Unknown keys of a newer app stay
+        return copy(videoMaps = CardMap.entries.map { it.key }.filter { it in keys } + keys.filter { key -> CardMap.entries.none { it.key == key } })
+    }
 
     /** Returns a copy where the old keys in [videoStats] have their new keys ([MatchStat.REPLACED_KEYS]). */
     fun withCurrentKeys(): StatsSettingsV1 {

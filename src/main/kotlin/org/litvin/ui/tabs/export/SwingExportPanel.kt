@@ -605,6 +605,7 @@ class SwingExportPanel(
             includeStatsCard = statsCardCheck.isSelected,
             includeSetSummaries = setSummariesCheck.isEnabled && setSummariesCheck.isSelected,
             statsSettings = readCurrentStatsSettings(),
+            statsFacts = currentStatsFacts(),
             adjustments = adjustments.get(),
             videoLanguage = videoLanguageRow.language,
             includeServeClips = serveClipsSelected(),
@@ -797,9 +798,18 @@ class SwingExportPanel(
         updateOutputDuration()
     }
 
+    /** The facts of the Advanced detection of the current project (paid app only), or null. A bad file gives null. */
+    private fun currentStatsFacts(): org.litvin.stats.DetectionFacts? {
+        if (!org.litvin.shared.util.Edition.isPaid) return null
+        val dir = currentProjectDir() ?: return null
+        return runCatching { org.litvin.stats.DetectionFacts.forProject(java.io.File(dir)) }
+            .onFailure { logger.warn(it) { "Export: cannot read the detection facts" } }
+            .getOrNull()
+    }
+
     /** The statistics card of the current project at 1080p, or null when the export cannot have a card. */
     private fun currentStatsCard(): StatsCardVideo? = try {
-        StatsCardVideo.of(readCurrentProjectEdl(), readCurrentProjectScore(), readCurrentStatsSettings(), 1920, 1080)
+        StatsCardVideo.of(readCurrentProjectEdl(), readCurrentProjectScore(), readCurrentStatsSettings(), 1920, 1080, currentStatsFacts())
     } catch (t: Throwable) {
         logger.warn(t) { "Export: cannot make the statistics card" }
         null

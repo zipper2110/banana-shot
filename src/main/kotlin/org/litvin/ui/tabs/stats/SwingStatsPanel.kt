@@ -10,10 +10,20 @@ import org.litvin.projects.ManifestIO
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Sport
+import org.litvin.stats.CardMap
+import org.litvin.stats.AdvancedStats
 import org.litvin.stats.CardStyle
+import org.litvin.stats.DetectedRules
+import org.litvin.stats.DetectedMaps
+import org.litvin.stats.DetectedServers
+import org.litvin.stats.DetectedStats
+import org.litvin.stats.MapFilter
+import org.litvin.stats.DetectionFacts
+import org.litvin.stats.StatsFactsMaker
 import org.litvin.stats.MatchStat
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
+import org.litvin.stats.StatSection
 import org.litvin.stats.StatsCard
 import org.litvin.stats.StatsIO
 import org.litvin.stats.StatsReport
@@ -27,14 +37,20 @@ import org.litvin.ui.commons.applyDarkScrollbar
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.Color
+import java.awt.Component
+import java.awt.Container
 import java.awt.Dimension
+import java.awt.Graphics
 import java.awt.GridLayout
+import java.awt.LayoutManager
+import java.awt.Point
 import java.io.File
 import javax.swing.BorderFactory
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.ScrollPaneConstants
+import javax.swing.SwingUtilities
 import org.litvin.i18n.AppLanguage
 import org.litvin.i18n.I18n
 import org.litvin.projects.ProjectVideoLanguage
@@ -49,6 +65,10 @@ import org.litvin.i18n.tr
  * The right side shows the statistics card of the exported video. The two sides have the same width.
  * The layout comes from design/stats-redesign/final.html.
  *
+ * In the paid app, a project with an Advanced result shows the tab with the Advanced numbers
+ * (design/stats-advanced/options-3.html): 60 % numbers and 40 % card, the rows in one column in the center, other
+ * groups, and a row of group names under the player names. Without an Advanced result the tab stays the classic tab.
+ *
  * The tab reads edl.json and score.json each time it opens, so it always shows the latest scoring.
  */
 class SwingStatsPanel(
@@ -59,6 +79,10 @@ class SwingStatsPanel(
     private val onOpenPoint: (String) -> Unit = {},
     /** The Match / Set control moves between many card frames, so the cache keeps more frames than the default. */
     private val frameLoader: VideoFrameLoader = VideoFrameLoader(cacheSize = 8),
+    /** Makes the facts of an Advanced result that has none ([StatsFactsMaker]); null with no lab. */
+    private val factsMaker: StatsFactsMaker? = null,
+    /** Runs [block] on the Swing thread (tests can run it at once). */
+    private val onSwing: (() -> Unit) -> Unit = { block -> SwingUtilities.invokeLater(block) },
 ) : JPanel(BorderLayout()) {
     private val logger = KotlinLogging.logger {}
 
@@ -75,12 +99,41 @@ class SwingStatsPanel(
     /** 0 is the full match. 1 and more are the sets. */
     private var scope = 0
 
+    /** True when the tab shows the Advanced numbers ([AdvancedStats.applies]). */
+    private var advanced = false
+
+    /** The facts of the Advanced result, or null without a facts file. The sums follow the points of the user. */
+    private var facts: DetectionFacts? = null
+
+    /**
+     * The one filter of the bounce map and of the positions map. It stays while the app runs, for all projects (the
+     * stats file does not keep it yet).
+     */
+    private var mapFilter = MapFilter.ALL
+
+    /** Why the rows from the detection have no numbers: for example, the app still makes the facts. */
+    private var factsReason: String? = null
+
+    /** The projects for which [factsMaker] ran or runs in this session: one call for each project. */
+    private val factsCalls = mutableMapOf<String, StatsFactsMaker.Outcome?>()
+
     private val cards = CardLayout()
     private val body = JPanel(cards)
     private val header = StatsTableHeader()
     private val coverage = CoverageNote()
     /** A separate note: the score has typed changes, so some statistics can be wrong. */
     private val overridesNote = CoverageNote("stats-overrides")
+
+    /** A separate note: the detection sees the other player serving from a point on. A click opens that point. */
+    private val serversNote = CoverageNote("stats-servers").apply {
+        cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseClicked(e: java.awt.event.MouseEvent) {
+                serversPointId?.let(onOpenPoint)
+            }
+        })
+    }
+    private var serversPointId: String? = null
     private val table = StatsTable(
         onScope = ::selectScope,
         onMomentumInVideo = ::setMomentumInVideo,
@@ -88,7 +141,15 @@ class SwingStatsPanel(
         onShortLimit = { value -> setPointLimits(settings.copy(shortPointMaxSeconds = value)) },
         onLongLimit = { value -> setPointLimits(settings.copy(longPointMinSeconds = value)) },
         onOpenPoint = { pointId -> onOpenPoint(pointId) },
+        onMapFilter = ::setMapFilter,
+        onMapInVideo = ::setMapInVideo,
     )
+    private val jumpRow = SectionJumpRow(::jumpTo).apply { isVisible = false }
+    private lateinit var tableScroll: JScrollPane
+    private lateinit var sides: JPanel
+
+    /** The group of the last click in the row of group names, and the scroll place that the click gave. */
+    private var jump: Pair<StatSection, Int>? = null
     private val preview = StatsCardPreview()
     private val cardColumn = StatsCardColumn(preview, ::showPreviewPage, ::setCardTransparency, ::setCompactCard, ::setCardGroupTitles, ::setCardStyle, ::setLightCard)
     private val emptyView = StatsEmptyView { onOpenPoints() }
@@ -123,6 +184,13 @@ class SwingStatsPanel(
             return showEmpty(StatsEmptyView.Kind.ERROR, tr("stats.error.read"), ErrorTexts.of(failure))
         }
         report = loaded
+        advanced = try {
+            AdvancedStats.applies(File(dir))
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot read the detection result of $dir" }
+            false
+        }
+        loadFacts(dir)
         if (!loaded.hasScoredPoints) {
             return showEmpty(
                 StatsEmptyView.Kind.NO_SCORED_POINTS,
@@ -133,6 +201,51 @@ class SwingStatsPanel(
         if (scope > loaded.sets.size) scope = 0
         rebuild()
         cards.show(body, CARD_STATS)
+    }
+
+    /**
+     * Reads the facts of the Advanced result of [dir]. When the file is not there, the maker makes it on its own thread
+     * (one time for each project), and the rows from the detection show the reason meanwhile. No error window.
+     */
+    private fun loadFacts(dir: String) {
+        factsReason = null
+        facts = if (!advanced) null else try {
+            DetectionFacts.forProject(File(dir))
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot read the detection facts of $dir" }
+            factsReason = tr("stats.reason.factsFailed")
+            return
+        }
+        if (!advanced || facts != null) return
+        val maker = factsMaker
+        if (maker == null) {
+            factsReason = tr("stats.reason.noFacts")
+            return
+        }
+        if (dir in factsCalls) {
+            factsReason = reasonOf(factsCalls[dir])
+            return
+        }
+        factsCalls[dir] = null
+        factsReason = tr("stats.reason.readingShots")
+        maker.makeLater(File(dir)) { outcome ->
+            onSwing {
+                factsCalls[dir] = outcome
+                if (outcome is StatsFactsMaker.Outcome.Failed) logger.info { "No stats facts for $dir: ${outcome.missing} ${outcome.detail}" }
+                // The user can be on another project or tab now: show the new numbers only on the same project
+                if (projectDir == dir && report != null && isShowing) onActivated()
+            }
+        }
+    }
+
+    /** The reason of the rows from the detection after a call of the maker ([outcome] null: it still runs). */
+    private fun reasonOf(outcome: StatsFactsMaker.Outcome?): String = when (outcome) {
+        null -> tr("stats.reason.readingShots")
+        is StatsFactsMaker.Outcome.Made -> tr("stats.reason.factsFailed")
+        is StatsFactsMaker.Outcome.Failed -> when (outcome.missing) {
+            StatsFactsMaker.Missing.NO_WORK, StatsFactsMaker.Missing.NO_SCRIPT, StatsFactsMaker.Missing.NO_RESULT -> tr("stats.reason.noFacts")
+            StatsFactsMaker.Missing.FAILED -> tr("stats.reason.factsFailed")
+        }
     }
 
     private fun showEmpty(kind: StatsEmptyView.Kind, title: String, text: String) {
@@ -147,34 +260,60 @@ class SwingStatsPanel(
             background = Palette.BG
             viewport.background = Palette.BG
             // The header with the player names and the Match / Set control stay at the top while the table scrolls.
-            setColumnHeaderView(StatsTableTop(header, table.scopeRow))
+            setColumnHeaderView(StatsTableTop(header, table.scopeRow, jumpRow))
             columnHeader.background = Palette.BG
             setCorner(ScrollPaneConstants.UPPER_RIGHT_CORNER, HeaderCorner())
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
             verticalScrollBar.unitIncrement = 16
             try { applyDarkScrollbar(this, Palette.BG) } catch (_: Throwable) { }
+            viewport.addChangeListener { markSectionInView() }
         }
-        // The notes are above the table, so they stay visible. Each visible note is a separate box.
+        tableScroll = scroll
+        // The notes are above the table, so they stay visible: the values below are wrong when a note applies. One note
+        // has its own box; two or more notes share one box with compact lines, so that the rows keep their room at a
+        // window height of 700 (the manager, 2026-12-31).
         val notes = object : JPanel(null) {
-            private fun shown() = listOf(coverage, overridesNote).filter { it.isVisible }
+            private fun shown() = listOf(coverage, overridesNote, serversNote).filter { it.isVisible }
+
+            private fun shared(shown: List<CoverageNote>) = shown.size > 1
+
+            private fun notesHeight(shown: List<CoverageNote>, width: Int): Int {
+                shown.forEach { it.framed = !shared(shown) }
+                return if (shared(shown)) shown.sumOf { it.heightForWidth(width) } + SHARED_PAD * 2
+                else shown.sumOf { it.heightForWidth(width) } + NOTE_GAP * (shown.size - 1)
+            }
 
             override fun getPreferredSize(): Dimension {
                 val shown = shown()
                 if (shown.isEmpty()) return Dimension(0, 0)
                 val insets = insets
                 val width = ((parent?.width ?: 0) - insets.left - insets.right).coerceAtLeast(1)
-                val height = shown.sumOf { it.heightForWidth(width) } + NOTE_GAP * (shown.size - 1)
-                return Dimension(width, height + insets.top + insets.bottom)
+                return Dimension(width, notesHeight(shown, width) + insets.top + insets.bottom)
             }
 
             override fun doLayout() {
                 val insets = insets
                 val width = (this.width - insets.left - insets.right).coerceAtLeast(1)
-                var y = insets.top
-                for (note in shown()) {
+                val shown = shown()
+                notesHeight(shown, width)
+                var y = insets.top + if (shared(shown)) SHARED_PAD else 0
+                for (note in shown) {
                     val height = note.heightForWidth(width)
                     note.setBounds(insets.left, y, width, height)
-                    y += height + NOTE_GAP
+                    y += height + if (shared(shown)) 0 else NOTE_GAP
+                }
+            }
+
+            override fun paintComponent(g: Graphics) {
+                super.paintComponent(g)
+                if (!shared(shown())) return
+                val g2 = UiKit.smooth(g)
+                try {
+                    val insets = insets
+                    UiKit.paintBox(g2, insets.left, insets.top, width - insets.left - insets.right,
+                        height - insets.top - insets.bottom, 6, Palette.YELLOW_TINT, Palette.YELLOW_LINE)
+                } finally {
+                    g2.dispose()
                 }
             }
         }.apply {
@@ -182,6 +321,7 @@ class SwingStatsPanel(
             border = BorderFactory.createEmptyBorder(12, StatsTable.PAD_LEFT, 8, 12)
             add(coverage)
             add(overridesNote)
+            add(serversNote)
         }
         val left = JPanel(BorderLayout()).apply {
             background = Palette.BG
@@ -196,12 +336,88 @@ class SwingStatsPanel(
             verticalScrollBar.unitIncrement = 16
             try { applyDarkScrollbar(this, Palette.CARD) } catch (_: Throwable) { }
         }
-        // The two sides have the same width.
-        return JPanel(GridLayout(1, 2)).apply {
+        // The two sides have the same width. The tab with the Advanced numbers gives 60 % to the numbers (setSides).
+        sides = JPanel(GridLayout(1, 2)).apply {
             background = Palette.BG
             add(left)
             add(right)
         }
+        return sides
+    }
+
+    /** Sets the layout of the two sides: the same width, or 60 % numbers and 40 % card for the Advanced numbers. */
+    private fun setSides(advanced: Boolean) {
+        if ((sides.layout is AdvancedSides) == advanced) return
+        sides.layout = if (advanced) AdvancedSides() else GridLayout(1, 2)
+        sides.revalidate()
+    }
+
+    /** The two sides of the tab with the Advanced numbers: 60 % numbers on the left, 40 % card on the right. */
+    private class AdvancedSides : LayoutManager {
+        override fun addLayoutComponent(name: String?, comp: Component?) = Unit
+        override fun removeLayoutComponent(comp: Component?) = Unit
+
+        private fun size(parent: Container, of: (Component) -> Dimension): Dimension {
+            val parts = parent.components.map(of)
+            val insets = parent.insets
+            val width = parts.maxOfOrNull { it.width }?.let { it * 2 } ?: 0
+            return Dimension(width + insets.left + insets.right, (parts.maxOfOrNull { it.height } ?: 0) + insets.top + insets.bottom)
+        }
+
+        override fun preferredLayoutSize(parent: Container) = size(parent) { it.preferredSize }
+        override fun minimumLayoutSize(parent: Container) = size(parent) { it.minimumSize }
+
+        override fun layoutContainer(parent: Container) {
+            val insets = parent.insets
+            val width = parent.width - insets.left - insets.right
+            val height = parent.height - insets.top - insets.bottom
+            val parts = parent.components
+            if (parts.size < 2) return
+            val left = Math.round(width * NUMBERS_SHARE).toInt()
+            parts[0].setBounds(insets.left, insets.top, left, height)
+            parts[1].setBounds(insets.left + left, insets.top, width - left, height)
+        }
+
+        private companion object {
+            const val NUMBERS_SHARE = 0.6
+        }
+    }
+
+    /** Scrolls the rows to the group [section] after a click on its name. */
+    private fun jumpTo(section: StatSection) {
+        val top = table.sectionTop(section) ?: return
+        val viewport = tableScroll.viewport
+        val max = (table.height - viewport.extentSize.height).coerceAtLeast(0)
+        val y = top.coerceIn(0, max)
+        jump = section to y
+        jumpRow.select(section)
+        viewport.viewPosition = Point(viewport.viewPosition.x, y)
+    }
+
+    /**
+     * Marks the name of the group in view: the last group whose title is at the top of the rows or above it. At the end of
+     * the rows, the last group. After a click on a name, the clicked name stays marked until the rows scroll again.
+     */
+    private fun markSectionInView() {
+        if (!advanced) return
+        val sections = table.shownSections()
+        if (sections.isEmpty()) return
+        val viewport = tableScroll.viewport
+        val y = viewport.viewPosition.y
+        jump?.let { (section, jumpY) ->
+            if (y == jumpY) {
+                jumpRow.select(section)
+                return
+            }
+        }
+        jump = null
+        var current = sections.first()
+        for (section in sections) {
+            val top = table.sectionTop(section) ?: continue
+            if (top - y <= SECTION_MARK_OFFSET) current = section
+        }
+        if (y > 0 && y + viewport.extentSize.height >= table.height - 2) current = sections.last()
+        jumpRow.select(current)
     }
 
     /** The corner above the vertical scroll bar, next to the table header. */
@@ -223,6 +439,13 @@ class SwingStatsPanel(
         )
         val colors = PerPlayer(parseColor(score.player1ColorHex), parseColor(score.player2ColorHex))
         header.show(names, colors)
+        table.useAdvancedLayout(advanced)
+        cardColumn.showStrip = advanced
+        // The narrow "In video" lane of the mockup, for the header and the rows (columnsAt)
+        putClientProperty(COMPACT_LANE_PROPERTY, advanced)
+        header.maxRowWidth = table.maxRowWidth
+        jumpRow.isVisible = advanced
+        setSides(advanced)
         // One set is the same as the match, so the Match / Set control shows only when there are two sets or more.
         if (report.sets.size < 2) scope = 0
         table.showScopes(report.setScores(), scope, report.hasRallyGames)
@@ -234,6 +457,10 @@ class SwingStatsPanel(
                 .takeIf { report.pointsAfterMatchEnd > 0 },
         )
         overridesNote.lines = listOfNotNull(tr("stats.coverage.overrides").takeIf { report.hasScoreOverrides })
+        // The app only suggests: the note changes nothing in the score
+        val swapFrom = facts?.let { DetectedServers.of(it, report.points, report.timeline).swapFrom }
+        serversPointId = swapFrom?.let { report.points.getOrNull(it)?.id }
+        serversNote.lines = listOfNotNull(swapFrom?.let { tr("stats.coverage.otherServer", "point" to it + 1) })
         table.chart.names = names
         table.chart.colors = colors
         table.chart.games = report.hasRallyGames
@@ -254,15 +481,49 @@ class SwingStatsPanel(
         val normalized = settings.normalized()
         table.shortLimit.show(normalized.shortPointMaxSeconds)
         table.longLimit.show(normalized.longPointMinSeconds)
-        val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport)
+        val detected = facts?.let { DetectedStats.of(it, report.points, report.score.outcomes, report.score.details, scopeRange(report)) }
+        val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport, detected, factsReason)
+        table.sport = report.score.sport
         table.showStats(rows.map { it.stat })
+        jumpRow.show(table.shownSections(), report.score.sport)
         for (row in rows) {
             table.rows[row.stat]?.show(row, description(row.stat, report.score.sport), settings.inVideo(row.stat), colors)
         }
         table.showGroupCounts(settings::inVideo)
+        showMaps(report, colors)
         table.revalidate()
         table.repaint()
+        tableScroll.columnHeader?.view?.revalidate()
+        if (advanced) SwingUtilities.invokeLater { markSectionInView() }
     }
+
+    /** Shows the maps of the scope with [mapFilter], or hides them without facts. */
+    private fun showMaps(report: StatsReport, colors: PerPlayer<Color>) {
+        val score = report.score
+        val names = PerPlayer(
+            displayName(score.player1Name, score.sport.defaultSideName(1)),
+            displayName(score.player2Name, score.sport.defaultSideName(2)),
+        )
+        val range = scopeRange(report)
+        val maps = facts?.let { DetectedMaps.of(it, report.points, score.outcomes, score.details, range, mapFilter,
+            DetectedServers.of(it, report.points, report.timeline).servers) }
+        val directions = facts?.let { DetectedStats.of(it, report.points, score.outcomes, score.details, range).serveDirections }
+        // The scope before the filter: "Match", or "Set 1 6-4"
+        val scopeText = if (scope == 0) tr("stats.scope.match") else
+            listOf(tr("override.set", "number" to scope), report.setScores().getOrElse(scope - 1) { "" }).filter { it.isNotEmpty() }.joinToString(" ")
+        table.showMaps(names, colors, maps, directions, mapFilter, settings::inVideo, scopeText)
+    }
+
+    private fun setMapFilter(filter: MapFilter) {
+        if (mapFilter == filter) return
+        mapFilter = filter
+        val report = report ?: return
+        showMaps(report, playerColors())
+        table.repaint()
+    }
+
+    /** The clips of the scope: the match without the points after its end, or one set. */
+    private fun scopeRange(report: StatsReport): IntRange = StatsCard.range(report, scope)
 
     private fun playerColors(): PerPlayer<Color> {
         val score = report?.score ?: return PerPlayer(Palette.FG, Palette.FG)
@@ -293,6 +554,16 @@ class SwingStatsPanel(
         MatchStat.RATING_ATTACK -> tr("stats.description.ratingAttack")
         MatchStat.RATING_CONSISTENCY -> tr("stats.description.ratingConsistency")
         MatchStat.RATING_PRESSURE -> tr("stats.description.ratingPressure")
+        MatchStat.AVERAGE_SERVE_SPEED -> tr("stats.description.serveSpeed", "min" to DetectedRules.MIN_VALUES)
+        MatchStat.AVERAGE_SHOT_SPEED -> tr("stats.description.shotSpeed", "min" to DetectedRules.MIN_VALUES)
+        MatchStat.SERVES_WIDE, MatchStat.SERVES_BODY, MatchStat.SERVES_T ->
+            tr("stats.description.serveDirection", "points" to DetectedRules.MIN_POINTS_FOR_WIN)
+        MatchStat.AVERAGE_DEPTH -> tr("stats.description.depth")
+        MatchStat.DEEP_BALLS -> tr("stats.description.deepBalls", "metres" to DetectedStats.DEEP_METRES.toInt())
+        MatchStat.AVERAGE_RALLY_LENGTH -> tr("stats.description.rallyLength", "min" to DetectedRules.MIN_VALUES)
+        MatchStat.POINTS_WON_1_4_SHOTS, MatchStat.POINTS_WON_5_8_SHOTS, MatchStat.POINTS_WON_9_SHOTS ->
+            tr("stats.description.lengthGroup", "min" to DetectedRules.MIN_POINTS_FOR_WIN)
+        MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE -> tr("stats.description.errorKindDetected").takeIf { facts != null }
         else -> null
     }
 
@@ -321,7 +592,7 @@ class SwingStatsPanel(
     private fun updatePreviewPages(report: StatsReport) {
         preview.sport = report.score.sport
         val (content, pages) = I18n.inVideo(videoLanguage) {
-            StatsCard.content(report, settings, scope).let { it to StatsCard.pages(it) }
+            StatsCard.content(report, settings, scope, facts).let { it to StatsCard.pages(it) }
         }
         preview.pages = pages
         val rowCount = content.rows.size
@@ -448,6 +719,21 @@ class SwingStatsPanel(
         }
     }
 
+    /** Puts the map [map] on a card page of its own, or takes it off. */
+    private fun setMapInVideo(map: CardMap, selected: Boolean, check: InVideoCheck) {
+        val dir = projectDir ?: return
+        val updated = settings.withInVideo(map, selected)
+        try {
+            StatsIO.writeForProjectDir(dir, updated)
+            settings = updated
+            updatePreview()
+        } catch (failure: Exception) {
+            logger.warn(failure) { "Cannot save stats.json in $dir" }
+            check.isSelected = !selected
+            dialogs.showError(this, ErrorTexts.of(failure), tr("stats.error.save"))
+        }
+    }
+
     private fun setInVideo(stat: MatchStat, selected: Boolean, check: InVideoCheck) {
         val dir = projectDir ?: return
         val updated = settings.withInVideo(stat, selected)
@@ -478,5 +764,8 @@ class SwingStatsPanel(
         const val CARD_EMPTY = "empty"
         /** The space between two notes above the table. */
         const val NOTE_GAP = 8
+        const val SHARED_PAD = 4
+        /** A group is in view when its title is at most this far under the top of the rows (the mockup: 40 px). */
+        const val SECTION_MARK_OFFSET = 40
     }
 }

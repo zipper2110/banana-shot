@@ -13,19 +13,22 @@ test descriptions, and messages to other agents.
 - Do not use idioms, vague words, or unnecessary jargon.
 - Keep required technical terms when a simpler term can reduce accuracy.
 
-## Checks
+## Development process
 
-- Use the check levels in `docs/check-levels.md`.
-- For a task, do only the task check (Level 1): push when the change is
-  ready. GitHub compiles each push ("Build"). The tests run one time each day
-  in "Full tests", or by hand after a risky change (the user, 2026-12-28). Do
-  not wait in the queue of the PC for a compile or a test before the push.
-- Send a test request to the test worker. Correct a failure that it reports
-  at once.
-- Before the push, run the related tests only when the change can damage the
-  data of the user or changes the data that the app sends.
-- Do not run the full suite, the UI-flow suite, or the language and fit
-  checks on the PC after each change.
+Read `docs/development-process.md` before you start. It has the goal, the
+steps and the targets, and it wins over older rules in other documents.
+
+- Goal: the user sees each change on the screen as soon as possible, and
+  comments on it there. If a rule makes the user wait, the goal wins.
+- Write the code, run `mvn compile` on the PC, push, send one line to the
+  manager, start the next part at once. Work in small parts that can be seen.
+- Never wait for GitHub, a test, a review, a picture or an answer. These run
+  at the same time, and you correct a fault on top.
+- Exceptions: a change that can damage the data of the user (run the related
+  tests first), a change of the sent data (the user decides first), deploys
+  and releases (the word of the user).
+- For the tests, the test worker and the release check, see
+  `docs/check-levels.md`.
 
 ## Git branches
 

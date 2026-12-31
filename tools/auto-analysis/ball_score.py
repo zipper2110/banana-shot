@@ -352,17 +352,26 @@ def _more_kinks(path, kk, P, sc, *a, **k):
 HIT_LOCAL = os.environ.get("HIT_LOCAL") == "1"
 LOC_WS, LOC_MIN, LOC_V, LOC_RMS = (0.30, 0.20, 0.13), 5, 2.0, 5.0
 LOC_LOG = os.environ.get("HIT_LOCAL_LOG")
+# The bounce test (2026-12-31, from physics, not tuned): a hit is in the air, a bounce is on the ground. The mean height
+# of the two local fits at the event (the last sample before, the first sample after) must be LOC_Z m or more.
+# RESULT (build data, Oksana): it FAILS. The short local fits give a wrong height: the 3 read bounces get 2.2 to 2.4 m,
+# and the test removes 15 of the 19 real new hits. So it is off (HIT_LOCAL_AIR=1 turns it on); a height needs a fit
+# anchored on the ground or the poses (near a player), not these short pieces.
+LOC_AIR = os.environ.get("HIT_LOCAL_AIR") == "1"
+LOC_Z = 0.30
 
 
-def local_vy(P, seg):
-    """The speed along the court (m/s) of a short piece from the gravity fit, or None if it does not fit."""
+def local_vy(P, seg, end=None):
+    """The speed along the court (m/s) of a short piece from the gravity fit, or None if it does not fit. With end
+    ("last" or "first"): (speed, the height in m of that sample of the fit)."""
     if len(seg) < LOC_MIN:
-        return None
+        return None if end is None else (None, None)
     rms, X = gravity_fit(P, seg)
-    if rms > LOC_RMS:
-        return None
     dt = (seg[-1, 0] - seg[0, 0]) / 60.0
-    return float((X[-1, 1] - X[0, 1]) / dt) if dt > 0 else None
+    if rms > LOC_RMS or dt <= 0:
+        return None if end is None else (None, None)
+    v = float((X[-1, 1] - X[0, 1]) / dt)
+    return v if end is None else (v, float(X[-1 if end == "last" else 0, 2]))
 
 
 def local_hits(path, evs, P):
@@ -375,25 +384,26 @@ def local_hits(path, evs, P):
         fe = float(e["f"])
         lo = max([x for x in fs if x < fe - 0.5], default=-1e9)       # the piece stops at the event before (often the bounce
         hi = min([x for x in fs if x > fe + 0.5], default=1e9)        # just before a far-player hit) and at the event after
-        va = vb = None
+        va = vb = za = zb = None
         for w in LOC_WS:       # the longest piece that fits: the cut can join the far bounce into the flight before the hit
             a = path[(f < fe - 0.5) & (f >= fe - w * 60) & (f > lo + 1.5)]
-            va = local_vy(P, a)
+            va, za = local_vy(P, a, "last")
             if va is not None:
                 break
         for w in LOC_WS:
             b = path[(f > fe + 0.5) & (f <= fe + w * 60) & (f < hi - 1.5)]
-            vb = local_vy(P, b)
+            vb, zb = local_vy(P, b, "first")
             if vb is not None:
                 break
         if LOC_LOG:
             ra = gravity_fit(P, a)[0] if len(a) >= 3 else None
             rb = gravity_fit(P, b)[0] if len(b) >= 3 else None
             with open(LOC_LOG, "a") as fh:
-                fh.write(json.dumps(dict(t=CTX.get("w0", 0) + fe / 60, na=len(a), nb=len(b), va=va, vb=vb, ra=ra, rb=rb,
+                fh.write(json.dumps(dict(t=CTX.get("w0", 0) + fe / 60, na=len(a), nb=len(b), va=va, vb=vb, ra=ra, rb=rb, za=za, zb=zb,
                                          ya=[float(a[0, 2]), float(a[-1, 2])] if len(a) else None,
                                          yb=[float(b[0, 2]), float(b[-1, 2])] if len(b) else None)) + "\n")
-        if va is not None and vb is not None and va * vb < 0 and min(abs(va), abs(vb)) >= LOC_V:
+        up = not LOC_AIR or (za is not None and zb is not None and (za + zb) / 2 >= LOC_Z)
+        if va is not None and vb is not None and va * vb < 0 and min(abs(va), abs(vb)) >= LOC_V and up:
             e["kind"], e["by_local"] = "hit", [round(va, 1), round(vb, 1)]
     return evs
 

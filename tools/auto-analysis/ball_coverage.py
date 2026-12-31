@@ -116,6 +116,12 @@ def gaps(times, a, z):
     return [(round(x, 3), round(y, 3)) for x, y in zip(e, e[1:]) if y - x >= GAP_S]
 
 
+def longest_gap(seen, spans):
+    """The longest time with no seen ball in play, also when it is shorter than GAP_S. One picture step is no gap."""
+    d = [y - x for a, z in spans for e in [[a] + [t for t in seen if a - 1e-3 <= t < z - 1e-3] + [z]] for x, y in zip(e, e[1:])]
+    return round(max([v for v in d if v > 0.025], default=0.0), 2)
+
+
 def run(work, points, overlay, blobs):
     d, ft, tt, linked, path = stage_rows(work, blobs)
     # The app shows a place of one of the finds: the time (ms) and the place identify the picture.
@@ -135,7 +141,7 @@ def run(work, points, overlay, blobs):
         seen = ball[inside(ball[:, 0], spans)]
         T["flight"] = seen[:, 0]
         g = [x for u, v in spans for x in gaps(T["flight"][inside(T["flight"], [[u, v]])], u, v)]
-        row = dict(p, pictures=n, longest=round(max([y - x for x, y in g], default=0.0), 2))
+        row = dict(p, pictures=n, longest=longest_gap(T["flight"], spans))
         for s in STAGES:
             row[s] = round(min(1.0, len(T[s]) / n), 4)
         row["seconds"] = round(sum(v - u for u, v in spans), 2)

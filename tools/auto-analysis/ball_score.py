@@ -349,6 +349,10 @@ def _more_kinks(path, kk, P, sc, *a, **k):
 # Status (build data, Oksana, preliminary): version 1 (one 0.30 s piece) on today's chain: +28 hit events, 9 real for
 # two blind readers, 0 false, 19 NOT READ yet. This version 3 (shorter pieces) with the plain cut: 2 of the 7 lost
 # far-player hits come back; on today's chain not measured yet (the run was stopped). Not for the app yet.
+# CLOSED (2026-12-31, manager): no test that separates hit from bounce works at this stage. Height from the local fits:
+# wrong (bounces at 2.2-2.4 m). Reach to the nearest player (pose10 box, 0.8 x body height, rule written before) on
+# the user's label marks: hits inside 83 % (limit 90), bounces outside 57 % (limit 70). The facts for hit against
+# bounce are in the chain stage with the dense poses (pose10: the swing and the hitter), not in the flight stage.
 HIT_LOCAL = os.environ.get("HIT_LOCAL") == "1"
 LOC_WS, LOC_MIN, LOC_V, LOC_RMS = (0.30, 0.20, 0.13), 5, 2.0, 5.0
 LOC_LOG = os.environ.get("HIT_LOCAL_LOG")

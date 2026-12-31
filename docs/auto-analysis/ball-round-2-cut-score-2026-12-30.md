@@ -185,3 +185,19 @@ project, 112 points with a winner). The control equals S5's control and the firs
 
 - Interpretation: the cut changes 6 winners, net +1 right, -1 wrong: inside the noise of 6 changes. HIT_LOCAL adds hits
   but changes no winner and no shot count (the chain of the winners does not use these hits). Not a proof (build data).
+
+## HIT_LOCAL closed; track v6 events (S3, 2026-12-31)
+
+- **Bounce test by height** (hit in the air >= 0.3 m): fails. The short local fits put the 3 read bounces at 2.2 to
+  2.4 m; of the 28 it keeps the 3 bounces and removes 15 of 19 real hits.
+- **Reach test** (rule written before the count, plan.md): a hit needs the ball within 0.8 x the box height of the
+  nearest player (pose10, 10 fps) from the chest point. User's label marks (case_lib.labels, label windows, each mark
+  once; hits with the ball px of a lab event within 0.10 s): hits inside 287 of 346 = 83 % (limit 90 %), bounces outside
+  194 of 341 = 57 % (limit 70 %); median hit 0.58, bounce 0.87. No pass. Not run on the 28 (Oksana has no pose10).
+- **Decision (manager):** HIT_LOCAL is closed (off). Hit against bounce needs the chain stage with the dense poses.
+- **4K look at the 4 "no event" places of the 28:** 15:04.8 top of a high arc (false), 21:47.7 no swing (false),
+  30:21.0 real far forehand (event 0.1 s late), 19:31.1 maybe real.
+- **Track v6 against far** (S5's round 3, events in play of the 20 studied points with play, about 47 s; blind, 2
+  readers; controls 3/4 same hits, 4/4 same bounces, 4/4 flights "none"): hits new 9 = 6 real + 3 bounces; lost 8 = 3
+  real + 3 bounces that far called hits + 2 not real: **real hits +3, false hits -1**. Bounces new 10 = 9 real + 1 none;
+  lost 4 = 4 real: **real bounces +5, false +1**. Small numbers; direction: the better track gives better facts.

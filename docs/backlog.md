@@ -714,6 +714,40 @@ The work for the paid version is in `backlog-paid.md`.
 - Related: B-112 (the AI agent can use the summary), B-115 (the level estimate).
 - Done when: for a match marked in advanced mode, the Stats tab shows the
   insights that match the data.
+- Built on 2027-01-01 (the author said "ok let's go ahead"; on the branch
+  `auto-detect`): the block "Match summary" at the top of the Advanced Stats
+  tab, above the momentum chart. Only in the paid version. Code:
+  `MatchSummary`, `SummaryPoints`, `WorkAreas`, `TypedScoreCheck`.
+  - The sentences: the result, "What decided it", and a strong side and a weak
+    side of each player. Fixed rules on the numbers of the tab select them: a
+    minimum number of cases and a z value of about 1 (0.75 for the break
+    points). A topic shows only when its row shows in the tab. No sentence about
+    double faults or the unmarked causes of points. A detected speed says
+    "about".
+  - Each sentence opens its first point on a click. The numbers of its points
+    are small links under it (at most 8, then "+ n" shows all).
+  - "What to work on": each area of a player is compared with the same player
+    in the same match, not with the opponent. The areas: the second serve
+    against the first serve, the serve and the return on the ad side against
+    the deuce side, a set against the other sets, the long rallies against the
+    short points. A line needs 10 cases in each part and z >= 2.0; the area
+    with the largest loss is the line. The return against the serve is not an
+    area: its loss is the same for both players (the serve advantage of the
+    match). No line shows when no area passes.
+  - The error line is a plain fact: one error kind is 60 % or more of the own
+    errors of the player, with 10 or more errors of a known kind ("Most errors
+    of Dima went into the net: about 12 of 18."). The manager chose the 60 %
+    limit on 2027-01-01. It is not measured: more matches must confirm it. Do
+    not tune it on one match.
+  - When the detection sees the other player serving, the note has a button
+    "Set <player> as the server" (a normal server mark, with Undo). Until then,
+    the summary does not use the numbers that depend on the server.
+  - A typed score (Override score) ends no game that it says goes on, and the
+    points of that game have no break, set or match points in the statistics
+    (`TypedScoreCheck`; ScoringEngine stays the same). Found on a match of the
+    user: point 76, typed 40-40, was counted as a break.
+  - Not built: a summary in the free version, the summary on the statistics
+    card of the export.
 
 ### B-75 Export preview
 

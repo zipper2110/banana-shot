@@ -144,8 +144,15 @@ def chain_skip(fn):
     return g
 
 
-GUARD_SPEED = os.environ.get("GUARD_SPEED") == "1"
+GUARD_SPEED = os.environ.get("GUARD_SPEED") in ("1", "B")
+GUARD_B_ONLY = os.environ.get("GUARD_SPEED") == "B"      # lap 16: the mark only for the references of rule B
 GUARD_LOG = []        # (f0, f1, old mark) of the flights that the guard does not judge
+
+
+def _pick(full_mark, sub):
+    """The mark of a flight that is in the list without the long no-depth flights: from that list (the same order)."""
+    m = next(sub)
+    return "A" if full_mark == "A" else m
 
 
 def guard_speed(judge):
@@ -155,6 +162,13 @@ def guard_speed(judge):
     def g(fls, P):
         nd = [no_depth(P, dict(t0=f["f0"] / 60.0, t1=f["f1"] / 60.0, n=f["n"], p0=f["p0"], v0=f["v0"], rms=f["rms"]))
               for f in fls]
+        if GUARD_B_ONLY:                       # mark A as before; a long no-depth flight is no reference of rule B
+            import ball_guard
+            full = judge(fls, P)
+            long_nd = [x and (f["f1"] - f["f0"]) / 60.0 >= ball_guard.SWING_S for f, x in zip(fls, nd)]
+            rest = [f for f, x in zip(fls, long_nd) if not x]
+            sub = iter(judge(rest, P) if rest else [])
+            return [full[i] if long_nd[i] else _pick(full[i], sub) for i in range(len(fls))]
         keep = [f for f, x in zip(fls, nd) if not x]
         sub = judge(keep, P) if keep else []
         it = iter(sub)

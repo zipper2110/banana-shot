@@ -1922,15 +1922,20 @@ warning).
     again when the videos are gone. B-114 in `backlog-paid.md` has the ways.
 - Proposed first step (not decided): store the date of the match in the
   project now. It is small, and a date that is lost later cannot come back.
-- Free and paid version: open (the author, 2027-01-01: "we'll have to think which
-  capabilities should be there"). A proposal:
-  - Free: the match records, also with no video; the players; one followed
-    player with the list of matches and results; the basic statistics of each
-    match; the export and the backup file.
-  - Paid: several followed players, the changes across matches, the goals, the
-    results against one opponent, the advanced statistics, and the sync.
-  - Reason: the free version never holds the data of the user back, and it
-    collects the history from the first match. The paid version explains it.
+- Decided by the author on 2027-01-01: the free version does not get a weak
+  version of the library. It is less useful, and it does not show how good the
+  full version is, so it does not impress the user.
+- Proposals for the free version (not decided):
+  - The library is one complete paid feature. The free version stays a complete
+    video tool, as now.
+  - A free user can try the full library for a limited time, with the matches of
+    the user. The trial starts when the user has some matches, for example 5,
+    because an empty library does not impress. The old projects fill it.
+  - A sample library with many matches of a sample player shows the full version
+    at any time.
+  - After the trial, the projects, their statistics and the export of the match
+    data work as before. The app keeps the match data, so the library is
+    complete when the user buys it.
 - Open: can the user add a match that has no video, for example only the score;
   what the app stores about other players, because they
   did not agree to it.

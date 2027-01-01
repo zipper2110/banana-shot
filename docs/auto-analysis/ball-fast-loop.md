@@ -46,3 +46,4 @@ If one of them does not show, the bench is wrong. The smallest difference that t
 - **A check:** after 3 to 5 kept changes, their sum one time on set B. We count all tries. A change that helps only one match is not kept.
 - **A proof:** only for a version that goes into the app: held-out points, a plan with limits, a review before the run.
 - The code of the app does not change without the user.
+- **A find is the ball only near the ball:** a find counts for the ball only if it is near the fitted curve of a flight or near a checked answer. A find that is only near the time of an event proves nothing (lap 11, 2027-01-02: the finds near the time of a missing bounce were mostly not on the curve).

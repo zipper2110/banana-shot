@@ -43,9 +43,13 @@ object ExportResolutionProbe {
         val fields = output.lineSequence().firstOrNull()?.trim()?.split(',') ?: return null
         val width = fields.getOrNull(0)?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val height = fields.getOrNull(1)?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
-        val rotation = fields.drop(3).firstNotNullOfOrNull { it.trim().toDoubleOrNull() } ?: 0.0
-        val turns = Math.floorMod((-rotation / 90.0).roundToInt(), 4)
-        val aspect = SampleAspect.parse(fields.getOrNull(2))
+        val rotation = fields.drop(3).firstNotNullOfOrNull { it.trim().toDoubleOrNull() }
+        return turned(width, height, SampleAspect.parse(fields.getOrNull(2)), rotation)
+    }
+
+    /** The size of the frames after the turn of the rotation tag. [rotation] is the value of ffprobe, or null for no tag. */
+    internal fun turned(width: Int, height: Int, aspect: SampleAspect, rotation: Double?): TurnedSource {
+        val turns = Math.floorMod((-(rotation ?: 0.0) / 90.0).roundToInt(), 4)
         val resolution = if (turns % 2 == 1) {
             ExportResolution(ExportVideoOptions.resolutionLabel(height, width), height, width, SampleAspect(aspect.den, aspect.num))
         } else {

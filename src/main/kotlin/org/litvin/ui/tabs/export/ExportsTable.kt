@@ -2,6 +2,7 @@ package org.litvin.ui.tabs.export
 
 import org.litvin.ui.commons.ErrorTexts
 import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2MZ
 import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.ActiveQueueSnapshot
 import org.litvin.CompletedRender
@@ -52,6 +53,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import org.litvin.i18n.tr
 import org.litvin.i18n.DisplayFormats
+import org.litvin.ui.commons.UiButton
 
 /**
  * The right side of the Export tab: one table with the active export, the export queue and the completed exports.
@@ -62,6 +64,8 @@ internal class ExportsTable(
     private val repository: CompletedRendersRepository,
     private val dialogs: UserDialogService,
     onCancelActive: () -> Unit,
+    private val onRetry: (RenderJob) -> Unit = {},
+    private val onReport: (RenderJob) -> Unit = {},
 ) : JPanel(BorderLayout()) {
     private var activeOutputPath: String? = null
     private val activeRow = ActiveRow(
@@ -72,6 +76,9 @@ internal class ExportsTable(
     private val activeGroup = Group(tr("export.table.active"), withCount = false)
     private val queueGroup = Group(tr("export.table.queue"), withCount = true)
     private val queueRows = Stack(0)
+    private val failedGroup = Group(tr("export.table.failed"), withCount = true)
+    private val failedRows = Stack(0)
+    private val failedJobs = mutableListOf<RenderJob>()
     private val completedGroup = Group(tr("export.table.completed"), withCount = true) {
         GhostButton(tr("export.table.clear"), Material2OutlinedAL.DELETE_SWEEP).apply {
             toolTipText = tr("export.table.clear.tooltip")
@@ -100,15 +107,18 @@ internal class ExportsTable(
 
         completedGroup.header.button?.name = "export-completed-clear"
         queueGroup.header.isVisible = false
+        failedGroup.header.isVisible = false
         body.add(activeGroup.header)
         body.add(activeEmpty)
         body.add(activeRow)
+        body.add(failedGroup.header)
+        body.add(failedRows)
         body.add(queueGroup.header)
         body.add(queueRows)
         body.add(completedGroup.header)
         body.add(completedRows)
         body.add(completedEmpty)
-        sticky = StickyTable(body, HeadRow(), listOf(activeGroup, queueGroup, completedGroup))
+        sticky = StickyTable(body, HeadRow(), listOf(activeGroup, failedGroup, queueGroup, completedGroup))
 
         val card = RoundedCard()
         card.add(HeaderBar(listOf(runningStat, failedStat, queueStat, completedStat)), BorderLayout.NORTH)
@@ -127,13 +137,13 @@ internal class ExportsTable(
 
     /** Shows the active export and the queue of a render queue snapshot. */
     fun showSnapshot(snapshot: ActiveQueueSnapshot?) {
-        val current = snapshot?.current
+        // A failed export goes to its own group and stays there, see addFailed.
+        val current = snapshot?.current?.takeIf { it.status != RenderStatus.FAILED }
         activeOutputPath = current?.outputPath
         activeEmpty.isVisible = current == null
         activeRow.isVisible = current != null
         if (current != null) activeRow.show(current)
         runningStat.show(if (current != null && (current.status == RenderStatus.RUNNING || current.status == RenderStatus.QUEUED)) 1 else 0)
-        failedStat.show(if (current?.status == RenderStatus.FAILED) 1 else 0)
 
         // The queue sends a snapshot for each progress step of the current export. Build the rows only when the queue changes.
         val queued = snapshot?.queued.orEmpty()
@@ -149,6 +159,62 @@ internal class ExportsTable(
         body.revalidate()
         body.repaint()
         sticky.updateSticky()
+    }
+
+    /** Keeps the failed [job] in the list with its cause, until the user removes it or exports it again. */
+    fun addFailed(job: RenderJob) {
+        failedJobs.removeAll { it.id == job.id }
+        failedJobs.add(0, job)
+        showFailed()
+    }
+
+    fun removeFailed(jobId: String) {
+        if (failedJobs.removeAll { it.id == jobId }) showFailed()
+    }
+
+    private fun showFailed() {
+        failedRows.removeAll()
+        failedJobs.forEach { failedRows.add(failedRow(it)) }
+        failedGroup.setCount(failedJobs.size)
+        failedGroup.header.isVisible = failedJobs.isNotEmpty()
+        failedStat.show(failedJobs.size)
+        body.revalidate()
+        body.repaint()
+        sticky.updateSticky()
+    }
+
+    private fun failedRow(job: RenderJob): DataRow {
+        val info = ExportCardInfo.of(job)
+        val prefix = "export-failed-${job.id}"
+        val buttons = listOfNotNull(
+            IconButton(Material2MZ.REFRESH, tr("export.failure.again")).apply {
+                name = "$prefix-again"
+                addActionListener { onRetry(job) }
+            }.takeIf { ExportFailureAdvice.canRetry(job) },
+            IconButton(Material2OutlinedAL.CLOSE, tr("export.table.failed.remove")).apply {
+                name = "$prefix-remove"
+                addActionListener { removeFailed(job.id) }
+            },
+        )
+        return DataRow().apply {
+            setCells(
+                status = StatusPill(tr("export.status.failed"), StatusPill.Kind.FAILED),
+                file = fileCell(info, "$prefix-path"),
+                content = textCell(info.content, Palette.FG),
+                video = textCell(info.video, Palette.FG_2),
+                size = valueCell(DASH, null),
+                time = valueCell(DASH, null),
+                actions = actions(*buttons.toTypedArray()),
+            )
+            extra = ErrorBox().apply {
+                name = "$prefix-error"
+                show(job.failureReason ?: tr("export.failure.unknown"), job.failureSteps)
+                setAction(UiButton(tr("export.failure.report")).apply {
+                    name = "$prefix-report"
+                    addActionListener { onReport(job) }
+                })
+            }
+        }
     }
 
     fun refreshCompletedFromStore() {
@@ -260,7 +326,6 @@ internal class ExportsTable(
         val progress = ProgressLine().apply { name = "export-progress" }
         private val percent = WrapText("", ExportUi.font(12f, Weight.BOLD), Palette.FG, align = WrapText.Align.RIGHT)
         private val progressRow = ProgressRow(progress, percent)
-        private val errorBox = ErrorBox()
         val cancelButton = IconButton(Material2OutlinedAL.CLOSE, CANCEL_EXPORT, danger = true).apply {
             name = "export-cancel"
             addActionListener { onCancel() }
@@ -320,13 +385,8 @@ internal class ExportsTable(
                     time.show(DASH, null)
                     extra = progressRow
                 }
-                RenderStatus.FAILED -> {
-                    pill.set(tr("export.status.failed"), StatusPill.Kind.FAILED)
-                    tone = Tone.FAILED
-                    time.show(DASH, null)
-                    errorBox.show(job.failureReason ?: tr("export.error.unknown"), ExportFailureAdvice.of(job))
-                    extra = errorBox
-                }
+                // The failed export has its own group.
+                RenderStatus.FAILED -> Unit
                 RenderStatus.CANCELED -> {
                     pill.set(tr("export.status.canceled"), StatusPill.Kind.QUEUED)
                     tone = Tone.NORMAL
@@ -1064,11 +1124,17 @@ internal class ProgressRow(private val bar: ProgressLine, private val percent: W
 internal class ErrorBox : JPanel(null), HeightForWidth {
     private val icon: Icon = ExportUi.icon(Material2OutlinedAL.ERROR_OUTLINE, 18, Palette.RED)
     private val message = WrapText(emptyList())
+    private var action: JComponent? = null
 
     init {
         isOpaque = false
-        name = "export-active-error"
         add(message)
+    }
+
+    /** Shows [button] on the right side of the box. */
+    fun setAction(button: JComponent) {
+        action = button
+        add(button)
     }
 
     /** Shows the error [reason], and the [advice] on a new line when there is one. */
@@ -1080,9 +1146,11 @@ internal class ErrorBox : JPanel(null), HeightForWidth {
         )
     }
 
-    private fun messageWidth(width: Int) = (width - PAD_X * 2 - icon.iconWidth - 12).coerceAtLeast(0)
+    private fun messageWidth(width: Int) =
+        (width - PAD_X * 2 - icon.iconWidth - 12 - (action?.let { it.preferredSize.width + 12 } ?: 0)).coerceAtLeast(0)
 
-    override fun heightForWidth(width: Int): Int = PAD_Y * 2 + max(icon.iconHeight, message.heightForWidth(messageWidth(width)))
+    override fun heightForWidth(width: Int): Int =
+        PAD_Y * 2 + maxOf(icon.iconHeight, action?.preferredSize?.height ?: 0, message.heightForWidth(messageWidth(width)))
 
     override fun getPreferredSize() = Dimension(300, heightForWidth(if (width > 0) width else 600))
 
@@ -1090,6 +1158,10 @@ internal class ErrorBox : JPanel(null), HeightForWidth {
         val w = messageWidth(width)
         val h = message.heightForWidth(w)
         message.setBounds(PAD_X + icon.iconWidth + 12, (height - h) / 2, w, h)
+        action?.let {
+            val size = it.preferredSize
+            it.setBounds(width - PAD_X - size.width, (height - size.height) / 2, size.width, size.height)
+        }
     }
 
     override fun paintComponent(g: Graphics) {

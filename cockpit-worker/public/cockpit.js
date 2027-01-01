@@ -23,6 +23,12 @@
     export_fail_process_start: 'FFmpeg did not start', export_fail_ffmpeg_exit: 'FFmpeg stopped with an error',
     export_fail_other: 'Other',
   };
+  const EXPORT_ERRORS = {
+    export_err_disk: 'Disk full', export_err_permission: 'No permission', export_err_memory: 'Not enough memory',
+    export_err_bad_video: 'Source video not readable', export_err_encoder: 'Encoder error',
+    export_err_access_lost: 'File or disk not available', export_err_stopped: 'Stopped by the system or another app',
+    export_err_blocked: 'Blocked by system security', export_err_other: 'Not known',
+  };
   const OPTIONS = {
     export_opt_scoreboard: 'Scoreboard', export_opt_comments: 'Comments', export_opt_stats_card: 'Statistics card',
     export_opt_favorites_only: 'Favorites only', export_opt_idle_trim: 'Idle trim',
@@ -719,6 +725,7 @@
       return { name, value: row ? row.total : 0, cls };
     }).sort((a, b) => b.value - a.value);
     ranked($('export-fails'), list(FAILS, 'crit'), { emptyText: 'No failed exports.' });
+    ranked($('export-errors'), list(EXPORT_ERRORS, 'crit'), { emptyText: 'No error kinds (only versions after 2.1.0 send them).' });
     ranked($('export-options'), list(OPTIONS, 'c1'), { emptyText: 'No exports in this period.' });
     ranked($('export-res'), list(RESOLUTIONS, 'c1'), { emptyText: 'No exports in this period.' });
   }

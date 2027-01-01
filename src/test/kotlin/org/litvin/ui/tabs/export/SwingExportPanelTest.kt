@@ -603,6 +603,139 @@ class SwingExportPanelTest {
         return manifestPath
     }
 
+    private class ChoiceDialogs(private val answer: (List<String>) -> Int) : UserDialogService {
+        val messages = mutableListOf<String>()
+        override fun showInfo(parent: Component?, message: String, title: String) = Unit
+        override fun showError(parent: Component?, message: String, title: String) = error("$title: $message")
+        override fun confirm(parent: Component?, message: String, title: String) = true
+        override fun showErrorChoice(parent: Component?, message: String, title: String, buttons: List<String>, primary: Int, cancel: Int): Int {
+            messages += "$title|$message|${buttons[primary]}"
+            return answer(buttons)
+        }
+    }
+
+    private fun failedJob(id: String, encoder: org.litvin.export.ExportEncoder, error: String) =
+        job(id).copy(encoderLabel = encoder.jobLabel, sourcePath = "match.mp4").apply {
+            status = org.litvin.RenderStatus.FAILED
+            org.litvin.export.ExportFailureAdvice.describeExit(this, 1, error, freeBytes = 1)
+        }
+
+    /** Pushes the failed [jobs] to a new panel, two times each like the render queue, and then calls [check]. */
+    private fun withFailedExports(
+        dialogs: ChoiceDialogs, settings: ExportSettingsPreferences, vararg jobs: RenderJob,
+        check: (SwingExportPanel, RecordingRenderService, List<String>) -> Unit,
+    ) {
+        val render = RecordingRenderService()
+        val reports = mutableListOf<String>()
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                panel = SwingExportPanel(
+                    settings, render, adjustments, EmptyCompletedRendersRepository, FixedFilePicker(File("out.mp4")), dialogs,
+                    CompletableFuture.completedFuture(
+                        EncoderCapabilities(setOf("h264_nvenc"), "h264_nvenc"),
+                    ),
+                )
+                panel!!.onReportFailure = { reports += it.id }
+            }
+            jobs.forEach { job -> repeat(2) { render.push(ActiveQueueSnapshot(current = job, queued = emptyList())) } }
+            render.push(ActiveQueueSnapshot(current = null, queued = emptyList()))
+            SwingUtilities.invokeAndWait { }
+            SwingUtilities.invokeAndWait { check(panel!!, render, reports) }
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a failed export tells the cause and the steps, and stays in the list until the user removes it`() {
+        val dialogs = ChoiceDialogs { it.indexOf("Close") }
+        val settings = ExportSettingsPreferences(MemoryPreferences())
+        val disk = failedJob("disk", org.litvin.export.ExportEncoder.NVENC, "No space left on device")
+        withFailedExports(dialogs, settings, disk) { panel, render, reports ->
+            val message = dialogs.messages.single()
+            listOf(disk.failureReason!!, disk.failureSteps!!, disk.failureDetail!!).forEach { assertTrue(it in message, message) }
+            assertTrue(message.endsWith("|Export again"), message)
+            assertEquals(emptyList(), reports)
+            assertFalse(settings.loadAlwaysSoftware(), "a different encoder does not help on a full disk")
+
+            assertTrue(isShownInPanel(findNamed(panel, "export-failed-disk-error"), panel))
+            findButton(panel, "export-failed-disk-report").doClick()
+            assertEquals(listOf("disk"), reports)
+            findButton(panel, "export-failed-disk-remove").doClick()
+            assertEquals(null, findNamedOrNull(panel, "export-failed-disk-error"))
+            assertTrue(render.jobs.isEmpty())
+        }
+    }
+
+    @Test
+    fun `an unknown error of a hardware encoder selects the software encoder, and a new try uses it`() {
+        val dialogs = ChoiceDialogs { it.indexOf("Export again") }
+        val settings = ExportSettingsPreferences(MemoryPreferences())
+        withFailedExports(dialogs, settings, failedJob("a", org.litvin.export.ExportEncoder.NVENC, "Something new")) { panel, render, reports ->
+            val message = dialogs.messages.single()
+            listOf("NVIDIA NVENC", "software encoder", "Something new", "Settings").forEach { assertTrue(it in message, message) }
+            assertTrue(settings.loadAlwaysSoftware())
+            assertEquals(org.litvin.export.ExportEncoder.SOFTWARE.jobLabel, render.jobs.single().encoderLabel)
+            assertEquals(null, findNamedOrNull(panel, "export-failed-a-error"), "the new try takes the place of the failed export")
+            assertEquals(emptyList(), reports)
+
+            // The user goes back to the graphics card.
+            (findNamed(panel, "export-encoder-h264_nvenc") as javax.swing.AbstractButton).doClick()
+            assertFalse(settings.loadAlwaysSoftware())
+        }
+    }
+
+    @Test
+    fun `an unknown error of the software encoder offers the report first`() {
+        val dialogs = ChoiceDialogs { it.indexOf("Send a report") }
+        val settings = ExportSettingsPreferences(MemoryPreferences())
+        withFailedExports(dialogs, settings, failedJob("x", org.litvin.export.ExportEncoder.SOFTWARE, "Something new")) { _, _, reports ->
+            assertTrue(dialogs.messages.single().endsWith("|Send a report"))
+            assertEquals(listOf("x"), reports)
+            assertFalse(settings.loadAlwaysSoftware())
+        }
+    }
+
+    @Test
+    fun `a disk with not enough space asks the user before the export`(@TempDir root: File) {
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        val render = RecordingRenderService()
+        val manifest = createProject(root, "a", AdjustmentsV1())
+        val questions = mutableListOf<String>()
+        var answer = false
+        val dialogs = object : UserDialogService {
+            override fun showInfo(parent: Component?, message: String, title: String) = Unit
+            override fun showError(parent: Component?, message: String, title: String) = error("$title: $message")
+            override fun confirm(parent: Component?, message: String, title: String) = answer.also { questions += message }
+        }
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                adjustments.load(File(manifest).parent)
+                panel = exportPanel(adjustments, render, FixedFilePicker(File(root, "out.mp4")), dialogs)
+                panel!!.diskShortage = { org.litvin.export.ExportDiskSpace.Shortage(40_000_000_000, 3_000_000_000, 20_000_000_000) }
+                panel!!.setProjectManifest(manifest)
+                findButton(panel!!, "export-initialize").doClick()
+            }
+            assertEquals(0, render.jobs.size)
+            assertTrue("40" in questions.single() && "3" in questions.single(), questions.single())
+
+            answer = true
+            SwingUtilities.invokeAndWait { findButton(panel!!, "export-initialize").doClick() }
+            assertEquals(1, render.jobs.size)
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
     private fun findButton(root: Component, name: String): JButton =
         checkNotNull(findButtonOrNull(root, name)) { "No button named $name" }
 

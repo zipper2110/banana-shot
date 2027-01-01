@@ -637,7 +637,8 @@ object FFmpegCommandBuilder {
     private const val STILL_FRAME_OFFSET_MS = 40L
 
     fun build(params: BuildParams): Result {
-        val p = params
+        // H.264 needs an even size. A job of an earlier version can have the odd width of its source.
+        val p = if (params.outWidth % 2 == 0) params else params.copy(outWidth = (params.outWidth - 1).coerceAtLeast(2))
         val v = ExportQualityProfiles.resolve(
             preset = p.preset,
             outWidth = p.outWidth,

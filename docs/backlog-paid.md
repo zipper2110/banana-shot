@@ -237,3 +237,49 @@ paid feature is implemented, add it to that list.
   the paid version also finds the shots, the ball speed,
   the landing points on a court diagram, and the serve faults. The free
   version does not show the advanced results.
+
+### B-114 Accounts: keep the match data safe and on all devices
+
+- The author, 2027-01-01: the match data of the library (B-113) is important.
+  The user must not lose it, and must have it on all devices. Accounts are a
+  possible way.
+- The author, 2027-01-01: accounts are only for the paid version. The author
+  also wants to find a way to keep them optional there.
+- Two needs, and they are not the same:
+  - **Do not lose it:** a backup. A sync is not a backup: it also copies a
+    deletion or a fault to all devices. Old versions must stay for some time.
+  - **Have it on all devices:** a sync. It needs a rule for a match that the
+    user changed on two devices.
+- Facts:
+  - The data is small. In 32 projects of the author, the points, the score and
+    the settings of a match are 18 KB (median) and 85 KB (largest). The facts
+    file of an advanced detection is 332 KB, 66 KB compressed (one file
+    measured). The video is not a part of this data.
+  - The site and the guides promise "free, with no account and no upload", and
+    that the app works offline. `docs/marketing/strategy.md` uses this as a
+    reason to choose the app.
+  - P-2 needs a way to know who has a subscription.
+- Proposals (not decided):
+  - The sync is the only feature that needs the account. All other features work
+    with no account.
+  - When a subscription ends, all data stays on the PC, and the user can
+    download the data of the account.
+  - Only the match data goes to the account. The video stays on the PC.
+  - Step 1: a backup file, and an automatic copy to a folder that the user
+    selects, for example in OneDrive, iCloud or Google Drive. It needs no
+    account and no server. It can be in the free version.
+  - Step 2: an optional account with sync and old versions. The same account
+    is used for the subscription of P-2, so that the user has one account.
+  - Sign in with a code by email or with Google or Apple. The app then stores
+    no passwords.
+  - The user can download all data and delete the account with its data.
+- Before a release with accounts: change the texts "no account" and "no upload"
+  on the site, in all languages, and change the Privacy page. The author
+  decides which data the app sends.
+- Open: how the app checks a subscription with no account (P-2); the cost of the server for each user; what the
+  server stores about other players, and about children; if a phone or a web
+  page can show the library.
+- Related: B-113 (the match library) and B-112 (the AI agent) in `backlog.md`,
+  P-2 (the subscription check).
+- Done when: the user signs in on a second computer and sees all matches and
+  statistics with no video, and can restore a match that was deleted by mistake.

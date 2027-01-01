@@ -63,6 +63,11 @@ key collects a new type of data. The app then asks the user again.
   notice version did not change, because the cause of a failed run was
   already in the notice. The app texts stay: "which detection steps you go
   through and how they end" covers the two. The site page names them.
+  Since the release after 2.1.0, the extended level also has the kind of the error of a failed
+  export (`export_err_*`; the author, 2027-01-01). The notice version did not
+  change, because the cause of a failed export was already in the notice. The
+  app texts stay: "how many exports you make and whether they succeed" covers
+  it. The site page names it.
 - Version 3 (B-11 E2, 2026-10-19) moved the app language to the essential
   level and added the Windows display language there. Both are codes of a
   fixed language list, never a region.

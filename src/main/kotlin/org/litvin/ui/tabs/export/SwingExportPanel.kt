@@ -10,9 +10,11 @@ import org.litvin.adjustments.AdjustmentsSession
 import org.litvin.export.CompletedRendersRepository
 import org.litvin.export.EncoderCapabilities
 import org.litvin.export.RenderService
+import org.litvin.RenderJob
 import org.litvin.RenderStatus
 import org.litvin.export.ExportChunkPlanner
 import org.litvin.export.ExportClips
+import org.litvin.export.ExportDiskSpace
 import org.litvin.export.ExportFailureAdvice
 import org.litvin.export.ExportOutputGuard
 import org.litvin.export.ExportPlanner
@@ -112,6 +114,12 @@ class SwingExportPanel(
     /** Opens the feedback form for an export error (T3 of B-8) with the title and the text of the error dialog. */
     var onReportProblem: ((title: String, message: String) -> Unit)? = null
 
+    /** Opens the feedback form with the filled report of a failed export. */
+    var onReportFailure: ((RenderJob) -> Unit)? = null
+
+    /** The free space check before an export. Tests replace it. */
+    internal var diskShortage: (RenderJob) -> ExportDiskSpace.Shortage? = { ExportDiskSpace.shortage(it) }
+
     private fun showReportableError(message: String, title: String) {
         val report = onReportProblem
         dialogs.showReportableError(this, message, title, report?.let { { it(title, message) } })
@@ -194,7 +202,10 @@ class SwingExportPanel(
     private val leftCards = JPanel(CardLayout())
 
     // Right side: one table with the active export, the queue and the completed exports
-    private val exportsTable = ExportsTable(renderService, completedRepository, dialogs, onCancelActive = { cancelActiveExport() })
+    private val exportsTable = ExportsTable(
+        renderService, completedRepository, dialogs, onCancelActive = { cancelActiveExport() }, onRetry = ::retryFailed,
+        onReport = { onReportFailure?.invoke(it) },
+    )
     private var lastFailureNotifiedJobId: String? = null
 
     init {
@@ -331,12 +342,72 @@ class SwingExportPanel(
                 if (cur?.status == RenderStatus.COMPLETED) refreshCompletedFromStore()
                 if (cur?.status == RenderStatus.FAILED && lastFailureNotifiedJobId != cur.id) {
                     lastFailureNotifiedJobId = cur.id
-                    val message = listOfNotNull(cur.failureReason ?: tr("export.error.unknown"), ExportFailureAdvice.of(cur)).joinToString("\n\n")
-                    showReportableError(message, tr("export.error.failed"))
+                    onExportFailed(cur)
                 }
             }
         }
         updateFooter()
+    }
+
+    /**
+     * The failed [job] stays in the list of exports, and a message tells the cause and what to do. When the software
+     * encoder can help, the app selects it for the next exports and tells the user (the author, 2027-01-01).
+     */
+    private fun onExportFailed(job: RenderJob) {
+        exportsTable.addFailed(job)
+        if (job.encoderFailure) selectSoftwareEncoder()
+        val cause = job.failureReason ?: tr("export.failure.unknown")
+        val parts = if (job.encoderFailure) {
+            listOf(
+                tr("export.switch.text", "name" to File(job.outputPath).name, "encoder" to ExportFailureAdvice.encoderName(job)),
+                tr("export.switch.again"),
+                tr("export.switch.back", "encoder" to ExportFailureAdvice.encoderName(job)),
+            )
+        } else {
+            listOfNotNull(cause, job.failureSteps?.let { "**" + tr("export.help.title") + "**\n" + it })
+        }
+        val detail = job.failureDetail?.let { "**" + tr("export.help.technical") + "**\n" + it }
+        val message = (parts + listOfNotNull(detail)).joinToString("\n\n")
+
+        val retry = ExportFailureAdvice.canRetry(job)
+        val report = onReportFailure
+        val buttons = buildList {
+            if (report != null) add(tr("export.failure.report") to { report(job) })
+            add(tr("common.close") to {})
+            if (retry) add(tr("export.failure.again") to { retryFailed(job) })
+        }
+        // With no known cause, the report is the best next step. In all other cases it is a new try.
+        val reportFirst = report != null && ExportFailureAdvice.isUnexpected(job) && !job.encoderFailure
+        val clicked = dialogs.showErrorChoice(
+            this,
+            message,
+            tr(if (job.encoderFailure) "export.switch.title" else "export.error.failed"),
+            buttons.map { it.first },
+            primary = if (reportFirst) 0 else buttons.lastIndex,
+            cancel = if (report != null) 1 else 0,
+        )
+        buttons.getOrNull(clicked)?.second?.invoke()
+    }
+
+    /** The next exports use the software encoder. The render queue changes the waiting exports itself. */
+    private fun selectSoftwareEncoder() {
+        settingsPreferences.saveAlwaysSoftware(true)
+        qualityPanel.reloadEncoderSetting()
+    }
+
+    /** The user changed the encoder option in Settings. */
+    fun onEncoderSettingChanged() = qualityPanel.reloadEncoderSetting()
+
+    /** Adds the failed [job] to the queue again. */
+    private fun retryFailed(job: RenderJob) {
+        if (newExportRefused) {
+            onNewExportRefused?.invoke()
+            return
+        }
+        val again = ExportFailureAdvice.retryCopy(job)
+        if (!confirmDiskSpace(again)) return
+        exportsTable.removeFailed(job.id)
+        renderService.enqueue(again)
     }
 
     /** While an export runs: the user can continue to edit, and more exports go into a queue. */
@@ -555,12 +626,29 @@ class SwingExportPanel(
     /** Adds the export of [request] to the queue, and tells the user the name of [out]. */
     private fun enqueue(request: ExportRenderPlanRequest, out: File) {
         val plan = ExportPlanner.buildRenderPlan(request)
+        if (!confirmDiskSpace(plan.job)) return
         val queued = hasActiveExports(lastSnapshot)
         renderService.enqueue(plan.job)
         dialogs.showInfo(
             this,
             if (queued) tr("export.queued.text", "name" to out.name) else tr("export.started.text", "name" to out.name),
             if (queued) tr("export.queued") else tr("export.started"),
+        )
+    }
+
+    /** Asks the user when the disk does not have the space for [job]. The size is an estimate, so the user can continue. */
+    private fun confirmDiskSpace(job: RenderJob): Boolean {
+        val shortage = diskShortage(job) ?: return true
+        return dialogs.confirm(
+            this,
+            tr(
+                "export.disk.text",
+                "need" to RenderFormatting.formatSize(shortage.needBytes),
+                "free" to RenderFormatting.formatSize(shortage.freeBytes),
+                "video" to RenderFormatting.formatSize(shortage.videoBytes),
+            ),
+            tr("export.disk.title"),
+            confirmLabel = tr("export.disk.anyway"),
         )
     }
 

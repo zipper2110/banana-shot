@@ -182,6 +182,7 @@ object AnalyticsSchema {
             AnalyticsEvent.Encoder.entries.forEach { add("export_${result}_${it.key}") }
         }
         AnalyticsEvent.FailReason.entries.forEach { add("export_fail_${it.key}") }
+        AnalyticsEvent.ExportErrorKind.entries.forEach { add("export_err_${it.key}") }
         AnalyticsEvent.ExportOption.entries.forEach { add("export_opt_${it.key}") }
         AnalyticsEvent.Resolution.entries.forEach { add("export_res_${it.key}") }
         addAll(DETECT_KEYS)

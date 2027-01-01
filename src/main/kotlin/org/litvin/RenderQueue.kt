@@ -51,7 +51,8 @@ data class RenderJob(
     val videoBitrateK: Int? = null,
     // Estimated size of the output file in bytes. Null when the duration or the bitrate is not known.
     val expectedBytes: Long? = null,
-    val encoderLabel: String,
+    // The app changes it for the waiting exports after an error of a hardware encoder.
+    var encoderLabel: String,
     val idleTrim: Boolean,
     val favoriteOnly: Boolean = false,
     val includeScoreboard: Boolean = false,
@@ -89,6 +90,14 @@ data class RenderJob(
     // Error reporting (negative cases)
     var failureReason: String? = null,
     var stderrTail: String? = null,
+    // The kind of the error when ffmpeg did not start or stopped with an error, or after an unknown fault of the worker.
+    var failureKind: org.litvin.export.ExportErrorKind? = null,
+    // What the user can do, one step on each line. Null when failureReason already tells it.
+    var failureSteps: String? = null,
+    // The technical error text, for example the error line of ffmpeg. It is in English.
+    var failureDetail: String? = null,
+    // True when a hardware encoder can be the cause, so that the software encoder can help.
+    var encoderFailure: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     var updatedAtEpochMs: Long = System.currentTimeMillis(),
 )
@@ -126,6 +135,9 @@ data class ActiveQueueSnapshot(
  */
 object RenderQueueManager {
     private val logger = KotlinLogging.logger {}
+
+    /** The lines of the stack trace that a job keeps after an unknown fault of the worker. */
+    private const val WORKER_STACK_LINES = 20
 
     // public read-only view
     @Volatile private var currentJob: RenderJob? = null
@@ -192,7 +204,7 @@ object RenderQueueManager {
         val result = when (job.status) {
             RenderStatus.COMPLETED -> RenderRunResult.Completed((System.nanoTime() - record.startedAtNanos) / 1_000_000, record.videoMs)
             RenderStatus.CANCELED -> RenderRunResult.Canceled
-            else -> RenderRunResult.Failed(record.failReason ?: RenderFailReason.OTHER)
+            else -> RenderRunResult.Failed(record.failReason ?: RenderFailReason.OTHER, job.failureKind)
         }
         try {
             runListener?.finished(record.facts, result)
@@ -261,6 +273,12 @@ object RenderQueueManager {
         val list = queue.toList().filter { it.ownerId == ownerId }.map { it.job }
         val current = currentJob.takeIf { currentOwnerId == ownerId }
         return ActiveQueueSnapshot(current = current, queued = list)
+    }
+
+    private fun useSoftwareEncoderInQueue() {
+        queue.map { it.job }
+            .filter { ExportFailureAdvice.hardwareEncoder(it) != null }
+            .forEach { it.encoderLabel = org.litvin.export.ExportEncoder.SOFTWARE.jobLabel }
     }
 
     internal fun enqueue(request: RenderQueueRequest) {
@@ -334,8 +352,10 @@ object RenderQueueManager {
                 val source = org.litvin.media.SourceVideo.of(job.sourcePath)
                 val missingSource = source.missingFiles().firstOrNull()
                 if (missingSource != null) {
-                    job.status = RenderStatus.FAILED
                     job.failureReason = tr("export.failure.sourceMissing", "path" to missingSource)
+                    job.failureSteps = tr("export.help.sourceMissing")
+                    // The status last: an observer on another thread that sees FAILED also sees the reason
+                    job.status = RenderStatus.FAILED
                     failRun(job, RenderFailReason.SOURCE_MISSING)
                     job.stderrTail = null
                     job.updatedAtEpochMs = System.currentTimeMillis()
@@ -347,8 +367,9 @@ object RenderQueueManager {
                 }
                 // 2) The output is not the source. A saved queue can have an old job with this path (B-38 T5).
                 if (org.litvin.export.ExportOutputGuard.isSourceVideo(finalOut, job.sourcePath)) {
-                    job.status = RenderStatus.FAILED
                     job.failureReason = tr("export.failure.sameAsSource", "path" to job.outputPath)
+                    // The status last: an observer on another thread that sees FAILED also sees the reason
+                    job.status = RenderStatus.FAILED
                     failRun(job, RenderFailReason.OUTPUT_WRITE)
                     job.stderrTail = null
                     job.updatedAtEpochMs = System.currentTimeMillis()
@@ -366,12 +387,11 @@ object RenderQueueManager {
                     probe.writeText("")
                     probe.delete()
                 } catch (ex: Throwable) {
+                    job.failureReason = tr("export.failure.outputDirectory", "path" to outDir.absolutePath)
+                    job.failureSteps = ExportFailureAdvice.permissionSteps()
+                    job.failureDetail = ExportFailureAdvice.technical(ex)
+                    // The status last: an observer on another thread that sees FAILED also sees the reason
                     job.status = RenderStatus.FAILED
-                    job.failureReason = tr(
-                        "export.failure.outputDirectory",
-                        "path" to outDir.absolutePath,
-                        "detail" to "${ex.javaClass.simpleName}: ${ex.message}",
-                    )
                     failRun(job, RenderFailReason.OUTPUT_WRITE)
                     job.stderrTail = null
                     job.updatedAtEpochMs = System.currentTimeMillis()
@@ -552,12 +572,15 @@ object RenderQueueManager {
                 }
 
                 var exit = 0
+                // False while ffmpeg only joins the parts, which uses no encoder.
+                var encoding = true
                 var abandoned = false
                 // The bytes of the separate files that are complete, and the failure of the move of one of them.
                 var finishedBytes = 0L
                 var separateMoveFailure: Throwable? = null
 
                 for (output in outputs) {
+                    encoding = true
                     val passes = output.passes
                     val separateFile = separate?.let { java.io.File(finalOut, output.fileName) }
                     if (separateFile != null && separateFile.isFile) {
@@ -723,6 +746,7 @@ object RenderQueueManager {
                                 }
                                 joinArgs += partOut.absolutePath
                                 logger.debug { "ffmpeg join: ${joinArgs.joinToString(" ")}" }
+                                encoding = false
                                 // The join writes the whole output afresh, so its byte count starts at
                                 // zero; the progress bar is already full and just waits out the remux.
                                 // A separate file counts its time again, so that the bar ends at the end of the file.
@@ -794,16 +818,16 @@ object RenderQueueManager {
                             try { request.completedRenders.append(job) } catch (_: Throwable) { }
                         } catch (moveFailure: Throwable) {
                             logger.error(moveFailure) { "Failed to finalize output move for render job ${job.id}" }
-                            job.status = RenderStatus.FAILED
                             job.stderrTail = try {
                                 synchronized(errTail) { errTail.joinToString("\n") }
                             } catch (_: Throwable) {
                                 null
                             }
-                            job.failureReason = tr(
-                                "export.failure.move",
-                                "detail" to "${moveFailure.javaClass.simpleName}: ${moveFailure.message}",
-                            )
+                            job.failureReason = tr("export.failure.move", "path" to job.outputPath)
+                            job.failureSteps = tr("export.help.move")
+                            job.failureDetail = ExportFailureAdvice.technical(moveFailure)
+                            // The status last: an observer on another thread that sees FAILED also sees the reason
+                            job.status = RenderStatus.FAILED
                             failRun(job, RenderFailReason.OUTPUT_WRITE)
                             if (partOut.exists()) partOut.delete()
                             try { java.io.File(partOut.absolutePath + ".ass").delete() } catch (_: Throwable) { }
@@ -811,21 +835,16 @@ object RenderQueueManager {
                         notifyObservers()
                     }
                     else -> requestCoordinator.terminalize(request.ownerId, job.id) {
-                        job.status = RenderStatus.FAILED
                         failRun(job, RenderFailReason.FFMPEG_EXIT)
                         if (partOut.exists()) partOut.delete()
                         try { java.io.File(partOut.absolutePath + ".ass").delete() } catch (_: Throwable) { }
                         val tailCopy = synchronized(errTail) { errTail.joinToString("\n") }
                         job.stderrTail = tailCopy
-                        val brief = tailCopy.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.lastOrNull()
-                        val blocked = ExportFailureAdvice.exitFailure(exit, tailCopy)
-                        job.failureReason = if (blocked != null) {
-                            blocked
-                        } else if (brief != null) {
-                            tr("export.failure.ffmpeg", "code" to exit.toString(), "detail" to brief)
-                        } else {
-                            tr("export.failure.ffmpeg.noDetail", "code" to exit.toString())
-                        }
+                        ExportFailureAdvice.describeExit(job, exit, tailCopy, encoding)
+                        // The next export starts at once, so the waiting exports change here and not in the Export tab.
+                        if (job.encoderFailure) useSoftwareEncoderInQueue()
+                        // The status last: an observer on another thread that sees FAILED also sees the reason
+                        job.status = RenderStatus.FAILED
                         logger.error { "ffmpeg exited with code $exit for job ${job.id}. Stderr tail:\n$tailCopy" }
                         notifyObservers()
                     }
@@ -847,11 +866,15 @@ object RenderQueueManager {
             } catch (t: Throwable) {
                 logger.error(t) { "Render queue worker failure" }
                 activeRequest?.let { request ->
+                    ExportFailureAdvice.describeWorkerFault(request.job, t)
+                    request.job.stderrTail = t.stackTraceToString().lineSequence().take(WORKER_STACK_LINES).joinToString("\n")
                     request.job.status = if (requestCoordinator.isCanceled(request.ownerId, request.job.id)) {
                         RenderStatus.CANCELED
                     } else {
                         RenderStatus.FAILED
                     }
+                    // The observers see the failed job first. Without this, the export disappears with no message.
+                    notifyObservers()
                     clearCurrent(request)
                     notifyObservers()
                 }
@@ -873,10 +896,14 @@ object RenderQueueManager {
     private fun reportStartFailure(request: RenderQueueRequest, cause: Throwable) {
         val job = request.job
         logger.error(cause) { "Failed to start ffmpeg" }
-        job.status = RenderStatus.FAILED
         failRun(job, RenderFailReason.PROCESS_START)
+        job.failureKind = org.litvin.export.ExportErrorKind.ofStart(cause)
         job.failureReason = ExportFailureAdvice.startFailure(cause)
+        job.failureSteps = ExportFailureAdvice.startSteps(cause)
+        job.failureDetail = ExportFailureAdvice.technical(cause)
         job.stderrTail = null
+        // The status last: an observer on another thread that sees FAILED also sees the reason
+        job.status = RenderStatus.FAILED
         job.updatedAtEpochMs = System.currentTimeMillis()
         notifyObservers()
         clearCurrent(request)

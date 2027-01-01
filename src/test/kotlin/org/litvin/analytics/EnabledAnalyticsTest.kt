@@ -209,7 +209,7 @@ class EnabledAnalyticsTest {
         val nvenc = AnalyticsEvent.Encoder.NVENC
         session.record(AnalyticsEvent.ExportFinished(nvenc, AnalyticsEvent.ExportOutcome.Completed(runMs = 1_500, videoS = 60)))
         session.record(AnalyticsEvent.ExportFinished(nvenc, AnalyticsEvent.ExportOutcome.Completed(runMs = 1_600, videoS = 30)))
-        session.record(AnalyticsEvent.ExportFinished(AnalyticsEvent.Encoder.QSV, AnalyticsEvent.ExportOutcome.Failed(AnalyticsEvent.FailReason.FFMPEG_EXIT)))
+        session.record(AnalyticsEvent.ExportFinished(AnalyticsEvent.Encoder.QSV, AnalyticsEvent.ExportOutcome.Failed(AnalyticsEvent.FailReason.FFMPEG_EXIT, AnalyticsEvent.ExportErrorKind.DISK)))
         session.record(AnalyticsEvent.ExportFinished(AnalyticsEvent.Encoder.AMF, AnalyticsEvent.ExportOutcome.Cancelled))
         session.record(AnalyticsEvent.ExportFinished(AnalyticsEvent.Encoder.SOFTWARE, AnalyticsEvent.ExportOutcome.Interrupted))
         session.sendIfChanged()
@@ -219,7 +219,7 @@ class EnabledAnalyticsTest {
                 "export_started_nvenc" to 2, "export_opt_scoreboard" to 1, "export_opt_idle_trim" to 1,
                 "export_res_1080" to 1, "export_res_other" to 1,
                 "export_completed_nvenc" to 2, "export_run_s_nvenc" to 3, "export_video_s_nvenc" to 90,
-                "export_failed_qsv" to 1, "export_fail_ffmpeg_exit" to 1,
+                "export_failed_qsv" to 1, "export_fail_ffmpeg_exit" to 1, "export_err_disk" to 1,
                 "export_cancelled_amf" to 1, "export_interrupted_software" to 1,
             ),
             counters(transport.next()),

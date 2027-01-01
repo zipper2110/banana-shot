@@ -301,7 +301,13 @@ object ScoringEngine {
 
         /**
          * Sets the parts of the score that [override] has. The sets and the games also set the phase of the match:
-         * a set tiebreak, a match tiebreak, or the end of the match. The flags of the point (game or set won) stay.
+         * a set tiebreak, a match tiebreak, or the end of the match.
+         *
+         * Typed points other than 0–0 say that the game goes on. When the point had ended the game (or a table tennis
+         * game, which is a set here), that game did not end: the point gets no "game won" and no "set won" flag, and the
+         * server of the game stays (the user, 2027-01-01). Before, the serve went to the other player one game too early.
+         * The typed score itself stays as the user typed it. A typed score that only skips games does not change the
+         * serve order: nobody knows who served the skipped games. Server marks still win over the computed server.
          */
         fun applyOverride(override: ScoreOverrideV1) {
             override.sets?.let { sets ->
@@ -319,6 +325,13 @@ object ScoringEngine {
             }
             if (override.sets != null || override.games != null) refreshPhase()
             override.points?.let { points ->
+                val gameGoesOn = points.p1 > 0 || points.p2 > 0
+                if (gameGoesOn && !rules.manualScoring && (gameWonBy != null || setWonBy != null)) {
+                    // Each game end (and each set end of a table tennis game) gave the serve to the other player once
+                    gameWonBy = null
+                    setWonBy = null
+                    changeServer()
+                }
                 p1Pts = points.p1.coerceAtLeast(0)
                 p2Pts = points.p2.coerceAtLeast(0)
                 if (rules.structure == MatchStructure.TOTAL_POINTS && !rules.manualScoring) refreshTotalPoints()

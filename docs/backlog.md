@@ -700,8 +700,54 @@ The work for the paid version is in `backlog-paid.md`.
   minimum number of points with details before an insight shows. The
   insights use the data of advanced mode, which is a paid feature since
   2026-11-15 (`docs/paid-features.md`).
+- The author, 2027-01-01: keep this item in the backlog, as the match summary
+  in words. B-115 (the level estimate) is the more interesting one of the two.
+- Proposals of 2027-01-01 (not decided):
+  - A short summary of the match: the strong sides, the weak sides, and one or
+    two things to work on.
+  - Each sentence names its points, so that the user can watch them.
+  - Fixed rules on the numbers of the Stats tab make the sentences. They need
+    no AI service, and the data stays on the PC.
+  - The summary also uses the values of the advanced detection, for example the
+    rally length, the depth and the errors into the net.
+  - A short summary from the score only can be in the free version.
+- Related: B-112 (the AI agent can use the summary), B-115 (the level estimate).
 - Done when: for a match marked in advanced mode, the Stats tab shows the
   insights that match the data.
+- Built on 2027-01-01 (the author said "ok let's go ahead"; on the branch
+  `auto-detect`): the block "Match summary" at the top of the Advanced Stats
+  tab, above the momentum chart. Only in the paid version. Code:
+  `MatchSummary`, `SummaryPoints`, `WorkAreas`, `TypedScoreCheck`.
+  - The sentences: the result, "What decided it", and a strong side and a weak
+    side of each player. Fixed rules on the numbers of the tab select them: a
+    minimum number of cases and a z value of about 1 (0.75 for the break
+    points). A topic shows only when its row shows in the tab. No sentence about
+    double faults or the unmarked causes of points. A detected speed says
+    "about".
+  - Each sentence opens its first point on a click. The numbers of its points
+    are small links under it (at most 8, then "+ n" shows all).
+  - "What to work on": each area of a player is compared with the same player
+    in the same match, not with the opponent. The areas: the second serve
+    against the first serve, the serve and the return on the ad side against
+    the deuce side, a set against the other sets, the long rallies against the
+    short points. A line needs 10 cases in each part and z >= 2.0; the area
+    with the largest loss is the line. The return against the serve is not an
+    area: its loss is the same for both players (the serve advantage of the
+    match). No line shows when no area passes.
+  - The error line is a plain fact: one error kind is 60 % or more of the own
+    errors of the player, with 10 or more errors of a known kind ("Most errors
+    of Dima went into the net: about 12 of 18."). The manager chose the 60 %
+    limit on 2027-01-01. It is not measured: more matches must confirm it. Do
+    not tune it on one match.
+  - When the detection sees the other player serving, the note has a button
+    "Set <player> as the server" (a normal server mark, with Undo). Until then,
+    the summary does not use the numbers that depend on the server.
+  - A typed score (Override score) ends no game that it says goes on, and the
+    points of that game have no break, set or match points in the statistics
+    (`TypedScoreCheck`; ScoringEngine stays the same). Found on a match of the
+    user: point 76, typed 40-40, was counted as a break.
+  - Not built: a summary in the free version, the summary on the statistics
+    card of the export.
 
 ### B-75 Export preview
 
@@ -1784,3 +1830,236 @@ warning).
 - Done when: the user blurs an advertisement and a person at the side of the
   court, and the two are blurred in the preview, in the export and in the
   thumbnail, also after a change of the crop.
+
+### B-112 Connect the app to the AI agent of the user
+
+- The author, 2027-01-01: let the AI agent of the user work with the app, for
+  example through MCP. The app does the exact work: the points, the score, the
+  statistics, the export, the history and the review screen. The agent answers
+  questions, gives advice and does repeated work.
+- What the author wants most (2027-01-01):
+  - **Coach:** the agent reads the match history and answers questions. It
+    finds the strong and the weak parts of the game, and gives advice on the
+    goals for the next match. It follows the changes across the matches, and
+    checks if a goal is met.
+  - **Work in bulk:** for example, import several videos, run the detection on
+    each, and report which matches need a review.
+- Other ideas of the author:
+  - Scoreboard styles that the agent makes. `ScoreboardScene` is already a list
+    of shapes and texts, so a style file can describe it. The agent gives the
+    style to the app, and the app checks it and saves it.
+  - Comments that the agent adds to the video.
+  - The agent runs the detection, then reviews and corrects the result, and
+    marks the winners.
+- Why it fits (the author, 2027-01-01): the agent does not have to invent its
+  own way to get the data from a video, and the user can see and check the data
+  in the app.
+- Facts for the coach:
+  - `MatchStat` has the statistics of one match. The comparison of matches, the
+    players and the goals are a part of B-113.
+  - First serves, double faults, winners and errors need advanced scoring.
+    Basic scoring gives the points won on serve and on return, the break
+    points, the deuce games and the short and long points.
+  - One match is a small sample. With 60 serve points, a change of about 10
+    percentage points between two matches can be chance. The opponent also
+    changes the numbers.
+- Proposals for the coach (not decided):
+  - The app gives the number of points with each percentage, so that the agent
+    does not make a conclusion from too few points.
+  - The agent suggests a goal, and the app stores it (B-113). Thus a new chat
+    of the agent knows the goals.
+  - Each piece of advice names its points, so that the user can watch them in
+    the app.
+- Facts for the review by an agent: in the test of 2026-10-15
+  (`docs/ai-points/claude-marking-log.md`), Claude marked one match by eye in
+  about 7 hours, with a precision of 80 %. It knew the winner for 13 of the
+  first 69 points. Thus our detection does the full match, and an agent can
+  look only at the doubtful points. Test this before the work on it.
+- Decided by the author on 2027-01-01: the agent does not use the project files
+  directly, above all not to write. It asks the app, and the app reads and
+  writes.
+  - Reason for writes: the Points tab writes `score.json` from its own copy, so
+    a change from outside can be lost. The app also checks each change.
+  - Reason for reads: the agent gets the same numbers as the user sees, and the
+    file format can change.
+- Proposed rules (not decided):
+  - The changes of the agent have a mark, and the user can remove them all in
+    one step.
+  - The connection is off by default. Pictures of the video need a separate
+    permission, because they go to the AI company of the user.
+- Proposed order (not decided):
+  1. A button that copies the history and the statistics as text for any AI
+     chat. It needs no MCP, and it shows if the users want the coach.
+  2. A local MCP server that only reads the matches and the statistics, and
+     writes the goals.
+  3. Work in bulk: import, detection, export.
+  4. Scoreboard styles and comments. Then the review of doubtful points, if the
+     test is good.
+- Open: free or paid version; how many users have an agent that can connect to
+  a desktop app.
+- Related: B-113 (the match library, a separate idea: the agent can read it),
+  B-74 (statistics insights), B-77 (ratings), B-71 (announcements).
+- Done when: the user asks an agent about the matches, gets an answer with the
+  correct numbers of the app, sets a goal, and sees after the next match if the
+  goal is met.
+
+### B-113 Match library: the history of the players
+
+- The author, 2027-01-01, a direction for the future: go beyond videos, and
+  store the full history of the games of one player or of several players. The
+  app becomes a library of the knowledge from the videos.
+- This item is separate from the AI agent (B-112). The library is useful with no
+  AI, and B-112 is one way to use it.
+- Decided by the author on 2027-01-01: a match is the main record, and the video
+  is an optional part of it. The user can delete a large video and keep all the
+  knowledge of the match.
+- Decided by the author on 2027-01-01: the app tracks the players across the
+  matches. The user can specify which player is the user, or mark a player as a
+  kind of "favorite person".
+- Facts of the code:
+  - The points, the score and the statistics settings are small files in the
+    project folder. The Stats tab reads only these files, so it does not need
+    the video. The Points tab does not open a project with a missing video.
+  - The shots, the bounces and the player positions of the advanced detection
+    are in a facts file in the project folder (`DetectionFacts`, branch
+    `auto-detect`).
+  - The project does not store the date of the match. The Share tab reads the
+    date of the video file, so the date is lost with the video.
+  - A player is only a name in one project. Nothing connects the same player in
+    two projects.
+  - To delete a project also deletes its match data.
+- Agreed by the author on 2027-01-01:
+  - A player is a record with an id. Each side of a match has one player, or
+    two in doubles. For old projects, the app suggests the players from the
+    names, and the user confirms. The user can join two spellings of a name.
+  - The user can follow several players, for example a child or a student. One
+    of them is the main player: the library opens with this player. A followed
+    player can have the mark "This is me", so that the agent of B-112
+    understands "my serve".
+  - The name in the video stays free text. It does not change the connection to
+    the player.
+  - In doubles, the statistics are for the pair: the score says which side won
+    a point, not which of the two players.
+  - Keep the events (the points, the shots), not only the percentages. Then a
+    new or corrected statistic also works for old matches.
+  - Each value shows its source: marked by the user, detected and checked, or
+    detected and not checked.
+  - The library has its own screen: the matches of a player, the changes across
+    matches, the results against one opponent, and the goals.
+  - A goal uses a key of `MatchStat`, for example "second serve points won: 50 %
+    or more in the next 3 matches". The user sets it, and the app shows the
+    result.
+  - All other players are saved too. The user can open an opponent and see the
+    results, and does not have to follow this player.
+  - After the user names the players of a match, the app asks one time if the
+    user wants to follow one of them. In the next match, the app connects the
+    same name, and the user can correct it.
+  - The screen uses "Follow" or "My players", not "favorite": the app already
+    uses "favorite" for points.
+  - The library has an export and a backup, because the user cannot make it
+    again when the videos are gone. B-114 in `backlog-paid.md` has the ways.
+- Proposed first step (not decided): store the date of the match in the
+  project now. It is small, and a date that is lost later cannot come back.
+- Decided by the author on 2027-01-01: the free version does not get a weak
+  version of the library. It is less useful, and it does not show how good the
+  full version is, so it does not impress the user. A free user gets the full
+  version for a limited time: a trial, or access at some points in time.
+- Proposals for the free version (not decided):
+  - The library is one complete paid feature. The free version stays a complete
+    video tool, as now.
+  - The first trial is 30 days, with the matches of the user. It starts when the
+    user has some matches, for example 5, and opens the library. An empty
+    library does not impress. The old projects fill it.
+  - Later, the full library opens again for a short time, for example for 3 days,
+    at most one time in 3 months, and only if there are new scored matches. The
+    user then sees new results. The time limit is the protection: a rule with
+    only a count of matches is easy to abuse with random videos (the author,
+    2027-01-01).
+  - The trial needs no account. The app stores the trial on the PC. A user who
+    wants to cheat can start it again, and that is acceptable.
+  - A sample library with many matches of a sample player shows the full version
+    at any time.
+  - After the trial, the projects, their statistics and the export of the match
+    data work as before. The app keeps the match data, so the library is
+    complete when the user buys it.
+- Open: can the user add a match that has no video, for example only the score;
+  what the app stores about other players, because they
+  did not agree to it.
+- Related: B-112 (the AI agent), B-74 (statistics insights), B-77 (ratings).
+  In `backlog-paid.md`: B-114 (accounts, backup and sync) and P-4 (the two tiers
+  of the detection).
+- Done when: the user opens a player, sees all matches of this player and the
+  changes across them, also for a match with a deleted video.
+
+### B-115 Estimate the level of a player
+
+- The author, 2027-01-01: the app estimates the level of the player, for example
+  on the scales NTRP and UTR. This item is more interesting than the match
+  summary in words (B-74).
+- Reason (the author, 2027-01-01): many countries have no calibrated rating of
+  amateur players. There, an estimate of the app is the best that a player can
+  get.
+- What follows from this reason: the app cannot only ask for the rating of the
+  opponent, because the opponent has no rating too. The estimate must also work
+  from the play in the video.
+- Possible inputs (not decided):
+  1. The play: serve speed, serves in, shot speed, depth, rally length, errors.
+     They need the advanced detection.
+  2. The results against other players in the match library (B-113). They give
+     the order of the players in one group, also with no official rating. One
+     player with a known rating connects the group to the scale.
+  3. A few questions to the user about the strokes, as in the self-rating
+     guides.
+- Facts:
+  - A first estimate by hand on one match of the author (2027-01-01) gave NTRP
+    2.5 to 3.5 and UTR 2 to 4. A part of it was judgment. No check with a known
+    rating was possible.
+  - We have no matches of players with a known rating. Without them, we do not
+    know how good an estimate is.
+  - The opponent changes most of the numbers. One match is a small sample.
+  - Our speed is the average from the hit to the bounce. A radar shows a higher
+    value, so the published serve speeds are not directly comparable.
+  - NTRP has separate levels for men and women. UTR has one scale for all.
+  - The ratings of B-77 use a fixed scale from 0 to 10. They are not a level.
+- Proposed rules (not decided):
+  - Show a range, not one number. The range gets smaller with more matches.
+  - Show the reasons, and what the next level needs.
+  - Say that it is an estimate of the app, not an official rating.
+- Proposed order (not decided):
+  1. Collect matches of players with a known rating, from different levels, with
+     the permission of the players.
+  2. Test which inputs separate the levels, on matches that did not set the
+     rule. Use the skill `experiment`.
+  3. If the test is good: show the estimate for one match, as experimental.
+  4. Add the results of the match library.
+- Open: where the matches with a known rating come from; may the app use the
+  names NTRP and UTR, or does it need its own scale; free or paid version.
+- Related: B-113 (the match library), B-77 (ratings), B-74 (match summary),
+  B-112 (the AI agent).
+- Done when: the user sees an estimated level as a range, with its reasons, and
+  a test on players with a known rating shows how often the range is right.
+
+### B-116 Serve order at a typed score that puts a finished game back
+
+- Added on 2027-01-01. A fault of 2.1.0, so all users get the correction.
+- The fault: the user typed a score (Override score) after a point, for example
+  40-40, but the marked winners had ended the game at that point. ScoringEngine
+  kept the game end: the serve went to the other player one game too early, on
+  the scoreboard of the video, in the export and in the statistics. Found on a
+  match of the user: point 76 was typed as 40-40, and the scoreboard showed the
+  wrong player serving from point 77 on.
+- The rule: typed points other than 0-0 say that the game goes on. When the
+  point had ended the game (or a table tennis game), the game did not end: the
+  point gets no "game won" and no "set won" flag, and the server of the game
+  stays. A typed score that only skips games (points 0-0) does not change the
+  serve order: nobody knows who served the skipped games.
+- Decided by the user on 2027-01-01 ("Yes, fix it", to "Should I have this fixed
+  in the scoring itself?"), with these points:
+  - In existing projects with such a typed score, the serve ball on the
+    scoreboard can change.
+  - Server marks of the user stay and win over the computed server.
+  - The winners and the score do not change.
+- Scope: the next version.
+- Done in `ScoringEngine.Match.applyOverride`, tests in `TypedScoreServeTest`.
+  Checked on copies of the 31 projects of the author (read only): 3 projects
+  change (2 with other servers, 1 with only the game flag).

@@ -68,6 +68,7 @@ internal class ExportQualityPanel(
     private val encoderControl = SegmentedControl()
     private var encoderButtons: List<Pair<ExportEncoder, SegmentButton>> = emptyList()
     private var chosenEncoderId: String? = saved.encoderId
+    private var alwaysSoftware = settings.loadAlwaysSoftware()
     private val encoderDescriptionText = WrapText("", ExportUi.font(11.5f), Palette.FG_2)
     private val advancedGpuText = encoderLine("export-advanced-gpu")
     private val advancedPanel = Stack(0)
@@ -163,17 +164,16 @@ internal class ExportQualityPanel(
     fun selection(): ExportQualitySelection {
         val capabilities = encoders ?: EncoderCapabilities.NONE
         if (!isAdvancedMode()) {
-            return ExportQualitySelection(ExportVideoOptions.simpleTarget(selectedSimplePreset(), source), capabilities.best)
+            val target = ExportVideoOptions.simpleTarget(selectedSimplePreset(), source)
+            return ExportQualitySelection(target, defaultEncoder(capabilities).forTarget(target, source))
         }
         val resolution = resolutionButtons.firstOrNull { it.second.isSelected }?.first
             ?: ExportVideoOptions.defaultResolution(resolutionButtons.map { it.first })
         val frameRate = frameRateButtons.firstOrNull { it.second.isSelected }?.first
             ?: ExportVideoOptions.defaultFrameRate(frameRateButtons.map { it.first })
-        val encoder = encoderButtons.firstOrNull { it.second.isSelected }?.first ?: capabilities.best
-        return ExportQualitySelection(
-            ExportVideoTarget(ExportVideoOptions.CUSTOM_PRESET_ID, resolution.resolution, frameRate.frameRate, bitrateSlider.value),
-            encoder,
-        )
+        val encoder = encoderButtons.firstOrNull { it.second.isSelected }?.first ?: defaultEncoder(capabilities)
+        val target = ExportVideoTarget(ExportVideoOptions.CUSTOM_PRESET_ID, resolution.resolution, frameRate.frameRate, bitrateSlider.value)
+        return ExportQualitySelection(target, encoder.forTarget(target, source))
     }
 
     /** The estimated file size of the current selection, for example "~9.72 GB", or "unknown". */
@@ -201,7 +201,18 @@ internal class ExportQualityPanel(
         changed()
     }
 
+    /** Reads the option "Always use the software encoder" again, after the app or the Settings page changed it. */
+    fun reloadEncoderSetting() {
+        alwaysSoftware = settings.loadAlwaysSoftware()
+        applyEncoders()
+        changed()
+    }
+
+    private fun defaultEncoder(capabilities: EncoderCapabilities): ExportEncoder =
+        if (alwaysSoftware) ExportEncoder.SOFTWARE else capabilities.best
+
     private fun changed() {
+        updateEncoderTexts()
         onChange?.invoke()
     }
 
@@ -321,16 +332,8 @@ internal class ExportQualityPanel(
             return
         }
         val best = capabilities.best
-        val gpus = gpuRuns(capabilities.gpuNames)
-        advancedGpuText.runs = gpus
-        simpleEncoderText.runs = listOf(
-            TextRun(tr("export.encoder.selected"), ENCODER_BOLD_FONT, Palette.FG),
-            TextRun(" ${best.title}", ENCODER_FONT, Palette.FG_2),
-        ) + (if (best.hardware) emptyList() else listOf(
-            TextRun("\n" + tr("export.encoder.noHardware"), ENCODER_FONT, Palette.FG_2),
-        )) + TextRun("\n", ENCODER_FONT, Palette.FG_2) + gpus
-
-        val selected = capabilities.options.firstOrNull { it.id == chosenEncoderId } ?: best
+        advancedGpuText.runs = gpuRuns(capabilities.gpuNames)
+        val selected = if (alwaysSoftware) ExportEncoder.SOFTWARE else capabilities.options.firstOrNull { it.id == chosenEncoderId } ?: best
         encoderButtons = capabilities.options.map { encoder ->
             val button = SegmentButton("export-encoder-${encoder.id}", encoder.title).apply {
                 setSmall(listOf(if (encoder == best) tr("export.encoder.best") to true else " " to false))
@@ -339,7 +342,11 @@ internal class ExportQualityPanel(
                 addActionListener {
                     chosenEncoderId = encoder.id
                     settings.saveEncoder(encoder.id)
-                    showEncoderDescription()
+                    // The user goes back to the graphics card: the software option of the app is off again.
+                    if (encoder.hardware && alwaysSoftware) {
+                        alwaysSoftware = false
+                        settings.saveAlwaysSoftware(false)
+                    }
                     changed()
                 }
             }
@@ -348,14 +355,36 @@ internal class ExportQualityPanel(
         }
         encoderControl.isVisible = true
         encoderDescriptionText.isVisible = true
-        showEncoderDescription()
+        updateEncoderTexts()
         revalidate()
         repaint()
     }
 
-    private fun showEncoderDescription() {
-        val encoder = encoderButtons.firstOrNull { it.second.isSelected }?.first ?: return
-        encoderDescriptionText.setText(encoder.description, ExportUi.font(11.5f), Palette.FG_2)
+    /** The encoder that the export really uses, and why it is not the one that the user expects. */
+    private fun updateEncoderTexts() {
+        val capabilities = encoders ?: return
+        val used = selection().encoder
+        val default = defaultEncoder(capabilities)
+        val simpleNote = when {
+            used != default -> tr("export.encoder.size", "encoder" to default.title)
+            alwaysSoftware && capabilities.best.hardware -> tr("export.encoder.always")
+            !default.hardware -> tr("export.encoder.noHardware")
+            else -> null
+        }
+        simpleEncoderText.runs = listOfNotNull(
+            TextRun(tr("export.encoder.selected"), ENCODER_BOLD_FONT, Palette.FG),
+            TextRun(" ${used.title}", ENCODER_FONT, Palette.FG_2),
+            simpleNote?.let { TextRun("\n$it", ENCODER_FONT, Palette.FG_2) },
+            TextRun("\n", ENCODER_FONT, Palette.FG_2),
+        ) + gpuRuns(capabilities.gpuNames)
+
+        val chosen = encoderButtons.firstOrNull { it.second.isSelected }?.first ?: return
+        val advancedNote = when {
+            used != chosen -> tr("export.encoder.size", "encoder" to chosen.title)
+            alwaysSoftware && capabilities.best.hardware -> tr("export.encoder.always")
+            else -> null
+        }
+        encoderDescriptionText.setText(listOfNotNull(chosen.description, advancedNote).joinToString("\n"), ExportUi.font(11.5f), Palette.FG_2)
     }
 
     /** "Detected GPUs:" and the GPU names in one line. */

@@ -32,6 +32,7 @@ import javax.swing.JComboBox
  * [askErrorKind] adds the default of the option "Ask error kind" of advanced mode to the Scoring card (B-68).
  * [serveClips] adds the default of the export option "Include serve faults and lets" to the Scoring card (B-68).
  * [preventSleep] adds the Export card with the option that keeps the computer awake while an export runs.
+ * [alwaysSoftware] adds the option to export only with the software encoder to the Export card.
  */
 internal class SettingsPage(
     dataFolder: File,
@@ -43,13 +44,14 @@ internal class SettingsPage(
     serveClips: FlagSetting? = null,
     askErrorKind: FlagSetting? = null,
     preventSleep: FlagSetting? = null,
+    alwaysSoftware: FlagSetting? = null,
 ) : SectionPage(TITLE) {
     init {
         name = "more-settings"
         themeCard()
         if (language != null) languageCard(language)
         if (scoringMode != null) scoringCard(scoringMode, serveClips, askErrorKind)
-        if (preventSleep != null) exportCard(preventSleep)
+        if (preventSleep != null) exportCard(preventSleep, alwaysSoftware)
 
         subheading(tr("settings.hints"))
         paragraph(tr("settings.hints.text"))
@@ -132,7 +134,7 @@ internal class SettingsPage(
         buttonRow(switch)
     }
 
-    private fun exportCard(preventSleep: FlagSetting) {
+    private fun exportCard(preventSleep: FlagSetting, alwaysSoftware: FlagSetting?) {
         subheading(tr("settings.export"))
         paragraph(tr("settings.export.preventSleep.text"))
         buttonRow(
@@ -140,6 +142,17 @@ internal class SettingsPage(
                 name = "more-settings-prevent-sleep"
                 isSelected = preventSleep.load()
                 addActionListener { preventSleep.save(isSelected) }
+            },
+        )
+        if (alwaysSoftware == null) return
+        paragraph(tr("settings.export.software.text"))
+        buttonRow(
+            SwitchBox(tr("settings.export.software")).apply {
+                name = "more-settings-software-encoder"
+                isSelected = alwaysSoftware.load()
+                addActionListener { alwaysSoftware.save(isSelected) }
+                // The app can turn it on after a failed export, while the closed window keeps this page.
+                addHierarchyListener { if (isShowing) isSelected = alwaysSoftware.load() }
             },
         )
     }

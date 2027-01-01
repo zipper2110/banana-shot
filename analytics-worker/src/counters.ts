@@ -7,6 +7,11 @@ const TABS = ['projects', 'points', 'colors', 'crop_rotate', 'scoring', 'stats',
 const ENCODERS = ['software', 'nvenc', 'amf', 'qsv', 'videotoolbox'];
 const EXPORT_RESULTS = ['started', 'completed', 'failed', 'cancelled', 'interrupted', 'run_s', 'video_s'];
 const FAIL_REASONS = ['source_missing', 'output_write', 'process_start', 'ffmpeg_exit', 'other'];
+// The author, 2027-01-01: the kind of the error of a failed export. Extended level, as the reasons. The app never sends
+// the text of the error, a file name or a path.
+export const EXPORT_ERROR_KINDS = [
+  'disk', 'permission', 'memory', 'bad_video', 'encoder', 'access_lost', 'stopped', 'blocked', 'other',
+];
 const EXPORT_OPTIONS = ['scoreboard', 'comments', 'stats_card', 'favorites_only', 'idle_trim'];
 const RESOLUTIONS = ['720', '1080', '1440', '2160', 'other'];
 // A196: the detection runs. DETECT_ESSENTIAL_KEYS is the one place in the Worker that gives the level of a detection key.
@@ -116,6 +121,7 @@ export const COUNTER_KEYS: ReadonlySet<string> = new Set([
   'comment_added', 'score_recorded', 'color_changed', 'crop_rotate_changed', 'help_opened',
   ...EXPORT_RESULTS.flatMap(result => ENCODERS.map(encoder => `export_${result}_${encoder}`)),
   ...FAIL_REASONS.map(reason => `export_fail_${reason}`),
+  ...EXPORT_ERROR_KINDS.map(kind => `export_err_${kind}`),
   ...EXPORT_OPTIONS.map(option => `export_opt_${option}`),
   ...RESOLUTIONS.map(resolution => `export_res_${resolution}`),
   ...DETECT_KEYS,

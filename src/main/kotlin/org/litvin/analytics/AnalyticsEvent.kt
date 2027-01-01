@@ -266,7 +266,8 @@ sealed class AnalyticsEvent {
     sealed interface ExportOutcome {
         /** [runMs] is the run time of the job. [videoS] is the length of the output video. */
         data class Completed(val runMs: Long, val videoS: Long) : ExportOutcome
-        data class Failed(val reason: FailReason) : ExportOutcome
+        /** [kind] is the kind of the error when FFmpeg did not start or stopped with an error. */
+        data class Failed(val reason: FailReason, val kind: ExportErrorKind? = null) : ExportOutcome
         /** The user cancelled the running export. */
         data object Cancelled : ExportOutcome
         /** The export was running when the app closed. */
@@ -327,6 +328,15 @@ sealed class AnalyticsEvent {
     enum class FailReason(internal val key: String) {
         SOURCE_MISSING("source_missing"), OUTPUT_WRITE("output_write"), PROCESS_START("process_start"),
         FFMPEG_EXIT("ffmpeg_exit"), OTHER("other")
+    }
+
+    /**
+     * The kind of the error of a failed export (the author, 2027-01-01). A closed list: the app never sends the text of
+     * the error, a file name or a path.
+     */
+    enum class ExportErrorKind(internal val key: String) {
+        DISK("disk"), PERMISSION("permission"), MEMORY("memory"), BAD_VIDEO("bad_video"), ENCODER("encoder"),
+        ACCESS_LOST("access_lost"), STOPPED("stopped"), BLOCKED("blocked"), OTHER("other")
     }
 
     enum class ExportOption(internal val key: String) {

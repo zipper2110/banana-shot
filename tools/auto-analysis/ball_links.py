@@ -144,6 +144,32 @@ def chain_skip(fn):
     return g
 
 
+GUARD_SPEED = os.environ.get("GUARD_SPEED") == "1"
+GUARD_LOG = []        # (f0, f1, old mark) of the flights that the guard does not judge
+
+
+def guard_speed(judge):
+    """GUARD_SPEED (S3 lap 15): wraps ball_guard.judge. A flight with no depth (no_depth) gets no mark A and is no
+    reference of rule B: the guard judges it only as a short piece. REJECTED on far (2027-01-02): wrong places 6 -> 19,
+    coverage -2.8 on bench A: the loose balls of rule A have no depth too. Keep it off."""
+    def g(fls, P):
+        nd = [no_depth(P, dict(t0=f["f0"] / 60.0, t1=f["f1"] / 60.0, n=f["n"], p0=f["p0"], v0=f["v0"], rms=f["rms"]))
+              for f in fls]
+        keep = [f for f, x in zip(fls, nd) if not x]
+        sub = judge(keep, P) if keep else []
+        it = iter(sub)
+        out = []
+        for f, x in zip(fls, nd):
+            if x:
+                out.append("")
+                GUARD_LOG.append((f["f0"], f["f1"]))
+            else:
+                out.append(next(it))
+        return out
+    g._s3 = True
+    return g
+
+
 LAST_LOG = []         # (end of the kept track, start of the joined piece, finds) for the lab
 HIT_DT, HIT_RMS = 0.10, 1.2        # s around the middle of the two segments; allowed rms growth of the joint fit
 
@@ -354,6 +380,10 @@ def install():
         import ball_3d
         if not getattr(ball_3d.moving, "_s3", False):
             ball_3d.moving = last_link(ball_3d.moving)
+    if GUARD_SPEED:
+        import ball_guard
+        if not getattr(ball_guard.judge, "_s3", False):
+            ball_guard.judge = guard_speed(ball_guard.judge)
     if SPEED_CAP:
         import ball_3d, ball_full, shot_chain
         if not getattr(ball_3d.fit_window, "_s3", False):

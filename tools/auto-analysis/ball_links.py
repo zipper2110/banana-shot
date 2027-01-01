@@ -86,6 +86,64 @@ def last_link(orig):
     return moving
 
 
+# SPEED_CAP (S3 lap 13, 2027-01-02, off): a flight with a start-speed error over DEPTH_SD or a speed over VMAX gets
+# noDepth and is not usable in the chain. Oksana: the limits of the lap failed (7 of the 19 bad high fits marked,
+# 10.8 % of the shot speeds lost), but winners 99 -> 102 right with none lost, and no shot speed over 180 km/h is left.
+# Not proven: test it unchanged on another match.
+SPEED_CAP = os.environ.get("SPEED_CAP") == "1"
+DEPTH_SD, VMAX = 20.0, 200.0       # km/h: the largest 1-sigma error of the start speed; the fastest shot (amateur)
+
+
+def speed_sd(P, f):
+    """1-sigma error (km/h) of the start speed of a fitted flight: the Jacobian of its picture places by (p0, v0) at
+    n equal times from t0 to t1, with a pixel error of max(rms, 1 px). Large when the ball flies along the line of
+    sight: the picture has no depth."""
+    import ball_3d
+    n = max(int(f["n"]), 3)
+    ts = np.linspace(0.0, float(f["t1"]) - float(f["t0"]), n)
+    q0 = np.concatenate([np.asarray(f["p0"], float), np.asarray(f["v0"], float)])
+
+    def px(q):
+        return ball_3d.project(P, ball_3d.simulate(q[:3], q[3:], ts)).ravel()
+    J = np.empty((2 * n, 6))
+    for j in range(6):
+        h = 1e-3 if j < 3 else 1e-2
+        e = np.zeros(6); e[j] = h
+        J[:, j] = (px(q0 + e) - px(q0 - e)) / (2 * h)
+    if not np.all(np.isfinite(J)):
+        return float("inf")
+    C = np.linalg.pinv(J.T @ J) * max(float(f["rms"]), 1.0) ** 2
+    v = q0[3:]; g = np.r_[np.zeros(3), v / max(np.linalg.norm(v), 1e-9)]
+    return 3.6 * float(np.sqrt(max(g @ C @ g, 0.0)))
+
+
+def no_depth(P, f):
+    """SPEED_CAP: the flight has no reliable speed and bounce place."""
+    k = 3.6 * float(np.linalg.norm(f["v0"]))
+    return bool(not np.isfinite(k) or k > VMAX or speed_sd(P, f) > DEPTH_SD)
+
+
+def speed_cap(orig):
+    """Wraps ball_3d.fit_window: marks each flight with noDepth (see SPEED_CAP)."""
+    def fit_window(mid, rows, w0, w1, t_ref, debug=None):
+        import ball_3d, ball_events
+        out = orig(mid, rows, w0, w1, t_ref, debug)
+        P = ball_3d.camera(ball_events.court_H(mid, t_ref))[0]
+        for f in out.get("flights", []):
+            f["noDepth"] = int(no_depth(P, f))
+        return out
+    fit_window._s3 = True
+    return fit_window
+
+
+def chain_skip(fn):
+    """Wraps shot_chain.usable / lob_ok: a noDepth flight is not usable (no speed, no bounce place)."""
+    def g(f, *a, **k):
+        return False if f.get("noDepth") else fn(f, *a, **k)
+    g._s3 = True
+    return g
+
+
 LAST_LOG = []         # (end of the kept track, start of the joined piece, finds) for the lab
 HIT_DT, HIT_RMS = 0.10, 1.2        # s around the middle of the two segments; allowed rms growth of the joint fit
 
@@ -296,6 +354,14 @@ def install():
         import ball_3d
         if not getattr(ball_3d.moving, "_s3", False):
             ball_3d.moving = last_link(ball_3d.moving)
+    if SPEED_CAP:
+        import ball_3d, ball_full, shot_chain
+        if not getattr(ball_3d.fit_window, "_s3", False):
+            ball_3d.fit_window = speed_cap(ball_3d.fit_window)
+            if getattr(ball_full, "fit_window", None) is not None:
+                ball_full.fit_window = ball_3d.fit_window
+        if not getattr(shot_chain.usable, "_s3", False):
+            shot_chain.usable, shot_chain.lob_ok = chain_skip(shot_chain.usable), chain_skip(shot_chain.lob_ok)
     if HIT_SPLIT:
         import ball_3d
         if not getattr(ball_3d.flights, "_s3", False):

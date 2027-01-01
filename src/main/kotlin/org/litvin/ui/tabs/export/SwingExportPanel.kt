@@ -9,9 +9,11 @@ import org.litvin.adjustments.AdjustmentsSession
 import org.litvin.export.CompletedRendersRepository
 import org.litvin.export.EncoderCapabilities
 import org.litvin.export.RenderService
+import org.litvin.RenderJob
 import org.litvin.RenderStatus
 import org.litvin.export.ExportChunkPlanner
 import org.litvin.export.ExportClips
+import org.litvin.export.ExportDiskSpace
 import org.litvin.export.ExportFailureAdvice
 import org.litvin.export.ExportOutputGuard
 import org.litvin.export.ExportPlanner
@@ -110,6 +112,15 @@ class SwingExportPanel(
 
     /** Opens the feedback form for an export error (T3 of B-8) with the title and the text of the error dialog. */
     var onReportProblem: ((title: String, message: String) -> Unit)? = null
+
+    /**
+     * Opens the feedback form with the report of an export that failed with an unknown error
+     * ([ExportFailureAdvice.isUnexpected]), in place of the error dialog.
+     */
+    var onUnexpectedFailure: ((RenderJob) -> Unit)? = null
+
+    /** The free space check before an export. Tests replace it. */
+    internal var diskShortage: (RenderJob) -> ExportDiskSpace.Shortage? = { ExportDiskSpace.shortage(it) }
 
     private fun showReportableError(message: String, title: String) {
         val report = onReportProblem
@@ -330,8 +341,13 @@ class SwingExportPanel(
                 if (cur?.status == RenderStatus.COMPLETED) refreshCompletedFromStore()
                 if (cur?.status == RenderStatus.FAILED && lastFailureNotifiedJobId != cur.id) {
                     lastFailureNotifiedJobId = cur.id
-                    val message = listOfNotNull(cur.failureReason ?: tr("export.error.unknown"), ExportFailureAdvice.of(cur)).joinToString("\n\n")
-                    showReportableError(message, tr("export.error.failed"))
+                    val unexpected = onUnexpectedFailure?.takeIf { ExportFailureAdvice.isUnexpected(cur) }
+                    if (unexpected != null) {
+                        unexpected(cur)
+                    } else {
+                        val message = listOfNotNull(cur.failureReason ?: tr("export.error.unknown"), ExportFailureAdvice.of(cur)).joinToString("\n\n")
+                        showReportableError(message, tr("export.error.failed"))
+                    }
                 }
             }
         }
@@ -554,12 +570,29 @@ class SwingExportPanel(
     /** Adds the export of [request] to the queue, and tells the user the name of [out]. */
     private fun enqueue(request: ExportRenderPlanRequest, out: File) {
         val plan = ExportPlanner.buildRenderPlan(request)
+        if (!confirmDiskSpace(plan.job)) return
         val queued = hasActiveExports(lastSnapshot)
         renderService.enqueue(plan.job)
         dialogs.showInfo(
             this,
             if (queued) tr("export.queued.text", "name" to out.name) else tr("export.started.text", "name" to out.name),
             if (queued) tr("export.queued") else tr("export.started"),
+        )
+    }
+
+    /** Asks the user when the disk does not have the space for [job]. The size is an estimate, so the user can continue. */
+    private fun confirmDiskSpace(job: RenderJob): Boolean {
+        val shortage = diskShortage(job) ?: return true
+        return dialogs.confirm(
+            this,
+            tr(
+                "export.disk.text",
+                "need" to RenderFormatting.formatSize(shortage.needBytes),
+                "free" to RenderFormatting.formatSize(shortage.freeBytes),
+                "video" to RenderFormatting.formatSize(shortage.videoBytes),
+            ),
+            tr("export.disk.title"),
+            confirmLabel = tr("export.disk.anyway"),
         )
     }
 

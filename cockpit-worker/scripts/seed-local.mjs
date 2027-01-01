@@ -114,7 +114,9 @@ for (let day = today - 89 * DAY; day <= today; day += DAY) {
         }
         if (failed) {
           counters[`export_failed_${encoder}`] = 1;
-          counters[pick(['export_fail_ffmpeg_exit', 'export_fail_ffmpeg_exit', 'export_fail_output_write', 'export_fail_source_missing', 'export_fail_other'])] = 1;
+          const reason = pick(['export_fail_ffmpeg_exit', 'export_fail_ffmpeg_exit', 'export_fail_output_write', 'export_fail_source_missing', 'export_fail_other']);
+          counters[reason] = 1;
+          if (reason === 'export_fail_ffmpeg_exit') counters[pick(['export_err_disk', 'export_err_encoder', 'export_err_other'])] = 1;
         }
         if (cancelled) counters[`export_cancelled_${encoder}`] = 1;
         if (chance(0.85)) counters.export_opt_scoreboard = started;

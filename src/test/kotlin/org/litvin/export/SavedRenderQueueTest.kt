@@ -389,6 +389,7 @@ class SavedRenderQueueTest {
             bytesWritten = 1_000,
             failureReason = "reason",
             stderrTail = "tail",
+            failureKind = ExportErrorKind.DISK,
             createdAtEpochMs = 1_700_000_000_000L,
             updatedAtEpochMs = 1_700_000_001_000L,
         )

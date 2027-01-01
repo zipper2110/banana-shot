@@ -35,7 +35,8 @@ enum class RenderFailReason { SOURCE_MISSING, OUTPUT_WRITE, PROCESS_START, FFMPE
 sealed interface RenderRunResult {
     /** [videoMs] is the length of the output video, or null when it is not known. */
     data class Completed(val runMs: Long, val videoMs: Long?) : RenderRunResult
-    data class Failed(val reason: RenderFailReason) : RenderRunResult
+    /** [kind] is null when [reason] already tells the cause, for example a missing source. */
+    data class Failed(val reason: RenderFailReason, val kind: ExportErrorKind? = null) : RenderRunResult
     data object Canceled : RenderRunResult
 }
 

@@ -425,9 +425,14 @@ programmatic UI updates, or changes that have no effect.
 | `export_run_s_<enc>` | Sum of run times of the completed exports, in seconds. |
 | `export_video_s_<enc>` | Sum of output video lengths of the completed exports, in seconds. |
 | `export_fail_<reason>` | Failures by reason: `source_missing`, `output_write`, `process_start`, `ffmpeg_exit`, `other`. |
+| `export_err_<kind>` | Since the release after 2.1.0. The kind of the error, for the reasons `process_start`, `ffmpeg_exit` and `other`: `disk` (the disk is full), `permission`, `memory`, `bad_video` (the source cannot be read), `encoder`, `access_lost` (a disk is not connected), `stopped` (the system or another app stopped ffmpeg), `blocked` (Windows or macOS security), `other` (not known). |
 | `export_opt_<option>` | Started exports with the option: `scoreboard`, `comments`, `stats_card`, `favorites_only`, `idle_trim`. |
 | `export_res_<p>` | Started exports by the short side of the output frame: `720`, `1080`, `1440`, `2160`, `other`. |
 
+- The error kind (the author, 2027-01-01): 15 exports of 2.0.0 on macOS failed, and `ffmpeg_exit` did not tell the
+  cause. `ExportErrorKind` finds the kind in the output of ffmpeg. The app never sends the text. The schema version
+  and the notice version do not change, because the failure reason is already on the extended level. A Worker without
+  the keys refuses the full summary (400), so deploy the Worker before the app release.
 - `export_video_s / export_run_s` gives the encode speed of each encoder.
 - Use seconds, not milliseconds. 1,000,000 ms is only about 17 minutes of
   export time. A millisecond sum can get to the value limit in one session.

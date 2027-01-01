@@ -959,6 +959,8 @@ object SwingApplicationFactory {
                 pointsPanel.openReviewFromOutside()
             }
             exportPanel.onReportProblem = ::reportProblem
+            // An error that the app does not know: the form opens with the report, ready to send (the author, 2027-01-01).
+            exportPanel.onUnexpectedFailure = { job -> feedback.open(ExportErrorReport.request(job)) }
             handle.reportProblem = ::reportProblem
 
             frame.add(sidebar, BorderLayout.WEST)

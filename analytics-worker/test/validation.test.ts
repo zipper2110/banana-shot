@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARRAY_ATTRIBUTES, ATTRIBUTE_VALUES, ESSENTIAL_ATTRIBUTES, LANGUAGES } from '../src/attributes';
-import { COUNTER_KEYS, DETECT_ERROR_KINDS, DETECT_ERROR_STEPS, DETECT_ESSENTIAL_KEYS, ESSENTIAL_COUNTER_KEYS, MAX_COUNTER_VALUE, REVIEW_KEYS } from '../src/counters';
+import { COUNTER_KEYS, DETECT_ERROR_KINDS, EXPORT_ERROR_KINDS, DETECT_ERROR_STEPS, DETECT_ESSENTIAL_KEYS, ESSENTIAL_COUNTER_KEYS, MAX_COUNTER_VALUE, REVIEW_KEYS } from '../src/counters';
 import { MAX_BODY_BYTES, appVersionText, validateSummary } from '../src/validation';
 import { bodyOf, contractArrayAttributes, contractAttributes, contractEssentialAttributes, contractCounterKeys, contractEssentialCounterKeys, invalidSummaries, smokeSummary, summary, validSummaries } from './fixtures';
 
@@ -159,6 +159,18 @@ describe('fields', () => {
     }
     expect(accepted(summary({ schema_version: 5, notice_version: 4, level: 'essential', counters: { detect_rallies: 3 } }))).toBe(false);
     expect(accepted(summary({ schema_version: 4, notice_version: 3, level: 'essential', counters: { session_n_1: 1 } }))).toBe(true);
+  });
+
+  it('accepts the kind of an export error only on the extended level, from the closed list', () => {
+    const v5 = { schema_version: 5, notice_version: 4 };
+    for (const kind of EXPORT_ERROR_KINDS) {
+      const counters = { export_failed_videotoolbox: 1, export_fail_ffmpeg_exit: 1, [`export_err_${kind}`]: 1 };
+      expect(accepted(summary({ ...v5, level: 'extended', counters }))).toBe(true);
+      expect(accepted(summary({ ...v5, level: 'essential', counters: { [`export_err_${kind}`]: 1 } }))).toBe(false);
+    }
+    for (const key of ['export_err_', 'export_err_match.mp4', 'export_err_No space left on device']) {
+      expect(accepted(summary({ ...v5, level: 'extended', counters: { [key]: 1 } }))).toBe(false);
+    }
   });
 
   it('accepts the kind and the step of a detection error only on the extended level, from the closed lists (B-87)', () => {

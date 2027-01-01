@@ -174,6 +174,7 @@ internal class EnabledAnalytics(
         is AnalyticsEvent.ExportOutcome.Failed -> {
             count("export_failed_$encoder")
             count("export_fail_${outcome.reason.key}")
+            outcome.kind?.let { count("export_err_${it.key}") }
         }
         AnalyticsEvent.ExportOutcome.Cancelled -> count("export_cancelled_$encoder")
         AnalyticsEvent.ExportOutcome.Interrupted -> count("export_interrupted_$encoder")

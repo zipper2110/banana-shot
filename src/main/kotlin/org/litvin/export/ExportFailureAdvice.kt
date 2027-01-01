@@ -23,6 +23,9 @@ object ExportFailureAdvice {
     fun of(job: RenderJob): String? {
         val reason = job.failureReason
         if (reason != null && (reason.startsWith(FFMPEG_BLOCKED) || reason.startsWith(FFMPEG_BLOCKED_MAC))) return null
+        // A full disk or a damaged video stops each encoder.
+        val kind = job.failureKind
+        if (kind != null && kind != ExportErrorKind.ENCODER && kind != ExportErrorKind.OTHER) return null
         return HARDWARE_ENCODER.takeIf { ExportEncoder.entries.any { it.hardware && it.jobLabel == job.encoderLabel } }
     }
 
@@ -47,6 +50,34 @@ object ExportFailureAdvice {
      */
     fun exitFailure(exitCode: Int, stderr: String, osName: String = System.getProperty("os.name").orEmpty()): String? =
         macBlockedText().takeIf { MacSecurityBlock.isMac(osName) && MacSecurityBlock.isKilledAtStart(exitCode, stderr) }
+
+    /** The failure text for an FFmpeg that exits with [exitCode] and wrote [stderr]: the cause in plain words, then the technical line. */
+    fun exitText(exitCode: Int, stderr: String, osName: String = System.getProperty("os.name").orEmpty()): String {
+        exitFailure(exitCode, stderr, osName)?.let { return it }
+        val line = FfmpegOutput.errorLine(stderr)
+        val technical = if (line != null) tr("export.failure.ffmpeg", "code" to exitCode.toString(), "detail" to line)
+        else tr("export.failure.ffmpeg.noDetail", "code" to exitCode.toString())
+        val plain = when (ExportErrorKind.ofExit(exitCode, stderr, osName)) {
+            ExportErrorKind.DISK -> tr("export.failure.disk")
+            ExportErrorKind.PERMISSION -> tr("export.failure.permission")
+            ExportErrorKind.MEMORY -> tr("export.failure.memory")
+            ExportErrorKind.BAD_VIDEO -> tr("export.failure.badVideo")
+            ExportErrorKind.ACCESS_LOST -> tr("export.failure.accessLost")
+            ExportErrorKind.STOPPED -> tr("export.failure.stopped")
+            ExportErrorKind.ENCODER, ExportErrorKind.BLOCKED, ExportErrorKind.OTHER -> null
+        }
+        return listOfNotNull(plain, technical).joinToString("\n\n")
+    }
+
+    /**
+     * True when the app does not know the cause of the failed [job], so that the feedback form opens with a report. The
+     * software encoder works on all computers, so its errors are also unknown.
+     */
+    fun isUnexpected(job: RenderJob): Boolean = when (job.failureKind) {
+        ExportErrorKind.OTHER -> true
+        ExportErrorKind.ENCODER -> ExportEncoder.entries.none { it.hardware && it.jobLabel == job.encoderLabel }
+        else -> false
+    }
 
     private fun macBlockedText(): String = listOf(
         FFMPEG_BLOCKED_MAC + " " + tr("export.advice.blocked.mac.cause", "app" to AppInfo.NAME),

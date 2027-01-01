@@ -89,6 +89,8 @@ data class RenderJob(
     // Error reporting (negative cases)
     var failureReason: String? = null,
     var stderrTail: String? = null,
+    // The kind of the error when ffmpeg did not start or stopped with an error, or after an unknown fault of the worker.
+    var failureKind: org.litvin.export.ExportErrorKind? = null,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     var updatedAtEpochMs: Long = System.currentTimeMillis(),
 )
@@ -126,6 +128,9 @@ data class ActiveQueueSnapshot(
  */
 object RenderQueueManager {
     private val logger = KotlinLogging.logger {}
+
+    /** The lines of the stack trace that a job keeps after an unknown fault of the worker. */
+    private const val WORKER_STACK_LINES = 20
 
     // public read-only view
     @Volatile private var currentJob: RenderJob? = null
@@ -192,7 +197,7 @@ object RenderQueueManager {
         val result = when (job.status) {
             RenderStatus.COMPLETED -> RenderRunResult.Completed((System.nanoTime() - record.startedAtNanos) / 1_000_000, record.videoMs)
             RenderStatus.CANCELED -> RenderRunResult.Canceled
-            else -> RenderRunResult.Failed(record.failReason ?: RenderFailReason.OTHER)
+            else -> RenderRunResult.Failed(record.failReason ?: RenderFailReason.OTHER, job.failureKind)
         }
         try {
             runListener?.finished(record.facts, result)
@@ -820,15 +825,8 @@ object RenderQueueManager {
                         try { java.io.File(partOut.absolutePath + ".ass").delete() } catch (_: Throwable) { }
                         val tailCopy = synchronized(errTail) { errTail.joinToString("\n") }
                         job.stderrTail = tailCopy
-                        val brief = tailCopy.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.lastOrNull()
-                        val blocked = ExportFailureAdvice.exitFailure(exit, tailCopy)
-                        job.failureReason = if (blocked != null) {
-                            blocked
-                        } else if (brief != null) {
-                            tr("export.failure.ffmpeg", "code" to exit.toString(), "detail" to brief)
-                        } else {
-                            tr("export.failure.ffmpeg.noDetail", "code" to exit.toString())
-                        }
+                        job.failureKind = org.litvin.export.ExportErrorKind.ofExit(exit, tailCopy)
+                        job.failureReason = ExportFailureAdvice.exitText(exit, tailCopy)
                         // The status last: an observer on another thread that sees FAILED also sees the reason
                         job.status = RenderStatus.FAILED
                         logger.error { "ffmpeg exited with code $exit for job ${job.id}. Stderr tail:\n$tailCopy" }
@@ -852,6 +850,8 @@ object RenderQueueManager {
             } catch (t: Throwable) {
                 logger.error(t) { "Render queue worker failure" }
                 activeRequest?.let { request ->
+                    request.job.failureKind = org.litvin.export.ExportErrorKind.OTHER
+                    request.job.stderrTail = t.stackTraceToString().lineSequence().take(WORKER_STACK_LINES).joinToString("\n")
                     request.job.status = if (requestCoordinator.isCanceled(request.ownerId, request.job.id)) {
                         RenderStatus.CANCELED
                     } else {
@@ -879,6 +879,7 @@ object RenderQueueManager {
         val job = request.job
         logger.error(cause) { "Failed to start ffmpeg" }
         failRun(job, RenderFailReason.PROCESS_START)
+        job.failureKind = org.litvin.export.ExportErrorKind.ofStart(cause)
         job.failureReason = ExportFailureAdvice.startFailure(cause)
         job.stderrTail = null
         // The status last: an observer on another thread that sees FAILED also sees the reason

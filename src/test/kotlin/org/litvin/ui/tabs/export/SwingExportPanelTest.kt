@@ -603,6 +603,83 @@ class SwingExportPanelTest {
         return manifestPath
     }
 
+    @Test
+    fun `an unknown export error opens the report, and a known error shows the dialog`() {
+        val render = RecordingRenderService()
+        val errors = mutableListOf<String>()
+        val dialogs = object : UserDialogService {
+            override fun showInfo(parent: Component?, message: String, title: String) = Unit
+            override fun showError(parent: Component?, message: String, title: String) { errors += message }
+            override fun confirm(parent: Component?, message: String, title: String) = true
+        }
+        val reports = mutableListOf<String>()
+        fun failed(id: String, kind: org.litvin.export.ExportErrorKind) = RenderJob(
+            id = id, sourcePath = "match.mp4", presetId = "balanced", outWidth = 1920, outHeight = 1080,
+            encoderLabel = "H.264 (libx264)", idleTrim = false, outputPath = "out.mp4",
+        ).apply {
+            failureReason = "reason $id"
+            failureKind = kind
+            status = org.litvin.RenderStatus.FAILED
+        }
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                panel = exportPanel(adjustments, render, FixedFilePicker(File("out.mp4")), dialogs)
+                panel!!.onUnexpectedFailure = { reports += it.id }
+            }
+            listOf(
+                failed("unknown", org.litvin.export.ExportErrorKind.OTHER),
+                failed("unknown", org.litvin.export.ExportErrorKind.OTHER),
+                failed("disk", org.litvin.export.ExportErrorKind.DISK),
+            ).forEach { render.push(ActiveQueueSnapshot(current = it, queued = emptyList())) }
+            SwingUtilities.invokeAndWait { }
+
+            assertEquals(listOf("unknown"), reports)
+            assertEquals(listOf("reason disk"), errors)
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a disk with not enough space asks the user before the export`(@TempDir root: File) {
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        val render = RecordingRenderService()
+        val manifest = createProject(root, "a", AdjustmentsV1())
+        val questions = mutableListOf<String>()
+        var answer = false
+        val dialogs = object : UserDialogService {
+            override fun showInfo(parent: Component?, message: String, title: String) = Unit
+            override fun showError(parent: Component?, message: String, title: String) = error("$title: $message")
+            override fun confirm(parent: Component?, message: String, title: String) = answer.also { questions += message }
+        }
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                adjustments.load(File(manifest).parent)
+                panel = exportPanel(adjustments, render, FixedFilePicker(File(root, "out.mp4")), dialogs)
+                panel!!.diskShortage = { org.litvin.export.ExportDiskSpace.Shortage(40_000_000_000, 3_000_000_000, 20_000_000_000) }
+                panel!!.setProjectManifest(manifest)
+                findButton(panel!!, "export-initialize").doClick()
+            }
+            assertEquals(0, render.jobs.size)
+            assertTrue("40" in questions.single() && "3" in questions.single(), questions.single())
+
+            answer = true
+            SwingUtilities.invokeAndWait { findButton(panel!!, "export-initialize").doClick() }
+            assertEquals(1, render.jobs.size)
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
     private fun findButton(root: Component, name: String): JButton =
         checkNotNull(findButtonOrNull(root, name)) { "No button named $name" }
 

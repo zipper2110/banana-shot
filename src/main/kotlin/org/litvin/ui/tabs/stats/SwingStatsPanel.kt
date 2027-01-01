@@ -7,6 +7,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.adjustments.AdjustmentsIO
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.projects.ManifestIO
+import org.litvin.scoring.MatchStats
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Sport
@@ -21,6 +22,8 @@ import org.litvin.stats.MapFilter
 import org.litvin.stats.DetectionFacts
 import org.litvin.stats.StatsFactsMaker
 import org.litvin.stats.MatchStat
+import org.litvin.stats.MatchSummary
+import org.litvin.stats.StatRow
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
 import org.litvin.stats.StatSection
@@ -490,11 +493,30 @@ class SwingStatsPanel(
             table.rows[row.stat]?.show(row, description(row.stat, report.score.sport), settings.inVideo(row.stat), colors)
         }
         table.showGroupCounts(settings::inVideo)
+        showSummary(report, stats, rows, detected, colors)
         showMaps(report, colors)
         table.revalidate()
         table.repaint()
         tableScroll.columnHeader?.view?.revalidate()
         if (advanced) SwingUtilities.invokeLater { markSectionInView() }
+    }
+
+    /**
+     * Shows the match summary in words (B-74) of the scope, only on the tab with the Advanced numbers. With too little
+     * data, the summary is hidden.
+     */
+    private fun showSummary(report: StatsReport, stats: MatchStats, rows: List<StatRow>, detected: DetectedStats?, colors: PerPlayer<Color>) {
+        val setScores = report.setScores()
+        val summary = if (!advanced) null else MatchSummary.of(
+            stats, rows, if (scope == 0) setScores else listOfNotNull(setScores.getOrNull(scope - 1)), scope > 0, settings, detected,
+        )
+        val score = report.score
+        val names = PerPlayer(
+            displayName(score.player1Name, score.sport.defaultSideName(1)),
+            displayName(score.player2Name, score.sport.defaultSideName(2)),
+        )
+        val title = tr(if (scope == 0) "stats.summary.title" else "stats.summary.title.set")
+        table.summary.show(title, summary?.lines(names).orEmpty().map { it.text to colors.takeIf { _ -> it.player != 0 }?.get(it.player) })
     }
 
     /** Shows the maps of the scope with [mapFilter], or hides them without facts. */

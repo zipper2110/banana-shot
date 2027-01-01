@@ -370,6 +370,96 @@ internal class ScopeRow(private val control: ScopeControl) : JPanel(null), Heigh
     }
 }
 
+/**
+ * The match summary in words (B-74) above the momentum chart: a title and 3 to 5 short sentences. A dot in the color of
+ * the player is before each sentence about one player. The row is hidden when it has no sentences.
+ */
+internal class SummaryRow : JPanel(null), HeightForWidth {
+    private var title = ""
+    private val texts = mutableListOf<WrapText>()
+    private var dots: List<Color?> = emptyList()
+
+    init {
+        name = "stats-summary"
+        isOpaque = false
+        isVisible = false
+    }
+
+    /** Shows [lines] (a sentence and the color of its dot), or hides the row with no lines. */
+    fun show(title: String, lines: List<Pair<String, Color?>>) {
+        this.title = title
+        removeAll()
+        texts.clear()
+        lines.forEachIndexed { index, (text, _) ->
+            val font = if (index == 0) UiKit.font(13f, UiKit.Weight.BOLD) else UiKit.font(13f)
+            texts += WrapText(text, font, Palette.FG, lineSpacing = LINE_SPACING).also { add(it) }
+        }
+        dots = lines.map { it.second }
+        getAccessibleContext().accessibleName = (listOf(title) + lines.map { it.first }).joinToString(" ")
+        isVisible = lines.isNotEmpty()
+        revalidate()
+        repaint()
+    }
+
+    /** The sentences, for the tests. */
+    val sentences: List<String> get() = texts.map { it.text }
+
+    private fun textWidth(width: Int) = (columnsAt(width).lane - PAD_X * 2 - DOT_SPACE).coerceAtLeast(0)
+
+    override fun heightForWidth(width: Int): Int {
+        val w = textWidth(width)
+        return PAD_TOP + TITLE + TITLE_GAP + texts.sumOf { it.heightForWidth(w) } + LINE_GAP * (texts.size - 1).coerceAtLeast(0) +
+            PAD_BOTTOM + 1
+    }
+
+    override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, heightForWidth(if (width > 0) width else StatsColumns.MIN_WIDTH))
+
+    override fun doLayout() {
+        val w = textWidth(width)
+        var y = PAD_TOP + TITLE + TITLE_GAP
+        for (text in texts) {
+            val h = text.heightForWidth(w)
+            text.setBounds(PAD_X + DOT_SPACE, y, w, h)
+            y += h + LINE_GAP
+        }
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            val cols = columnsAt(width)
+            paintLane(g2, cols.lane, width, height, compact = cols.compact)
+            val titleFont = UiKit.font(13f, UiKit.Weight.BOLD)
+            g2.font = titleFont
+            g2.color = Palette.SAGE
+            g2.drawString(title, PAD_X.toFloat(), UiKit.baseline(titleFont, PAD_TOP.toFloat(), TITLE.toFloat()))
+            texts.forEachIndexed { index, text ->
+                val color = dots.getOrNull(index) ?: return@forEachIndexed
+                val lineHeight = text.font.size2D * LINE_SPACING
+                val cy = text.y + lineHeight / 2.0
+                g2.color = color
+                g2.fill(Ellipse2D.Double(PAD_X.toDouble(), cy - DOT / 2.0, DOT.toDouble(), DOT.toDouble()))
+            }
+            g2.color = Palette.LINE
+            g2.fillRect(0, height - 1, width, 1)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    private companion object {
+        const val PAD_X = 12
+        const val PAD_TOP = 12
+        const val PAD_BOTTOM = 10
+        const val TITLE = 18
+        const val TITLE_GAP = 4
+        const val LINE_GAP = 3
+        const val DOT = 7
+        const val DOT_SPACE = 16
+        const val LINE_SPACING = 1.4f
+    }
+}
+
 /** The momentum chart with its title, and its "In video" checkbox in the last column. */
 internal class MomentumRow(private val chart: MomentumChart, private val check: InVideoCheck) : JPanel(null), HeightForWidth {
     init {
@@ -1024,6 +1114,9 @@ internal class StatsTable(
     ).onEach { (_, list) -> list.forEach { it.isVisible = false } }
     private val momentumRow = MomentumRow(chart, momentumCheck)
 
+    /** The match summary in words (B-74). Only the tab with the Advanced numbers has it. */
+    val summary = SummaryRow()
+
     /** True for the tab with the Advanced numbers: other groups, and one column of rows in the center. */
     var advanced = false
         private set
@@ -1042,6 +1135,7 @@ internal class StatsTable(
 
     /** Adds the children in the order of the classic tab, or of the tab with the Advanced numbers. */
     private fun addRows() {
+        if (advanced) add(summary)
         add(momentumRow)
         if (advanced) {
             for (section in StatSection.entries) {

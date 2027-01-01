@@ -30,6 +30,7 @@ import org.litvin.stats.MatchStat
 import org.litvin.stats.MatchSummary
 import org.litvin.stats.ServerMarkFix
 import org.litvin.stats.SummaryPoints
+import org.litvin.stats.WorkAreas
 import org.litvin.stats.StatRow
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
@@ -605,12 +606,19 @@ class SwingStatsPanel(
      */
     private fun showSummary(report: StatsReport, stats: MatchStats, rows: List<StatRow>, detected: DetectedStats?, colors: PerPlayer<Color>) {
         val setScores = report.setScores()
-        val summary = if (!advanced) null else MatchSummary.of(
-            stats, rows, if (scope == 0) setScores else listOfNotNull(setScores.getOrNull(scope - 1)), scope > 0, settings, detected,
-            // A set before the note keeps its serve numbers
-            serveCheckFrom?.takeIf { it <= scopeRange(report).last },
-        )
         val score = report.score
+        // A set before the note keeps its serve numbers
+        val serveCheck = serveCheckFrom?.takeIf { it <= scopeRange(report).last }
+        val summary = if (!advanced) null else {
+            val areas = WorkAreas(
+                report.points, score.outcomes, score.details, report.timeline, score.rules.normalized(), scopeRange(report),
+                report.setRanges, settings, detected, serveCheck = serveCheck != null,
+            )
+            MatchSummary.of(
+                stats, rows, if (scope == 0) setScores else listOfNotNull(setScores.getOrNull(scope - 1)), scope > 0, settings, detected,
+                serveCheck, work = listOfNotNull(areas.best(1), areas.best(2)),
+            )
+        }
         val names = PerPlayer(
             displayName(score.player1Name, score.sport.defaultSideName(1)),
             displayName(score.player2Name, score.sport.defaultSideName(2)),

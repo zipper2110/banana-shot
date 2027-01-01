@@ -6,6 +6,7 @@ import org.litvin.points.PointV1
 import org.litvin.scoring.ErrorKind
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.Ratio
 import org.litvin.scoring.ScoreV1
 import org.litvin.shared.util.PaidEdition
 import kotlin.test.Test
@@ -121,19 +122,19 @@ class MatchSummaryTest {
     }
 
     @Test
-    fun whatToWorkOnHasOnlyClearWeakSides() {
-        // Ann wins all points: Bea has clear weak sides, Ann has none
-        val summary = summary(report("1111".repeat(12)))!!
+    fun whatToWorkOnComesAfterThePlayers() {
+        val report = report("1111".repeat(6))
+        val rows = StatRows.build(report.match, report.score.rules)
+        val area = WorkCandidate(WorkArea.NET_ERRORS, 2, Ratio(9, 10), null, 3.8, listOf(3, 5))
+        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, work = listOf(area))!!
 
-        assertEquals(true, summary.work.isNotEmpty())
-        assertEquals(true, summary.work.size <= MatchSummary.MAX_WORK)
-        assertEquals(true, summary.work.all { it.leader == 1 && it.strength >= MatchSummary.WORK_MIN_STRENGTH })
         val lines = summary.lines(names)
         val title = lines.indexOfFirst { it.heading }
         assertEquals("What to work on", lines[title].text)
-        val work = lines.drop(title + 1)
-        assertEquals(summary.work.size, work.size)
-        assertEquals(true, work.all { it.player == 2 && it.text.startsWith("Bea: ") })
+        assertEquals(
+            MatchSummary.Line("Bea: the balls into the net. About 9 of 10 errors with a known kind.", 2, weak = true, points = listOf(3, 5)),
+            lines[title + 1],
+        )
     }
 
     @Test

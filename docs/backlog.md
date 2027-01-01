@@ -1796,7 +1796,8 @@ warning).
     each, and report which matches need a review.
 - Other ideas of the author:
   - Scoreboard styles that the agent makes. `ScoreboardScene` is already a list
-    of shapes and texts, so a style file can describe it.
+    of shapes and texts, so a style file can describe it. The agent gives the
+    style to the app, and the app checks it and saves it.
   - Comments that the agent adds to the video.
   - The agent runs the detection, then reviews and corrects the result, and
     marks the winners.
@@ -1824,9 +1825,14 @@ warning).
   about 7 hours, with a precision of 80 %. It knew the winner for 13 of the
   first 69 points. Thus our detection does the full match, and an agent can
   look only at the doubtful points. Test this before the work on it.
+- Decided by the author on 2027-01-01: the agent does not use the project files
+  directly, above all not to write. It asks the app, and the app reads and
+  writes.
+  - Reason for writes: the Points tab writes `score.json` from its own copy, so
+    a change from outside can be lost. The app also checks each change.
+  - Reason for reads: the agent gets the same numbers as the user sees, and the
+    file format can change.
 - Proposed rules (not decided):
-  - The agent talks to the running app. It does not edit the project files,
-    because the Points tab writes `score.json` from its own copy.
   - The changes of the agent have a mark, and the user can remove them all in
     one step.
   - The connection is off by default. Pictures of the video need a separate

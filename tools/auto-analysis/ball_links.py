@@ -23,6 +23,7 @@ import numpy as np
 
 FIT_EDGE = os.environ.get("FIT_EDGE") == "1"
 EDGE_S, EDGE_PX, EDGE_FIT = 0.20, 6.0, 8          # s to the event, px of the 1920 picture, curve points for the parabola
+EDGE_ANY = os.environ.get("EDGE_ANY") == "1"      # FIT_EDGE takes any find, not only a path find. REJECTED (lap 5): 5 of 15 racket or body
 LINK_BACK = os.environ.get("LINK_BACK") == "1"
 BACK_SHARE = 3
 
@@ -58,7 +59,7 @@ def fit_edge(work, n):
                 continue
             te = ev[e]["t"]
             a, b = (fl["t1"] + 0.02, min(te, fl["t1"] + EDGE_S)) if end else (max(te, fl["t0"] - EDGE_S), fl["t0"] - 0.02)
-            k = np.flatnonzero((ft > a) & (ft < b) & path)
+            k = np.flatnonzero((ft > a) & (ft < b) & (path | EDGE_ANY))
             if not len(k):
                 continue
             dist = np.hypot(*(d[k, 1:3] - _extend(c, ft[k], end)).T)

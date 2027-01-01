@@ -47,3 +47,21 @@ If one of them does not show, the bench is wrong. The smallest difference that t
 - **A proof:** only for a version that goes into the app: held-out points, a plan with limits, a review before the run.
 - The code of the app does not change without the user.
 - **A find is the ball only near the ball:** a find counts for the ball only if it is near the fitted curve of a flight or near a checked answer. A find that is only near the time of an event proves nothing (lap 11, 2027-01-02: the finds near the time of a missing bounce were mostly not on the curve).
+
+## Result: the winners of far and v6 (2027-01-02)
+
+**Studied points, Oksana only. No proof for other matches.** 112 points with a winner of the user; the same clips for all versions.
+
+| Version | Right | Wrong | No winner | Extra time for 1 hour of video |
+|---|---|---|---|---|
+| the app of today | 90 | 16 | 6 | none |
+| far + guard | 96 | 10 | 6 | about 53 min of GPU (calculated) |
+| v6 + guard | 97 | 10 | 5 | 11 to 13 h of GPU (calculated) |
+| v6 + guard + camera repair | 97 | 9 | 6 | as v6 |
+
+- v6 finds are in the whole play of 94 points, in a part of 1 point, and in no part of 17 points. Only these 94 points: app 79, far 85, v6 86. From far to v6, 5 points get better and 4 get worse.
+- So v6 finds more of the ball than far (bench A: 86.7 to 76.0 %), but it does not give clearly more right winners here. Nine changed points cannot exclude a small difference.
+- An earlier number, "v6 97, with the repair 99", came from a folder that had v6 finds in a part of the points only. It is not valid.
+- The camera repair (the fit uses the camera of each picture time, not one camera for each window) changes the winners by +1 on today's finds and by 0 on v6. The bounce places are better: 107 to 10 bounces are more than 0.30 m off against the court of their time.
+- Point 57: the pictures show a real bounce that only the version with the repair finds. The winner is wrong there because the far hit before the bounce is not seen.
+- Next: the proof of far + guard on five matches, one count, with the limits written before. The cause of the other wrong winners is after the ball: events and decision (S3).

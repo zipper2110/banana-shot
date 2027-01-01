@@ -184,6 +184,44 @@ def guard_speed(judge):
     return g
 
 
+HIT_DB, HIT_PRE, HIT_POST, HIT_N, HIT_S = 9.0, 0.05, 0.20, 6, 0.15
+
+
+def hit_shots(flights, events, audio):
+    """HIT_SHOT (S3 lap 17): marks hitShot = 1 on each flight that usable() rejects, but that starts at a hit event with
+    a loud audio hit (HIT_DB or more from HIT_PRE s before to HIT_POST s after the event), has HIT_N finds and HIT_S s
+    or more, a finite fit, and a direction along the court opposite to the flight before it. A hit that the video sees
+    and the sound confirms is a fact; the chain would drop it only for the bad fit of the flight after it.
+    Returns the count of marked flights. REJECTED (lap 17, 2027-01-02, Oksana far + guard): 19 flights marked, no winner
+    changes; the 2 target points fail for other reasons (a continuity test; a shot that exists)."""
+    import shot_chain
+    a = np.asarray(audio, float).reshape(-1, np.asarray(audio).shape[-1] if np.asarray(audio).ndim == 2 else 1)
+    at, adb = (a[:, 0], a[:, 1]) if a.shape[1] > 1 else (a[:, 0], np.full(len(a), 99.0))
+    n = 0
+    for i, f in enumerate(flights):
+        if shot_chain.usable(f) or f.get("ev0") is None or events[f["ev0"]]["kind"] != "hit":
+            continue
+        te = float(events[f["ev0"]]["t"])
+        if not np.any((at >= te - HIT_PRE) & (at <= te + HIT_POST) & (adb >= HIT_DB)):
+            continue
+        if f["n"] < HIT_N or f["t1"] - f["t0"] < HIT_S or not np.all(np.isfinite(f["v0"])) or not np.all(np.isfinite(f["p0"])):
+            continue
+        prev = [g for g in flights[:i] if g["t1"] <= f["t0"] + 1e-6]
+        if not prev or float(prev[-1]["v0"][1]) * float(f["v0"][1]) >= 0:
+            continue
+        f["hitShot"] = 1
+        n += 1
+    return n
+
+
+def chain_hit(fn):
+    """Wraps shot_chain.usable: a flight with hitShot is usable (see hit_shots)."""
+    def g(f, *a, **k):
+        return True if f.get("hitShot") else fn(f, *a, **k)
+    g._s3 = True
+    return g
+
+
 LAST_LOG = []         # (end of the kept track, start of the joined piece, finds) for the lab
 HIT_DT, HIT_RMS = 0.10, 1.2        # s around the middle of the two segments; allowed rms growth of the joint fit
 

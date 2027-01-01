@@ -16,8 +16,8 @@ import kotlin.test.assertNull
 class TypedScoreCheckTest {
     @Test
     fun aTypedDeuceEndsNoGameAndGivesNoBreak() {
-        // Bea serves. Ann wins 4 points, but the user typed 40-40 after the 4th point. Then Bea wins 2 points.
-        val report = report(ScoreOverrideV1(points = ScorePairV1(3, 3)))
+        // Bea serves. Ann wins 4 points, but the user typed 0-0 and 40-40 after the 4th point. Then Bea wins 2 points.
+        val report = report(ScoreOverrideV1(games = ScorePairV1(0, 0), points = ScorePairV1(3, 3)))
         val serve = report.match.serve!!
 
         assertNull(report.timeline.statesAfterPoint[3].lastGameWonBy, "The typed score says that the game goes on")
@@ -26,6 +26,15 @@ class TypedScoreCheckTest {
         assertEquals(PerPlayer(Ratio(0, 0), Ratio(0, 0)), serve.breakPointsWon)
         assertEquals(Ratio(1, 1), serve.serviceGamesWon.p2)
         assertEquals(PerPlayer(Ratio(0, 1), Ratio(1, 1)), report.match.deuceGamesWon)
+    }
+
+    @Test
+    fun typedPointsAloneAfterAGameEndKeepTheBreak() {
+        // The user typed only 15-0 after the 4th point: a point of the next game is not in the video
+        val report = report(ScoreOverrideV1(points = ScorePairV1(1, 0)))
+
+        assertEquals(1, report.timeline.statesAfterPoint[3].lastGameWonBy)
+        assertEquals(Ratio(1, 1), report.match.serve!!.breakPointsWon.p1)
     }
 
     @Test
@@ -38,15 +47,15 @@ class TypedScoreCheckTest {
     }
 
     @Test
-    fun aWrongScoreboardServerShowsTheNoteAndTheButtonKeepsTheNumbers() {
-        // Bea serves game 1. Ann wins 4 points, the user typed 40-40 after the 4th, and Bea wins the game. Then Ann, Bea
+    fun aTypedDeuceGivesTheRightServerOnTheScoreboardAndInTheStatistics() {
+        // Bea serves game 1. Ann wins 4 points, the user typed 0-0 and 40-40 after the 4th, and Bea wins the game. Then Ann, Bea
         // and Ann each hold. No server mark after point 1.
         val points = (0 until 18).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 8_000, auto = AutoMarkV1(nearPlayer = 1)) }
         val winners = "111122" + "1111" + "2222" + "1111"
         val score = ScoreV1(
             outcomes = points.zip(winners.toList()).associate { (point, c) -> point.id to if (c == '1') Outcome.P1 else Outcome.P2 },
             serverMarks = mapOf("p0" to Outcome.P2),
-            scoreOverrides = mapOf("p3" to ScoreOverrideV1(points = ScorePairV1(3, 3))),
+            scoreOverrides = mapOf("p3" to ScoreOverrideV1(games = ScorePairV1(0, 0), points = ScorePairV1(3, 3))),
         )
         // The detection sees the real servers: Bea (far) in games 1 and 3, Ann (near) in games 2 and 4
         val real = List(6) { 2 } + List(4) { 1 } + List(4) { 2 } + List(4) { 1 }
@@ -55,19 +64,18 @@ class TypedScoreCheckTest {
         )
         val report = StatsReport.build(EdlV1(points = points), score)
 
-        // The statistics have the real servers; the scoreboard has the other player from point 5 on
+        // Since B-116, the score keeps the server of the game at the typed deuce: the scoreboard and the statistics have
+        // the real servers, with no click, and no note shows
+        assertEquals(real, report.scoreTimeline.serverOfPoint)
         assertEquals(real, report.timeline.serverOfPoint)
-        assertEquals(4, DetectedServers.of(facts, points, report.scoreTimeline).swapFrom, "The note shows")
+        assertNull(DetectedServers.of(facts, points, report.scoreTimeline).swapFrom, "No note")
         assertNull(DetectedServers.of(facts, points, report.timeline).swapFrom, "The summary needs no check")
         val serve = report.match.serve!!
         assertEquals(PerPlayer(Ratio(0, 0), Ratio(0, 0)), serve.breakPointsWon)
         assertEquals(PerPlayer(Ratio(2, 2), Ratio(2, 2)), serve.serviceGamesWon)
 
-        // The button sets Bea as the server of point 5: the note goes away, and the numbers stay the same
-        val fixed = StatsReport.build(EdlV1(points = points), ServerMarkFix.withServer(points, score, 4, 2))
-        assertEquals(real, fixed.scoreTimeline.serverOfPoint)
-        assertNull(DetectedServers.of(facts, points, fixed.scoreTimeline).swapFrom, "The note goes away")
-        assertEquals(report.match, fixed.match)
+        // A mark of Bea on point 5 is not necessary, and it changes nothing
+        assertEquals(score, ServerMarkFix.withServer(points, score, 4, 2))
     }
 
     private fun report(override: ScoreOverrideV1): StatsReport {

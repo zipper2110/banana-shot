@@ -372,18 +372,30 @@ internal class ScopeRow(private val control: ScopeControl) : JPanel(null), Heigh
 
 /**
  * The match summary in words (B-74) above the momentum chart: a title and short sentences. A dot in the color of the
- * player is before each sentence about one player: a full dot for a strong side, a ring for a weak side. The row is
+ * player is before each sentence about one player: a full dot for a strong side, a ring for a weak side. A sentence
+ * with points opens its first point on a click, and the numbers of its points are small links under it. The row is
  * hidden when it has no sentences.
  */
 internal class SummaryRow : JPanel(null), HeightForWidth {
     /**
      * One sentence, the color of its dot (null for no dot), and true for a ring in place of a full dot. A sentence with
-     * [onClick] is a link: for example, it opens a point.
+     * [onClick] is a link: for example, it opens a point. [points] are the links of the points behind the sentence.
      */
-    data class Item(val text: String, val color: Color?, val ring: Boolean = false, val onClick: (() -> Unit)? = null)
+    data class Item(
+        val text: String,
+        val color: Color?,
+        val ring: Boolean = false,
+        val onClick: (() -> Unit)? = null,
+        val points: List<PointLink> = emptyList(),
+    )
+
+    /** The number of a point as the Points tab shows it, and the action that opens the point. */
+    data class PointLink(val number: Int, val open: () -> Unit)
 
     private var title = ""
+    private var pointsLabel = ""
     private val texts = mutableListOf<WrapText>()
+    private val links = mutableListOf<PointLinks?>()
     private var items: List<Item> = emptyList()
 
     init {
@@ -392,15 +404,18 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         isVisible = false
     }
 
-    /** Shows [lines], or hides the row with no lines. */
-    fun show(title: String, lines: List<Item>) {
+    /** Shows [lines], or hides the row with no lines. [pointsLabel] is the text before the point links. */
+    fun show(title: String, lines: List<Item>, pointsLabel: String = "") {
         this.title = title
+        this.pointsLabel = pointsLabel
         removeAll()
         texts.clear()
+        links.clear()
         lines.forEachIndexed { index, item ->
             val font = if (index == 0) UiKit.font(13f, UiKit.Weight.BOLD) else UiKit.font(13f)
             val click = item.onClick
-            val color = if (click != null) Palette.YELLOW_TEXT else Palette.FG
+            // A sentence with its point links stays in the text color: the links show that it opens points
+            val color = if (click != null && item.points.isEmpty()) Palette.YELLOW_TEXT else Palette.FG
             texts += WrapText(item.text, font, color, lineSpacing = LINE_SPACING).also { text ->
                 if (click != null) {
                     text.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -409,6 +424,9 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
                     })
                 }
                 add(text)
+            }
+            links += item.points.takeIf { it.isNotEmpty() }?.let { points ->
+                PointLinks(pointsLabel, points).also { it.name = "stats-summary-points-$index"; add(it) }
             }
         }
         items = lines
@@ -421,12 +439,16 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
     /** The sentences, for the tests. */
     val sentences: List<String> get() = texts.map { it.text }
 
+    /** The point numbers that each sentence shows as links, for the tests. */
+    val shownPoints: List<List<Int>> get() = links.map { it?.shown.orEmpty() }
+
     private fun textWidth(width: Int) = (columnsAt(width).lane - PAD_X * 2 - DOT_SPACE).coerceAtLeast(0)
 
     override fun heightForWidth(width: Int): Int {
         val w = textWidth(width)
-        return PAD_TOP + TITLE + TITLE_GAP + texts.sumOf { it.heightForWidth(w) } + LINE_GAP * (texts.size - 1).coerceAtLeast(0) +
-            PAD_BOTTOM + 1
+        return PAD_TOP + TITLE + TITLE_GAP +
+            texts.indices.sumOf { i -> texts[i].heightForWidth(w) + (links[i]?.let { LINKS_GAP + it.heightForWidth(w) } ?: 0) } +
+            LINE_GAP * (texts.size - 1).coerceAtLeast(0) + PAD_BOTTOM + 1
     }
 
     override fun getPreferredSize() = Dimension(StatsColumns.MIN_WIDTH, heightForWidth(if (width > 0) width else StatsColumns.MIN_WIDTH))
@@ -434,10 +456,16 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
     override fun doLayout() {
         val w = textWidth(width)
         var y = PAD_TOP + TITLE + TITLE_GAP
-        for (text in texts) {
+        texts.forEachIndexed { i, text ->
             val h = text.heightForWidth(w)
             text.setBounds(PAD_X + DOT_SPACE, y, w, h)
-            y += h + LINE_GAP
+            y += h
+            links[i]?.let { line ->
+                val lh = line.heightForWidth(w)
+                line.setBounds(PAD_X + DOT_SPACE, y + LINKS_GAP, w, lh)
+                y += LINKS_GAP + lh
+            }
+            y += LINE_GAP
         }
     }
 
@@ -470,6 +498,76 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         }
     }
 
+    /**
+     * The links of the points of one sentence: "Points: 12 35 78 + 3". At most [MAX_LINKS] show first; a click on
+     * "+ n" shows all. The links wrap to the next line when the width is too small.
+     */
+    private inner class PointLinks(label: String, private val points: List<PointLink>) : JPanel(null), HeightForWidth {
+        private var expanded = false
+        private val font = UiKit.font(12f)
+
+        init {
+            isOpaque = false
+            build(label)
+        }
+
+        val shown: List<Int> get() = (if (expanded) points else points.take(MAX_LINKS)).map { it.number }
+
+        private fun build(label: String) {
+            removeAll()
+            if (label.isNotEmpty()) add(JLabel(label).also { it.font = font; it.foreground = Palette.FG_2 })
+            for (point in if (expanded) points else points.take(MAX_LINKS)) {
+                add(link(point.number.toString(), "stats-summary-point-${point.number}", point.open))
+            }
+            val more = points.size - MAX_LINKS
+            if (!expanded && more > 0) {
+                add(link("+\u00a0$more", "stats-summary-more") {
+                    expanded = true
+                    build(label)
+                    this@SummaryRow.revalidate()
+                    this@SummaryRow.repaint()
+                })
+            }
+        }
+
+        private fun link(text: String, componentName: String, action: () -> Unit) = JLabel(text).also { label ->
+            label.name = componentName
+            label.font = font
+            label.foreground = Palette.YELLOW_TEXT
+            label.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            label.addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(e: MouseEvent) = action()
+            })
+        }
+
+        /** The place of each label for [width], and the height. */
+        private fun place(width: Int, apply: Boolean): Int {
+            var x = 0
+            var y = 0
+            var lineHeight = 0
+            for (c in components) {
+                val size = c.preferredSize
+                if (x > 0 && x + size.width > width) {
+                    x = 0
+                    y += lineHeight + LINK_ROW_GAP
+                    lineHeight = 0
+                }
+                if (apply) c.setBounds(x, y, size.width, size.height)
+                x += size.width + LINK_GAP
+                lineHeight = maxOf(lineHeight, size.height)
+            }
+            return y + lineHeight
+        }
+
+        override fun heightForWidth(width: Int): Int = place(width, apply = false)
+
+        override fun getPreferredSize() = Dimension(width, heightForWidth(if (width > 0) width else StatsColumns.MIN_WIDTH))
+
+        override fun doLayout() {
+            place(width, apply = true)
+        }
+    }
+
     private companion object {
         const val PAD_X = 12
         const val PAD_TOP = 12
@@ -477,6 +575,10 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         const val TITLE = 18
         const val TITLE_GAP = 4
         const val LINE_GAP = 3
+        const val LINKS_GAP = 1
+        const val LINK_GAP = 8
+        const val LINK_ROW_GAP = 2
+        const val MAX_LINKS = 8
         const val DOT = 7
         const val DOT_SPACE = 16
         const val LINE_SPACING = 1.4f

@@ -62,6 +62,10 @@ data class DetectedStats(
     val errorKinds: Map<ErrorKind, PerPlayer<Int>> = ErrorKind.entries.associateWith { PerPlayer(0, 0) },
     /** The points whose last shot ended out or in the net, but whose hitter won the point: the ending is not clear. */
     val errorsNotClear: Int = 0,
+    /** The rally length (shots) of each point with a known length, by point id: the points behind [lengthGroups]. */
+    val pointLengths: Map<String, Int> = emptyMap(),
+    /** The point id and the player of each error of [errorKinds]: the points behind the counts. */
+    val errorPoints: Map<ErrorKind, List<Pair<String, Int>>> = emptyMap(),
 ) {
     companion object {
         /** The length groups of the points (the mockup): 1 to 4 shots, 5 to 8 shots, 9 shots or more. */
@@ -125,14 +129,16 @@ data class DetectedStats(
             val kinds = errorKinds(facts, clips, outcomes, details)
             return DetectedStats(
                 serveSpeed.result, shotSpeed.result, depth.result, deep.result, directions.result,
-                rallyLength = lengths.fold(Average()) { sum, (length, _) -> sum + length.toDouble() },
-                longestRally = lengths.maxOfOrNull { it.first } ?: 0,
+                rallyLength = lengths.fold(Average()) { sum, (_, length, _) -> sum + length.toDouble() },
+                longestRally = lengths.maxOfOrNull { it.second } ?: 0,
                 lengthGroups = LENGTH_GROUPS.map { group ->
-                    val inGroup = lengths.filter { it.first in group }
-                    PerPlayer(Ratio(inGroup.count { it.second == 1 }, inGroup.size), Ratio(inGroup.count { it.second == 2 }, inGroup.size))
+                    val inGroup = lengths.filter { it.second in group }
+                    PerPlayer(Ratio(inGroup.count { it.third == 1 }, inGroup.size), Ratio(inGroup.count { it.third == 2 }, inGroup.size))
                 },
-                errorKinds = kinds.first,
-                errorsNotClear = kinds.second,
+                errorKinds = kinds.counts,
+                errorsNotClear = kinds.notClear,
+                pointLengths = lengths.associate { (id, length, _) -> id to length },
+                errorPoints = kinds.points,
             )
         }
 
@@ -150,18 +156,25 @@ data class DetectedStats(
             }
 
         /**
-         * The length (shots from the serve that started the point) and the winner of each point with a serve in the
-         * facts. A point with no serve in the facts has no known length.
+         * The point id, the length (shots from the serve that started the point) and the winner of each point with a serve
+         * in the facts. A point with no serve in the facts has no known length.
          */
         private fun pointLengths(
             facts: DetectionFacts,
             clips: List<PointV1>,
             outcomes: Map<String, Outcome>,
             details: Map<String, PointDetailV1>,
-        ): List<Pair<Int, Int>> = pointShots(facts, clips, outcomes, details).mapNotNull { (clip, shots) ->
+        ): List<Triple<String, Int, Int>> = pointShots(facts, clips, outcomes, details).mapNotNull { (clip, shots) ->
             val serve = shots.indexOfLast { it.isServe }.takeIf { it >= 0 } ?: return@mapNotNull null
-            (shots.size - serve) to (if (outcomes[clip.id] == Outcome.P1) 1 else 2)
+            Triple(clip.id, shots.size - serve, if (outcomes[clip.id] == Outcome.P1) 1 else 2)
         }
+
+        /** The errors by kind and player, the count of the endings that are not clear, and the point of each error. */
+        private class ErrorCounts(
+            val counts: Map<ErrorKind, PerPlayer<Int>>,
+            val notClear: Int,
+            val points: Map<ErrorKind, List<Pair<String, Int>>>,
+        )
 
         /** The errors by kind and player, and the count of the endings that are not clear. */
         private fun errorKinds(
@@ -169,8 +182,9 @@ data class DetectedStats(
             clips: List<PointV1>,
             outcomes: Map<String, Outcome>,
             details: Map<String, PointDetailV1>,
-        ): Pair<Map<ErrorKind, PerPlayer<Int>>, Int> {
+        ): ErrorCounts {
             val counts = ErrorKind.entries.associateWith { intArrayOf(0, 0) }
+            val points = ErrorKind.entries.associateWith { mutableListOf<Pair<String, Int>>() }
             var notClear = 0
             for ((clip, shots) in pointShots(facts, clips, outcomes, details)) {
                 val winner = if (outcomes[clip.id] == Outcome.P1) 1 else 2
@@ -181,6 +195,7 @@ data class DetectedStats(
                 val userKind = detail?.errorKind
                 if (userKind != null) {
                     counts.getValue(userKind)[loser - 1]++
+                    points.getValue(userKind) += clip.id to loser
                     continue
                 }
                 if (ending != null && ending != Ending.FORCED_ERROR && ending != Ending.UNFORCED_ERROR) continue
@@ -193,9 +208,14 @@ data class DetectedStats(
                 }
                 val nearPlayer = clip.auto?.nearPlayer ?: continue
                 val hitter = if (last.near) nearPlayer else 3 - nearPlayer
-                if (hitter == loser) counts.getValue(kind)[loser - 1]++ else notClear++
+                if (hitter == loser) {
+                    counts.getValue(kind)[loser - 1]++
+                    points.getValue(kind) += clip.id to loser
+                } else {
+                    notClear++
+                }
             }
-            return counts.mapValues { (_, c) -> PerPlayer(c[0], c[1]) } to notClear
+            return ErrorCounts(counts.mapValues { (_, c) -> PerPlayer(c[0], c[1]) }, notClear, points)
         }
 
         private const val END_NET = "net"

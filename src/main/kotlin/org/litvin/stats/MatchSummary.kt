@@ -89,13 +89,19 @@ data class MatchSummary(
     val facts: List<SummaryFact> get() = listOfNotNull(decided) + strong + weak
 
     /**
-     * One sentence of the summary, the player that it is about (0 for both), and true for a weak side. A click on a line
-     * with [pointIndex] opens that point.
+     * One sentence of the summary, the player that it is about (0 for both), and true for a weak side. [points] are the
+     * indexes of the points behind the sentence, in time order: a click on the line opens the first ([pointIndex]).
      */
-    data class Line(val text: String, val player: Int, val weak: Boolean = false, val pointIndex: Int? = null)
+    data class Line(val text: String, val player: Int, val weak: Boolean = false, val points: List<Int> = emptyList()) {
+        val pointIndex: Int? get() = points.firstOrNull()
+    }
 
-    /** The sentences in the app language, with the player [names]: the result, what decided it, then each player. */
-    fun lines(names: PerPlayer<String>): List<Line> {
+    /**
+     * The sentences in the app language, with the player [names]: the result, what decided it, then each player. With
+     * [pointsOf], each sentence about a player gets its points ([SummaryPoints]). The result and a speed get no points.
+     */
+    fun lines(names: PerPlayer<String>, pointsOf: SummaryPoints? = null): List<Line> {
+        fun pointsFor(fact: SummaryFact, player: Int, weak: Boolean) = pointsOf?.of(fact.topic, player, weak).orEmpty()
         val result = when {
             winner == 0 -> null
             score != null -> tr(if (forSet) "stats.summary.wonSet" else "stats.summary.wonMatch", "name" to names[winner], "score" to score)
@@ -106,13 +112,17 @@ data class MatchSummary(
         }
         val first = if (winner == 2) 2 else 1
         val players = listOf(first, 3 - first).flatMap { player ->
-            strong.filter { it.leader == player }.map { Line(sentence(it, player, names), player) } +
-                weak.filter { it.leader != player }.map { Line(sentence(it, player, names, weak = true), player, weak = true) }
+            strong.filter { it.leader == player }.map { Line(sentence(it, player, names), player, points = pointsFor(it, player, false)) } +
+                weak.filter { it.leader != player }.map {
+                    Line(sentence(it, player, names, weak = true), player, weak = true, points = pointsFor(it, player, true))
+                }
         }
         return listOfNotNull(result?.let { Line(it, winner) }) +
-            listOfNotNull(decided?.let { Line(tr("stats.summary.decided", "text" to sentence(it, it.leader, names)), it.leader) }) +
+            listOfNotNull(decided?.let {
+                Line(tr("stats.summary.decided", "text" to sentence(it, it.leader, names)), it.leader, points = pointsFor(it, it.leader, false))
+            }) +
             players +
-            listOfNotNull(serveCheckFrom?.let { Line(tr("stats.summary.serveCheck", "point" to it + 1), 0, pointIndex = it) })
+            listOfNotNull(serveCheckFrom?.let { Line(tr("stats.summary.serveCheck", "point" to it + 1), 0, points = listOf(it)) })
     }
 
     companion object {

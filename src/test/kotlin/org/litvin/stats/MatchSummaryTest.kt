@@ -93,6 +93,34 @@ class MatchSummaryTest {
     }
 
     @Test
+    fun eachSentenceNamesItsPoints() {
+        // Ann wins all points of 12 games. Ann serves the odd games, Bea the even games.
+        val report = report("1111".repeat(12))
+        val score = report.score
+        val pointsOf = SummaryPoints(
+            report.points, score.outcomes, score.details, report.timeline, score.rules.normalized(), report.points.indices,
+            StatsSettingsV1(), null,
+        )
+
+        // Ann has a break point at 0-40 in each game of Bea: the last point of the game
+        assertEquals(listOf(7, 15, 23, 31, 39, 47), pointsOf.of(SummaryTopic.BREAK_POINTS, 1, weak = false))
+        assertEquals(emptyList(), pointsOf.of(SummaryTopic.BREAK_POINTS, 1, weak = true))
+        // Bea lost all return games: the last point of each game of Ann
+        assertEquals(listOf(3, 11, 19, 27, 35, 43), pointsOf.of(SummaryTopic.RETURN_GAMES, 2, weak = true))
+        // A speed has no points
+        assertEquals(emptyList(), pointsOf.of(SummaryTopic.SERVE_SPEED, 1, weak = false))
+
+        val summary = summary(report)!!
+        val lines = summary.lines(names, pointsOf)
+        assertEquals(emptyList(), lines.first().points, "The result opens no point")
+        val decided = lines[1]
+        assertEquals(SummaryTopic.SERVICE_POINTS, summary.decided?.topic)
+        assertEquals(pointsOf.of(SummaryTopic.SERVICE_POINTS, 1, weak = false), decided.points)
+        assertEquals(24, decided.points.size)
+        assertEquals(0, decided.pointIndex)
+    }
+
+    @Test
     fun aSetScoreFlipsForPlayer2() {
         assertEquals("6-4", MatchSummary.flip("4-6"))
         assertEquals("[10-7]", MatchSummary.flip("[7-10]"))

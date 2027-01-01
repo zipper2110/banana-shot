@@ -29,6 +29,7 @@ import org.litvin.stats.StatsFactsMaker
 import org.litvin.stats.MatchStat
 import org.litvin.stats.MatchSummary
 import org.litvin.stats.ServerMarkFix
+import org.litvin.stats.SummaryPoints
 import org.litvin.stats.StatRow
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
@@ -615,15 +616,23 @@ class SwingStatsPanel(
             displayName(score.player2Name, score.sport.defaultSideName(2)),
         )
         val title = tr(if (scope == 0) "stats.summary.title" else "stats.summary.title.set")
+        val pointsOf = SummaryPoints(
+            report.points, score.outcomes, score.details, report.timeline, score.rules.normalized(), scopeRange(report), settings, detected,
+        )
+        fun open(index: Int): (() -> Unit)? = report.points.getOrNull(index)?.id?.let { id -> { onOpenPoint(id) } }
         table.summary.show(
             title,
-            summary?.lines(names).orEmpty().map { line ->
-                val pointId = line.pointIndex?.let { report.points.getOrNull(it)?.id }
+            summary?.lines(names, pointsOf).orEmpty().map { line ->
                 SummaryRow.Item(
                     line.text, if (line.player == 0) null else colors[line.player], ring = line.weak,
-                    onClick = pointId?.let { id -> { onOpenPoint(id) } },
+                    onClick = line.pointIndex?.let(::open),
+                    // The line of the serve check opens its one point; a sentence about a player shows its points
+                    points = if (line.player == 0) emptyList() else line.points.mapNotNull { index ->
+                        open(index)?.let { SummaryRow.PointLink(index + 1, it) }
+                    },
                 )
             },
+            tr("stats.summary.points"),
         )
     }
 

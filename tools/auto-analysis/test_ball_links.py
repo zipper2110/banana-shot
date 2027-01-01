@@ -83,5 +83,36 @@ class HitSplit(unittest.TestCase):
             bl.HIT_SPLIT = old
 
 
+
+def piece(f0, n, x0, y0, vx, vy):
+    """A track (frame, x, y, peak) of n finds from frame f0."""
+    f = np.arange(f0, f0 + n, dtype=np.float32)
+    return np.c_[f, x0 + vx * (f - f0), y0 + vy * (f - f0), np.ones(n)].astype(np.float32)
+
+
+class LastLink(unittest.TestCase):
+    def setUp(self):
+        import ball_tracks
+        self.moving = bl.last_link(ball_tracks._moving)
+
+    def test_the_slow_end_of_the_last_flight_joins_it(self):
+        fast = piece(0, 40, 900, 700, 0, -8)                     # the last shot: fast, then slow pieces after it
+        slow1, slow2 = piece(43, 4, 900, 380, 1.5, -1.5), piece(50, 5, 913, 367, 1.5, -1.0)
+        out = self.moving([fast, slow1, slow2])
+        self.assertEqual(len(out), 1)
+        self.assertEqual(len(out[0]), 49)
+
+    def test_the_middle_of_a_rally_does_not_change(self):
+        fast = piece(0, 40, 900, 700, 0, -8)
+        slow = piece(43, 4, 900, 380, 1.5, -1.5)
+        nxt = piece(70, 30, 920, 360, 0, 9)                      # the next hit 0.5 s later
+        out = self.moving([fast, slow, nxt])
+        self.assertEqual(sorted(len(t) for t in out), [30, 40])
+
+    def test_a_still_ball_stops_the_chain(self):
+        fast = piece(0, 40, 900, 700, 0, -8)
+        still = piece(43, 6, 900, 380, 0.05, 0.05)
+        self.assertEqual(len(self.moving([fast, still])[0]), 40)
+
 if __name__ == "__main__":
     unittest.main()

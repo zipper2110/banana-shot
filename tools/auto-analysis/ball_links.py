@@ -27,6 +27,15 @@ HIT_SPLIT: at a hit, ball_3d.flights fits the flight before and the flight after
   (v_y signs differ); a bounce keeps its direction and is not changed. The joint fit replaces the two fits (also the
   free fits that ball_bounce uses for its events) only when its rms is no more than HIT_RMS times the rms of the two
   fits apart, plus 0.5 px. Serve fits (prior) and bounce-anchored fits keep their fit.
+
+LAST_LINK: after the last shot of a point the ball is often slow in the picture (the far half, after its bounce) and
+  the track breaks into short pieces. ball_tracks._moving drops each piece (MIN_SAMPLES, MIN_LEN, MIN_PATH,
+  MIN_SPEED), and no next hit starts a new track, so the whole end of the last flight with its bounce is lost (S3 lap
+  12: 6 of the 12 points with a missing last bounce). The rule: when no kept track starts within LAST_GAP s after a
+  kept track, the dropped pieces (2 finds or more) that touch its end, one after the other (ball_tracks.touches), join
+  it, up to LAST_S s after its end. A piece slower than LAST_SLOW px a picture stops the chain (a rolling or still ball).
+  REJECTED (lap 12, 2027-01-02): 0 of the 6 points get path finds at the expected bounce; the finds near that time are
+  not on the curve of the last flight. Keep it off.
 """
 import json, os
 import numpy as np
@@ -37,6 +46,47 @@ EDGE_ANY = os.environ.get("EDGE_ANY") == "1"      # FIT_EDGE takes any find, not
 LINK_BACK = os.environ.get("LINK_BACK") == "1"
 BACK_SHARE = 3
 HIT_SPLIT = os.environ.get("HIT_SPLIT") == "1"
+LAST_LINK = os.environ.get("LAST_LINK") == "1"
+LAST_GAP, LAST_S, LAST_SLOW = 60, 36, 0.7          # pictures (1.0 s, 0.6 s at 60 a second), px a picture
+
+
+def last_link(orig):
+    """Wraps ball_tracks.moving (as ball_3d uses it): see LAST_LINK."""
+    import ball_tracks
+
+    def moving(tracks):
+        out = orig(tracks)
+        if not out:
+            return out
+        kept = {id(t) for t in out}
+        rest = sorted([t for t in tracks if id(t) not in kept and len(t) >= 2], key=lambda t: float(t[0, 0]))
+        starts = np.array(sorted(float(t[0, 0]) for t in out))
+        new = []
+        for t in out:
+            end = float(t[-1, 0])
+            if np.any((starts > end) & (starts <= end + LAST_GAP)):
+                new.append(t)                                      # a next track: the middle of a rally, no change
+                continue
+            tail, add = t, []
+            for piece in rest:
+                if piece[0, 0] <= end or piece[0, 0] > end + LAST_S:
+                    continue
+                if not ball_tracks.touches(tail, piece):
+                    continue
+                span = max(1.0, float(piece[-1, 0] - piece[0, 0]))
+                if np.hypot(*np.diff(piece[:, 1:3], axis=0).T).sum() / span < LAST_SLOW:
+                    break
+                keep = piece[piece[:, 0] <= end + LAST_S]
+                add.append(keep)
+                tail = np.concatenate([tail, keep])
+                LAST_LOG.append((end, float(keep[0, 0]), len(keep)))
+            new.append(np.concatenate([t] + add) if add else t)
+        return [x[np.argsort(x[:, 0], kind="stable")] for x in new]
+    moving._s3 = True
+    return moving
+
+
+LAST_LOG = []         # (end of the kept track, start of the joined piece, finds) for the lab
 HIT_DT, HIT_RMS = 0.10, 1.2        # s around the middle of the two segments; allowed rms growth of the joint fit
 
 
@@ -242,6 +292,10 @@ def link_back(orig):
 
 def install():
     import detect
+    if LAST_LINK:
+        import ball_3d
+        if not getattr(ball_3d.moving, "_s3", False):
+            ball_3d.moving = last_link(ball_3d.moving)
     if HIT_SPLIT:
         import ball_3d
         if not getattr(ball_3d.flights, "_s3", False):

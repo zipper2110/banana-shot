@@ -1863,6 +1863,9 @@ warning).
 - Decided by the author on 2027-01-01: a match is the main record, and the video
   is an optional part of it. The user can delete a large video and keep all the
   knowledge of the match.
+- Decided by the author on 2027-01-01: the app tracks the players across the
+  matches. The user can specify which player is the user, or mark a player as a
+  kind of "favorite person". The exact form is open.
 - Facts of the code:
   - The points, the score and the statistics settings are small files in the
     project folder. The Stats tab reads only these files, so it does not need
@@ -1877,8 +1880,16 @@ warning).
   - To delete a project also deletes its match data.
 - Proposals (not decided):
   - A player is a record with an id. Each side of a match has one player, or
-    two in doubles. One player has the mark "me". For old projects, the app
-    suggests the players from the names, and the user confirms.
+    two in doubles. For old projects, the app suggests the players from the
+    names, and the user confirms. The user can join two spellings of a name.
+  - The user can follow several players, for example a child or a student. One
+    of them is the main player: the library opens with this player. A followed
+    player can have the mark "This is me", so that the agent of B-112
+    understands "my serve".
+  - The name in the video stays free text. It does not change the connection to
+    the player.
+  - In doubles, the statistics are for the pair: the score says which side won
+    a point, not which of the two players.
   - Keep the events (the points, the shots), not only the percentages. Then a
     new or corrected statistic also works for old matches.
   - Each value shows its source: marked by the user, detected and checked, or

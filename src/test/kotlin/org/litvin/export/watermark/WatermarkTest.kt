@@ -210,10 +210,10 @@ class WatermarkTest {
         fun corner(position: ScoreboardPosition, scoreboard: Boolean = true) =
             job(points, settings = ScoreboardSettingsV1(position = position), scoreboard = scoreboard).watermarkCorner
 
-        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(ScoreboardPosition.TOP_LEFT))
-        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(ScoreboardPosition.BOTTOM_LEFT))
+        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(ScoreboardPosition.TOP_LEFT))
         assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(ScoreboardPosition.BOTTOM_RIGHT))
-        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(ScoreboardPosition.BOTTOM_RIGHT, scoreboard = false))
+        assertEquals(ScoreboardPosition.TOP_RIGHT, corner(ScoreboardPosition.BOTTOM_LEFT), "YouTube puts the channel icon at the bottom right")
+        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(ScoreboardPosition.BOTTOM_LEFT, scoreboard = false))
     }
 
     @Test
@@ -231,11 +231,11 @@ class WatermarkTest {
     fun `only a comment that stays in the corner moves the watermark`() {
         fun corner(durationMs: Int) = job(
             listOf(found("a", 0, 60_000)),
-            comments = listOf(CommentV1(id = 1, startMs = 0, durationMs = durationMs, text = "Our club", position = CommentPosition(0.9, 0.96))),
+            comments = listOf(CommentV1(id = 1, startMs = 0, durationMs = durationMs, text = "Our club", position = CommentPosition(0.1, 0.96))),
         ).watermarkCorner
 
-        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(60_000))
-        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(3_000))
+        assertEquals(ScoreboardPosition.TOP_RIGHT, corner(60_000))
+        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(3_000))
     }
 
     // ----- The drawing -----
@@ -307,10 +307,10 @@ class WatermarkTest {
         val area = Rectangle2D.Double(100.0, 50.0, 1280.0, 720.0)
 
         assertTrue(preview.isShown)
-        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, preview.corner(1280, 720))
+        assertEquals(ScoreboardPosition.BOTTOM_LEFT, preview.corner(1280, 720))
         assertEquals(6, preview.events(area).size)
         val box = preview.box(area)!!
-        assertEquals(1380 - 0.014 * 1280, box.maxX, 0.1)
+        assertEquals(100 + 0.014 * 1280, box.x, 0.1)
 
         content = null
         assertFalse(preview.isShown)

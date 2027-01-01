@@ -1581,12 +1581,15 @@ warning).
   2026-12-28): only the ball for 0.5 s, then the words roll out from the ball in
   0.8 s. After that the watermark stays open to the end. A very short video
   starts open.
-- The place: the bottom right corner. It uses a different corner when the
-  scoreboard is there.
+- The place: the bottom left corner. It uses a different corner when the
+  scoreboard is there. First it was the bottom right corner, but YouTube puts
+  the icon of the channel there and covered the text (the author, 2027-01-01).
+  The icon has a fixed size (40 px, 12 px from the right edge), so a small move
+  to the left does not help in a small player.
 - The author changed it on 2026-12-28 after the first version: the watermark
   also shows in the video of the Points tab and of the detection review, it is
   10 % smaller (1 em = 1.755 % of the width at 16:9), and it is nearer to the
-  right edge (1.4 % of the width).
+  side edge (1.4 % of the width).
 - The "BananaShot app" line of the scoreboard follows only its own switch. The
   watermark does not hide it (the author, 2026-12-28).
 - The public texts say it clearly: videos with detected points have a small

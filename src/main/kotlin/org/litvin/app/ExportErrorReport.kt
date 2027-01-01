@@ -11,7 +11,7 @@ import org.litvin.ui.feedback.presenter.FeedbackRequest
 import java.io.File
 
 /**
- * The report of an export with an error that the app does not know. The feedback form opens with it, ready to send.
+ * The report of a failed export. The feedback form opens with it, ready to send.
  * The app sends nothing until the user clicks Send.
  */
 internal object ExportErrorReport {
@@ -27,7 +27,8 @@ internal object ExportErrorReport {
         val files = SourceVideo.of(job.sourcePath).files.map(::File) + File(job.outputPath)
         val text = listOfNotNull(
             tr("export.error.failed"),
-            job.failureReason ?: tr("export.error.unknown"),
+            job.failureReason ?: tr("export.failure.unknown"),
+            job.failureDetail,
             facts(job, freeBytes),
             job.stderrTail?.let { FfmpegOutput.lastLines(it) }?.takeIf { it.isNotEmpty() }?.joinToString("\n", prefix = "ffmpeg:\n"),
         ).joinToString("\n\n")

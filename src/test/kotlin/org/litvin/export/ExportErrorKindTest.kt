@@ -58,24 +58,25 @@ class ExportErrorKindTest {
     }
 
     @Test
-    fun `only an unknown error and an error of the software encoder are unexpected`() {
-        fun unexpected(kind: ExportErrorKind?, encoder: ExportEncoder = ExportEncoder.SOFTWARE) =
-            ExportFailureAdvice.isUnexpected(job(encoder = encoder.jobLabel).apply { failureKind = kind })
-        val hardware = ExportEncoder.entries.first { it.hardware }
-
-        assertTrue(unexpected(ExportErrorKind.OTHER))
-        assertTrue(unexpected(ExportErrorKind.OTHER, hardware))
-        assertTrue(unexpected(ExportErrorKind.ENCODER))
-        assertFalse(unexpected(ExportErrorKind.ENCODER, hardware))
-        assertFalse(unexpected(ExportErrorKind.DISK))
-        assertFalse(unexpected(null))
+    fun `an error of a full NVIDIA encoder is an encoder error and not missing memory`() {
+        assertEquals(ExportErrorKind.ENCODER, exit("[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)\n$progress"))
     }
 
     @Test
-    fun `a full disk does not get the advice to change the encoder`() {
-        val hardware = ExportEncoder.entries.first { it.hardware }
-        assertNull(ExportFailureAdvice.of(job(hardware.jobLabel).apply { failureKind = ExportErrorKind.DISK }))
-        assertEquals(ExportFailureAdvice.HARDWARE_ENCODER, ExportFailureAdvice.of(job(hardware.jobLabel).apply { failureKind = ExportErrorKind.ENCODER }))
+    fun `a fault of the app gets the kind of its cause`() {
+        assertEquals(ExportErrorKind.DISK, ExportErrorKind.ofFault(IOException("write", IOException("No space left on device"))))
+        assertEquals(ExportErrorKind.PERMISSION, ExportErrorKind.ofFault(java.nio.file.AccessDeniedException("x")))
+        assertEquals(ExportErrorKind.MEMORY, ExportErrorKind.ofFault(OutOfMemoryError()))
+        assertEquals(ExportErrorKind.OTHER, ExportErrorKind.ofFault(IllegalStateException("x")))
+    }
+
+    @Test
+    fun `only an unknown error and an encoder error are unexpected`() {
+        ExportErrorKind.entries.forEach { kind ->
+            val unexpected = ExportFailureAdvice.isUnexpected(job().apply { failureKind = kind })
+            assertEquals(kind == ExportErrorKind.OTHER || kind == ExportErrorKind.ENCODER, unexpected, kind.name)
+        }
+        assertFalse(ExportFailureAdvice.isUnexpected(job()))
     }
 
     @Test
@@ -90,6 +91,7 @@ class ExportErrorKindTest {
         assertNull(ExportDiskSpace.shortage(parts) { 200 })
         assertNull(ExportDiskSpace.shortage(parts) { null })
         assertNull(ExportDiskSpace.shortage(job(bytes = null)) { 1 })
+        assertEquals(200, ExportDiskSpace.needBytes(parts))
     }
 
     @Test

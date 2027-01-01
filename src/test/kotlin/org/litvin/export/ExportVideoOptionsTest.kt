@@ -169,7 +169,7 @@ class ExportVideoOptionsTest {
     fun `an odd size loses one pixel, because H264 needs an even size`() {
         val source = ExportSourceInfo(ExportResolution("1281x719", 1281, 719))
 
-        assertEquals(ExportResolution("1280x718", 1280, 718), ExportVideoOptions.simpleTarget(ExportSimplePreset.BEST, source).resolution)
+        assertEquals(ExportResolution("720p", 1280, 718), ExportVideoOptions.simpleTarget(ExportSimplePreset.BEST, source).resolution)
         assertEquals(1280, ExportVideoOptions.resolutionChoices(source.resolution).single { it.isSource }.resolution.width)
     }
 

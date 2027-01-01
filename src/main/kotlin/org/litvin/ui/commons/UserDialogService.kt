@@ -25,6 +25,15 @@ interface UserDialogService {
     fun showReportableError(parent: Component?, message: String, title: String, onReport: (() -> Unit)?) =
         showError(parent, message, title)
 
+    /**
+     * An error message with [buttons]. Returns the index of the clicked button. Enter clicks the button at [primary],
+     * and Escape gives [cancel].
+     */
+    fun showErrorChoice(parent: Component?, message: String, title: String, buttons: List<String>, primary: Int, cancel: Int): Int {
+        showError(parent, message, title)
+        return cancel
+    }
+
     /** A short tip about how to use the app. */
     fun showHint(parent: Component?, message: String, title: String = tr("dialog.hint.title")) = showInfo(parent, message, title)
 
@@ -57,6 +66,13 @@ class SwingUserDialogService : UserDialogService {
         val clicked = MessageDialog.show(parent, MessageKind.ERROR, title, message, buttons, defaultIndex = 1, cancelIndex = 1)
         if (clicked == 0) onReport()
     }
+
+    override fun showErrorChoice(parent: Component?, message: String, title: String, buttons: List<String>, primary: Int, cancel: Int): Int =
+        MessageDialog.show(
+            parent, MessageKind.ERROR, title, message,
+            buttons.mapIndexed { index, label -> MessageButton(label, if (index == primary) UiButton.Kind.LIME else UiButton.Kind.SECONDARY) },
+            defaultIndex = primary, cancelIndex = cancel,
+        )
 
     override fun showWarning(parent: Component?, message: String, title: String) =
         MessageDialog.show(parent, MessageKind.WARNING, title, message)

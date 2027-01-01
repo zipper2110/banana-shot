@@ -153,6 +153,9 @@ class SavedRenderQueue internal constructor(
             failureReason = null,
             stderrTail = null,
             failureKind = null,
+            failureSteps = null,
+            failureDetail = null,
+            encoderFailure = false,
         )
     }
 

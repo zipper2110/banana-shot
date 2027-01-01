@@ -33,6 +33,17 @@ enum class ExportErrorKind {
     ;
 
     companion object {
+        /** The kind for a fault of the app itself during the export, for example when it cannot write a file. */
+        fun ofFault(cause: Throwable): ExportErrorKind {
+            val text = generateSequence(cause) { it.cause }.take(5).joinToString(" ") { it.toString() }.lowercase(java.util.Locale.ROOT)
+            return when {
+                cause is OutOfMemoryError -> MEMORY
+                "no space left" in text || "not enough space" in text -> DISK
+                "accessdenied" in text || "access is denied" in text || "permission denied" in text -> PERMISSION
+                else -> OTHER
+            }
+        }
+
         /** The kind for an ffmpeg that did not start. */
         fun ofStart(cause: Throwable, osName: String = System.getProperty("os.name").orEmpty()): ExportErrorKind = when {
             MacSecurityBlock.isMac(osName) && MacSecurityBlock.isLoadBlock(cause) -> BLOCKED
@@ -56,6 +67,8 @@ enum class ExportErrorKind {
          * encoder. ffmpeg writes its system errors in English on all systems.
          */
         private val TEXTS = listOf(
+            // NVIDIA also writes "out of memory" when too many programs use the encoder. The software encoder helps.
+            ENCODER to listOf("openencodesessionex failed"),
             DISK to listOf("no space left on device", "disk quota exceeded"),
             PERMISSION to listOf("permission denied", "operation not permitted"),
             MEMORY to listOf("cannot allocate memory", "out of memory"),
@@ -71,7 +84,7 @@ enum class ExportErrorKind {
 object FfmpegOutput {
     private const val LINES = 40
     private val PROGRESS = Regex("""^(frame=.*|[a-z_0-9]+=\S*)$""")
-    private val ERROR = Regex("""error|fail|invalid|cannot|could not|unable|denied|no space|not divisible|not found""", RegexOption.IGNORE_CASE)
+    private val ERROR = Regex("""error|fail|invalid|cannot|could not|unable|unsupported|exceeds|denied|no space|not divisible|not found""", RegexOption.IGNORE_CASE)
 
     /** The last lines without the progress values, oldest first. */
     fun lastLines(output: String, count: Int = LINES): List<String> =

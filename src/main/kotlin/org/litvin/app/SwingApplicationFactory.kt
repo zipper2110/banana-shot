@@ -830,6 +830,10 @@ object SwingApplicationFactory {
                                     exportSettings.savePreventSleep(prevent)
                                     exportSleepBlock.setEnabled(prevent)
                                 },
+                                alwaysSoftware = FlagSetting(exportSettings::loadAlwaysSoftware) { always ->
+                                    exportSettings.saveAlwaysSoftware(always)
+                                    exportPanel.onEncoderSettingChanged()
+                                },
                                 askErrorKind = FlagSetting(scoringModeDefaults::loadAskErrorKind, scoringModeDefaults::saveAskErrorKind),
                             ),
                             SettingsPage.ID,
@@ -959,8 +963,8 @@ object SwingApplicationFactory {
                 pointsPanel.openReviewFromOutside()
             }
             exportPanel.onReportProblem = ::reportProblem
-            // An error that the app does not know: the form opens with the report, ready to send (the author, 2027-01-01).
-            exportPanel.onUnexpectedFailure = { job -> feedback.open(ExportErrorReport.request(job)) }
+            // The button "Send a report" of a failed export: the form opens with the report, ready to send (the author, 2027-01-01).
+            exportPanel.onReportFailure = { job -> feedback.open(ExportErrorReport.request(job)) }
             handle.reportProblem = ::reportProblem
 
             frame.add(sidebar, BorderLayout.WEST)

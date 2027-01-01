@@ -48,6 +48,16 @@ class ExportSettingsPreferences(
         preferences.put(KEY_ENCODER, id)
     }
 
+    /**
+     * True when all exports use the software encoder. The app turns it on after an error of a hardware encoder, and the
+     * user can turn it off in Settings or select another encoder (the author, 2027-01-01).
+     */
+    fun loadAlwaysSoftware(): Boolean = preferences.getBoolean(KEY_ALWAYS_SOFTWARE, false)
+
+    fun saveAlwaysSoftware(always: Boolean) {
+        preferences.putBoolean(KEY_ALWAYS_SOFTWARE, always)
+    }
+
     fun loadOutputDirectory(): File? {
         val path = preferences.get(KEY_OUTPUT_DIRECTORY, null) ?: return null
         return File(path).takeIf { it.isDirectory }
@@ -134,6 +144,7 @@ class ExportSettingsPreferences(
         const val KEY_SIMPLE_PRESET = "export.video.simplePreset"
         const val KEY_ADVANCED_MODE = "export.video.advancedMode"
         const val KEY_ENCODER = "export.video.advancedEncoder"
+        const val KEY_ALWAYS_SOFTWARE = "export.video.alwaysSoftware"
         val OBSOLETE_KEYS = listOf(
             "export.video.preset",
             "export.video.resolution",

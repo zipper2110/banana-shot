@@ -113,11 +113,8 @@ class SwingExportPanel(
     /** Opens the feedback form for an export error (T3 of B-8) with the title and the text of the error dialog. */
     var onReportProblem: ((title: String, message: String) -> Unit)? = null
 
-    /**
-     * Opens the feedback form with the report of an export that failed with an unknown error
-     * ([ExportFailureAdvice.isUnexpected]), in place of the error dialog.
-     */
-    var onUnexpectedFailure: ((RenderJob) -> Unit)? = null
+    /** Opens the feedback form with the filled report of a failed export. */
+    var onReportFailure: ((RenderJob) -> Unit)? = null
 
     /** The free space check before an export. Tests replace it. */
     internal var diskShortage: (RenderJob) -> ExportDiskSpace.Shortage? = { ExportDiskSpace.shortage(it) }
@@ -204,7 +201,10 @@ class SwingExportPanel(
     private val leftCards = JPanel(CardLayout())
 
     // Right side: one table with the active export, the queue and the completed exports
-    private val exportsTable = ExportsTable(renderService, completedRepository, dialogs, onCancelActive = { cancelActiveExport() })
+    private val exportsTable = ExportsTable(
+        renderService, completedRepository, dialogs, onCancelActive = { cancelActiveExport() }, onRetry = ::retryFailed,
+        onReport = { onReportFailure?.invoke(it) },
+    )
     private var lastFailureNotifiedJobId: String? = null
 
     init {
@@ -341,17 +341,72 @@ class SwingExportPanel(
                 if (cur?.status == RenderStatus.COMPLETED) refreshCompletedFromStore()
                 if (cur?.status == RenderStatus.FAILED && lastFailureNotifiedJobId != cur.id) {
                     lastFailureNotifiedJobId = cur.id
-                    val unexpected = onUnexpectedFailure?.takeIf { ExportFailureAdvice.isUnexpected(cur) }
-                    if (unexpected != null) {
-                        unexpected(cur)
-                    } else {
-                        val message = listOfNotNull(cur.failureReason ?: tr("export.error.unknown"), ExportFailureAdvice.of(cur)).joinToString("\n\n")
-                        showReportableError(message, tr("export.error.failed"))
-                    }
+                    onExportFailed(cur)
                 }
             }
         }
         updateFooter()
+    }
+
+    /**
+     * The failed [job] stays in the list of exports, and a message tells the cause and what to do. When the software
+     * encoder can help, the app selects it for the next exports and tells the user (the author, 2027-01-01).
+     */
+    private fun onExportFailed(job: RenderJob) {
+        exportsTable.addFailed(job)
+        if (job.encoderFailure) selectSoftwareEncoder()
+        val cause = job.failureReason ?: tr("export.failure.unknown")
+        val parts = if (job.encoderFailure) {
+            listOf(
+                tr("export.switch.text", "name" to File(job.outputPath).name, "encoder" to ExportFailureAdvice.encoderName(job)),
+                tr("export.switch.again"),
+                tr("export.switch.back", "encoder" to ExportFailureAdvice.encoderName(job)),
+            )
+        } else {
+            listOfNotNull(cause, job.failureSteps?.let { "**" + tr("export.help.title") + "**\n" + it })
+        }
+        val detail = job.failureDetail?.let { "**" + tr("export.help.technical") + "**\n" + it }
+        val message = (parts + listOfNotNull(detail)).joinToString("\n\n")
+
+        val retry = ExportFailureAdvice.canRetry(job)
+        val report = onReportFailure
+        val buttons = buildList {
+            if (report != null) add(tr("export.failure.report") to { report(job) })
+            add(tr("common.close") to {})
+            if (retry) add(tr("export.failure.again") to { retryFailed(job) })
+        }
+        // With no known cause, the report is the best next step. In all other cases it is a new try.
+        val reportFirst = report != null && ExportFailureAdvice.isUnexpected(job) && !job.encoderFailure
+        val clicked = dialogs.showErrorChoice(
+            this,
+            message,
+            tr(if (job.encoderFailure) "export.switch.title" else "export.error.failed"),
+            buttons.map { it.first },
+            primary = if (reportFirst) 0 else buttons.lastIndex,
+            cancel = if (report != null) 1 else 0,
+        )
+        buttons.getOrNull(clicked)?.second?.invoke()
+    }
+
+    /** The next exports use the software encoder. The render queue changes the waiting exports itself. */
+    private fun selectSoftwareEncoder() {
+        settingsPreferences.saveAlwaysSoftware(true)
+        qualityPanel.reloadEncoderSetting()
+    }
+
+    /** The user changed the encoder option in Settings. */
+    fun onEncoderSettingChanged() = qualityPanel.reloadEncoderSetting()
+
+    /** Adds the failed [job] to the queue again. */
+    private fun retryFailed(job: RenderJob) {
+        if (newExportRefused) {
+            onNewExportRefused?.invoke()
+            return
+        }
+        val again = ExportFailureAdvice.retryCopy(job)
+        if (!confirmDiskSpace(again)) return
+        exportsTable.removeFailed(job.id)
+        renderService.enqueue(again)
     }
 
     /** While an export runs: the user can continue to edit, and more exports go into a queue. */

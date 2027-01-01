@@ -10,10 +10,14 @@ object ExportDiskSpace {
     /** The space is too small for [job], or null when it is sufficient or not known. */
     fun shortage(job: RenderJob, free: (File) -> Long? = ::freeBytes): Shortage? {
         val videoBytes = job.expectedBytes?.takeIf { it > 0 } ?: return null
-        val need = if (joinsParts(job)) videoBytes * 2 else videoBytes
+        val need = needBytes(job) ?: return null
         val available = free(File(job.outputPath)) ?: return null
         return if (available < need) Shortage(need, available, videoBytes) else null
     }
+
+    /** The disk space that [job] needs during the export, or null when the size of the video is not known. */
+    fun needBytes(job: RenderJob): Long? =
+        job.expectedBytes?.takeIf { it > 0 }?.let { if (joinsParts(job)) it * 2 else it }
 
     /**
      * True when the export writes the video in parts and then joins them: until the end of the join, the disk has the

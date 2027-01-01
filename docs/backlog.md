@@ -1800,11 +1800,12 @@ warning).
   - Comments that the agent adds to the video.
   - The agent runs the detection, then reviews and corrects the result, and
     marks the winners.
+- Why it fits (the author, 2027-01-01): the agent does not have to invent its
+  own way to get the data from a video, and the user can see and check the data
+  in the app.
 - Facts for the coach:
-  - `MatchStat` has the statistics of one match. No part of the app compares
-    matches.
-  - The app does not know which player is the user. The names are free text in
-    each project (`ScoreV1`), and the user can be player 1 or player 2.
+  - `MatchStat` has the statistics of one match. The comparison of matches, the
+    players and the goals are a part of B-113.
   - First serves, double faults, winners and errors need advanced scoring.
     Basic scoring gives the points won on serve and on return, the break
     points, the deuce games and the short and long points.
@@ -1814,10 +1815,8 @@ warning).
 - Proposals for the coach (not decided):
   - The app gives the number of points with each percentage, so that the agent
     does not make a conclusion from too few points.
-  - The app stores the goals, for example "second serve points won: 50 % or
-    more in the next 3 matches". A goal uses a key of `MatchStat`. Thus the app
-    can show the result with no agent, and a new chat of the agent knows the
-    goals.
+  - The agent suggests a goal, and the app stores it (B-113). Thus a new chat
+    of the agent knows the goals.
   - Each piece of advice names its points, so that the user can watch them in
     the app.
 - Facts for the review by an agent: in the test of 2026-10-15
@@ -1840,10 +1839,56 @@ warning).
   3. Work in bulk: import, detection, export.
   4. Scoreboard styles and comments. Then the review of doubtful points, if the
      test is good.
-- Open: how the app knows which player is the user, also in doubles; free or
-  paid version; how many users have an agent that can connect to a desktop
-  app.
-- Related: B-74 (statistics insights), B-77 (ratings), B-71 (announcements).
+- Open: free or paid version; how many users have an agent that can connect to
+  a desktop app.
+- Related: B-113 (the match library, a separate idea: the agent can read it),
+  B-74 (statistics insights), B-77 (ratings), B-71 (announcements).
 - Done when: the user asks an agent about the matches, gets an answer with the
   correct numbers of the app, sets a goal, and sees after the next match if the
   goal is met.
+
+### B-113 Match library: the history of the players
+
+- The author, 2027-01-01, a direction for the future: go beyond videos, and
+  store the full history of the games of one player or of several players. The
+  app becomes a library of the knowledge from the videos.
+- This item is separate from the AI agent (B-112). The library is useful with no
+  AI, and B-112 is one way to use it.
+- Facts of the code:
+  - The points, the score and the statistics settings are small files in the
+    project folder. The Stats tab reads only these files, so it does not need
+    the video. The Points tab does not open a project with a missing video.
+  - The shots, the bounces and the player positions of the advanced detection
+    are in a facts file in the project folder (`DetectionFacts`, branch
+    `auto-detect`).
+  - The project does not store the date of the match. The Share tab reads the
+    date of the video file, so the date is lost with the video.
+  - A player is only a name in one project. Nothing connects the same player in
+    two projects.
+  - To delete a project also deletes its match data.
+- Proposals (not decided):
+  - A match is the main record. The video is an optional part of it. The user
+    can delete a large video and keep the match.
+  - A player is a record with an id. Each side of a match has one player, or
+    two in doubles. One player has the mark "me". For old projects, the app
+    suggests the players from the names, and the user confirms.
+  - Keep the events (the points, the shots), not only the percentages. Then a
+    new or corrected statistic also works for old matches.
+  - Each value shows its source: marked by the user, detected and checked, or
+    detected and not checked.
+  - The library has its own screen: the matches of a player, the changes across
+    matches, the results against one opponent, and the goals.
+  - A goal uses a key of `MatchStat`, for example "second serve points won: 50 %
+    or more in the next 3 matches". The user sets it, and the app shows the
+    result.
+  - The library stays on the PC. It has an export and a backup, because the
+    user cannot make it again when the videos are gone.
+- Proposed first step (not decided): store the date of the match in the
+  project now. It is small, and a date that is lost later cannot come back.
+- Open: can the user add a match that has no video, for example only the score;
+  free or paid version; what the app stores about other players, because they
+  did not agree to it.
+- Related: B-112 (the AI agent), B-74 (statistics insights),
+  B-77 (ratings), P-4 in `backlog-paid.md` (the two tiers of the detection).
+- Done when: the user opens a player, sees all matches of this player and the
+  changes across them, also for a match with a deleted video.

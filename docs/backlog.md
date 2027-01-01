@@ -1860,6 +1860,9 @@ warning).
   app becomes a library of the knowledge from the videos.
 - This item is separate from the AI agent (B-112). The library is useful with no
   AI, and B-112 is one way to use it.
+- Decided by the author on 2027-01-01: a match is the main record, and the video
+  is an optional part of it. The user can delete a large video and keep all the
+  knowledge of the match.
 - Facts of the code:
   - The points, the score and the statistics settings are small files in the
     project folder. The Stats tab reads only these files, so it does not need
@@ -1873,8 +1876,6 @@ warning).
     two projects.
   - To delete a project also deletes its match data.
 - Proposals (not decided):
-  - A match is the main record. The video is an optional part of it. The user
-    can delete a large video and keep the match.
   - A player is a record with an id. Each side of a match has one player, or
     two in doubles. One player has the mark "me". For old projects, the app
     suggests the players from the names, and the user confirms.

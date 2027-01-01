@@ -2048,11 +2048,16 @@ warning).
   the scoreboard of the video, in the export and in the statistics. Found on a
   match of the user: point 76 was typed as 40-40, and the scoreboard showed the
   wrong player serving from point 77 on.
-- The rule: typed points other than 0-0 say that the game goes on. When the
-  point had ended the game (or a table tennis game), the game did not end: the
-  point gets no "game won" and no "set won" flag, and the server of the game
-  stays. A typed score that only skips games (points 0-0) does not change the
-  serve order: nobody knows who served the skipped games.
+- The rule: a typed score puts back the game that the point had ended (or a
+  table tennis game) when the typed points are not 0-0 AND the typed games or
+  sets are not the ones that the engine has after the game end. Then the game
+  did not end: the point gets no "game won" and no "set won" flag, and the
+  server of the game stays. When only points are typed (for example 15-0,
+  because the first point of the next game is not in the video), or the typed
+  games and sets are the ones of the engine, the game end and the change of the
+  server stay. A typed score that only skips games (points 0-0) does not change
+  the serve order: nobody knows who served the skipped games. (The manager
+  corrected the first rule on 2027-01-01: points alone put back the game.)
 - Decided by the user on 2027-01-01 ("Yes, fix it", to "Should I have this fixed
   in the scoring itself?"), with these points:
   - In existing projects with such a typed score, the serve ball on the

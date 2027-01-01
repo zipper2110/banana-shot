@@ -6,14 +6,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * A typed score after a point that says that the game goes on (points other than 0–0), where the marked winners had
- * ended the game (the user, 2027-01-01). The game did not end: no game flag, no set flag, and the server of the game
- * stays. Before, the serve went to the other player one game too early, on the scoreboard and in the statistics.
+ * A typed score after a point that puts back the game that the marked winners had ended (the user, 2027-01-01): points
+ * other than 0–0, and games or sets that are not the ones of the engine after the game end. The game did not end: no
+ * game flag, no set flag, and the server of the game stays. Before, the serve went to the other player one game too
+ * early, on the scoreboard and in the statistics. Typed points alone after a game end are points of the next game.
  */
 class TypedScoreServeTest {
-    private val deuce = ScoreOverrideV1(points = ScorePairV1(3, 3))
+    /** 0–0 in games and 40–40: the engine has 1–0 in games after the 4th point of Ann. */
+    private val deuce = ScoreOverrideV1(games = ScorePairV1(0, 0), points = ScorePairV1(3, 3))
 
-    /** Ann (player 1) wins 4 points, the user typed 40–40 after the 4th, and Bea wins the next 2: the game of Bea. */
+    /** Ann (player 1) wins 4 points, the user typed 0–0, 40–40 after the 4th, and Bea wins the next 2: the game of Bea. */
     private val gameWithTypedDeuce = "111122"
 
     @Test
@@ -53,6 +55,36 @@ class TypedScoreServeTest {
     }
 
     @Test
+    fun aTypedFortyThirtyInTheSameGamesKeepsTheServer() {
+        // The doubles case: the games of the game before the point and 40–30
+        val line = timeline("1111" + "1111", mapOf(4 to ScoreOverrideV1(games = ScorePairV1(0, 0), points = ScorePairV1(3, 2))), marks = mapOf(1 to Outcome.P2))
+
+        assertNull(line.statesAfterPoint[3].lastGameWonBy)
+        assertEquals(1, line.statesAfterPoint[4].lastGameWonBy, "Ann wins the game at point 5")
+        assertEquals(List(5) { 2 } + List(3) { 1 }, line.serverOfPoint)
+    }
+
+    @Test
+    fun typedPointsAloneAfterAGameEndArePointsOfTheNextGame() {
+        // The first point of the next game is not in the video: the user typed only 15–0 after point 4
+        val line = timeline("1111" + "2222", mapOf(4 to ScoreOverrideV1(points = ScorePairV1(1, 0))), marks = mapOf(1 to Outcome.P2))
+
+        assertEquals(1, line.statesAfterPoint[3].lastGameWonBy)
+        assertEquals(1, line.statesAfterPoint[3].gamesP1)
+        assertEquals(List(4) { 2 } + List(4) { 1 }, line.serverOfPoint)
+    }
+
+    @Test
+    fun typedGamesOfTheEngineAndPointsAfterAGameEndKeepTheGameEnd() {
+        // The engine has 1–0 in games after point 4, and the user typed 1–0 and 15–0
+        val typed = ScoreOverrideV1(games = ScorePairV1(1, 0), points = ScorePairV1(1, 0))
+        val line = timeline("1111" + "2222", mapOf(4 to typed), marks = mapOf(1 to Outcome.P2))
+
+        assertEquals(1, line.statesAfterPoint[3].lastGameWonBy)
+        assertEquals(List(4) { 2 } + List(4) { 1 }, line.serverOfPoint)
+    }
+
+    @Test
     fun aTypedZeroAfterAWonGameStaysAsBefore() {
         // 0–0 says that the game ended: the flag and the change of the server stay
         val line = timeline("1111" + "2222", mapOf(4 to ScoreOverrideV1(points = ScorePairV1(0, 0))), marks = mapOf(1 to Outcome.P2))
@@ -73,9 +105,10 @@ class TypedScoreServeTest {
 
     @Test
     fun aGameThatAlsoEndedASetEndsNoSet() {
-        // Ann leads 5–0 and wins 4 points: the set. The user typed 40–40 after the 4th point.
+        // Ann leads 5–0 and wins 4 points: the set. The user typed 5–0 and 40–40 after the 4th point.
         val start = ScoreOverrideV1(games = ScorePairV1(5, 0), points = ScorePairV1(1, 0))
-        val line = timeline("1111" + "22", mapOf(1 to start, 4 to deuce), marks = mapOf(1 to Outcome.P2))
+        val typed = ScoreOverrideV1(games = ScorePairV1(5, 0), points = ScorePairV1(3, 3))
+        val line = timeline("1111" + "22", mapOf(1 to start, 4 to typed), marks = mapOf(1 to Outcome.P2))
 
         assertNull(line.statesAfterPoint[3].lastGameWonBy)
         assertNull(line.statesAfterPoint[3].lastSetWonBy)
@@ -84,9 +117,9 @@ class TypedScoreServeTest {
 
     @Test
     fun aTiebreakThatTheTypedScoreContinuesKeepsItsServeTurns() {
-        // 6–6 in games: a tiebreak. Ann serves its first point and wins 7 points. The user typed 6–6 after the 7th.
+        // 6–6 in games: a tiebreak. Ann serves its first point and wins 7 points. The user typed 6–6 and 6–6 after the 7th.
         val start = ScoreOverrideV1(games = ScorePairV1(6, 6))
-        val tiebreak = ScoreOverrideV1(points = ScorePairV1(6, 6))
+        val tiebreak = ScoreOverrideV1(games = ScorePairV1(6, 6), points = ScorePairV1(6, 6))
         val plain = timeline("1".repeat(8), emptyMap(), marks = mapOf(1 to Outcome.P1), startAt = start)
         val line = timeline("1".repeat(8), mapOf(7 to tiebreak), marks = mapOf(1 to Outcome.P1), startAt = start)
 
@@ -102,13 +135,17 @@ class TypedScoreServeTest {
     @Test
     fun aTableTennisGameThatTheTypedScoreContinuesKeepsItsServer() {
         val rules = MatchRulesV1(structure = MatchStructure.RALLY_GAMES, tiebreakPoints = 11, serveTurnPoints = 2, bestOfSets = 5)
-        // Ann wins 11 points: the game. The user typed 10–10 after the 11th point.
-        val line = timeline("1".repeat(12), mapOf(11 to ScoreOverrideV1(points = ScorePairV1(10, 10))), rules, mapOf(1 to Outcome.P1))
+        // Ann wins 11 points: the game. The user typed 0–0 in games and 10–10 after the 11th point.
+        val typed = ScoreOverrideV1(sets = emptyList(), points = ScorePairV1(10, 10))
+        val line = timeline("1".repeat(12), mapOf(11 to typed), rules, mapOf(1 to Outcome.P1))
         // The same game that gets to 10–10 with no typed score
         val reference = timeline("12".repeat(10) + "1", emptyMap(), rules, mapOf(1 to Outcome.P1))
 
         assertNull(line.statesAfterPoint[10].lastSetWonBy)
         assertEquals(reference.serverOfPoint[20], line.serverOfPoint[11], "The serve at 10–10 is the same")
+        // Typed points alone are points of the next game
+        val next = timeline("1".repeat(12), mapOf(11 to ScoreOverrideV1(points = ScorePairV1(1, 0))), rules, mapOf(1 to Outcome.P1))
+        assertEquals(1, next.statesAfterPoint[10].lastSetWonBy)
     }
 
     @Test

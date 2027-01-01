@@ -1936,8 +1936,11 @@ warning).
   - The first trial is 30 days, with the matches of the user. It starts when the
     user has some matches, for example 5, and opens the library. An empty
     library does not impress. The old projects fill it.
-  - Later, the full library opens again for a short time, for example for 3 days
-    after each 10 new matches. The user then sees new results.
+  - Later, the full library opens again for a short time, for example for 3 days,
+    at most one time in 3 months, and only if there are new scored matches. The
+    user then sees new results. The time limit is the protection: a rule with
+    only a count of matches is easy to abuse with random videos (the author,
+    2027-01-01).
   - The trial needs no account. The app stores the trial on the PC. A user who
     wants to cheat can start it again, and that is acceptable.
   - A sample library with many matches of a sample player shows the full version

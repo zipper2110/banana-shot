@@ -1865,7 +1865,7 @@ warning).
   knowledge of the match.
 - Decided by the author on 2027-01-01: the app tracks the players across the
   matches. The user can specify which player is the user, or mark a player as a
-  kind of "favorite person". The exact form is open.
+  kind of "favorite person".
 - Facts of the code:
   - The points, the score and the statistics settings are small files in the
     project folder. The Stats tab reads only these files, so it does not need
@@ -1878,7 +1878,7 @@ warning).
   - A player is only a name in one project. Nothing connects the same player in
     two projects.
   - To delete a project also deletes its match data.
-- Proposals (not decided):
+- Agreed by the author on 2027-01-01:
   - A player is a record with an id. Each side of a match has one player, or
     two in doubles. For old projects, the app suggests the players from the
     names, and the user confirms. The user can join two spellings of a name.
@@ -1899,14 +1899,62 @@ warning).
   - A goal uses a key of `MatchStat`, for example "second serve points won: 50 %
     or more in the next 3 matches". The user sets it, and the app shows the
     result.
-  - The library stays on the PC. It has an export and a backup, because the
-    user cannot make it again when the videos are gone.
+  - All other players are saved too. The user can open an opponent and see the
+    results, and does not have to follow this player.
+  - After the user names the players of a match, the app asks one time if the
+    user wants to follow one of them. In the next match, the app connects the
+    same name, and the user can correct it.
+  - The screen uses "Follow" or "My players", not "favorite": the app already
+    uses "favorite" for points.
+  - The library has an export and a backup, because the user cannot make it
+    again when the videos are gone. B-114 has the ways to do this.
 - Proposed first step (not decided): store the date of the match in the
   project now. It is small, and a date that is lost later cannot come back.
 - Open: can the user add a match that has no video, for example only the score;
   free or paid version; what the app stores about other players, because they
   did not agree to it.
-- Related: B-112 (the AI agent), B-74 (statistics insights),
+- Related: B-112 (the AI agent), B-114 (accounts, backup and sync), B-74 (statistics insights),
   B-77 (ratings), P-4 in `backlog-paid.md` (the two tiers of the detection).
 - Done when: the user opens a player, sees all matches of this player and the
   changes across them, also for a match with a deleted video.
+
+### B-114 Accounts: keep the match data safe and on all devices
+
+- The author, 2027-01-01: the match data of the library (B-113) is important.
+  The user must not lose it, and must have it on all devices. Accounts are a
+  possible way.
+- Two needs, and they are not the same:
+  - **Do not lose it:** a backup. A sync is not a backup: it also copies a
+    deletion or a fault to all devices. Old versions must stay for some time.
+  - **Have it on all devices:** a sync. It needs a rule for a match that the
+    user changed on two devices.
+- Facts:
+  - The data is small. In 32 projects of the author, the points, the score and
+    the settings of a match are 18 KB (median) and 85 KB (largest). The facts
+    file of an advanced detection is 332 KB, 66 KB compressed (one file
+    measured). The video is not a part of this data.
+  - The site and the guides promise "free, with no account and no upload", and
+    that the app works offline. `docs/marketing/strategy.md` uses this as a
+    reason to choose the app.
+  - P-2 in `backlog-paid.md` needs a way to know who has a subscription.
+- Proposals (not decided):
+  - The account is optional. The app stays complete with no account.
+  - Only the match data goes to the account. The video stays on the PC.
+  - Step 1: a backup file, and an automatic copy to a folder that the user
+    selects, for example in OneDrive, iCloud or Google Drive. It needs no
+    account and no server.
+  - Step 2: an optional account with sync and old versions. The same account
+    is used for the subscription of P-2, so that the user has one account.
+  - Sign in with a code by email or with Google or Apple. The app then stores
+    no passwords.
+  - The user can download all data and delete the account with its data.
+- Before a release with accounts: change the texts "no account" and "no upload"
+  on the site, in all languages, and change the Privacy page. The author
+  decides which data the app sends.
+- Open: free or paid version; the cost of the server for each user; what the
+  server stores about other players, and about children; if a phone or a web
+  page can show the library.
+- Related: B-113 (the match library), B-112 (the AI agent), P-2 in
+  `backlog-paid.md` (the subscription check).
+- Done when: the user signs in on a second computer and sees all matches and
+  statistics with no video, and can restore a match that was deleted by mistake.

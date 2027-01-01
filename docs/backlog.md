@@ -1780,3 +1780,70 @@ warning).
 - Done when: the user blurs an advertisement and a person at the side of the
   court, and the two are blurred in the preview, in the export and in the
   thumbnail, also after a change of the crop.
+
+### B-112 Connect the app to the AI agent of the user
+
+- The author, 2027-01-01: let the AI agent of the user work with the app, for
+  example through MCP. The app does the exact work: the points, the score, the
+  statistics, the export, the history and the review screen. The agent answers
+  questions, gives advice and does repeated work.
+- What the author wants most (2027-01-01):
+  - **Coach:** the agent reads the match history and answers questions. It
+    finds the strong and the weak parts of the game, and gives advice on the
+    goals for the next match. It follows the changes across the matches, and
+    checks if a goal is met.
+  - **Work in bulk:** for example, import several videos, run the detection on
+    each, and report which matches need a review.
+- Other ideas of the author:
+  - Scoreboard styles that the agent makes. `ScoreboardScene` is already a list
+    of shapes and texts, so a style file can describe it.
+  - Comments that the agent adds to the video.
+  - The agent runs the detection, then reviews and corrects the result, and
+    marks the winners.
+- Facts for the coach:
+  - `MatchStat` has the statistics of one match. No part of the app compares
+    matches.
+  - The app does not know which player is the user. The names are free text in
+    each project (`ScoreV1`), and the user can be player 1 or player 2.
+  - First serves, double faults, winners and errors need advanced scoring.
+    Basic scoring gives the points won on serve and on return, the break
+    points, the deuce games and the short and long points.
+  - One match is a small sample. With 60 serve points, a change of about 10
+    percentage points between two matches can be chance. The opponent also
+    changes the numbers.
+- Proposals for the coach (not decided):
+  - The app gives the number of points with each percentage, so that the agent
+    does not make a conclusion from too few points.
+  - The app stores the goals, for example "second serve points won: 50 % or
+    more in the next 3 matches". A goal uses a key of `MatchStat`. Thus the app
+    can show the result with no agent, and a new chat of the agent knows the
+    goals.
+  - Each piece of advice names its points, so that the user can watch them in
+    the app.
+- Facts for the review by an agent: in the test of 2026-10-15
+  (`docs/ai-points/claude-marking-log.md`), Claude marked one match by eye in
+  about 7 hours, with a precision of 80 %. It knew the winner for 13 of the
+  first 69 points. Thus our detection does the full match, and an agent can
+  look only at the doubtful points. Test this before the work on it.
+- Proposed rules (not decided):
+  - The agent talks to the running app. It does not edit the project files,
+    because the Points tab writes `score.json` from its own copy.
+  - The changes of the agent have a mark, and the user can remove them all in
+    one step.
+  - The connection is off by default. Pictures of the video need a separate
+    permission, because they go to the AI company of the user.
+- Proposed order (not decided):
+  1. A button that copies the history and the statistics as text for any AI
+     chat. It needs no MCP, and it shows if the users want the coach.
+  2. A local MCP server that only reads the matches and the statistics, and
+     writes the goals.
+  3. Work in bulk: import, detection, export.
+  4. Scoreboard styles and comments. Then the review of doubtful points, if the
+     test is good.
+- Open: how the app knows which player is the user, also in doubles; free or
+  paid version; how many users have an agent that can connect to a desktop
+  app.
+- Related: B-74 (statistics insights), B-77 (ratings), B-71 (announcements).
+- Done when: the user asks an agent about the matches, gets an answer with the
+  correct numbers of the app, sets a goal, and sees after the next match if the
+  goal is met.

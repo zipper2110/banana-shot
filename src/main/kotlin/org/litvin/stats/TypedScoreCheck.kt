@@ -18,6 +18,9 @@ import org.litvin.scoring.ScoringEngine
  * - When the typed points say that the game goes on, the point ends no game and no set.
  * - The points of the game up to the typed score have no stakes: no break point, no set point and no match point. The
  *   marked winners and the typed score do not agree there, so their score is not known.
+ * - After a game end that the typed score removes, the engine gave the serve to the other player too early. The servers
+ *   that the false game end moved go back, up to the next server mark (tennis only; a table tennis game is an engine
+ *   set and has its own serve turns).
  */
 object TypedScoreCheck {
     fun correct(
@@ -34,6 +37,10 @@ object TypedScoreCheck {
         if (typed.isEmpty() || rules.manualScoring) return timeline
         val states = timeline.statesAfterPoint.toMutableList()
         val stakes = timeline.stakesOfPoint.toMutableList()
+        val servers = timeline.serverOfPoint.toMutableList()
+        val marked = points.indices.filter { serverMarks[points[it].id].let { o -> o == Outcome.P1 || o == Outcome.P2 } }
+        // A game ends with a game flag; a table tennis game is an engine set, and a tiebreak can end a set
+        fun endsGame(state: ScoringEngine.MatchState) = state.lastGameWonBy != null || state.lastSetWonBy != null
         for ((index, override) in typed) {
             // The score after the point without its typed score: the earlier typed scores still count
             val plain = ScoringEngine.timeline(
@@ -41,14 +48,28 @@ object TypedScoreCheck {
                 marks.copy(overrides = marks.overrides - points[index].id), serverMarks,
             ).statesAfterPoint[index]
             if (agrees(plain, override)) continue
-            val gameStart = (index - 1 downTo 0).firstOrNull { states[it].lastGameWonBy != null }?.plus(1) ?: 0
+            val gameStart = (index - 1 downTo 0).firstOrNull { endsGame(states[it]) }?.plus(1) ?: 0
             for (i in gameStart..index) stakes[i] = ScoringEngine.PointStakes.NONE
             val typedPoints = override.points
-            if (typedPoints != null && (typedPoints.p1 != 0 || typedPoints.p2 != 0)) {
+            if (typedPoints != null && (typedPoints.p1 != 0 || typedPoints.p2 != 0) && endsGame(states[index])) {
                 states[index] = states[index].copy(lastGameWonBy = null, lastSetWonBy = null)
+                if (!rules.isRallyGames && !timeline.stateBefore(index).isTiebreak) {
+                    movedServers(index, marked, points.size).forEach { i -> servers[i] = servers[i]?.let { 3 - it } }
+                }
             }
         }
-        return timeline.copy(statesAfterPoint = states, stakesOfPoint = stakes)
+        return timeline.copy(statesAfterPoint = states, stakesOfPoint = stakes, serverOfPoint = servers)
+    }
+
+    /**
+     * The points whose server a false game end at [index] moved. After a server mark, the points after [index] up to the
+     * next mark. Before the first mark, the engine fits the servers to that mark, so the points up to [index] moved.
+     */
+    private fun movedServers(index: Int, marked: List<Int>, size: Int): IntRange {
+        val first = marked.firstOrNull() ?: return IntRange.EMPTY
+        if (first > index) return 0..index
+        val next = marked.firstOrNull { it > index } ?: size
+        return (index + 1) until next
     }
 
     /** True when each part of [override] is the same as in [plain], the score that the engine counts without it. */

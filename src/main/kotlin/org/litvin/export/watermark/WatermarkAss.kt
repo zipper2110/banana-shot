@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * A vertical or a square video uses the same share of its short side, so that the text stays readable.
  *
  * The words roll out from the ball at the start of the video ([WatermarkClock]). In a right corner, the ball rolls from the
- * right edge to the left and uncovers the text. In a left corner, the ball stays at the left edge and turns, and the text
+ * right margin to the left and uncovers the text. In a left corner, the ball stays at the left edge and turns, and the text
  * comes out of the ball.
  */
 object WatermarkAss {
@@ -42,6 +42,12 @@ object WatermarkAss {
      * after it. So the text ends at the margin. [MARGIN_X] is 1.4 % of the width at 16:9.
      */
     private const val MARGIN_X = 1.4 / 1.755
+
+    /**
+     * The margin at the bottom right: 6 % of the width at 16:9. YouTube puts the icon of the channel in this corner. The icon
+     * uses 52 px from the right edge of each player, so the watermark is free of it in a player of about 870 px or wider.
+     */
+    private const val MARGIN_X_BOTTOM_RIGHT = 6.0 / 1.755
     private const val MARGIN_Y = 1.1
     private const val BALL = 1.9
     private const val TEXT_WIDTH = 7.22
@@ -74,7 +80,7 @@ object WatermarkAss {
     fun box(corner: ScoreboardPosition, width: Double, height: Double): Rectangle2D.Double {
         val em = em(width, height)
         val boxWidth = (BALL + TEXT_WIDTH) * em
-        val x = if (corner.isLeft) MARGIN_X * em else width - MARGIN_X * em - boxWidth
+        val x = if (corner.isLeft) MARGIN_X * em else width - rightMargin(corner) * em - boxWidth
         return Rectangle2D.Double(x, top(corner, height, em), boxWidth, BALL * em)
     }
 
@@ -94,7 +100,7 @@ object WatermarkAss {
         val em = em(frameWidth, frameHeight)
         val top = frameY + top(corner, frameHeight, em)
         val left = frameX + MARGIN_X * em
-        val right = frameX + frameWidth - MARGIN_X * em
+        val right = frameX + frameWidth - rightMargin(corner) * em
         fun ballX(openness: Double) = if (corner.isLeft) left + BALL / 2 * em else right - (TEXT_WIDTH * openness + BALL / 2) * em
 
         val ball = listOf(true, false).map { shadow ->
@@ -171,6 +177,10 @@ object WatermarkAss {
 
     private val ScoreboardPosition.isLeft get() = this == ScoreboardPosition.TOP_LEFT || this == ScoreboardPosition.BOTTOM_LEFT
     private val ScoreboardPosition.isTop get() = this == ScoreboardPosition.TOP_LEFT || this == ScoreboardPosition.TOP_RIGHT
+
+    /** The space between the watermark and the right edge in em. */
+    private fun rightMargin(corner: ScoreboardPosition) =
+        if (corner == ScoreboardPosition.BOTTOM_RIGHT) MARGIN_X_BOTTOM_RIGHT else MARGIN_X
 
     private fun em(width: Double, height: Double) = minOf(width, height) * EM_SHARE
 

@@ -210,10 +210,10 @@ class WatermarkTest {
         fun corner(position: ScoreboardPosition, scoreboard: Boolean = true) =
             job(points, settings = ScoreboardSettingsV1(position = position), scoreboard = scoreboard).watermarkCorner
 
-        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(ScoreboardPosition.TOP_LEFT))
+        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(ScoreboardPosition.TOP_LEFT))
+        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(ScoreboardPosition.BOTTOM_LEFT))
         assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(ScoreboardPosition.BOTTOM_RIGHT))
-        assertEquals(ScoreboardPosition.TOP_RIGHT, corner(ScoreboardPosition.BOTTOM_LEFT), "YouTube puts the channel icon at the bottom right")
-        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(ScoreboardPosition.BOTTOM_LEFT, scoreboard = false))
+        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(ScoreboardPosition.BOTTOM_RIGHT, scoreboard = false))
     }
 
     @Test
@@ -231,11 +231,11 @@ class WatermarkTest {
     fun `only a comment that stays in the corner moves the watermark`() {
         fun corner(durationMs: Int) = job(
             listOf(found("a", 0, 60_000)),
-            comments = listOf(CommentV1(id = 1, startMs = 0, durationMs = durationMs, text = "Our club", position = CommentPosition(0.1, 0.96))),
+            comments = listOf(CommentV1(id = 1, startMs = 0, durationMs = durationMs, text = "Our club", position = CommentPosition(0.9, 0.96))),
         ).watermarkCorner
 
-        assertEquals(ScoreboardPosition.TOP_RIGHT, corner(60_000))
-        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(3_000))
+        assertEquals(ScoreboardPosition.BOTTOM_LEFT, corner(60_000))
+        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, corner(3_000))
     }
 
     // ----- The drawing -----
@@ -266,18 +266,19 @@ class WatermarkTest {
             assertEquals(2, closed.size)
             val x = Regex("""\\pos\(([0-9.]+),""").find(closed.last())!!.groupValues[1].toDouble()
             val left = corner == ScoreboardPosition.TOP_LEFT || corner == ScoreboardPosition.BOTTOM_LEFT
-            // The margin is 1.4 % of the width, and the ball is 1.9 em of 1.755 % of the width.
-            assertEquals(if (left) 58.9 else 1920 - 58.9, x, 0.1)
+            // The margin is 1.4 % of the width (6 % at the bottom right), and the ball is 1.9 em of 1.755 % of the width.
+            val expected = if (left) 58.9 else if (corner == ScoreboardPosition.BOTTOM_RIGHT) 1920 - 147.2 else 1920 - 58.9
+            assertEquals(expected, x, 0.1)
         }
     }
 
     @Test
-    fun `the text ends at the margin of the frame`() {
+    fun `the text at the bottom right ends before the channel icon of YouTube`() {
         val line = WatermarkAss.events(ScoreboardPosition.BOTTOM_RIGHT, 1.0, 1.0, 0.0, 0.0, 1920.0, 1080.0).last { WatermarkAss.LINE in it }
         fun value(tag: String) = Regex("""\\$tag\(?([0-9.]+)""").find(line)!!.groupValues[1].toDouble()
         val width = ScoreboardFonts.textWidth(WatermarkAss.LINE, BundledFonts.INTER, true, value("fs"), value("fsp"))
 
-        assertEquals(1920 - 0.014 * 1920, value("pos") + width, 2.0)
+        assertEquals(1920 - 0.06 * 1920, value("pos") + width, 2.0)
     }
 
     // ----- The preview -----
@@ -307,10 +308,10 @@ class WatermarkTest {
         val area = Rectangle2D.Double(100.0, 50.0, 1280.0, 720.0)
 
         assertTrue(preview.isShown)
-        assertEquals(ScoreboardPosition.BOTTOM_LEFT, preview.corner(1280, 720))
+        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, preview.corner(1280, 720))
         assertEquals(6, preview.events(area).size)
         val box = preview.box(area)!!
-        assertEquals(100 + 0.014 * 1280, box.x, 0.1)
+        assertEquals(1380 - 0.06 * 1280, box.maxX, 0.1)
 
         content = null
         assertFalse(preview.isShown)

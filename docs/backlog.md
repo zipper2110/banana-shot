@@ -1924,13 +1924,18 @@ warning).
   project now. It is small, and a date that is lost later cannot come back.
 - Decided by the author on 2027-01-01: the free version does not get a weak
   version of the library. It is less useful, and it does not show how good the
-  full version is, so it does not impress the user.
+  full version is, so it does not impress the user. A free user gets the full
+  version for a limited time: a trial, or access at some points in time.
 - Proposals for the free version (not decided):
   - The library is one complete paid feature. The free version stays a complete
     video tool, as now.
-  - A free user can try the full library for a limited time, with the matches of
-    the user. The trial starts when the user has some matches, for example 5,
-    because an empty library does not impress. The old projects fill it.
+  - The first trial is 30 days, with the matches of the user. It starts when the
+    user has some matches, for example 5, and opens the library. An empty
+    library does not impress. The old projects fill it.
+  - Later, the full library opens again for a short time, for example for 3 days
+    after each 10 new matches. The user then sees new results.
+  - The trial needs no account. The app stores the trial on the PC. A user who
+    wants to cheat can start it again, and that is acceptable.
   - A sample library with many matches of a sample player shows the full version
     at any time.
   - After the trial, the projects, their statistics and the export of the match

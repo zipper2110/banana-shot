@@ -1,5 +1,6 @@
 package org.litvin.stats
 
+import org.litvin.points.AutoMarkV1
 import org.litvin.points.EdlV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
@@ -34,6 +35,39 @@ class TypedScoreCheckTest {
 
         assertEquals(1, report.timeline.statesAfterPoint[3].lastGameWonBy)
         assertEquals(Ratio(1, 1), report.match.serve!!.breakPointsWon.p1)
+    }
+
+    @Test
+    fun aWrongScoreboardServerShowsTheNoteAndTheButtonKeepsTheNumbers() {
+        // Bea serves game 1. Ann wins 4 points, the user typed 40-40 after the 4th, and Bea wins the game. Then Ann, Bea
+        // and Ann each hold. No server mark after point 1.
+        val points = (0 until 18).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 8_000, auto = AutoMarkV1(nearPlayer = 1)) }
+        val winners = "111122" + "1111" + "2222" + "1111"
+        val score = ScoreV1(
+            outcomes = points.zip(winners.toList()).associate { (point, c) -> point.id to if (c == '1') Outcome.P1 else Outcome.P2 },
+            serverMarks = mapOf("p0" to Outcome.P2),
+            scoreOverrides = mapOf("p3" to ScoreOverrideV1(points = ScorePairV1(3, 3))),
+        )
+        // The detection sees the real servers: Bea (far) in games 1 and 3, Ann (near) in games 2 and 4
+        val real = List(6) { 2 } + List(4) { 1 } + List(4) { 2 } + List(4) { 1 }
+        val facts = DetectionFacts(
+            shots = real.mapIndexed { i, p -> FactShot(t = i * 10.0 + 0.1, side = if (p == 1) "near" else "far", serve = 1) },
+        )
+        val report = StatsReport.build(EdlV1(points = points), score)
+
+        // The statistics have the real servers; the scoreboard has the other player from point 5 on
+        assertEquals(real, report.timeline.serverOfPoint)
+        assertEquals(4, DetectedServers.of(facts, points, report.scoreTimeline).swapFrom, "The note shows")
+        assertNull(DetectedServers.of(facts, points, report.timeline).swapFrom, "The summary needs no check")
+        val serve = report.match.serve!!
+        assertEquals(PerPlayer(Ratio(0, 0), Ratio(0, 0)), serve.breakPointsWon)
+        assertEquals(PerPlayer(Ratio(2, 2), Ratio(2, 2)), serve.serviceGamesWon)
+
+        // The button sets Bea as the server of point 5: the note goes away, and the numbers stay the same
+        val fixed = StatsReport.build(EdlV1(points = points), ServerMarkFix.withServer(points, score, 4, 2))
+        assertEquals(real, fixed.scoreTimeline.serverOfPoint)
+        assertNull(DetectedServers.of(facts, points, fixed.scoreTimeline).swapFrom, "The note goes away")
+        assertEquals(report.match, fixed.match)
     }
 
     private fun report(override: ScoreOverrideV1): StatsReport {

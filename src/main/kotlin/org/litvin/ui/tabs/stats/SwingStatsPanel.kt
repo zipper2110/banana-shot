@@ -481,8 +481,11 @@ class SwingStatsPanel(
         )
         overridesNote.lines = listOfNotNull(tr("stats.coverage.overrides").takeIf { report.hasScoreOverrides })
         // The app only suggests: the note changes nothing in the score
-        val swapFrom = facts?.let { DetectedServers.of(it, report.points, report.timeline).swapFrom }
-        serveCheckFrom = swapFrom
+        // The note compares the detection with the servers of the scoreboard (the score as ScoringEngine counts it).
+        // The statistics use their own servers, corrected at the typed scores: the summary waits for a check only when
+        // those servers disagree with the detection too.
+        val swapFrom = facts?.let { DetectedServers.of(it, report.points, report.scoreTimeline).swapFrom }
+        serveCheckFrom = facts?.let { DetectedServers.of(it, report.points, report.timeline).swapFrom }
         showServersNote(report, swapFrom, names)
         table.chart.names = names
         table.chart.colors = colors
@@ -528,11 +531,14 @@ class SwingStatsPanel(
      */
     private fun showServersNote(report: StatsReport, swapFrom: Int?, names: PerPlayer<String>) {
         val fix = serverFix
-        val scoreServer = swapFrom?.let { report.timeline.serverOfPoint.getOrNull(it) }
+        val scoreServer = swapFrom?.let { report.scoreTimeline.serverOfPoint.getOrNull(it) }
         when {
             swapFrom != null -> {
                 serversPointId = report.points.getOrNull(swapFrom)?.id
-                serversNote.lines = listOf(tr("stats.coverage.otherServer", "point" to swapFrom + 1))
+                // The statistics already have the server of the detection: only the scoreboard is wrong
+                val statsServer = report.timeline.serverOfPoint.getOrNull(swapFrom)
+                val key = if (statsServer != null && statsServer != scoreServer) "stats.coverage.scoreboardServer" else "stats.coverage.otherServer"
+                serversNote.lines = listOf(tr(key, "point" to swapFrom + 1))
                 if (scoreServer == null) {
                     serversNote.setAction(null)
                 } else {

@@ -15,6 +15,7 @@ data class StatsReport(
     val score: ScoreV1,
     /** The points in time order, as the scoring uses them. */
     val points: List<PointV1>,
+    /** The timeline of the statistics: the timeline of the score, corrected at the typed scores ([TypedScoreCheck]). */
     val timeline: ScoringEngine.Timeline,
     val match: MatchStats,
     /** The point range of each set. See [MatchStats.setRanges]. */
@@ -22,6 +23,11 @@ data class StatsReport(
     val sets: List<MatchStats>,
     /** The points after the point that wins the match. The statistics do not use them. */
     val pointsAfterMatchEnd: Int = 0,
+    /**
+     * The timeline of the score as ScoringEngine counts it: the scoreboard of the video and of the export uses it. At a
+     * typed score, its servers can be wrong where [timeline] has them right.
+     */
+    val scoreTimeline: ScoringEngine.Timeline = timeline,
 ) {
     val hasScoredPoints: Boolean get() = match.scoredPoints > 0
 
@@ -71,10 +77,8 @@ data class StatsReport(
             val serverMarks = score.serverMarks.filterValues { it != Outcome.NONE }
             val marks = score.manualMarks()
             // A typed score ends no game that it says goes on, and its game has no break points (TypedScoreCheck)
-            val timeline = TypedScoreCheck.correct(
-                points, score.outcomes, rules, marks, serverMarks,
-                ScoringEngine.timeline(points, score.outcomes, rules, marks, serverMarks),
-            )
+            val scoreTimeline = ScoringEngine.timeline(points, score.outcomes, rules, marks, serverMarks)
+            val timeline = TypedScoreCheck.correct(points, score.outcomes, rules, marks, serverMarks, scoreTimeline)
             val matchRange = 0..(MatchStats.matchEndIndex(timeline, rules) ?: points.lastIndex)
             val setRanges = MatchStats.setRanges(timeline, matchRange)
             fun compute(range: IntRange) =
@@ -87,6 +91,7 @@ data class StatsReport(
                 setRanges = setRanges,
                 sets = setRanges.map(::compute),
                 pointsAfterMatchEnd = points.size - (matchRange.last + 1),
+                scoreTimeline = scoreTimeline,
             )
         }
 

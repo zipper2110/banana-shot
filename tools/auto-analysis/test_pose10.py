@@ -59,6 +59,26 @@ class Parts(unittest.TestCase):
         np.testing.assert_allclose(B[0][0][:2], [200, 700])    # near: foot at 800 px = -2 m (not -6 m)
         np.testing.assert_allclose(B[0][1][:2], [300, 1050])   # far: foot at 1150 px = 1.5 m (not 5 m)
 
+    def test_court_time_takes_the_court_of_each_keyframe(self):
+        """POSE_COURT_TIME: off = one court.json (no court function); on = the court_track window of the keyframe time."""
+        H = np.diag([0.01, 0.01, 1.0]); H[1, 2] = -10.0          # net at y px 1000
+        H2 = H.copy(); H2[1, 2] = -12.0                          # the court moved: the net at y px 1200
+        w = tempfile.mkdtemp(prefix="p10c_")
+        json.dump([{"t0": 0, "t1": 10, "ok": True, "H": H.tolist()}, {"t0": 10, "t1": 20, "ok": True, "H": H2.tolist()}],
+                  open(os.path.join(w, "court_track.json"), "w"))
+        kt = np.array([5.0, 15.0])
+        rows = np.array([person(0, 300, 1050), person(1, 300, 1050)])   # foot at 1150 px at both keyframes
+        old = pose_dense.POSE_COURT_TIME
+        try:
+            pose_dense.POSE_COURT_TIME = False
+            self.assertIsNone(pose_dense.court_of(w, kt))
+            pose_dense.POSE_COURT_TIME = True
+            B = pose_dense.players(rows, H, pose_dense.court_of(w, kt))
+        finally:
+            pose_dense.POSE_COURT_TIME = old
+        self.assertIn(1, B[0])                                   # keyframe 0 (5 s): 1.5 m, the far half
+        self.assertIn(0, B[1])                                   # keyframe 1 (15 s): -0.5 m, the near half
+
     def test_decode_selects_the_frames_before_the_download(self):
         cmd = " ".join(pose_dense.decode_cmd("v.mp4", 1.0, 2.0, 6))
         self.assertIn("select='not(mod(n\\,6))',scale_cuda=1920:1080:format=nv12,hwdownload", cmd)

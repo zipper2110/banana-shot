@@ -947,6 +947,8 @@ def pose10_base(cfg):
     flights key (the rally model reads the flights) and the settings and the code of the rally windows."""
     parts = (pose_key(), STAGE_KEYS.get("wasbf"), cfg.get("threshold"), cfg.get("shortPoints"), cfg.get("range"),
              cfg.get("chain"))
+    if os.environ.get("POSE_COURT_TIME") == "1":          # pose_dense.POSE_COURT_TIME: the court track chooses the players
+        parts += ("poseCourtTime", STAGE_KEYS.get("court"), STAGE_KEYS.get("court2"))
     return content_key(*parts, files=[os.path.join(HERE, f) for f in POSE10_CODE + POSE10_WINDOW_CODE])
 
 

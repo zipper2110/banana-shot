@@ -33,6 +33,10 @@ COURT_X, COURT_Y = 8.0, 17.0     # m: a person on or near the court (feat_player
 MIN_SCORE = 0.3        # the mean keypoint score of a person of pose.npy
 COLS = 6 + 51
 SEEK_BACK = 0.004    # s: less than a quarter of a frame at 60 fps
+# POSE_COURT_TIME (off by default): the player of each keyframe with the court model of its time (court_track.json,
+# ball_events.court_windows), not one court.json for the whole video. Oksana (the phone moves): with court.json the far
+# player is 2.4 m off at the median, and the player of a half is another person in 16 % of the seconds of the points.
+POSE_COURT_TIME = os.environ.get("POSE_COURT_TIME", "0") == "1"
 
 
 def available():
@@ -40,15 +44,16 @@ def available():
     return platform_cfg.decode() == "cuda" and platform_cfg.ort_device() == "cuda"
 
 
-def players(pose, H):
+def players(pose, H, H_of=None):
     """{keyframe k: {0: box of the near player, 1: box of the far player}} from the rows of pose.npy (the selection
-    of feat_players: on the court, the nearest to the net in each half; cy < 0 = near)."""
+    of feat_players: on the court, the nearest to the net in each half; cy < 0 = near). H_of(k): the court model of
+    keyframe k (POSE_COURT_TIME); None = H for all keyframes."""
     from feat_players import person_feats
     best = {}
     for r in pose:
         if r[5] < MIN_SCORE:
             continue
-        cx, cy = person_feats(r, H)[:2]
+        cx, cy = person_feats(r, H if H_of is None else H_of(int(r[0])))[:2]
         if not (abs(cx) <= COURT_X and abs(cy) <= COURT_Y):
             continue
         k, side = int(r[0]), (0 if cy < 0 else 1)
@@ -56,6 +61,24 @@ def players(pose, H):
         if cur is None or abs(cy) < cur[0]:
             best[k][side] = (abs(cy), np.asarray(r[1:5], dtype=float))
     return {k: {s: v[1] for s, v in d.items()} for k, d in best.items()}
+
+
+def court_of(work, kt):
+    """POSE_COURT_TIME: keyframe k -> the court model of its time (kt[k]), or None (switch off, or no court_track.json)."""
+    if not POSE_COURT_TIME or not os.path.exists(os.path.join(work, "court_track.json")):
+        return None
+    ws = [w for w in json.load(open(os.path.join(work, "court_track.json"))) if w.get("ok", True)]   # as ball_events.court_windows (the first model H)
+    if not ws:
+        return None
+    cache = {}
+
+    def H_of(k):
+        t = float(kt[min(max(k, 0), len(kt) - 1)])
+        w = min(ws, key=lambda w: 0 if w["t0"] <= t < w["t1"] else min(abs(t - w["t0"]), abs(t - w["t1"])))   # ball_events.window_at
+        if w["t0"] not in cache:
+            cache[w["t0"]] = np.array(w["H"], np.float64)
+        return cache[w["t0"]]
+    return H_of
 
 
 def box_at(B, kt, t, side):
@@ -140,7 +163,7 @@ def run(work, video, seg, pose_model=None, tick=None, out=None):
     pts = np.load(W("pts.npy"))
     kt = np.loadtxt(W("kf_times.csv"), ndmin=1)
     H = np.array(json.load(open(W("court.json")))["H"])
-    B = players(np.load(W("pose.npy")), H)
+    B = players(np.load(W("pose.npy")), H, court_of(work, kt))
     if pose_model is None:
         from rtmlib import RTMPose
         import pose_extract

@@ -69,7 +69,12 @@ data class StatsReport(
             val points = edl.points.sortedBy { it.startMs }
             val rules = score.rules.normalized()
             val serverMarks = score.serverMarks.filterValues { it != Outcome.NONE }
-            val timeline = ScoringEngine.timeline(points, score.outcomes, rules, score.manualMarks(), serverMarks)
+            val marks = score.manualMarks()
+            // A typed score ends no game that it says goes on, and its game has no break points (TypedScoreCheck)
+            val timeline = TypedScoreCheck.correct(
+                points, score.outcomes, rules, marks, serverMarks,
+                ScoringEngine.timeline(points, score.outcomes, rules, marks, serverMarks),
+            )
             val matchRange = 0..(MatchStats.matchEndIndex(timeline, rules) ?: points.lastIndex)
             val setRanges = MatchStats.setRanges(timeline, matchRange)
             fun compute(range: IntRange) =

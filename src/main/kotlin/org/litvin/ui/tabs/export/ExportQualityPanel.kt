@@ -165,17 +165,15 @@ internal class ExportQualityPanel(
         val capabilities = encoders ?: EncoderCapabilities.NONE
         if (!isAdvancedMode()) {
             val target = ExportVideoOptions.simpleTarget(selectedSimplePreset(), source)
-            return ExportQualitySelection(target, defaultEncoder(capabilities).forSize(target.resolution.width, target.resolution.height))
+            return ExportQualitySelection(target, defaultEncoder(capabilities).forTarget(target, source))
         }
         val resolution = resolutionButtons.firstOrNull { it.second.isSelected }?.first
             ?: ExportVideoOptions.defaultResolution(resolutionButtons.map { it.first })
         val frameRate = frameRateButtons.firstOrNull { it.second.isSelected }?.first
             ?: ExportVideoOptions.defaultFrameRate(frameRateButtons.map { it.first })
         val encoder = encoderButtons.firstOrNull { it.second.isSelected }?.first ?: defaultEncoder(capabilities)
-        return ExportQualitySelection(
-            ExportVideoTarget(ExportVideoOptions.CUSTOM_PRESET_ID, resolution.resolution, frameRate.frameRate, bitrateSlider.value),
-            encoder.forSize(resolution.resolution.width, resolution.resolution.height),
-        )
+        val target = ExportVideoTarget(ExportVideoOptions.CUSTOM_PRESET_ID, resolution.resolution, frameRate.frameRate, bitrateSlider.value)
+        return ExportQualitySelection(target, encoder.forTarget(target, source))
     }
 
     /** The estimated file size of the current selection, for example "~9.72 GB", or "unknown". */

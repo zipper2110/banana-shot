@@ -24,17 +24,27 @@ enum class ExportEncoder(
     /**
      * True when this encoder can make a picture of [width] x [height]. The H.264 hardware encoders of NVIDIA and Intel
      * refuse a side of more than 4096 pixels, and NVIDIA also a very small picture (measured on 2027-01-01). AMD and
-     * Apple get the same limits. The software encoder has no such limit.
+     * Apple get the same limits. Intel also refuses more than 172 frames per second at each size, for example the slow
+     * motion video of a phone. The software encoder has no such limits.
      */
-    fun supports(width: Int, height: Int): Boolean =
-        !hardware || (maxOf(width, height) <= MAX_HARDWARE_SIDE && minOf(width, height) >= MIN_HARDWARE_SIDE)
+    fun supports(width: Int, height: Int, framesPerSecond: Double? = null): Boolean = when {
+        !hardware -> true
+        maxOf(width, height) > MAX_HARDWARE_SIDE || minOf(width, height) < MIN_HARDWARE_SIDE -> false
+        else -> this != QSV || framesPerSecond == null || framesPerSecond <= MAX_QSV_FRAME_RATE
+    }
 
-    /** This encoder, or the software encoder when this one cannot make a picture of [width] x [height]. */
-    fun forSize(width: Int, height: Int): ExportEncoder = if (supports(width, height)) this else SOFTWARE
+    /** This encoder, or the software encoder when this one cannot make a video of [width] x [height] and this frame rate. */
+    fun forVideo(width: Int, height: Int, framesPerSecond: Double? = null): ExportEncoder =
+        if (supports(width, height, framesPerSecond)) this else SOFTWARE
+
+    /** This encoder, or the software encoder when this one cannot make the video of [target] from [source]. */
+    fun forTarget(target: ExportVideoTarget, source: ExportSourceInfo): ExportEncoder =
+        forVideo(target.resolution.width, target.resolution.height, (target.frameRate ?: source.frameRate)?.framesPerSecond)
 
     companion object {
         private const val MAX_HARDWARE_SIDE = 4096
         private const val MIN_HARDWARE_SIDE = 160
+        private const val MAX_QSV_FRAME_RATE = 172.0
 
         fun fromId(id: String?): ExportEncoder? = entries.firstOrNull { it.id == id }
     }

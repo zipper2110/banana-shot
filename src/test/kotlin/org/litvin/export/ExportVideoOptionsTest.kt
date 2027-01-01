@@ -176,14 +176,25 @@ class ExportVideoOptionsTest {
     @Test
     fun `a size that a hardware encoder cannot make uses the software encoder`() {
         ExportEncoder.entries.filter { it.hardware }.forEach { encoder ->
-            assertEquals(encoder, encoder.forSize(3840, 2160))
-            assertEquals(encoder, encoder.forSize(2160, 3840))
-            assertEquals(encoder, encoder.forSize(4096, 3072))
-            assertEquals(ExportEncoder.SOFTWARE, encoder.forSize(5312, 2988))
-            assertEquals(ExportEncoder.SOFTWARE, encoder.forSize(2988, 5312))
-            assertEquals(ExportEncoder.SOFTWARE, encoder.forSize(128, 96))
+            assertEquals(encoder, encoder.forVideo(3840, 2160))
+            assertEquals(encoder, encoder.forVideo(2160, 3840))
+            assertEquals(encoder, encoder.forVideo(4096, 3072))
+            assertEquals(ExportEncoder.SOFTWARE, encoder.forVideo(5312, 2988))
+            assertEquals(ExportEncoder.SOFTWARE, encoder.forVideo(2988, 5312))
+            assertEquals(ExportEncoder.SOFTWARE, encoder.forVideo(128, 96))
         }
-        assertEquals(ExportEncoder.SOFTWARE, ExportEncoder.SOFTWARE.forSize(7680, 4320))
+        assertEquals(ExportEncoder.SOFTWARE, ExportEncoder.SOFTWARE.forVideo(7680, 4320))
+    }
+
+    @Test
+    fun `slow motion video of 240 fps uses the software encoder on Intel graphics`() {
+        val slowMotion = ExportSourceInfo(ExportResolution("1080p", 1920, 1080), ExportFrameRates.parse("240/1"))
+        val target = ExportVideoOptions.simpleTarget(ExportSimplePreset.BEST, slowMotion)
+
+        assertEquals(ExportEncoder.SOFTWARE, ExportEncoder.QSV.forTarget(target, slowMotion))
+        assertEquals(ExportEncoder.SOFTWARE, ExportEncoder.QSV.forTarget(target.copy(frameRate = null), slowMotion))
+        assertEquals(ExportEncoder.NVENC, ExportEncoder.NVENC.forTarget(target, slowMotion))
+        assertEquals(ExportEncoder.QSV, ExportEncoder.QSV.forTarget(target.copy(frameRate = ExportFrameRates.parse("120/1")), slowMotion))
     }
 
     @Test

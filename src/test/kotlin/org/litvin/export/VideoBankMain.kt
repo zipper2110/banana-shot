@@ -25,7 +25,7 @@ import kotlin.math.min
  * mvn -q test-compile exec:java -Dexec.classpathScope=test -Dapp.mainClass=org.litvin.export.VideoBankMainKt -Dexec.args="--videos=D:/video-bank"
  * ```
  * Options:
- * - `--videos=<folder>`: the folder with the videos. The tool also reads its subfolders.
+ * - `--videos=<path;path>`: folders or files. The tool also reads the subfolders. It does not change the videos.
  * - `--out=<folder>`: the folder of the exported videos and of `report.tsv`. The default is `target/video-bank`.
  * - `--encoders=<id,id>`: the [ExportEncoder.id] values. The default is each encoder that works on this computer.
  * - `--preset=<id>`: the [ExportSimplePreset.id]. The default is `balanced`.
@@ -36,17 +36,18 @@ fun main(args: Array<String>) {
     val options = args.associate { it.removePrefix("--").substringBefore('=') to it.substringAfter('=') }
     val unknown = options.keys - setOf("videos", "out", "encoders", "preset", "only")
     require(unknown.isEmpty()) { "Unknown options: $unknown" }
-    val folder = File(requireNotNull(options["videos"]) { "Give the folder with --videos=<folder>" })
+    val roots = requireNotNull(options["videos"]) { "Give the videos with --videos=<path;path>" }.split(';').map(::File)
+    roots.forEach { require(it.exists()) { "Not found: $it" } }
     val out = File(options["out"] ?: "target/video-bank").absoluteFile.apply { mkdirs() }
     val capabilities = EncoderCapabilities.production()
     val encoders = options["encoders"]?.split(',')?.map { requireNotNull(ExportEncoder.fromId(it)) { "Unknown encoder $it" } } ?: capabilities.options
     val preset = requireNotNull(ExportSimplePreset.fromId(options["preset"] ?: "balanced"))
-    val videos = folder.walkTopDown().filter { it.isFile && it.extension.lowercase() in VideoBank.EXTENSIONS }
-        .filter { options["only"]?.lowercase()?.let { text -> text in it.path.lowercase() } ?: true }.sorted().toList()
+    val videos = roots.flatMap { root -> root.walkTopDown().map { it to (if (root.isFile) root.absoluteFile.parentFile else root) } }.filter { (it, _) -> it.isFile && it.extension.lowercase() in VideoBank.EXTENSIONS }
+        .filter { (it, _) -> options["only"]?.lowercase()?.let { text -> text in it.path.lowercase() } ?: true }.sortedBy { it.first.path }
 
     val lines = mutableListOf("result\tvideo\tencoder\tused\tsource\texport\tseconds\tproblem")
     var bad = 0
-    videos.forEach { video ->
+    videos.forEach { (video, folder) ->
         encoders.forEach { encoder ->
             val line = VideoBank.check(video, folder, encoder, preset, out)
             if (!line.startsWith("OK")) bad++
@@ -64,7 +65,7 @@ private object VideoBank {
     private val layout = ApplicationLayout.current()
 
     fun check(video: File, folder: File, encoder: ExportEncoder, preset: ExportSimplePreset, out: File): String {
-        val name = video.relativeTo(folder).path.replace('\\', '/')
+        val name = video.absoluteFile.relativeTo(folder.absoluteFile).path.replace('\\', '/')
         val started = System.nanoTime()
         fun line(result: String, used: String, source: String, export: String, problem: String) = listOf(
             result, name, encoder.title, used, source, export, "%.1f".format(java.util.Locale.US, (System.nanoTime() - started) / 1e9),
@@ -79,7 +80,7 @@ private object VideoBank {
             if (points.isEmpty()) return line("PROBE", "-", sourceText, "-", "the app cannot read the duration of the video")
 
             val target = ExportVideoOptions.simpleTarget(preset, source)
-            val used = encoder.forSize(target.resolution.width, target.resolution.height)
+            val used = encoder.forTarget(target, source)
             val output = File(out, name.replace('/', '_').substringBeforeLast('.') + "-${encoder.id}.mp4").apply { delete() }
             val presets = ExportPresetsIO.load()
             val job = ExportPlanner.buildRenderPlan(

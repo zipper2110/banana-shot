@@ -17,6 +17,16 @@ LINK_BACK: ball_tracks.link goes forward in time only. At the start of a track (
   track, and no find of the forward track is replaced.
   REJECTED (lap 3, 2027-01-02): on Oksana set A +23 / -19 places; of 20 added, 11 are a racket (the backward link goes
   from the ball after a hit into the racket). Keep it off; try again only behind a racket guard.
+
+HIT_SPLIT: at a hit, ball_3d.flights fits the flight before and the flight after it apart, and each end is free. So the
+  last and the first 0.05 s near the contact have the largest error (S3 lap 9: 5 balls at flight ends stay 10 to 17 px
+  from the curve with either camera). The rule fits both flights of a hit together: one contact point and one contact
+  time th (within HIT_DT of the middle of the two segments), the velocity of each side free. Each find of the path from
+  the start of the first segment to the end of the second goes to the side of th that it is on, also the finds near the
+  kink that the segments leave out. A pair is a hit when the two flights go in opposite directions along the court
+  (v_y signs differ); a bounce keeps its direction and is not changed. The joint fit replaces the two fits (also the
+  free fits that ball_bounce uses for its events) only when its rms is no more than HIT_RMS times the rms of the two
+  fits apart, plus 0.5 px. Serve fits (prior) and bounce-anchored fits keep their fit.
 """
 import json, os
 import numpy as np
@@ -26,6 +36,108 @@ EDGE_S, EDGE_PX, EDGE_FIT = 0.20, float(os.environ.get("EDGE_PX", "6")), 8      
 EDGE_ANY = os.environ.get("EDGE_ANY") == "1"      # FIT_EDGE takes any find, not only a path find. REJECTED (lap 5): 5 of 15 racket or body
 LINK_BACK = os.environ.get("LINK_BACK") == "1"
 BACK_SHARE = 3
+HIT_SPLIT = os.environ.get("HIT_SPLIT") == "1"
+HIT_DT, HIT_RMS = 0.10, 1.2        # s around the middle of the two segments; allowed rms growth of the joint fit
+
+
+def sim_pv(p0, v0, ts, drag=None, dt=1 / 60):
+    """ball_3d.simulate, with the velocity too: positions and velocities at the times ts (sorted, s, from 0)."""
+    import ball_3d
+    drag = ball_3d.DRAG if drag is None else drag
+    P, V, p, v, t = [], [], np.array(p0, float), np.array(v0, float), 0.0
+    gz = np.array([0, 0, ball_3d.G])
+    for tt in ts:
+        while t < tt - 1e-9:
+            h = min(dt, tt - t)
+            a1 = -drag * np.sqrt(v @ v) * v - gz
+            vm = v + 0.5 * h * a1
+            a2 = -drag * np.sqrt(vm @ vm) * vm - gz
+            p, v, t = p + h * vm, v + h * a2, t + h
+        P.append(p.copy())
+        V.append(v.copy())
+    return np.array(P).reshape(-1, 3), np.array(V).reshape(-1, 3)
+
+
+def joint_fit(P, rows, t_hit, a_state):
+    """rows: path rows (frame, x, y, ...) of both flights, frame 0 = the start of the first. Contact time th (s from the
+    first row). a_state: (p0, v0) of the first flight at its start (the init). Returns (p0A, v0A, contact, vB, rms)."""
+    import ball_3d
+    from scipy.optimize import least_squares
+    ts, xy = (rows[:, 0] - rows[0, 0]) / 60.0, rows[:, 1:3].astype(np.float64)
+    a = ts < t_hit
+    if a.sum() < 4 or (~a).sum() < 4:
+        return None
+    tb = ts[~a] - t_hit
+
+    def model(q):
+        pa = ball_3d.simulate(q[:3], q[3:6], [t_hit])[0]
+        XA = ball_3d.simulate(q[:3], q[3:6], ts[a])
+        XB = ball_3d.simulate(pa, q[6:9], tb)
+        return XA, XB, pa
+
+    def res(q):
+        XA, XB, _ = model(q)
+        return np.concatenate([(ball_3d.project(P, XA) - xy[a]).ravel(), (ball_3d.project(P, XB) - xy[~a]).ravel()])
+    pA, vA = np.asarray(a_state[0], float), np.asarray(a_state[1], float)
+    (pc,), (vc,) = sim_pv(pA, vA, [t_hit])
+    # the first guess of vB: the straight line in 3D is not known; take the mirror of vA along y (a hit sends it back)
+    q0 = np.concatenate([pA, vA, [vc[0], -vc[1], max(vc[2], 0.0)]])
+    r = least_squares(res, q0, loss="soft_l1", f_scale=3.0, max_nfev=30)
+    e = res(r.x).reshape(-1, 2)
+    _, _, pc = model(r.x)
+    return r.x[:3], r.x[3:6], pc, r.x[6:9], float(np.sqrt((e ** 2).sum(1).mean()))
+
+
+def hit_split(orig):
+    """Wraps ball_3d.flights: the joint fit at each hit (see HIT_SPLIT)."""
+    def flights(path, kk, P, Hm=None, min_pts=8, free=None):
+        base = len(free) if free is not None else 0
+        out = orig(path, kk, P, Hm, min_pts, free)
+        HIT_LOG.append(0)
+        for i in range(len(out) - 1):
+            A, B = out[i], out[i + 1]
+            if A["cut1"] != B["cut0"] or A.get("prior") or B.get("prior") or A.get("split") or B.get("split"):
+                continue
+            if float(A["v0"][1]) * float(B["v0"][1]) >= 0:            # no change of direction: a bounce, not a hit
+                continue
+            rows = path[(path[:, 0] >= A["f0"]) & (path[:, 0] <= B["f1"])]
+            kmid = 0.5 * (A["f1"] + B["f0"])                           # frames
+            best = None
+            for d in np.arange(-HIT_DT, HIT_DT + 1e-9, 1 / 30):
+                th = (kmid - A["f0"]) / 60.0 + d
+                r = joint_fit(P, rows, th, (A["p0"], A["v0"]))
+                if r is not None and (best is None or r[4] < best[1][4]):
+                    best = (th, r)
+            if best is None:
+                continue
+            th, (pA, vA, pc, vB, rms) = best
+            sep = np.sqrt((A["rms"] ** 2 * A["n"] + B["rms"] ** 2 * B["n"]) / (A["n"] + B["n"]))
+            if rms > HIT_RMS * sep + 0.5:
+                continue
+            tA1 = (A["f1"] - A["f0"]) / 60.0
+            tB0, tB1 = (B["f0"] - A["f0"]) / 60.0 - th, (B["f1"] - A["f0"]) / 60.0 - th
+            if tB0 < 0:                                                # the contact is after the first find of B
+                continue
+            (pB0,), (vB0,) = sim_pv(pc, vB, [tB0])
+            newA = dict(p0=pA, v0=vA, p1=ball_3d_sim(pA, vA, tA1), rms=rms, hitSplit=1, hitT=float(A["f0"] + th * 60))
+            newB = dict(p0=pB0, v0=vB0, p1=ball_3d_sim(pc, vB, tB1), rms=rms, hitSplit=1, hitT=float(A["f0"] + th * 60))
+            for k, new in ((i, newA), (i + 1, newB)):
+                if not out[k].get("anchored"):
+                    out[k].update(new)
+                if free is not None and base + k < len(free):
+                    free[base + k].update({x: (np.array(v, float) if isinstance(v, np.ndarray) else v) for x, v in new.items()})
+            HIT_LOG[-1] += 1
+        return out
+    flights._s3 = True
+    return flights
+
+
+HIT_LOG = []          # the number of changed hits in each call (for the lab)
+
+
+def ball_3d_sim(p0, v0, t):
+    import ball_3d
+    return ball_3d.simulate(p0, v0, [t])[0]
 
 
 def _extend(c, t, end):
@@ -130,6 +242,10 @@ def link_back(orig):
 
 def install():
     import detect
+    if HIT_SPLIT:
+        import ball_3d
+        if not getattr(ball_3d.flights, "_s3", False):
+            ball_3d.flights = hit_split(ball_3d.flights)
     if LINK_BACK:
         import ball_tracks, ball_3d, ball_events
         if not getattr(ball_tracks.link, "_s3", False):

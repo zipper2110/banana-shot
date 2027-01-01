@@ -1,6 +1,9 @@
 package org.litvin.stats
 
 import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.PointDetails
+import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringEngine
 
 /**
@@ -87,5 +90,23 @@ data class DetectedServers(val servers: List<Int?>, val swapFrom: Int?) {
             val swapFrom = firstGame?.let { g -> games.indexOfFirst { it == g } }
             return DetectedServers(servers, swapFrom)
         }
+    }
+}
+
+/**
+ * The server mark that the note of [DetectedServers] suggests: [server] serves the point at [index] (the manager,
+ * 2027-01-01). The same rule as the serve button of the Points tab: a normal server mark on the point, and no mark when
+ * the score already gives that server without it. The scoring does not change.
+ */
+object ServerMarkFix {
+    /** [score] with [server] (1 or 2) on the point at [index] of [points] (in time order), with the details resolved again. */
+    fun withServer(points: List<PointV1>, score: ScoreV1, index: Int, server: Int): ScoreV1 {
+        val point = points.getOrNull(index) ?: return score
+        fun serverAt(s: ScoreV1) = ScoringEngine.timeline(points, s.outcomes, s.rules.normalized(), s.manualMarks(), s.serverMarks)
+            .serverOfPoint.getOrNull(index)
+        if (serverAt(score) == server) return score
+        val without = score.serverMarks - point.id
+        val marks = if (serverAt(score.copy(serverMarks = without)) != server) without + (point.id to if (server == 1) Outcome.P1 else Outcome.P2) else without
+        return PointDetails.resolve(points, score.copy(serverMarks = marks))
     }
 }

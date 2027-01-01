@@ -4,6 +4,7 @@ import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import java.awt.Dimension
 import java.awt.Font
@@ -116,7 +117,7 @@ internal class StatsEmptyView(onOpenPoints: () -> Unit) : JPanel(GridBagLayout()
 }
 
 /** A yellow note with an info icon, for example "Based on 180 of 186 points." Each line is a paragraph. */
-internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(null), HeightForWidth {
+internal class CoverageNote(private val componentName: String = "stats-coverage") : JPanel(null), HeightForWidth {
     private val icon = UiKit.icon(Material2OutlinedAL.INFO, 17, Palette.YELLOW)
     private val body = WrapText("", UiKit.font(12.5f), Palette.YELLOW_TEXT)
 
@@ -144,6 +145,23 @@ internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(n
 
     private val padY get() = if (framed) PAD_Y else SHARED_PAD_Y
 
+    /** An optional button under the text, for example "Set Oksana as the server". Null: no button. */
+    private var button: UiButton? = null
+
+    /** Shows a button with [text] under the lines that runs [action] on a click, or no button with a null [text]. */
+    fun setAction(text: String?, action: () -> Unit = {}) {
+        button?.let(::remove)
+        button = text?.let { label ->
+            UiButton(label, buttonHeight = UiButton.SMALL_HEIGHT).apply {
+                name = "$componentName-action"
+                addActionListener { action() }
+            }
+        }
+        button?.let(::add)
+        revalidate()
+        repaint()
+    }
+
     init {
         name = componentName
         isOpaque = false
@@ -153,13 +171,21 @@ internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(n
 
     private fun bodyWidth(width: Int) = (width - PAD_X * 2 - icon.iconWidth - GAP).coerceAtLeast(0)
 
-    override fun heightForWidth(width: Int) = padY * 2 + max(body.heightForWidth(bodyWidth(width)), icon.iconHeight)
+    private fun buttonHeight() = button?.let { BUTTON_GAP + it.preferredSize.height } ?: 0
+
+    override fun heightForWidth(width: Int) =
+        padY * 2 + max(body.heightForWidth(bodyWidth(width)) + buttonHeight(), icon.iconHeight)
 
     override fun getPreferredSize() = Dimension(300, heightForWidth(if (width > 0) width else 600))
 
     override fun doLayout() {
         val w = bodyWidth(width)
-        body.setBounds(PAD_X + icon.iconWidth + GAP, padY, w, body.heightForWidth(w))
+        val h = body.heightForWidth(w)
+        body.setBounds(PAD_X + icon.iconWidth + GAP, padY, w, h)
+        button?.let { b ->
+            val size = b.preferredSize
+            b.setBounds(PAD_X + icon.iconWidth + GAP, padY + h + BUTTON_GAP, minOf(size.width, w), size.height)
+        }
     }
 
     override fun paintComponent(g: Graphics) {
@@ -177,5 +203,6 @@ internal class CoverageNote(componentName: String = "stats-coverage") : JPanel(n
         const val PAD_Y = 7
         const val SHARED_PAD_Y = 2
         const val GAP = 8
+        const val BUTTON_GAP = 6
     }
 }

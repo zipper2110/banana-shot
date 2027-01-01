@@ -75,6 +75,24 @@ class MatchSummaryTest {
     }
 
     @Test
+    fun withADoubtAboutTheServersTheSummaryHasNoServeNumbers() {
+        // Ann wins all points: break points and return games qualify (each game is a break of Bea or a hold of Ann)
+        val report = report("1111".repeat(12))
+        val rows = StatRows.build(report.match, report.score.rules)
+        val normal = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null)!!
+        val checked = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, serveCheckFrom = 30)!!
+
+        assertEquals(true, normal.facts.any { it.topic.server })
+        assertEquals(false, checked.facts.any { it.topic.server })
+        val last = checked.lines(names).last()
+        assertEquals(30, last.pointIndex)
+        assertEquals(
+            "The serve numbers wait for a check: from point 31 on, the detection sees the other player serving. Click to open the point.",
+            last.text,
+        )
+    }
+
+    @Test
     fun aSetScoreFlipsForPlayer2() {
         assertEquals("6-4", MatchSummary.flip("4-6"))
         assertEquals("[10-7]", MatchSummary.flip("[7-10]"))

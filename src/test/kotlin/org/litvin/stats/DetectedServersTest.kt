@@ -2,6 +2,8 @@ package org.litvin.stats
 
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,5 +44,20 @@ class DetectedServersTest {
         val one = servers(listOf(1, 1, 2, 2, 1, 1), listOf(1, 1, 1, 1, 1, 1))
         assertEquals(listOf(1, 1, 1, 1, 1, 1), one.servers)
         assertNull(one.swapFrom)
+    }
+
+    @Test
+    fun `the button of the note sets a normal server mark, and no mark when the score already has that server`() {
+        // Player 1 wins 8 points: two games, player 1 serves the first game from the mark on the first point
+        val clips = (0 until 8).map(::clip)
+        val score = ScoreV1(outcomes = clips.associate { it.id to Outcome.P1 }, serverMarks = mapOf("c0" to Outcome.P1))
+
+        // Player 1 serves the second game too: a mark on its first point
+        val marked = ServerMarkFix.withServer(clips, score, 4, 1)
+        assertEquals(mapOf("c0" to Outcome.P1, "c4" to Outcome.P1), marked.serverMarks)
+        assertEquals(score.outcomes, marked.outcomes)
+
+        // Player 2 already serves the second game: nothing changes
+        assertEquals(score, ServerMarkFix.withServer(clips, score, 4, 2))
     }
 }

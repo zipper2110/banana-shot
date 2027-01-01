@@ -13,35 +13,38 @@ import kotlin.math.sqrt
  * A topic of the match summary (B-74). Each topic compares the two players in one row of the Stats tab, with the same
  * numbers as that row. A fact needs [minStrength]: about one standard deviation of chance. A topic that [decides] the
  * score can be the first fact: what decided the match. A topic with [strong] can be a strong side of the better
- * player, and a topic with [weak] a weak side of the other player. [key] names the sentences in the catalog:
- * "stats.summary.<key>" and "stats.summary.weak.<key>". There is no topic for the double faults and for the causes of
+ * player, and a topic with [weak] a weak side of the other player. There is no topic for the double faults and for the causes of
  * the points that the user did not mark: the detection does not know them well.
  */
 enum class SummaryTopic(
     val stat: MatchStat,
-    val key: String,
     val decides: Boolean = false,
     val minStrength: Double = 1.0,
     val strong: Boolean = true,
     val weak: Boolean = true,
+    /** True when the values depend on the server of each point in the score. */
+    val server: Boolean = false,
 ) {
     /** The break points decide the games, so they are the first topic for what decided the match, also with fewer cases. */
-    BREAK_POINTS(MatchStat.BREAK_POINTS_WON, "breakPoints", decides = true, minStrength = 0.75),
-    SERVICE_POINTS(MatchStat.SERVICE_POINTS_WON, "servicePoints", decides = true),
-    DEUCE_GAMES(MatchStat.DEUCE_GAMES_WON, "deuceGames", decides = true),
-    RETURN_GAMES(MatchStat.RETURN_GAMES_WON, "returnGames"),
-    SHORT_POINTS(MatchStat.SHORT_POINTS_WON, "shortPoints"),
-    LONG_POINTS(MatchStat.LONG_POINTS_WON, "longPoints"),
-    SHORT_RALLIES(MatchStat.POINTS_WON_1_4_SHOTS, "shortRallies"),
-    LONG_RALLIES(MatchStat.POINTS_WON_9_SHOTS, "longRallies"),
-    WINNERS(MatchStat.WINNERS, "winners"),
-    UNFORCED_ERRORS(MatchStat.UNFORCED_ERRORS, "unforcedErrors"),
+    BREAK_POINTS(MatchStat.BREAK_POINTS_WON, decides = true, minStrength = 0.75, server = true),
+    SERVICE_POINTS(MatchStat.SERVICE_POINTS_WON, decides = true, server = true),
+    DEUCE_GAMES(MatchStat.DEUCE_GAMES_WON, decides = true),
+    RETURN_GAMES(MatchStat.RETURN_GAMES_WON, server = true),
+    SHORT_POINTS(MatchStat.SHORT_POINTS_WON),
+    LONG_POINTS(MatchStat.LONG_POINTS_WON),
+    SHORT_RALLIES(MatchStat.POINTS_WON_1_4_SHOTS),
+    LONG_RALLIES(MatchStat.POINTS_WON_9_SHOTS),
+    WINNERS(MatchStat.WINNERS),
+    UNFORCED_ERRORS(MatchStat.UNFORCED_ERRORS),
     /** The balls into the net, long and wide, from the rows of the tab: fewer errors is not a strong side to tell. */
-    NET_ERRORS(MatchStat.ERRORS_NET, "netErrors", strong = false),
-    LONG_ERRORS(MatchStat.ERRORS_LONG, "longErrors", strong = false),
-    WIDE_ERRORS(MatchStat.ERRORS_WIDE, "wideErrors", strong = false),
-    /** A faster serve is a strong side, but it does not decide a match, and a slower serve is not a weak side. */
-    SERVE_SPEED(MatchStat.AVERAGE_SERVE_SPEED, "serveSpeed", weak = false),
+    NET_ERRORS(MatchStat.ERRORS_NET, strong = false),
+    LONG_ERRORS(MatchStat.ERRORS_LONG, strong = false),
+    WIDE_ERRORS(MatchStat.ERRORS_WIDE, strong = false),
+    /**
+     * A faster serve is a strong side, but it does not decide a match, and a slower serve is not a weak side. The hitter
+     * of a serve comes from the detection, not from the server of the score.
+     */
+    SERVE_SPEED(MatchStat.AVERAGE_SERVE_SPEED, weak = false),
 }
 
 /**
@@ -77,11 +80,19 @@ data class MatchSummary(
     val strong: List<SummaryFact>,
     /** The weak side of each player: the player is not the [SummaryFact.leader]. First of the winner. */
     val weak: List<SummaryFact>,
+    /**
+     * The index of the first point from which the detection sees the other player serving ([DetectedServers.swapFrom]),
+     * or null. Then the summary has no topic that depends on the server, and a last line asks for a check.
+     */
+    val serveCheckFrom: Int? = null,
 ) {
     val facts: List<SummaryFact> get() = listOfNotNull(decided) + strong + weak
 
-    /** One sentence of the summary, the player that it is about (0 for both), and true for a weak side. */
-    data class Line(val text: String, val player: Int, val weak: Boolean = false)
+    /**
+     * One sentence of the summary, the player that it is about (0 for both), and true for a weak side. A click on a line
+     * with [pointIndex] opens that point.
+     */
+    data class Line(val text: String, val player: Int, val weak: Boolean = false, val pointIndex: Int? = null)
 
     /** The sentences in the app language, with the player [names]: the result, what decided it, then each player. */
     fun lines(names: PerPlayer<String>): List<Line> {
@@ -100,7 +111,8 @@ data class MatchSummary(
         }
         return listOfNotNull(result?.let { Line(it, winner) }) +
             listOfNotNull(decided?.let { Line(tr("stats.summary.decided", "text" to sentence(it, it.leader, names)), it.leader) }) +
-            players
+            players +
+            listOfNotNull(serveCheckFrom?.let { Line(tr("stats.summary.serveCheck", "point" to it + 1), 0, pointIndex = it) })
     }
 
     companion object {
@@ -110,7 +122,8 @@ data class MatchSummary(
         /**
          * The summary of [stats] (the shown scope), or null when there is too little data for a fact. [rows] are the
          * rows of the tab: a topic is only used when its row is shown with a value, so that the summary and the tab
-         * never disagree. [setScores] are the scores of the sets of the scope.
+         * never disagree. [setScores] are the scores of the sets of the scope. With [serveCheckFrom] (the detection sees
+         * the other player serving), the topics that depend on the server are not used: their numbers can be wrong.
          */
         fun of(
             stats: MatchStats,
@@ -119,10 +132,12 @@ data class MatchSummary(
             forSet: Boolean,
             settings: StatsSettingsV1,
             detected: DetectedStats?,
+            serveCheckFrom: Int? = null,
         ): MatchSummary? {
             if (stats.scoredPoints < MIN_POINTS) return null
             val shown = rows.filter { it.available }.map { it.stat }.toSet()
-            val facts = facts(stats, settings, detected).filter { it.topic.stat in shown && it.strength >= it.topic.minStrength }
+            val facts = facts(stats, settings, detected)
+                .filter { it.topic.stat in shown && it.strength >= it.topic.minStrength && !(serveCheckFrom != null && it.topic.server) }
                 .sortedByDescending { it.strength }
             if (facts.isEmpty()) return null
             val sets = stats.setsWon
@@ -147,7 +162,7 @@ data class MatchSummary(
             val players = listOf(first, 3 - first)
             val strong = players.mapNotNull { player -> take { it.leader == player && it.topic.strong } }
             val weak = players.mapNotNull { player -> take { it.leader != player && it.topic.weak } }
-            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak)
+            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak, serveCheckFrom)
         }
 
         /** "4-6" from the view of player 2 is "6-4"; "[7-10]" is "[10-7]". */
@@ -268,7 +283,7 @@ data class MatchSummary(
         fun sentence(fact: SummaryFact, player: Int, names: PerPlayer<String>, weak: Boolean = false): String {
             val mine = if (player == fact.leader) fact.leaderValue else fact.otherValue
             val theirs = if (player == fact.leader) fact.otherValue else fact.leaderValue
-            val key = if (weak) "stats.summary.weak.${fact.topic.key}" else "stats.summary.${fact.topic.key}"
+            val key = if (weak) weakKey(fact.topic) else strongKey(fact.topic)
             return tr(
                 key,
                 "name" to names[player], "other" to names[3 - player],
@@ -279,6 +294,40 @@ data class MatchSummary(
                 "speed" to kmh(mine.won), "otherSpeed" to kmh(theirs.won),
                 "seconds" to fact.seconds,
             )
+        }
+
+        /** The catalog key of the strong side of [topic]. The keys are written in full, so that the key scan finds them. */
+        private fun strongKey(topic: SummaryTopic): String = when (topic) {
+            SummaryTopic.BREAK_POINTS -> "stats.summary.breakPoints"
+            SummaryTopic.SERVICE_POINTS -> "stats.summary.servicePoints"
+            SummaryTopic.DEUCE_GAMES -> "stats.summary.deuceGames"
+            SummaryTopic.RETURN_GAMES -> "stats.summary.returnGames"
+            SummaryTopic.SHORT_POINTS -> "stats.summary.shortPoints"
+            SummaryTopic.LONG_POINTS -> "stats.summary.longPoints"
+            SummaryTopic.SHORT_RALLIES -> "stats.summary.shortRallies"
+            SummaryTopic.LONG_RALLIES -> "stats.summary.longRallies"
+            SummaryTopic.WINNERS -> "stats.summary.winners"
+            SummaryTopic.UNFORCED_ERRORS -> "stats.summary.unforcedErrors"
+            SummaryTopic.SERVE_SPEED -> "stats.summary.serveSpeed"
+            SummaryTopic.NET_ERRORS, SummaryTopic.LONG_ERRORS, SummaryTopic.WIDE_ERRORS -> error("Not a strong side: $topic")
+        }
+
+        /** The catalog key of the weak side of [topic]. */
+        private fun weakKey(topic: SummaryTopic): String = when (topic) {
+            SummaryTopic.BREAK_POINTS -> "stats.summary.weak.breakPoints"
+            SummaryTopic.SERVICE_POINTS -> "stats.summary.weak.servicePoints"
+            SummaryTopic.DEUCE_GAMES -> "stats.summary.weak.deuceGames"
+            SummaryTopic.RETURN_GAMES -> "stats.summary.weak.returnGames"
+            SummaryTopic.SHORT_POINTS -> "stats.summary.weak.shortPoints"
+            SummaryTopic.LONG_POINTS -> "stats.summary.weak.longPoints"
+            SummaryTopic.SHORT_RALLIES -> "stats.summary.weak.shortRallies"
+            SummaryTopic.LONG_RALLIES -> "stats.summary.weak.longRallies"
+            SummaryTopic.WINNERS -> "stats.summary.weak.winners"
+            SummaryTopic.UNFORCED_ERRORS -> "stats.summary.weak.unforcedErrors"
+            SummaryTopic.NET_ERRORS -> "stats.summary.weak.netErrors"
+            SummaryTopic.LONG_ERRORS -> "stats.summary.weak.longErrors"
+            SummaryTopic.WIDE_ERRORS -> "stats.summary.weak.wideErrors"
+            SummaryTopic.SERVE_SPEED -> error("Not a weak side: $topic")
         }
     }
 }

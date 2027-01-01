@@ -8,6 +8,11 @@ import org.litvin.adjustments.AdjustmentsIO
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.projects.ManifestIO
 import org.litvin.scoring.MatchStats
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.PointDetails
+import org.litvin.scoring.ScoreIO
+import org.litvin.scoring.ScoreV1
+import org.litvin.scoring.ServerChanges
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Sport
@@ -23,6 +28,7 @@ import org.litvin.stats.DetectionFacts
 import org.litvin.stats.StatsFactsMaker
 import org.litvin.stats.MatchStat
 import org.litvin.stats.MatchSummary
+import org.litvin.stats.ServerMarkFix
 import org.litvin.stats.StatRow
 import org.litvin.stats.Momentum
 import org.litvin.stats.StatRows
@@ -137,6 +143,17 @@ class SwingStatsPanel(
         })
     }
     private var serversPointId: String? = null
+
+    /** The index of the first point of the servers note ([DetectedServers.swapFrom]), or null without the note. */
+    private var serveCheckFrom: Int? = null
+
+    /**
+     * The last server mark that the button of the servers note set, for its Undo: the point, the name of the server,
+     * and the server marks before and after the change. Null when there is nothing to undo.
+     */
+    private data class ServerFix(val index: Int, val pointId: String, val name: String, val before: Map<String, Outcome>, val after: Map<String, Outcome>)
+
+    private var serverFix: ServerFix? = null
     private val table = StatsTable(
         onScope = ::selectScope,
         onMomentumInVideo = ::setMomentumInVideo,
@@ -170,6 +187,7 @@ class SwingStatsPanel(
         projectDir = path?.let { File(it).parentFile.absolutePath }
         manifestPath = path
         scope = 0
+        serverFix = null
         // The frame of another project is not correct for this project.
         frameRequest = null
         preview.background = null
@@ -462,8 +480,8 @@ class SwingStatsPanel(
         overridesNote.lines = listOfNotNull(tr("stats.coverage.overrides").takeIf { report.hasScoreOverrides })
         // The app only suggests: the note changes nothing in the score
         val swapFrom = facts?.let { DetectedServers.of(it, report.points, report.timeline).swapFrom }
-        serversPointId = swapFrom?.let { report.points.getOrNull(it)?.id }
-        serversNote.lines = listOfNotNull(swapFrom?.let { tr("stats.coverage.otherServer", "point" to it + 1) })
+        serveCheckFrom = swapFrom
+        showServersNote(report, swapFrom, names)
         table.chart.names = names
         table.chart.colors = colors
         table.chart.games = report.hasRallyGames
@@ -502,6 +520,85 @@ class SwingStatsPanel(
     }
 
     /**
+     * The note about the servers. With [swapFrom], the note says that the detection sees the other player serving from
+     * that point on, and a button sets that player as the server of the point (the manager, 2027-01-01). After a click,
+     * the note says who serves now and has an Undo button. Nothing changes without a click.
+     */
+    private fun showServersNote(report: StatsReport, swapFrom: Int?, names: PerPlayer<String>) {
+        val fix = serverFix
+        val scoreServer = swapFrom?.let { report.timeline.serverOfPoint.getOrNull(it) }
+        when {
+            swapFrom != null -> {
+                serversPointId = report.points.getOrNull(swapFrom)?.id
+                serversNote.lines = listOf(tr("stats.coverage.otherServer", "point" to swapFrom + 1))
+                if (scoreServer == null) {
+                    serversNote.setAction(null)
+                } else {
+                    val server = 3 - scoreServer
+                    serversNote.setAction(tr("stats.coverage.setServer", "name" to names[server])) { setServer(swapFrom, server, names[server]) }
+                }
+            }
+            fix != null -> {
+                serversPointId = fix.pointId
+                serversNote.lines = listOf(tr("stats.coverage.serverSet", "name" to fix.name, "point" to fix.index + 1))
+                serversNote.setAction(tr("stats.coverage.undo")) { undoServer(fix) }
+            }
+            else -> {
+                serversPointId = null
+                serversNote.lines = emptyList()
+                serversNote.setAction(null)
+            }
+        }
+    }
+
+    /**
+     * Sets [server] as the server of the point at [index]: a normal server mark ([ServerMarkFix]), as the serve button
+     * of the Points tab sets it. When points then get another winner (an ace or a double fault), the user confirms first.
+     */
+    private fun setServer(index: Int, server: Int, name: String) {
+        val dir = projectDir ?: return
+        val report = report ?: return
+        val current = readScore(dir) ?: return
+        val updated = ServerMarkFix.withServer(report.points, current, index, server)
+        if (updated != current) {
+            val preview = runCatching { ServerChanges.preview(report.points, current, updated) }.getOrNull()
+            if (preview != null && !dialogs.confirm(this, tr("stats.coverage.setServer.confirm"), tr("points.serverChange.title"))) return
+            if (!writeScore(dir, updated)) return
+            serverFix = ServerFix(index, report.points[index].id, name, current.serverMarks, updated.serverMarks)
+        }
+        onActivated()
+    }
+
+    /** Puts back the server marks from before [fix], when nothing changed them since. */
+    private fun undoServer(fix: ServerFix) {
+        val dir = projectDir ?: return
+        val report = report ?: return
+        serverFix = null
+        val current = readScore(dir) ?: return
+        if (current.serverMarks == fix.after) {
+            writeScore(dir, PointDetails.resolve(report.points, current.copy(serverMarks = fix.before)))
+        }
+        onActivated()
+    }
+
+    private fun readScore(dir: String): ScoreV1? = try {
+        ScoreIO.readForProjectDir(dir)
+    } catch (failure: Exception) {
+        logger.warn(failure) { "Cannot read the score of $dir" }
+        dialogs.showError(this, ErrorTexts.of(failure))
+        null
+    }
+
+    private fun writeScore(dir: String, score: ScoreV1): Boolean = try {
+        ScoreIO.writeForProjectDir(dir, score)
+        true
+    } catch (failure: Exception) {
+        logger.warn(failure) { "Cannot write the score of $dir" }
+        dialogs.showError(this, ErrorTexts.of(failure))
+        false
+    }
+
+    /**
      * Shows the match summary in words (B-74) of the scope, only on the tab with the Advanced numbers. With too little
      * data, the summary is hidden.
      */
@@ -509,6 +606,8 @@ class SwingStatsPanel(
         val setScores = report.setScores()
         val summary = if (!advanced) null else MatchSummary.of(
             stats, rows, if (scope == 0) setScores else listOfNotNull(setScores.getOrNull(scope - 1)), scope > 0, settings, detected,
+            // A set before the note keeps its serve numbers
+            serveCheckFrom?.takeIf { it <= scopeRange(report).last },
         )
         val score = report.score
         val names = PerPlayer(
@@ -519,7 +618,11 @@ class SwingStatsPanel(
         table.summary.show(
             title,
             summary?.lines(names).orEmpty().map { line ->
-                SummaryRow.Item(line.text, if (line.player == 0) null else colors[line.player], ring = line.weak)
+                val pointId = line.pointIndex?.let { report.points.getOrNull(it)?.id }
+                SummaryRow.Item(
+                    line.text, if (line.player == 0) null else colors[line.player], ring = line.weak,
+                    onClick = pointId?.let { id -> { onOpenPoint(id) } },
+                )
             },
         )
     }

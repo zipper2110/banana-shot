@@ -376,8 +376,11 @@ internal class ScopeRow(private val control: ScopeControl) : JPanel(null), Heigh
  * hidden when it has no sentences.
  */
 internal class SummaryRow : JPanel(null), HeightForWidth {
-    /** One sentence, the color of its dot (null for no dot), and true for a ring in place of a full dot. */
-    data class Item(val text: String, val color: Color?, val ring: Boolean = false)
+    /**
+     * One sentence, the color of its dot (null for no dot), and true for a ring in place of a full dot. A sentence with
+     * [onClick] is a link: for example, it opens a point.
+     */
+    data class Item(val text: String, val color: Color?, val ring: Boolean = false, val onClick: (() -> Unit)? = null)
 
     private var title = ""
     private val texts = mutableListOf<WrapText>()
@@ -396,7 +399,17 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         texts.clear()
         lines.forEachIndexed { index, item ->
             val font = if (index == 0) UiKit.font(13f, UiKit.Weight.BOLD) else UiKit.font(13f)
-            texts += WrapText(item.text, font, Palette.FG, lineSpacing = LINE_SPACING).also { add(it) }
+            val click = item.onClick
+            val color = if (click != null) Palette.YELLOW_TEXT else Palette.FG
+            texts += WrapText(item.text, font, color, lineSpacing = LINE_SPACING).also { text ->
+                if (click != null) {
+                    text.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                    text.addMouseListener(object : MouseAdapter() {
+                        override fun mouseClicked(e: MouseEvent) = click()
+                    })
+                }
+                add(text)
+            }
         }
         items = lines
         getAccessibleContext().accessibleName = (listOf(title) + lines.map { it.text }).joinToString(" ")

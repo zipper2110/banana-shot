@@ -387,6 +387,8 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         val ring: Boolean = false,
         val onClick: (() -> Unit)? = null,
         val points: List<PointLink> = emptyList(),
+        /** True for the title of a part, for example "What to work on": no dot, and space above it. */
+        val heading: Boolean = false,
     )
 
     /** The number of a point as the Points tab shows it, and the action that opens the point. */
@@ -412,10 +414,14 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         texts.clear()
         links.clear()
         lines.forEachIndexed { index, item ->
-            val font = if (index == 0) UiKit.font(13f, UiKit.Weight.BOLD) else UiKit.font(13f)
+            val font = if (index == 0 || item.heading) UiKit.font(13f, UiKit.Weight.BOLD) else UiKit.font(13f)
             val click = item.onClick
             // A sentence with its point links stays in the text color: the links show that it opens points
-            val color = if (click != null && item.points.isEmpty()) Palette.YELLOW_TEXT else Palette.FG
+            val color = when {
+                item.heading -> Palette.SAGE
+                click != null && item.points.isEmpty() -> Palette.YELLOW_TEXT
+                else -> Palette.FG
+            }
             texts += WrapText(item.text, font, color, lineSpacing = LINE_SPACING).also { text ->
                 if (click != null) {
                     text.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -447,7 +453,9 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
     override fun heightForWidth(width: Int): Int {
         val w = textWidth(width)
         return PAD_TOP + TITLE + TITLE_GAP +
-            texts.indices.sumOf { i -> texts[i].heightForWidth(w) + (links[i]?.let { LINKS_GAP + it.heightForWidth(w) } ?: 0) } +
+            texts.indices.sumOf { i ->
+                headingGap(i) + texts[i].heightForWidth(w) + (links[i]?.let { LINKS_GAP + it.heightForWidth(w) } ?: 0)
+            } +
             LINE_GAP * (texts.size - 1).coerceAtLeast(0) + PAD_BOTTOM + 1
     }
 
@@ -457,8 +465,11 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         val w = textWidth(width)
         var y = PAD_TOP + TITLE + TITLE_GAP
         texts.forEachIndexed { i, text ->
+            y += headingGap(i)
             val h = text.heightForWidth(w)
-            text.setBounds(PAD_X + DOT_SPACE, y, w, h)
+            // A heading starts at the dots, as the title
+            val x = if (items.getOrNull(i)?.heading == true) PAD_X else PAD_X + DOT_SPACE
+            text.setBounds(x, y, w + PAD_X + DOT_SPACE - x, h)
             y += h
             links[i]?.let { line ->
                 val lh = line.heightForWidth(w)
@@ -468,6 +479,8 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
             y += LINE_GAP
         }
     }
+
+    private fun headingGap(index: Int) = if (items.getOrNull(index)?.heading == true) HEADING_GAP else 0
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
@@ -576,6 +589,7 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         const val TITLE_GAP = 4
         const val LINE_GAP = 3
         const val LINKS_GAP = 1
+        const val HEADING_GAP = 8
         const val LINK_GAP = 8
         const val LINK_ROW_GAP = 2
         const val MAX_LINKS = 8

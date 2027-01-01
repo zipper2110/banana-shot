@@ -630,6 +630,7 @@ class SwingStatsPanel(
                     points = if (line.player == 0) emptyList() else line.points.mapNotNull { index ->
                         open(index)?.let { SummaryRow.PointLink(index + 1, it) }
                     },
+                    heading = line.heading,
                 )
             },
             tr("stats.summary.points"),

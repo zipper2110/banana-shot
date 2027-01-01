@@ -36,7 +36,7 @@ class MatchSummaryTest {
                 "Ann won the match 6-0.",
                 "What decided it: Ann won 24 of 24 short points (≤ 10\u00a0s).",
             ),
-            summary.lines(names).map { it.text },
+            summary.lines(names).map { it.text }.take(2),
         )
     }
 
@@ -62,7 +62,7 @@ class MatchSummaryTest {
         // into the net is a weak side of Bea.
         assertEquals(listOf(SummaryTopic.SERVE_SPEED), summary.strong.map { it.topic })
         assertEquals(listOf(SummaryTopic.NET_ERRORS), summary.weak.map { it.topic })
-        val weak = summary.lines(names).last()
+        val weak = summary.lines(names).first { it.weak }
         assertEquals(MatchSummary.Line("Bea hit more balls into the net: about 9, Ann about 1. Each one is a lost point.", 2, weak = true), weak)
     }
 
@@ -118,6 +118,22 @@ class MatchSummaryTest {
         assertEquals(pointsOf.of(SummaryTopic.SERVICE_POINTS, 1, weak = false), decided.points)
         assertEquals(24, decided.points.size)
         assertEquals(0, decided.pointIndex)
+    }
+
+    @Test
+    fun whatToWorkOnHasOnlyClearWeakSides() {
+        // Ann wins all points: Bea has clear weak sides, Ann has none
+        val summary = summary(report("1111".repeat(12)))!!
+
+        assertEquals(true, summary.work.isNotEmpty())
+        assertEquals(true, summary.work.size <= MatchSummary.MAX_WORK)
+        assertEquals(true, summary.work.all { it.leader == 1 && it.strength >= MatchSummary.WORK_MIN_STRENGTH })
+        val lines = summary.lines(names)
+        val title = lines.indexOfFirst { it.heading }
+        assertEquals("What to work on", lines[title].text)
+        val work = lines.drop(title + 1)
+        assertEquals(summary.work.size, work.size)
+        assertEquals(true, work.all { it.player == 2 && it.text.startsWith("Bea: ") })
     }
 
     @Test

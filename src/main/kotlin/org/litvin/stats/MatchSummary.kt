@@ -85,6 +85,11 @@ data class MatchSummary(
      * or null. Then the summary has no topic that depends on the server, and a last line asks for a check.
      */
     val serveCheckFrom: Int? = null,
+    /**
+     * "What to work on": at most [MAX_WORK] clear weak sides of each player ([SummaryFact.leader] is the other player),
+     * first of the winner. Each one has a strength of at least [WORK_MIN_STRENGTH]: no line is better than a weak line.
+     */
+    val work: List<SummaryFact> = emptyList(),
 ) {
     val facts: List<SummaryFact> get() = listOfNotNull(decided) + strong + weak
 
@@ -92,7 +97,14 @@ data class MatchSummary(
      * One sentence of the summary, the player that it is about (0 for both), and true for a weak side. [points] are the
      * indexes of the points behind the sentence, in time order: a click on the line opens the first ([pointIndex]).
      */
-    data class Line(val text: String, val player: Int, val weak: Boolean = false, val points: List<Int> = emptyList()) {
+    data class Line(
+        val text: String,
+        val player: Int,
+        val weak: Boolean = false,
+        val points: List<Int> = emptyList(),
+        /** True for the title of a part, for example "What to work on". */
+        val heading: Boolean = false,
+    ) {
         val pointIndex: Int? get() = points.firstOrNull()
     }
 
@@ -122,12 +134,31 @@ data class MatchSummary(
                 Line(tr("stats.summary.decided", "text" to sentence(it, it.leader, names)), it.leader, points = pointsFor(it, it.leader, false))
             }) +
             players +
+            workLines(names, ::pointsFor) +
             listOfNotNull(serveCheckFrom?.let { Line(tr("stats.summary.serveCheck", "point" to it + 1), 0, points = listOf(it)) })
+    }
+
+    /** The title "What to work on" and one line for each fact of [work], with the points that went wrong. */
+    private fun workLines(names: PerPlayer<String>, pointsFor: (SummaryFact, Int, Boolean) -> List<Int>): List<Line> {
+        if (work.isEmpty()) return emptyList()
+        return listOf(Line(tr("stats.summary.work.title"), 0, heading = true)) + work.map { fact ->
+            val player = 3 - fact.leader
+            Line(workSentence(fact, player, names), player, weak = true, points = pointsFor(fact, player, true))
+        }
     }
 
     companion object {
         /** Fewer scored points give no summary. */
         const val MIN_POINTS = 20
+
+        /** The most lines "What to work on" of each player. */
+        const val MAX_WORK = 2
+
+        /**
+         * The strength of a weak side for a line "What to work on": about 1.5 standard deviations of chance, more than
+         * for a sentence of the summary. A line that can be chance gives wrong work to the player.
+         */
+        const val WORK_MIN_STRENGTH = 1.5
 
         /**
          * The summary of [stats] (the shown scope), or null when there is too little data for a fact. [rows] are the
@@ -172,7 +203,10 @@ data class MatchSummary(
             val players = listOf(first, 3 - first)
             val strong = players.mapNotNull { player -> take { it.leader == player && it.topic.strong } }
             val weak = players.mapNotNull { player -> take { it.leader != player && it.topic.weak } }
-            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak, serveCheckFrom)
+            val work = players.flatMap { player ->
+                facts.filter { it.leader != player && it.topic.weak && it.strength >= WORK_MIN_STRENGTH }.take(MAX_WORK)
+            }
+            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak, serveCheckFrom, work)
         }
 
         /** "4-6" from the view of player 2 is "6-4"; "[7-10]" is "[10-7]". */
@@ -304,6 +338,42 @@ data class MatchSummary(
                 "speed" to kmh(mine.won), "otherSpeed" to kmh(theirs.won),
                 "seconds" to fact.seconds,
             )
+        }
+
+        /**
+         * The line "What to work on" of [fact] for [player]: the area and its number, no advice about the technique. The
+         * values are from the view of [player], as in [sentence].
+         */
+        fun workSentence(fact: SummaryFact, player: Int, names: PerPlayer<String>): String {
+            val mine = if (player == fact.leader) fact.leaderValue else fact.otherValue
+            val theirs = if (player == fact.leader) fact.otherValue else fact.leaderValue
+            return tr(
+                workKey(fact.topic),
+                "name" to names[player], "other" to names[3 - player],
+                "won" to mine.won, "total" to mine.total, "lost" to mine.total - mine.won,
+                "otherWon" to theirs.won, "otherTotal" to theirs.total,
+                "percent" to percent(mine), "otherPercent" to percent(theirs),
+                "count" to mine.won, "otherCount" to theirs.won,
+                "seconds" to fact.seconds,
+            )
+        }
+
+        /** The catalog key of the line "What to work on" of [topic]. */
+        private fun workKey(topic: SummaryTopic): String = when (topic) {
+            SummaryTopic.BREAK_POINTS -> "stats.summary.work.breakPoints"
+            SummaryTopic.SERVICE_POINTS -> "stats.summary.work.servicePoints"
+            SummaryTopic.DEUCE_GAMES -> "stats.summary.work.deuceGames"
+            SummaryTopic.RETURN_GAMES -> "stats.summary.work.returnGames"
+            SummaryTopic.SHORT_POINTS -> "stats.summary.work.shortPoints"
+            SummaryTopic.LONG_POINTS -> "stats.summary.work.longPoints"
+            SummaryTopic.SHORT_RALLIES -> "stats.summary.work.shortRallies"
+            SummaryTopic.LONG_RALLIES -> "stats.summary.work.longRallies"
+            SummaryTopic.WINNERS -> "stats.summary.work.winners"
+            SummaryTopic.UNFORCED_ERRORS -> "stats.summary.work.unforcedErrors"
+            SummaryTopic.NET_ERRORS -> "stats.summary.work.netErrors"
+            SummaryTopic.LONG_ERRORS -> "stats.summary.work.longErrors"
+            SummaryTopic.WIDE_ERRORS -> "stats.summary.work.wideErrors"
+            SummaryTopic.SERVE_SPEED -> error("No work line: $topic")
         }
 
         /** The catalog key of the strong side of [topic]. The keys are written in full, so that the key scan finds them. */

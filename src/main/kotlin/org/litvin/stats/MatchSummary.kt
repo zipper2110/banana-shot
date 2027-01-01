@@ -85,7 +85,7 @@ data class MatchSummary(
      * or null. Then the summary has no topic that depends on the server, and a last line asks for a check.
      */
     val serveCheckFrom: Int? = null,
-    /** "What to work on": at most one area of each player ([WorkAreas.best]), first of the winner. */
+    /** "What to work on": the lines of each player ([WorkAreas.lines]), first of the winner. */
     val work: List<WorkCandidate> = emptyList(),
 ) {
     val facts: List<SummaryFact> get() = listOfNotNull(decided) + strong + weak
@@ -161,7 +161,7 @@ data class MatchSummary(
             settings: StatsSettingsV1,
             detected: DetectedStats?,
             serveCheckFrom: Int? = null,
-            /** The line "What to work on" of each player that has one ([WorkAreas.best]). */
+            /** The lines "What to work on" of the players ([WorkAreas.lines]). */
             work: List<WorkCandidate> = emptyList(),
         ): MatchSummary? {
             if (stats.scoredPoints < MIN_POINTS) return null
@@ -192,7 +192,7 @@ data class MatchSummary(
             val players = listOf(first, 3 - first)
             val strong = players.mapNotNull { player -> take { it.leader == player && it.topic.strong } }
             val weak = players.mapNotNull { player -> take { it.leader != player && it.topic.weak } }
-            val workLines = players.mapNotNull { player -> work.firstOrNull { it.player == player } }
+            val workLines = players.flatMap { player -> work.filter { it.player == player } }
             return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak, serveCheckFrom, workLines)
         }
 

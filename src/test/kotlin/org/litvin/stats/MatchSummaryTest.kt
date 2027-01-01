@@ -132,7 +132,7 @@ class MatchSummaryTest {
         val title = lines.indexOfFirst { it.heading }
         assertEquals("What to work on", lines[title].text)
         assertEquals(
-            MatchSummary.Line("Bea: the balls into the net. About 9 of 10 errors with a known kind.", 2, weak = true, points = listOf(3, 5)),
+            MatchSummary.Line("Most errors of Bea went into the net: about 9 of 10.", 2, weak = true, points = listOf(3, 5)),
             lines[title + 1],
         )
     }

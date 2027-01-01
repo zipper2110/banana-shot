@@ -22,15 +22,18 @@ enum class WorkArea {
     SET,
     /** The long rallies, against the short points. */
     LONG_RALLIES,
-    /** One kind of the errors of the player, as a part of all the errors of the player with a known kind. */
+    /**
+     * One kind of the errors of the player, as a part of all the errors of the player with a known kind. This is a plain
+     * fact with a plain limit, not a loss against a reference: most of the own errors are of this kind.
+     */
     NET_ERRORS, LONG_ERRORS, WIDE_ERRORS,
 }
 
 /**
  * One candidate for "What to work on": in [area], the player won [value], and [reference] in the compared part of the
- * same match. For an error kind, [value] is the count of the kind in all errors, and [reference] is null: an even
- * part of the three kinds. [strength] is the z value of the loss. [points] are the indexes of the points that went
- * wrong in the area.
+ * same match. For an error kind, [value] is the count of the kind in all own errors with a known kind, and [reference]
+ * is null. [strength] is the z value of the loss (0 for an error kind). [points] are the indexes of the points that
+ * went wrong in the area.
  */
 data class WorkCandidate(
     val area: WorkArea,
@@ -45,14 +48,20 @@ data class WorkCandidate(
     val longSeconds: Int = 0,
     val shortSeconds: Int = 0,
 ) {
-    /** The loss in percent points: the reference minus the area, or the part of an error kind over a third. */
+    /** The loss in percent points: the reference minus the area. For an error kind: its part of the own errors. */
     val loss: Double
-        get() = if (reference == null) share(value) - 100.0 / 3 else share(reference) - share(value)
+        get() = if (reference == null) share(value) else share(reference) - share(value)
 
-    /** True when the candidate has enough cases and a clear loss: it can be a line. */
+    /**
+     * True when the candidate can be a line. A comparison needs a clear loss with enough cases in each part. An error
+     * kind needs [WorkAreas.MIN_CASES] own errors and a part of [WorkAreas.MIN_ERROR_PART] or more.
+     */
     val passes: Boolean
-        get() = strength >= WorkAreas.MIN_STRENGTH && loss > 0 && value.total >= WorkAreas.MIN_CASES &&
-            (reference == null && share(value) >= WorkAreas.MIN_ERROR_PART || (reference?.total ?: 0) >= WorkAreas.MIN_CASES)
+        get() = if (reference == null) {
+            value.total >= WorkAreas.MIN_CASES && share(value) >= WorkAreas.MIN_ERROR_PART
+        } else {
+            strength >= WorkAreas.MIN_STRENGTH && loss > 0 && value.total >= WorkAreas.MIN_CASES && reference.total >= WorkAreas.MIN_CASES
+        }
 
     private fun share(r: Ratio) = if (r.total == 0) 0.0 else r.won * 100.0 / r.total
 }
@@ -63,7 +72,8 @@ data class WorkCandidate(
  * not only say the score again. The return against the serve is not an area: in a match of two players, its loss is
  * the same for both players (the serve advantage of the match), so it says nothing about one player. A line needs [MIN_CASES] points in each part and a z value of [MIN_STRENGTH]: chance
  * alone gives such a loss in about 2 of 100 areas. The area with the largest loss that passes is the line. No line is
- * better than a weak line, so the limit stays the same when no area passes.
+ * better than a weak line, so the limit stays the same when no area passes. An error kind is a second, plain line when
+ * it is most of the own errors ([MIN_ERROR_PART]); it makes no claim that the part is unusual.
  *
  * With [serveCheck] (the detection sees the other player serving), the areas that need the server are not used.
  */
@@ -138,8 +148,17 @@ class WorkAreas(
         return list.filterNotNull()
     }
 
-    /** The line of [player]: the passing candidate with the largest loss, or null. */
-    fun best(player: Int): WorkCandidate? = candidates(player).filter { it.passes }.maxByOrNull { it.loss }
+    /**
+     * The lines of [player]: the passing comparison with the largest loss, then the error kind that is most of the own
+     * errors. Each one can be missing.
+     */
+    fun lines(player: Int): List<WorkCandidate> {
+        val passing = candidates(player).filter { it.passes }
+        return listOfNotNull(
+            passing.filter { it.reference != null }.maxByOrNull { it.loss },
+            passing.filter { it.reference == null }.maxByOrNull { it.loss },
+        )
+    }
 
     /**
      * The points won by [player] in [area] against [reference]. The strength is the z value of the difference of the
@@ -157,22 +176,23 @@ class WorkAreas(
         return WorkCandidate(area, player, a, b, z, inArea.filter { winner(it) != player })
     }
 
-    /** The errors of one kind as a part of [total] errors. The strength is the z value against an even part of a third. */
+    /** The errors of one kind as a part of [total] own errors with a known kind. */
     private fun errorKind(area: WorkArea, player: Int, errors: List<Int>, total: Int): WorkCandidate? {
         if (total == 0) return null
-        val p = 1.0 / 3
-        val z = (errors.size - total * p) / sqrt(total * p * (1 - p))
-        return WorkCandidate(area, player, Ratio(errors.size, total), null, z, errors)
+        return WorkCandidate(area, player, Ratio(errors.size, total), null, 0.0, errors)
     }
 
     companion object {
-        /** The fewest points in each part of a comparison, and the fewest errors for an error kind. */
+        /** The fewest points in each part of a comparison, and the fewest own errors with a known kind for an error kind. */
         const val MIN_CASES = 10
 
         /** The z value of a clear loss: chance alone gives it in about 2 of 100 areas. */
         const val MIN_STRENGTH = 2.0
 
-        /** The smallest part of all errors, in percent, for an error kind: the kind is most of the errors. */
-        const val MIN_ERROR_PART = 50.0
+        /**
+         * The smallest part of the own errors, in percent, for an error kind: a clear majority. The manager chose this
+         * limit (2027-01-01); it is not measured, and more matches must confirm it (B-74).
+         */
+        const val MIN_ERROR_PART = 60.0
     }
 }

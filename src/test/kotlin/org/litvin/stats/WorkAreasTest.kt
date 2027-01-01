@@ -8,7 +8,6 @@ import org.litvin.scoring.Ratio
 import org.litvin.scoring.ScoreV1
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class WorkAreasTest {
     @Test
@@ -16,7 +15,7 @@ class WorkAreasTest {
         // Ann wins all points of set 1 and no point of set 2
         val report = report("1111".repeat(6) + "2222".repeat(6))
 
-        val best = areas(report).best(1)!!
+        val best = areas(report).lines(1).single()
 
         assertEquals(WorkArea.SET, best.area)
         assertEquals(2, best.set)
@@ -36,7 +35,7 @@ class WorkAreasTest {
             ),
         )
 
-        val best = areas(report, detected).best(2)!!
+        val best = areas(report, detected).lines(2).single()
 
         assertEquals(WorkArea.NET_ERRORS, best.area)
         assertEquals(Ratio(9, 10), best.value)
@@ -44,12 +43,24 @@ class WorkAreasTest {
     }
 
     @Test
+    fun anErrorKindBelowAClearMajorityGivesNoLine() {
+        val report = report("1111".repeat(6))
+        val ids = report.points.map { it.id }
+        // 5 of 10 errors into the net: not 60 %
+        val detected = DetectedStats(
+            errorPoints = mapOf(ErrorKind.NET to ids.take(5).map { it to 2 }, ErrorKind.LONG to ids.drop(5).take(5).map { it to 2 }),
+        )
+
+        assertEquals(emptyList(), areas(report, detected).lines(2))
+    }
+
+    @Test
     fun fewCasesGiveNoLine() {
         // Bea wins the first game and Ann the second: each part has fewer than 10 points
         val report = report("22221111")
 
-        assertNull(areas(report).best(1))
-        assertNull(areas(report).best(2))
+        assertEquals(emptyList(), areas(report).lines(1))
+        assertEquals(emptyList(), areas(report).lines(2))
     }
 
     private fun areas(report: StatsReport, detected: DetectedStats? = null) = WorkAreas(

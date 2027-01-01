@@ -616,7 +616,7 @@ class SwingStatsPanel(
             )
             MatchSummary.of(
                 stats, rows, if (scope == 0) setScores else listOfNotNull(setScores.getOrNull(scope - 1)), scope > 0, settings, detected,
-                serveCheck, work = listOfNotNull(areas.best(1), areas.best(2)),
+                serveCheck, work = areas.lines(1) + areas.lines(2),
             )
         }
         val names = PerPlayer(

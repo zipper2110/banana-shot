@@ -12,9 +12,12 @@ import java.awt.geom.Rectangle2D
 
 /** Selects the exports with a watermark, and its corner (B-101). */
 object WatermarkPlace {
-    /** The corners in the order of preference. */
+    /**
+     * The corners in the order of preference. The bottom right is the last one: YouTube puts the icon of the channel there.
+     * The icon has a fixed size, so it covers more of the video in a small player.
+     */
     private val CORNERS = listOf(
-        ScoreboardPosition.BOTTOM_RIGHT, ScoreboardPosition.BOTTOM_LEFT, ScoreboardPosition.TOP_RIGHT, ScoreboardPosition.TOP_LEFT,
+        ScoreboardPosition.BOTTOM_LEFT, ScoreboardPosition.TOP_RIGHT, ScoreboardPosition.TOP_LEFT, ScoreboardPosition.BOTTOM_RIGHT,
     )
 
     /** A comment that covers the corner for this part of the video, or longer, moves the watermark to a different corner. */
@@ -33,9 +36,8 @@ object WatermarkPlace {
     }
 
     /**
-     * The first free corner in a video of [width] x [height]: the bottom right corner, if the scoreboard, a comment that
-     * is there most of the time, or the badge of a replay does not use it. With no free corner, it is also the bottom
-     * right corner.
+     * The first free corner of [CORNERS] in a video of [width] x [height]: the scoreboard, a comment that is there most of
+     * the time, or the badge of a replay does not use it. With no free corner, it is the bottom left corner.
      */
     fun corner(
         boards: List<OverlaySpan>,
@@ -56,7 +58,7 @@ object WatermarkPlace {
             boardBoxes.none { it.intersects(mark) } &&
                 (videoMs == null || coveredMs < videoMs * COMMENT_SHARE) &&
                 (corner != ScoreboardPosition.TOP_RIGHT || !hasReplayBadge)
-        } ?: ScoreboardPosition.BOTTOM_RIGHT
+        } ?: ScoreboardPosition.BOTTOM_LEFT
     }
 
     /** Some of [spans] at equal distances, with the last one. */

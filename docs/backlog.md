@@ -2038,3 +2038,28 @@ warning).
   B-112 (the AI agent).
 - Done when: the user sees an estimated level as a range, with its reasons, and
   a test on players with a known rating shows how often the range is right.
+
+### B-116 Serve order at a typed score that puts a finished game back
+
+- Added on 2027-01-01. A fault of 2.1.0, so all users get the correction.
+- The fault: the user typed a score (Override score) after a point, for example
+  40-40, but the marked winners had ended the game at that point. ScoringEngine
+  kept the game end: the serve went to the other player one game too early, on
+  the scoreboard of the video, in the export and in the statistics. Found on a
+  match of the user: point 76 was typed as 40-40, and the scoreboard showed the
+  wrong player serving from point 77 on.
+- The rule: typed points other than 0-0 say that the game goes on. When the
+  point had ended the game (or a table tennis game), the game did not end: the
+  point gets no "game won" and no "set won" flag, and the server of the game
+  stays. A typed score that only skips games (points 0-0) does not change the
+  serve order: nobody knows who served the skipped games.
+- Decided by the user on 2027-01-01 ("Yes, fix it", to "Should I have this fixed
+  in the scoring itself?"), with these points:
+  - In existing projects with such a typed score, the serve ball on the
+    scoreboard can change.
+  - Server marks of the user stay and win over the computed server.
+  - The winners and the score do not change.
+- Scope: the next version.
+- Done in `ScoringEngine.Match.applyOverride`, tests in `TypedScoreServeTest`.
+  Checked on copies of the 31 projects of the author (read only): 3 projects
+  change (2 with other servers, 1 with only the game flag).

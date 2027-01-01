@@ -2,6 +2,7 @@ package org.litvin.stats
 
 import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
+import org.litvin.scoring.ErrorKind
 import org.litvin.scoring.MatchStats
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.Ratio
@@ -11,28 +12,42 @@ import kotlin.math.sqrt
 /**
  * A topic of the match summary (B-74). Each topic compares the two players in one row of the Stats tab, with the same
  * numbers as that row. A fact needs [minStrength]: about one standard deviation of chance. A topic that [decides] the
- * score can be the first fact: what decided the match. There is no topic for the double faults and the causes of the points: the detection does not
- * know them well.
+ * score can be the first fact: what decided the match. A topic with [strong] can be a strong side of the better
+ * player, and a topic with [weak] a weak side of the other player. [key] names the sentences in the catalog:
+ * "stats.summary.<key>" and "stats.summary.weak.<key>". There is no topic for the double faults and for the causes of
+ * the points that the user did not mark: the detection does not know them well.
  */
-enum class SummaryTopic(val stat: MatchStat, val decides: Boolean = false, val minStrength: Double = 1.0) {
+enum class SummaryTopic(
+    val stat: MatchStat,
+    val key: String,
+    val decides: Boolean = false,
+    val minStrength: Double = 1.0,
+    val strong: Boolean = true,
+    val weak: Boolean = true,
+) {
     /** The break points decide the games, so they are the first topic for what decided the match, also with fewer cases. */
-    BREAK_POINTS(MatchStat.BREAK_POINTS_WON, decides = true, minStrength = 0.75),
-    SERVICE_POINTS(MatchStat.SERVICE_POINTS_WON, decides = true),
-    DEUCE_GAMES(MatchStat.DEUCE_GAMES_WON, decides = true),
-    SHORT_POINTS(MatchStat.SHORT_POINTS_WON),
-    LONG_POINTS(MatchStat.LONG_POINTS_WON),
-    SHORT_RALLIES(MatchStat.POINTS_WON_1_4_SHOTS),
-    LONG_RALLIES(MatchStat.POINTS_WON_9_SHOTS),
-    WINNERS(MatchStat.WINNERS),
-    UNFORCED_ERRORS(MatchStat.UNFORCED_ERRORS),
-    /** A faster serve is a strong side, but it does not decide a match: never the first fact. */
-    SERVE_SPEED(MatchStat.AVERAGE_SERVE_SPEED),
+    BREAK_POINTS(MatchStat.BREAK_POINTS_WON, "breakPoints", decides = true, minStrength = 0.75),
+    SERVICE_POINTS(MatchStat.SERVICE_POINTS_WON, "servicePoints", decides = true),
+    DEUCE_GAMES(MatchStat.DEUCE_GAMES_WON, "deuceGames", decides = true),
+    RETURN_GAMES(MatchStat.RETURN_GAMES_WON, "returnGames"),
+    SHORT_POINTS(MatchStat.SHORT_POINTS_WON, "shortPoints"),
+    LONG_POINTS(MatchStat.LONG_POINTS_WON, "longPoints"),
+    SHORT_RALLIES(MatchStat.POINTS_WON_1_4_SHOTS, "shortRallies"),
+    LONG_RALLIES(MatchStat.POINTS_WON_9_SHOTS, "longRallies"),
+    WINNERS(MatchStat.WINNERS, "winners"),
+    UNFORCED_ERRORS(MatchStat.UNFORCED_ERRORS, "unforcedErrors"),
+    /** The balls into the net, long and wide, from the rows of the tab: fewer errors is not a strong side to tell. */
+    NET_ERRORS(MatchStat.ERRORS_NET, "netErrors", strong = false),
+    LONG_ERRORS(MatchStat.ERRORS_LONG, "longErrors", strong = false),
+    WIDE_ERRORS(MatchStat.ERRORS_WIDE, "wideErrors", strong = false),
+    /** A faster serve is a strong side, but it does not decide a match, and a slower serve is not a weak side. */
+    SERVE_SPEED(MatchStat.AVERAGE_SERVE_SPEED, "serveSpeed", weak = false),
 }
 
 /**
- * One fact of the summary: in [topic], the [leader] has the better value. [leader] and [other] are the values of the
- * two players: a ratio, a count (in [Ratio.won]) or a rounded speed (in [Ratio.won]). [strength] is the size of the
- * difference in relation to the number of cases; the strongest facts go into the summary.
+ * One fact of the summary: in [topic], the [leader] has the better value. [leaderValue] and [otherValue] are the values
+ * of the two players: a ratio, a count (in [Ratio.won]) or a rounded speed (in [Ratio.won]). [strength] is the size of
+ * the difference in relation to the number of cases; the strongest facts go into the summary.
  */
 data class SummaryFact(
     val topic: SummaryTopic,
@@ -45,9 +60,9 @@ data class SummaryFact(
 )
 
 /**
- * The match summary in words (B-74): the result, what decided it, and the strong sides of the players. Fixed rules
- * select the facts: each topic has a minimum number of cases and a minimum difference, and the strongest facts win.
- * No AI service is used, and the data stays on the PC.
+ * The match summary in words (B-74): the result, what decided it, and a strong side and a weak side of each player.
+ * Fixed rules select the facts: each topic has a minimum number of cases and a minimum difference, and the strongest
+ * facts win. A topic is used only once. No AI service is used, and the data stays on the PC.
  */
 data class MatchSummary(
     /** The player who won the scope, or who won more points; 0 for a draw. */
@@ -58,15 +73,17 @@ data class MatchSummary(
     val pointsWon: PerPlayer<Int>,
     /** The strongest fact of the winner: what decided the match. */
     val decided: SummaryFact?,
-    /** The other facts: first of the winner, then of the other player. */
-    val others: List<SummaryFact>,
+    /** The strong side of each player ([SummaryFact.leader]), first of the winner. */
+    val strong: List<SummaryFact>,
+    /** The weak side of each player: the player is not the [SummaryFact.leader]. First of the winner. */
+    val weak: List<SummaryFact>,
 ) {
-    val facts: List<SummaryFact> get() = listOfNotNull(decided) + others
+    val facts: List<SummaryFact> get() = listOfNotNull(decided) + strong + weak
 
-    /** One sentence of the summary, and the player that it is about (0 for both). */
-    data class Line(val text: String, val player: Int)
+    /** One sentence of the summary, the player that it is about (0 for both), and true for a weak side. */
+    data class Line(val text: String, val player: Int, val weak: Boolean = false)
 
-    /** The sentences in the app language, with the player [names]. */
+    /** The sentences in the app language, with the player [names]: the result, what decided it, then each player. */
     fun lines(names: PerPlayer<String>): List<Line> {
         val result = when {
             winner == 0 -> null
@@ -76,17 +93,19 @@ data class MatchSummary(
                 "name" to names[winner], "won" to pointsWon[winner], "total" to pointsWon.p1 + pointsWon.p2,
             )
         }
+        val first = if (winner == 2) 2 else 1
+        val players = listOf(first, 3 - first).flatMap { player ->
+            strong.filter { it.leader == player }.map { Line(sentence(it, player, names), player) } +
+                weak.filter { it.leader != player }.map { Line(sentence(it, player, names, weak = true), player, weak = true) }
+        }
         return listOfNotNull(result?.let { Line(it, winner) }) +
-            listOfNotNull(decided?.let { Line(tr("stats.summary.decided", "text" to sentence(it, names)), it.leader) }) +
-            others.map { Line(sentence(it, names), it.leader) }
+            listOfNotNull(decided?.let { Line(tr("stats.summary.decided", "text" to sentence(it, it.leader, names)), it.leader) }) +
+            players
     }
 
     companion object {
         /** Fewer scored points give no summary. */
         const val MIN_POINTS = 20
-
-        /** The most facts in the summary. With the result sentence, the summary has at most 5 sentences. */
-        const val MAX_FACTS = 4
 
         /**
          * The summary of [stats] (the shown scope), or null when there is too little data for a fact. [rows] are the
@@ -120,16 +139,15 @@ data class MatchSummary(
             val score = if (byScore == 0) null else setScores.joinToString(" ") { if (byScore == 1) it else flip(it) }
             // What decided it: a topic of the score in the order of the topics, else the strongest fact of the winner
             val decided = facts.filter { it.leader == winner && it.topic.decides }.minByOrNull { it.topic.ordinal }
-                ?: facts.firstOrNull { it.leader == winner && it.topic != SummaryTopic.SERVE_SPEED }
-            val rest = facts - listOfNotNull(decided).toSet()
-            // The strong side of the other player first, so that each player has a fact when the data has one
-            val loser = 3 - winner
-            val ofLoser = rest.filter { it.leader == loser }.take(2)
-            val ofWinner = rest.filter { it.leader == winner }
-            val others = (ofWinner.take(1) + ofLoser + ofWinner.drop(1))
-                .take(MAX_FACTS - listOfNotNull(decided).size)
-                .sortedBy { if (it.leader == winner) 0 else 1 }
-            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, others)
+                ?: facts.firstOrNull { it.leader == winner && it.topic.strong && it.topic != SummaryTopic.SERVE_SPEED }
+            val used = listOfNotNull(decided?.topic).toMutableSet()
+            fun take(pick: (SummaryFact) -> Boolean): SummaryFact? =
+                facts.firstOrNull { it.topic !in used && pick(it) }?.also { used += it.topic }
+            val first = if (winner == 2) 2 else 1
+            val players = listOf(first, 3 - first)
+            val strong = players.mapNotNull { player -> take { it.leader == player && it.topic.strong } }
+            val weak = players.mapNotNull { player -> take { it.leader != player && it.topic.weak } }
+            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak)
         }
 
         /** "4-6" from the view of player 2 is "6-4"; "[7-10]" is "[10-7]". */
@@ -149,6 +167,7 @@ data class MatchSummary(
             stats.serve?.let { serve ->
                 facts += twoSample(SummaryTopic.BREAK_POINTS, serve.breakPointsWon, minEach = 2, minTotal = 6, minPercent = 15)
                 facts += twoSample(SummaryTopic.SERVICE_POINTS, serve.servicePointsWon, minEach = 15, minTotal = 30, minPercent = 10)
+                facts += twoSample(SummaryTopic.RETURN_GAMES, serve.returnGamesWon, minEach = 4, minTotal = 8, minPercent = 20)
             }
             // With no-ad scoring, the tab does not show the deuce games, so the fact is not used
             facts += shared(SummaryTopic.DEUCE_GAMES, stats.deuceGamesWon.p1.won, stats.deuceGamesWon.p2.won, minTotal = 4, minPercent = 65)
@@ -166,6 +185,10 @@ data class MatchSummary(
                 val long = d.lengthGroups[2]
                 facts += shared(SummaryTopic.LONG_RALLIES, long.p1.won, long.p2.won, minTotal = 8, minPercent = 60)
                 facts += serveSpeed(d)
+                // The error kinds of the user, else the end of the last shot from the detection, as in the rows
+                facts += counts(SummaryTopic.NET_ERRORS, d.errorKinds.getValue(ErrorKind.NET), lowerIsBetter = true)
+                facts += counts(SummaryTopic.LONG_ERRORS, d.errorKinds.getValue(ErrorKind.LONG), lowerIsBetter = true)
+                facts += counts(SummaryTopic.WIDE_ERRORS, d.errorKinds.getValue(ErrorKind.WIDE), lowerIsBetter = true)
             }
             // The winners and the errors only when the user marked the ending of each point: no guess about the cause
             stats.details?.takeIf { it.detailedPoints >= stats.scoredPoints }?.let { details ->
@@ -234,37 +257,28 @@ data class MatchSummary(
 
         private fun percent(ratio: Ratio) = DisplayFormats.percent(ratio.percent ?: 0)
 
-        /** The sentence of [fact]: short patterns with the names first, so that each language can keep its order. */
-        fun sentence(fact: SummaryFact, names: PerPlayer<String>): String {
-            val name = names[fact.leader]
-            val other = names[3 - fact.leader]
-            val l = fact.leaderValue
-            val o = fact.otherValue
-            return when (fact.topic) {
-                SummaryTopic.BREAK_POINTS -> tr(
-                    "stats.summary.breakPoints",
-                    "name" to name, "won" to l.won, "total" to l.total, "other" to other, "otherWon" to o.won, "otherTotal" to o.total,
-                )
-                SummaryTopic.SERVICE_POINTS -> tr(
-                    "stats.summary.servicePoints",
-                    "name" to name, "percent" to percent(l), "other" to other, "otherPercent" to percent(o),
-                )
-                SummaryTopic.DEUCE_GAMES -> tr("stats.summary.deuceGames", "name" to name, "won" to l.won, "total" to l.total)
-                SummaryTopic.SHORT_POINTS ->
-                    tr("stats.summary.shortPoints", "name" to name, "won" to l.won, "total" to l.total, "seconds" to fact.seconds)
-                SummaryTopic.LONG_POINTS ->
-                    tr("stats.summary.longPoints", "name" to name, "won" to l.won, "total" to l.total, "seconds" to fact.seconds)
-                SummaryTopic.SHORT_RALLIES -> tr("stats.summary.shortRallies", "name" to name, "won" to l.won, "total" to l.total)
-                SummaryTopic.LONG_RALLIES -> tr("stats.summary.longRallies", "name" to name, "won" to l.won, "total" to l.total)
-                SummaryTopic.WINNERS -> tr("stats.summary.winners", "name" to name, "count" to l.won, "other" to other, "otherCount" to o.won)
-                SummaryTopic.UNFORCED_ERRORS ->
-                    tr("stats.summary.unforcedErrors", "name" to name, "count" to l.won, "other" to other, "otherCount" to o.won)
-                SummaryTopic.SERVE_SPEED -> tr(
-                    "stats.summary.serveSpeed",
-                    "name" to name, "speed" to tr("detect.event.kmh", "n" to l.won),
-                    "other" to other, "otherSpeed" to tr("detect.event.kmh", "n" to o.won),
-                )
-            }
+        private fun kmh(value: Int) = tr("detect.event.kmh", "n" to value)
+
+        /**
+         * The sentence of [fact] about [player]: a strong side ("stats.summary.<key>"), or with [weak] a weak side
+         * ("stats.summary.weak.<key>") that also says what the number means. The sentences are short patterns with the
+         * names first, so that each language can keep its order. Each pattern gets the values from the view of
+         * [player]: "won" of "total" (and "lost"), "percent", "count", "speed", and the same of the other player.
+         */
+        fun sentence(fact: SummaryFact, player: Int, names: PerPlayer<String>, weak: Boolean = false): String {
+            val mine = if (player == fact.leader) fact.leaderValue else fact.otherValue
+            val theirs = if (player == fact.leader) fact.otherValue else fact.leaderValue
+            val key = if (weak) "stats.summary.weak.${fact.topic.key}" else "stats.summary.${fact.topic.key}"
+            return tr(
+                key,
+                "name" to names[player], "other" to names[3 - player],
+                "won" to mine.won, "total" to mine.total, "lost" to mine.total - mine.won,
+                "otherWon" to theirs.won, "otherTotal" to theirs.total,
+                "percent" to percent(mine), "otherPercent" to percent(theirs),
+                "count" to mine.won, "otherCount" to theirs.won,
+                "speed" to kmh(mine.won), "otherSpeed" to kmh(theirs.won),
+                "seconds" to fact.seconds,
+            )
         }
     }
 }

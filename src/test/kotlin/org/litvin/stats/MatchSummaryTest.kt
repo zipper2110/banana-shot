@@ -1,0 +1,93 @@
+package org.litvin.stats
+
+import org.junit.jupiter.api.extension.ExtendWith
+import org.litvin.points.EdlV1
+import org.litvin.points.PointV1
+import org.litvin.scoring.ErrorKind
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.ScoreV1
+import org.litvin.shared.util.PaidEdition
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+@ExtendWith(PaidEdition::class)
+class MatchSummaryTest {
+    private val names = PerPlayer("Ann", "Bea")
+
+    @Test
+    fun tooFewPointsGiveNoSummary() {
+        val report = report("1111".repeat(4))
+
+        assertNull(summary(report))
+    }
+
+    @Test
+    fun theResultAndWhatDecidedIt() {
+        // Ann wins 6-0 and all 24 points. All points are short (5 s).
+        val summary = summary(report("1111".repeat(6)))!!
+
+        assertEquals(1, summary.winner)
+        assertEquals("6-0", summary.score)
+        assertEquals(SummaryTopic.SHORT_POINTS, summary.decided?.topic)
+        assertEquals(
+            listOf(
+                "Ann won the match 6-0.",
+                "What decided it: Ann won 24 of 24 short points (≤ 10\u00a0s).",
+            ),
+            summary.lines(names).map { it.text },
+        )
+    }
+
+    @Test
+    fun theResultHasTheViewOfTheWinner() {
+        val summary = summary(report("2222".repeat(6)))!!
+
+        assertEquals(2, summary.winner)
+        assertEquals("Bea won the match 6-0.", summary.lines(names).first().text)
+    }
+
+    @Test
+    fun aWeakSideSaysWhatTheNumberMeans() {
+        val report = report("1111".repeat(6))
+        val detected = DetectedStats(
+            serveSpeed = PerPlayer(Average(1200.0, 10), Average(1000.0, 10)),
+            errorKinds = ErrorKind.entries.associateWith { PerPlayer(0, 0) } + (ErrorKind.NET to PerPlayer(1, 9)),
+        )
+
+        val summary = summary(report, detected)!!
+
+        // The faster serve is a strong side of Ann. Fewer balls into the net is not a strong side, but more balls
+        // into the net is a weak side of Bea.
+        assertEquals(listOf(SummaryTopic.SERVE_SPEED), summary.strong.map { it.topic })
+        assertEquals(listOf(SummaryTopic.NET_ERRORS), summary.weak.map { it.topic })
+        val weak = summary.lines(names).last()
+        assertEquals(MatchSummary.Line("Bea hit more balls into the net: about 9, Ann about 1. Each one is a lost point.", 2, weak = true), weak)
+    }
+
+    @Test
+    fun aTopicWithoutItsRowInTheTabIsNotUsed() {
+        val report = report("1111".repeat(6))
+        val rows = StatRows.build(report.match, report.score.rules).filter { it.stat != MatchStat.SHORT_POINTS_WON }
+
+        assertNull(MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null))
+    }
+
+    @Test
+    fun aSetScoreFlipsForPlayer2() {
+        assertEquals("6-4", MatchSummary.flip("4-6"))
+        assertEquals("[10-7]", MatchSummary.flip("[7-10]"))
+    }
+
+    private fun summary(report: StatsReport, detected: DetectedStats? = null): MatchSummary? {
+        val rows = StatRows.build(report.match, report.score.rules, detected = detected)
+        return MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), detected)
+    }
+
+    private fun report(winners: String): StatsReport {
+        val points = (1..winners.length).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 5_000) }
+        val outcomes = points.zip(winners.toList()).associate { (point, c) -> point.id to if (c == '1') Outcome.P1 else Outcome.P2 }
+        return StatsReport.build(EdlV1(points = points), ScoreV1(outcomes = outcomes, serverMarks = mapOf("p1" to Outcome.P1)))
+    }
+}

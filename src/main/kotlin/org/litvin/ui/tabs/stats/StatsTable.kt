@@ -371,13 +371,17 @@ internal class ScopeRow(private val control: ScopeControl) : JPanel(null), Heigh
 }
 
 /**
- * The match summary in words (B-74) above the momentum chart: a title and 3 to 5 short sentences. A dot in the color of
- * the player is before each sentence about one player. The row is hidden when it has no sentences.
+ * The match summary in words (B-74) above the momentum chart: a title and short sentences. A dot in the color of the
+ * player is before each sentence about one player: a full dot for a strong side, a ring for a weak side. The row is
+ * hidden when it has no sentences.
  */
 internal class SummaryRow : JPanel(null), HeightForWidth {
+    /** One sentence, the color of its dot (null for no dot), and true for a ring in place of a full dot. */
+    data class Item(val text: String, val color: Color?, val ring: Boolean = false)
+
     private var title = ""
     private val texts = mutableListOf<WrapText>()
-    private var dots: List<Color?> = emptyList()
+    private var items: List<Item> = emptyList()
 
     init {
         name = "stats-summary"
@@ -385,17 +389,17 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
         isVisible = false
     }
 
-    /** Shows [lines] (a sentence and the color of its dot), or hides the row with no lines. */
-    fun show(title: String, lines: List<Pair<String, Color?>>) {
+    /** Shows [lines], or hides the row with no lines. */
+    fun show(title: String, lines: List<Item>) {
         this.title = title
         removeAll()
         texts.clear()
-        lines.forEachIndexed { index, (text, _) ->
+        lines.forEachIndexed { index, item ->
             val font = if (index == 0) UiKit.font(13f, UiKit.Weight.BOLD) else UiKit.font(13f)
-            texts += WrapText(text, font, Palette.FG, lineSpacing = LINE_SPACING).also { add(it) }
+            texts += WrapText(item.text, font, Palette.FG, lineSpacing = LINE_SPACING).also { add(it) }
         }
-        dots = lines.map { it.second }
-        getAccessibleContext().accessibleName = (listOf(title) + lines.map { it.first }).joinToString(" ")
+        items = lines
+        getAccessibleContext().accessibleName = (listOf(title) + lines.map { it.text }).joinToString(" ")
         isVisible = lines.isNotEmpty()
         revalidate()
         repaint()
@@ -434,11 +438,17 @@ internal class SummaryRow : JPanel(null), HeightForWidth {
             g2.color = Palette.SAGE
             g2.drawString(title, PAD_X.toFloat(), UiKit.baseline(titleFont, PAD_TOP.toFloat(), TITLE.toFloat()))
             texts.forEachIndexed { index, text ->
-                val color = dots.getOrNull(index) ?: return@forEachIndexed
+                val item = items.getOrNull(index) ?: return@forEachIndexed
+                val color = item.color ?: return@forEachIndexed
                 val lineHeight = text.font.size2D * LINE_SPACING
                 val cy = text.y + lineHeight / 2.0
                 g2.color = color
-                g2.fill(Ellipse2D.Double(PAD_X.toDouble(), cy - DOT / 2.0, DOT.toDouble(), DOT.toDouble()))
+                if (item.ring) {
+                    g2.stroke = BasicStroke(1.5f)
+                    g2.draw(Ellipse2D.Double(PAD_X + 0.75, cy - DOT / 2.0 + 0.75, DOT - 1.5, DOT - 1.5))
+                } else {
+                    g2.fill(Ellipse2D.Double(PAD_X.toDouble(), cy - DOT / 2.0, DOT.toDouble(), DOT.toDouble()))
+                }
             }
             g2.color = Palette.LINE
             g2.fillRect(0, height - 1, width, 1)

@@ -516,7 +516,12 @@ class SwingStatsPanel(
             displayName(score.player2Name, score.sport.defaultSideName(2)),
         )
         val title = tr(if (scope == 0) "stats.summary.title" else "stats.summary.title.set")
-        table.summary.show(title, summary?.lines(names).orEmpty().map { it.text to colors.takeIf { _ -> it.player != 0 }?.get(it.player) })
+        table.summary.show(
+            title,
+            summary?.lines(names).orEmpty().map { line ->
+                SummaryRow.Item(line.text, if (line.player == 0) null else colors[line.player], ring = line.weak)
+            },
+        )
     }
 
     /** Shows the maps of the scope with [mapFilter], or hides them without facts. */

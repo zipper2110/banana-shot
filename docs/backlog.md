@@ -700,6 +700,18 @@ The work for the paid version is in `backlog-paid.md`.
   minimum number of points with details before an insight shows. The
   insights use the data of advanced mode, which is a paid feature since
   2026-11-15 (`docs/paid-features.md`).
+- The author, 2027-01-01: keep this item in the backlog, as the match summary
+  in words. B-115 (the level estimate) is the more interesting one of the two.
+- Proposals of 2027-01-01 (not decided):
+  - A short summary of the match: the strong sides, the weak sides, and one or
+    two things to work on.
+  - Each sentence names its points, so that the user can watch them.
+  - Fixed rules on the numbers of the Stats tab make the sentences. They need
+    no AI service, and the data stays on the PC.
+  - The summary also uses the values of the advanced detection, for example the
+    rally length, the depth and the errors into the net.
+  - A short summary from the score only can be in the free version.
+- Related: B-112 (the AI agent can use the summary), B-115 (the level estimate).
 - Done when: for a match marked in advanced mode, the Stats tab shows the
   insights that match the data.
 
@@ -1927,3 +1939,51 @@ warning).
   of the detection).
 - Done when: the user opens a player, sees all matches of this player and the
   changes across them, also for a match with a deleted video.
+
+### B-115 Estimate the level of a player
+
+- The author, 2027-01-01: the app estimates the level of the player, for example
+  on the scales NTRP and UTR. This item is more interesting than the match
+  summary in words (B-74).
+- Reason (the author, 2027-01-01): many countries have no calibrated rating of
+  amateur players. There, an estimate of the app is the best that a player can
+  get.
+- What follows from this reason: the app cannot only ask for the rating of the
+  opponent, because the opponent has no rating too. The estimate must also work
+  from the play in the video.
+- Possible inputs (not decided):
+  1. The play: serve speed, serves in, shot speed, depth, rally length, errors.
+     They need the advanced detection.
+  2. The results against other players in the match library (B-113). They give
+     the order of the players in one group, also with no official rating. One
+     player with a known rating connects the group to the scale.
+  3. A few questions to the user about the strokes, as in the self-rating
+     guides.
+- Facts:
+  - A first estimate by hand on one match of the author (2027-01-01) gave NTRP
+    2.5 to 3.5 and UTR 2 to 4. A part of it was judgment. No check with a known
+    rating was possible.
+  - We have no matches of players with a known rating. Without them, we do not
+    know how good an estimate is.
+  - The opponent changes most of the numbers. One match is a small sample.
+  - Our speed is the average from the hit to the bounce. A radar shows a higher
+    value, so the published serve speeds are not directly comparable.
+  - NTRP has separate levels for men and women. UTR has one scale for all.
+  - The ratings of B-77 use a fixed scale from 0 to 10. They are not a level.
+- Proposed rules (not decided):
+  - Show a range, not one number. The range gets smaller with more matches.
+  - Show the reasons, and what the next level needs.
+  - Say that it is an estimate of the app, not an official rating.
+- Proposed order (not decided):
+  1. Collect matches of players with a known rating, from different levels, with
+     the permission of the players.
+  2. Test which inputs separate the levels, on matches that did not set the
+     rule. Use the skill `experiment`.
+  3. If the test is good: show the estimate for one match, as experimental.
+  4. Add the results of the match library.
+- Open: where the matches with a known rating come from; may the app use the
+  names NTRP and UTR, or does it need its own scale; free or paid version.
+- Related: B-113 (the match library), B-77 (ratings), B-74 (match summary),
+  B-112 (the AI agent).
+- Done when: the user sees an estimated level as a range, with its reasons, and
+  a test on players with a known rating shows how often the range is right.

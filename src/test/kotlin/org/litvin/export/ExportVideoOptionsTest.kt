@@ -146,6 +146,47 @@ class ExportVideoOptionsTest {
     }
 
     @Test
+    fun `an upright phone video has the turned size, and its short side gives the name`() {
+        val info = ExportSourceProbe.parseFlat(
+            """
+            streams.stream.0.width=3840
+            streams.stream.0.height=2160
+            streams.stream.0.side_data_list.side_data.0.dv_profile=8
+            streams.stream.0.side_data_list.side_data.1.rotation=-90
+            """.trimIndent(),
+        )
+        val source = checkNotNull(info.resolution)
+        assertEquals(ExportResolution("4K", 2160, 3840), source)
+
+        val choices = ExportVideoOptions.resolutionChoices(source)
+        assertEquals(listOf("720p", "1080p", "4K"), choices.map { it.title })
+        assertEquals(source, choices.single { it.isSource }.resolution)
+        assertEquals(ExportResolution("1080p", 1080, 1920), choices[1].resolution)
+        assertEquals(ExportResolution("1080p", 1080, 1920), ExportVideoOptions.simpleTarget(ExportSimplePreset.FAST, info).resolution)
+    }
+
+    @Test
+    fun `an odd size loses one pixel, because H264 needs an even size`() {
+        val source = ExportSourceInfo(ExportResolution("1281x719", 1281, 719))
+
+        assertEquals(ExportResolution("1280x718", 1280, 718), ExportVideoOptions.simpleTarget(ExportSimplePreset.BEST, source).resolution)
+        assertEquals(1280, ExportVideoOptions.resolutionChoices(source.resolution).single { it.isSource }.resolution.width)
+    }
+
+    @Test
+    fun `a size that a hardware encoder cannot make uses the software encoder`() {
+        ExportEncoder.entries.filter { it.hardware }.forEach { encoder ->
+            assertEquals(encoder, encoder.forSize(3840, 2160))
+            assertEquals(encoder, encoder.forSize(2160, 3840))
+            assertEquals(encoder, encoder.forSize(4096, 3072))
+            assertEquals(ExportEncoder.SOFTWARE, encoder.forSize(5312, 2988))
+            assertEquals(ExportEncoder.SOFTWARE, encoder.forSize(2988, 5312))
+            assertEquals(ExportEncoder.SOFTWARE, encoder.forSize(128, 96))
+        }
+        assertEquals(ExportEncoder.SOFTWARE, ExportEncoder.SOFTWARE.forSize(7680, 4320))
+    }
+
+    @Test
     fun `a phone video that changes between 60 and 30 fps keeps 60 fps and is marked as variable`() {
         // Values of a Pixel recording: 60 fps at the start, then 30 fps for most of the match.
         val info = ExportSourceProbe.parseFlat(

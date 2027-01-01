@@ -21,7 +21,21 @@ enum class ExportEncoder(
 
     val description: String get() = tr(descriptionKey)
 
+    /**
+     * True when this encoder can make a picture of [width] x [height]. The H.264 hardware encoders of NVIDIA and Intel
+     * refuse a side of more than 4096 pixels, and NVIDIA also a very small picture (measured on 2027-01-01). AMD and
+     * Apple get the same limits. The software encoder has no such limit.
+     */
+    fun supports(width: Int, height: Int): Boolean =
+        !hardware || (maxOf(width, height) <= MAX_HARDWARE_SIDE && minOf(width, height) >= MIN_HARDWARE_SIDE)
+
+    /** This encoder, or the software encoder when this one cannot make a picture of [width] x [height]. */
+    fun forSize(width: Int, height: Int): ExportEncoder = if (supports(width, height)) this else SOFTWARE
+
     companion object {
+        private const val MAX_HARDWARE_SIDE = 4096
+        private const val MIN_HARDWARE_SIDE = 160
+
         fun fromId(id: String?): ExportEncoder? = entries.firstOrNull { it.id == id }
     }
 }

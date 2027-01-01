@@ -163,7 +163,8 @@ internal class ExportQualityPanel(
     fun selection(): ExportQualitySelection {
         val capabilities = encoders ?: EncoderCapabilities.NONE
         if (!isAdvancedMode()) {
-            return ExportQualitySelection(ExportVideoOptions.simpleTarget(selectedSimplePreset(), source), capabilities.best)
+            val target = ExportVideoOptions.simpleTarget(selectedSimplePreset(), source)
+            return ExportQualitySelection(target, capabilities.best.forSize(target.resolution.width, target.resolution.height))
         }
         val resolution = resolutionButtons.firstOrNull { it.second.isSelected }?.first
             ?: ExportVideoOptions.defaultResolution(resolutionButtons.map { it.first })
@@ -172,7 +173,7 @@ internal class ExportQualityPanel(
         val encoder = encoderButtons.firstOrNull { it.second.isSelected }?.first ?: capabilities.best
         return ExportQualitySelection(
             ExportVideoTarget(ExportVideoOptions.CUSTOM_PRESET_ID, resolution.resolution, frameRate.frameRate, bitrateSlider.value),
-            encoder,
+            encoder.forSize(resolution.resolution.width, resolution.resolution.height),
         )
     }
 

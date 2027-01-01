@@ -61,7 +61,7 @@ object ExportSourceProbe {
                 ffprobeExecutable,
                 "-v", "error",
                 "-select_streams", "v:0",
-                "-show_entries", "stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,bit_rate:format=duration,bit_rate",
+                "-show_entries", "stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,bit_rate:stream_side_data=rotation:format=duration,bit_rate",
                 "-of", "flat",
                 sourcePath,
             ).redirectErrorStream(true).start()
@@ -90,11 +90,11 @@ object ExportSourceProbe {
 
         val width = stream("width")?.toIntOrNull()?.takeIf { it > 0 }
         val height = stream("height")?.toIntOrNull()?.takeIf { it > 0 }
+        // FFmpeg turns the frames of a phone video with a rotation tag, so the size is the turned size. With the stored
+        // size, an upright 4K video had a picture of 3840x6826, and no hardware encoder can make that.
+        val rotation = values.entries.firstOrNull { ".side_data" in it.key && it.key.endsWith(".rotation") }?.value
         val resolution = if (width != null && height != null) {
-            ExportResolution(
-                ExportVideoOptions.resolutionLabel(width, height), width, height,
-                SampleAspect.parse(stream("sample_aspect_ratio")),
-            )
+            ExportResolutionProbe.turned(width, height, SampleAspect.parse(stream("sample_aspect_ratio")), rotation?.toDoubleOrNull()).resolution
         } else {
             null
         }

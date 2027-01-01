@@ -34,6 +34,14 @@ data class ExportResolution(
     /** The width that a player shows. The overlays use this width, so that they keep their shape (B-59). */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
     val displayWidth: Int get() = sampleAspect.displayWidth(width)
+
+    /** The size for H.264, which needs an even width and height. An odd side loses one pixel. */
+    fun even(): ExportResolution {
+        val evenWidth = (width - width % 2).coerceAtLeast(2)
+        val evenHeight = (height - height % 2).coerceAtLeast(2)
+        if (evenWidth == width && evenHeight == height) return this
+        return copy(label = ExportVideoOptions.resolutionLabel(evenWidth, evenHeight), width = evenWidth, height = evenHeight)
+    }
 }
 
 data class ExportPointSummary(

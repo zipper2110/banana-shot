@@ -121,7 +121,7 @@ object ExportVideoOptions {
     private const val NAME_TOLERANCE_PX = 8
 
     private fun resolutionName(width: Int, height: Int): String? = namedResolutions.firstOrNull { (_, w, h) ->
-        abs(width - w) <= NAME_TOLERANCE_PX && abs(height - h) <= NAME_TOLERANCE_PX
+        abs(maxOf(width, height) - w) <= NAME_TOLERANCE_PX && abs(minOf(width, height) - h) <= NAME_TOLERANCE_PX
     }?.first
 
     /** Short name for file names and job labels, for example "4K" or "2704x1520". */
@@ -129,30 +129,32 @@ object ExportVideoOptions {
 
     /** True when the size is exactly 720p, 1080p, 2K or 4K. */
     fun isStandardResolution(width: Int, height: Int): Boolean =
-        namedResolutions.any { (_, w, h) -> w == width && h == height }
+        namedResolutions.any { (_, w, h) -> w == maxOf(width, height) && h == minOf(width, height) }
 
     /** Name to show in the UI, for example "1080p", "2K", "4K" or "2704×1520". */
     fun displayResolution(width: Int, height: Int): String = resolutionName(width, height) ?: "${width}×$height"
 
     /**
-     * Returns the 720p, 1080p and 4K cards. A card is available when the source is at least that tall.
-     * The card with the height of the source keeps the source size and is marked as the source.
-     * A source with a different height gets its own card.
+     * Returns the 720p, 1080p and 4K cards. The short side of the picture gives the name, so an upright phone video of
+     * 2160x3840 is also 4K. A card is available when the source is at least that large.
+     * The card with the short side of the source keeps the source size and is marked as the source.
+     * A source with a different short side gets its own card.
      */
-    fun resolutionChoices(source: ExportResolution?): List<ExportResolutionChoice> {
+    fun resolutionChoices(sourceSize: ExportResolution?): List<ExportResolutionChoice> {
+        val source = sourceSize?.even()
         if (source == null) {
             return standardResolutions.map {
                 ExportResolutionChoice(it.title, ExportResolution(it.title, it.width, it.height), it.level, isSource = false, available = true)
             }
         }
         val choices = standardResolutions.map { standard ->
-            val isSource = standard.height == source.height
+            val isSource = standard.height == source.shortSide
             ExportResolutionChoice(
                 title = standard.title,
                 resolution = if (isSource) source.copy(label = standard.title) else scaledTo(source, standard),
                 level = standard.level,
                 isSource = isSource,
-                available = standard.height <= source.height,
+                available = standard.height <= source.shortSide,
             )
         }
         if (choices.any { it.isSource }) return choices
@@ -163,7 +165,7 @@ object ExportVideoOptions {
             isSource = true,
             available = true,
         )
-        return (choices + sourceChoice).sortedBy { it.resolution.height }
+        return (choices + sourceChoice).sortedBy { it.resolution.shortSide }
     }
 
     /**
@@ -212,9 +214,9 @@ object ExportVideoOptions {
     /** A typical camera bitrate. It replaces the source bitrate when ffprobe does not report it. */
     fun nominalBitrateK(resolution: ExportResolution, framesPerSecond: Double?): Int {
         val base = when {
-            resolution.height <= 720 -> 8_000
-            resolution.height <= 1080 -> 16_000
-            resolution.height <= 1440 -> 24_000
+            resolution.shortSide <= 720 -> 8_000
+            resolution.shortSide <= 1080 -> 16_000
+            resolution.shortSide <= 1440 -> 24_000
             else -> 45_000
         }
         return if ((framesPerSecond ?: 30.0) > 31.0) base * 3 / 2 else base
@@ -222,8 +224,8 @@ object ExportVideoOptions {
 
     /** Converts a Simple mode choice into the video settings for the export. */
     fun simpleTarget(preset: ExportSimplePreset, source: ExportSourceInfo): ExportVideoTarget {
-        val sourceResolution = source.resolution ?: fallbackResolution
-        val resolution = if (preset == ExportSimplePreset.FAST && sourceResolution.height > 1080) {
+        val sourceResolution = source.resolution?.even() ?: fallbackResolution
+        val resolution = if (preset == ExportSimplePreset.FAST && sourceResolution.shortSide > 1080) {
             scaledTo(sourceResolution, standardResolutions.first { it.height == 1080 })
         } else {
             sourceResolution
@@ -246,8 +248,14 @@ object ExportVideoOptions {
         return if (megabits < 10.0) "${DisplayFormats.decimal(megabits, 1)} Mbit/s" else "${megabits.roundToInt()} Mbit/s"
     }
 
-    /** Keeps the aspect ratio and the pixel shape of the source. The width is even because H.264 needs even dimensions. */
+    private val ExportResolution.shortSide: Int get() = minOf(width, height)
+
+    /** Keeps the aspect ratio and the pixel shape of the source. The long side is even because H.264 needs even dimensions. */
     private fun scaledTo(source: ExportResolution, standard: Standard): ExportResolution {
+        if (source.height > source.width) {
+            val height = (source.height.toDouble() * standard.height / source.width / 2).roundToInt() * 2
+            return ExportResolution(standard.title, standard.height, height, source.sampleAspect)
+        }
         val width = (source.width.toDouble() * standard.height / source.height / 2).roundToInt() * 2
         return ExportResolution(standard.title, width, standard.height, source.sampleAspect)
     }

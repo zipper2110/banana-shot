@@ -22,7 +22,7 @@ import json, os
 import numpy as np
 
 FIT_EDGE = os.environ.get("FIT_EDGE") == "1"
-EDGE_S, EDGE_PX, EDGE_FIT = 0.20, 6.0, 8          # s to the event, px of the 1920 picture, curve points for the parabola
+EDGE_S, EDGE_PX, EDGE_FIT = 0.20, float(os.environ.get("EDGE_PX", "6")), 8          # s to the event, px (12 px: rejected, lap 7: 5 of 18 racket), curve points
 EDGE_ANY = os.environ.get("EDGE_ANY") == "1"      # FIT_EDGE takes any find, not only a path find. REJECTED (lap 5): 5 of 15 racket or body
 LINK_BACK = os.environ.get("LINK_BACK") == "1"
 BACK_SHARE = 3

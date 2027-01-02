@@ -1,5 +1,6 @@
 """Ball round 1: grow() of ball_far.py, and the switches KEEP_NEAR (ball_tracks) and FLIGHT_NEAR (ball_3d).
 Usage: python -m unittest test_ball_far"""
+import os
 import unittest
 import numpy as np
 import ball_far, ball_tracks
@@ -70,6 +71,22 @@ class AppFar(unittest.TestCase):
     def test_no_far_finds_gives_the_same_rows(self):
         near = np.array([[1, 100, 100, 5, 0.6], [2, 50, 50, 5, 0.7]], np.float32)
         self.assertTrue(np.array_equal(ball_far.app_join(near, near[:0]), near))
+
+    def test_the_own_limit_takes_out_weak_far_finds_and_has_its_own_file(self):
+        import tempfile
+        import detect, lab
+        from unittest import mock
+        near = np.array([[1, 100, 100, 5, 0.6], [2, 50, 50, 5, 0.52]], np.float32)
+        far = np.array([[1, 300, 300, 9, 0.55], [3, 7, 7, 9, 0.7]], np.float32)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(lab, "BLOB_TAG", "_n"), \
+                mock.patch.object(lab, "video_seconds", lambda w: 10), mock.patch.object(detect, "ball_window", lambda n: (0, n)), \
+                mock.patch.object(lab, "blob_file", lambda w, a, b: os.path.join(w, "ball%s.npy" % lab.BLOB_TAG)):
+            np.save(d + "/near.npy", near)
+            np.save(d + "/far.npy", far)
+            files = [detect.far_join(d, d + "/near.npy", (d + "/far.npy", "_f"), k) for k in (None, 0.6)]
+            self.assertNotEqual(*files)
+            self.assertEqual(os.path.basename(files[0]), "ball_f.npy")
+            self.assertEqual([np.load(f)[:, 0].tolist() for f in files], [[1, 1, 2, 3], [1, 2, 3]])      # a weak find of the normal look stays
 
 
 if __name__ == "__main__":

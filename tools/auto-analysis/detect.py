@@ -1706,16 +1706,24 @@ def far_stage(work, blob, rows, n, force, warn):
     return out, tag
 
 
-def far_join(work, blob, far):
+def far_tag(tag, limit):
+    """The tag of the joined ball file: the limit is a part of it, so each limit has its own flights."""
+    return tag if limit is None else "%s_l%g" % (tag, limit)
+
+
+def far_join(work, blob, far, limit=None):
     """Writes the ball file with the finds of the far part (far_stage) under its own tag and sets lab.BLOB_TAG, so the stages
-    after it (net band, flights, winners) read it and have their own keys. Returns its path."""
+    after it (net band, flights, winners) read it and have their own keys. Returns its path.
+    limit: the setting "ballFarLimit" (none by default): only finds of the far part with a peak over it count. The ball has another
+    size in this look, so the same value does not mean the same certainty. The model does not run again for another limit."""
     import numpy as np
     import ball_far, lab
-    lab.BLOB_TAG = far[1]
+    lab.BLOB_TAG = far_tag(far[1], limit)
     new = lab.blob_file(work, *ball_window(lab.video_seconds(work)))
     if not os.path.exists(new) or os.path.getmtime(new) < max(os.path.getmtime(f) for f in (blob, far[0])):
         tmp = new[:-4] + ".tmp.npy"
-        np.save(tmp, ball_far.app_join(np.load(blob), np.load(far[0])))
+        d = np.load(far[0])
+        np.save(tmp, ball_far.app_join(np.load(blob), d if limit is None else d[d[:, 4] > limit]))
         os.replace(tmp, new)
     return new
 
@@ -2433,16 +2441,16 @@ def main():
 
             # Level 2: the bins of the net and the ball mask (cheap: no decode).
             if far is not None:                      # the masks above do not depend on the far look; all after them does
-                blob = far_join(work, blob, far)
+                blob = far_join(work, blob, far, cfg.get("ballFarLimit"))
 
             def netband():
                 import net_band
                 net_band.build(mask_file, np.load(blob), json.load(open(W("court.json")))["H"], W("net_band.npz"))
             stage("netband", [W("net_band.npz")], netband, a.force, STAGE_KEYS["netmask"] + "_" + code_key("netband")
-                  + ("" if far is None else far[1][-12:]))
+                  + ("" if far is None else far_tag(far[1][-12:], cfg.get("ballFarLimit"))))
             save_times()
         elif far is not None:
-            blob = far_join(work, blob, far)
+            blob = far_join(work, blob, far, cfg.get("ballFarLimit"))
 
         def wasbf():
             feat_wasb.run(MID)

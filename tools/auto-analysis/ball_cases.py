@@ -47,7 +47,8 @@ Usage:
   python ball_cases.py looked <library> --matches <matches.json> --out <folder> --by <who>     (reads kinds.json of that folder: {"racket": [0, 4], ...})
 matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; --far (run): the model also looks at the far part of the court at 2 times the size (ball_far.far_box, one pass, the same limit). Its
 finds are added to the normal finds; of two finds within 12 px the stronger one stays. The pictures come from the 4K pictures of the case.
-A match with no known court has no far part. --results <folder>: a try goes to <case>/<folder>/ and not to <case>/results/, so the page does not change.
+A match with no known court has no far part; "court": <folder with court.json> in matches.json gives a court for the far part only, and the normal look does not change. "part": "ordinary" in case.json = a random moment of play; the
+table shows the two parts apart. "piece" and "pieceFirst" in case.json: the 4K pictures come from a short copy of the video, not from PNG files. --results <folder>: a try goes to <case>/<folder>/ and not to <case>/results/, so the page does not change.
 grid = the
 number of a first picture of a group, modulo 6. Without "folder" (the app never ran on it) the full picture is used. folds.json: {"<match>": <weights of a model that did not see this match>}.
 """
@@ -91,7 +92,11 @@ class Match:
         self.full = not d["folder"] or not os.path.exists(d["folder"] + "/court.json")
         lab.MATCHES[name] = {"id": name, "video": d["video"]}
         old = lab.mdir
-        lab.mdir = lambda m: d["folder"] if m == name else old(m)
+        self.far_id = name if not self.full else None           # the match id of the court for the far part (--far)
+        if self.full and d.get("court"):                        # a court for the far part only: the normal look stays the full picture
+            self.far_id = name + " (court)"
+            lab.MATCHES[self.far_id] = {"id": self.far_id, "video": d["video"]}
+        lab.mdir = lambda m: d["folder"] if m == name else d["court"] if d.get("court") and m == self.far_id else old(m)
         if not d["folder"] or not os.path.exists(d["folder"] + "/pts.npy"):
             return                                  # the app never ran on this match: the times come from the case
         self.pts = np.load(d["folder"] + "/pts.npy")
@@ -161,6 +166,27 @@ def png(path, rgb=None):
     cv2.imwrite(path, cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
 
 
+PIECE = {}                                          # the pictures of the last piece: {file: [pictures]}
+
+
+def picture(root, c, frame):
+    """The 4K picture `frame` of a case (BGR), or None: p<frame>.png, or the picture from "piece", a copy of a short part of the
+    video with no new encoding ("pieceFirst" = the number of its first picture in the video)."""
+    name = next((q["file"] for q in c["pictures"] if q["frame"] == frame and q.get("file")), "p%d.png" % frame)
+    a = cv2.imread(os.path.join(root, c["folder"], name)) if os.path.exists(os.path.join(root, c["folder"], name)) else None
+    if a is not None or not c.get("piece"):
+        return a
+    f = os.path.join(root, c["piece"])
+    if f not in PIECE:
+        PIECE.clear()
+        w, h = c.get("size", [3840, 2160])
+        raw = subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-i", f, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+                             capture_output=True, check=True).stdout
+        PIECE[f] = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)
+    k = frame - c["pieceFirst"]
+    return PIECE[f][k] if 0 <= k < len(PIECE[f]) else None
+
+
 def center(pic):
     """The place of the large cut: the true ball, else the first thing that looks like a ball, else the middle."""
     t = pic.get("truth") or (pic.get("lookalikes") or [None])[0] or {"x": 960, "y": 400}
@@ -198,7 +224,7 @@ def make_inputs(root, c, m):
         a = x0 + int(np.clip(x * 0.7 - x0 - CUT_W / 2, 0, max(0, cw - CUT_W))) // 2 * 2
         b = y0 + int(np.clip(y * 0.7 - y0 - CUT_H / 2, 0, max(0, ch - CUT_H))) // 2 * 2
         fr = read(m, m.time(group[0], c), group[-1] - group[0] + 1, [small, (a, b, CUT_W, CUT_H, fw, fh)])
-        whole = cv2.imread(os.path.join(root, c["folder"], pic.get("file") or "p%d.png" % p))
+        whole = picture(root, c, p)
         if whole is not None:                       # a guard: the same picture as the one that the person sees?
             e = cv2.resize(whole, small[4:], interpolation=cv2.INTER_AREA)[small[1]:small[1] + small[3], small[0]:small[0] + small[2], ::-1]
             e = float(np.abs(e.astype(np.float32) - fr[p - group[0]][0]).mean())
@@ -247,13 +273,15 @@ def strongest(finds):
 def far_finds(model, root, c, g, box):
     """The finds in the far part at scale 0.7, from the 4K pictures of the case with the scaling of the app (cuda_scale)."""
     import cuda_scale
-    files = {q["frame"]: q.get("file") or "p%d.png" % q["frame"] for q in c["pictures"]}
     x0, y0, w, h = box
     dev = platform_cfg.to_device(torch.zeros(1)).device
     on = lambda a: torch.from_numpy(np.ascontiguousarray(a)).to(dev)
     x = []
     for f in g["pictures"]:
-        t = on(png(os.path.join(root, c["folder"], files.get(f, "p%d.png" % f)))).float()
+        whole = picture(root, c, f)
+        if whole is None:
+            raise RuntimeError("%s: no picture %d" % (c["folder"], f))
+        t = on(whole[:, :, ::-1]).float()
         (iy, cy), (ix, cx) = cuda_scale._taps(t.shape[0], 756, y0, h), cuda_scale._taps(t.shape[1], 1344, x0, w)
         r = sum(t[on(iy[k])] * on(cy[k])[:, None, None] for k in range(3))
         x.append((sum(r[:, on(ix[k])] * on(cx[k])[None, :, None] for k in range(3)).clamp(0, 255) / 255).cpu().numpy())
@@ -664,7 +692,7 @@ def sheet(A, C):
     K, T, W, H = open_finds(A, C), [], 300, 225
     for i, ((folder, frame, x, y), c) in enumerate(K):
         pic = next(p for p in c["pictures"] if p["frame"] == frame)
-        im = cv2.imread(os.path.join(A.library, folder, pic.get("file") or "p%d.png" % frame))
+        im = picture(A.library, c, frame)
         s = im.shape[1] / 1920
         z = cv2.resize(cv2.getRectSubPix(im, (int(100 * s), int(75 * s)), (x * s, y * s)), (W, H), interpolation=cv2.INTER_CUBIC)
         for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
@@ -737,9 +765,9 @@ def run(A, C, M):
         os.makedirs(os.path.join(A.library, c["folder"], RES), exist_ok=True)
         look = seen_by_person(A.library, c)
         far = None
-        if A.far and not M[c["match"]].full:
+        if A.far and M[c["match"]].far_id:
             import ball_far
-            far = [int(v) for v in ball_far.far_box(c["match"])]
+            far = [int(v) for v in ball_far.far_box(M[c["match"]].far_id)]
         R = [sort_finds(judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name, far), look) for p in J]
         trained = c["match"] in (A.trained or "").split(",")
         o = {"model": A.name, "name": A.title, "limit": A.limit, "trained": trained, "caseState": used(c), "summary": "", "pictures": R}
@@ -786,7 +814,21 @@ def check(A, C, M):
     print("CHECK: %d of %d pictures have the finds of the app; largest difference of a value %.3f" % (same, n, worst))
 
 
+def part(c):
+    """The part of the library: "ordinary" = a random moment of play; no value = a difficult case that somebody chose."""
+    return c.get("part") or "difficult"
+
+
 def table(A, C):
+    """One table for each part of the library. The parts are never added: the difficult cases were chosen, the moments of ordinary play came by lot."""
+    parts = sorted({part(c) for c in C})
+    for q in parts:
+        if parts != ["difficult"]:
+            print("=== %s: %d cases ===" % ({"difficult": "DIFFICULT CASES", "ordinary": "ORDINARY PLAY"}.get(q, q), sum(part(c) == q for c in C)))
+        tags_table(A, [c for c in C if part(c) == q])
+
+
+def tags_table(A, C):
     """For each tag: in how many judged pictures with a ball each model sees it. A tag is what a person sees, not a reason."""
     T, names, late, F, R, wide, K = {}, set(), [], {}, {}, [], []
     for c in C:
@@ -836,6 +878,7 @@ def main():
     ap.add_argument("library")
     ap.add_argument("--matches", required=True)
     ap.add_argument("--cases", default="")
+    ap.add_argument("--part", choices=("difficult", "ordinary"), help="only this part of the library")
     ap.add_argument("--weights")
     ap.add_argument("--limit", type=float, default=0.5)
     ap.add_argument("--name", default="model")
@@ -852,6 +895,7 @@ def main():
     if A.far and A.folds:
         raise SystemExit("--far does not work with --folds yet")
     C = library(A.library, [q for q in A.cases.split(",") if q])
+    C = [c for c in C if A.part in (None, part(c))]
     D = json.load(open(A.matches, encoding="utf-8"))
     M = {n: Match(n, D[n]) for n in {c["match"] for c in C} if n in D}
     for c in [c for c in C if c["match"] not in M]:

@@ -206,6 +206,23 @@ def conditions(root, cases):
     return rows
 
 
+def frequency(root):
+    """How often each tag comes in real play, and how often each model sees the ball then: from freq/tagged.json next to
+    the case library (moments drawn by lot; each row: match, tags, today, K1). None if the file is not there."""
+    rows = load(os.path.join(os.path.dirname(os.path.abspath(root)), "freq", "tagged.json"))
+    if not rows:
+        return None
+    tags = {}
+    for r in rows:
+        for t in r.get("tags") or ["no tag"]:
+            x = tags.setdefault(t, {"tag": t, "n": 0, "today": 0, "new": 0})
+            x["n"] += 1; x["today"] += bool(r.get("today")); x["new"] += bool(r.get("K1"))
+    out = sorted(tags.values(), key=lambda x: (x["tag"] == "no tag", -x["n"], x["tag"]))
+    out.append({"tag": "all", "n": len(rows), "today": sum(bool(r.get("today")) for r in rows),
+                "new": sum(bool(r.get("K1")) for r in rows)})
+    return {"moments": len(rows), "matches": sorted({r.get("match") for r in rows if r.get("match")}), "rows": out}
+
+
 def safe(root, rel):
     """The file of the case folder for the path rel (only pictures), or None."""
     rel = urllib.parse.unquote(rel).lstrip("/")
@@ -259,7 +276,8 @@ def serve(root, port, browser=True):
             if p == "/data.json":
                 cases, models = read_root(root)
                 return self.send(200, json.dumps({"cases": cases, "models": models, "review": load(rpath, {}),
-                                                  "conditions": conditions(root, cases), "nearPx": NEAR_PX, "notice": NOTICE}).encode(),
+                                                  "conditions": conditions(root, cases), "nearPx": NEAR_PX, "notice": NOTICE,
+                                                  "frequency": frequency(root)}).encode(),
                                  "application/json")
             if p.startswith("/files/"):
                 f = safe(root, p[len("/files/"):])
@@ -361,7 +379,7 @@ def single(root, out, only=None, width=960, side=400, match=""):
                 files[key] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
                 p["zooms"].append({"key": key, "x": q["x"], "y": q["y"]})
     data = {"cases": cases, "models": models, "review": load(os.path.join(root, "review.json"), {}),
-            "conditions": conditions(root, cases),
+            "conditions": conditions(root, cases), "frequency": frequency(root),
             "nearPx": NEAR_PX, "files": files, "single": True,
             "part": "" if len(cases) == total else "%d of the %d cases%s" % (len(cases), total, (
                 " (the match %s)" % match if match and not match.startswith("!") else
@@ -479,6 +497,12 @@ const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all.filter(t=>t!=='no ball');if(p.h
 function totals(){if(!D.models.length)return '';return `<p class="panel"><b>All pictures:</b> ${D.models.map(m=>{let n=0,k=0,f=0,e=0,o=0,nr=0;
   D.cases.forEach(c=>{const s=c.models[m.model];if(!s||s.notRun||s.old){nr++;return}n+=s.of;k+=s.seen;f+=s.false;e+=s.echo||0});
   return `${esc(m.name)}: ball seen in ${k} of ${n}, ${f} find${f===1?'':'s'} with no ball${e?`, ${e} right ball${e>1?'s':''} marked in the wrong picture`:''}${nr?` (${nr} case${nr>1?'s':''} with no current result)`:''}`}).join(' · ')}</p>`}
+function freqTable(){const F=D.frequency;if(!F)return '';const nm=(k,d)=>{const m=D.models.find(m=>m.model.toLowerCase()===k);return m?m.name:d};
+  const a=nm('e38',"today's model"),b=nm('k1','new model');
+  return `<details><summary><b>How often in real play</b> <span class="note">(${F.matches.length} matches (${esc(F.matches.join(', '))}), ${F.moments} moments drawn by lot; sampling error about ±10 points; click to open)</span></summary>
+   <p class="note">The share of moments with each tag, and in how many of them each model sees the ball. One moment can have more than one tag.</p>
+   <table><tr><th>Tag</th><th>Share</th><th>${esc(a)} sees</th><th>${esc(b)} sees</th></tr>${F.rows.map(r=>`<tr${r.tag==='all'?' style="font-weight:600"':''}><td>${esc(r.tag)}</td>
+   <td>${Math.round(100*r.n/F.moments)} %</td><td>${r.today} of ${r.n}</td><td>${r.new} of ${r.n}</td></tr>`).join('')}</table></details>`}
 function tagTable(){const rows={};D.cases.forEach(c=>c.pictures.forEach(p=>tagsOrEasy(c,p).forEach(t=>{const r=rows[t]=rows[t]||{n:0,m:{}};r.n++;
   D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x&&!x.old&&x.state!=='hidden'){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
   const ts=Object.keys(rows).sort((a,b)=>rows[b].n-rows[a].n);if(!ts.length)return '';
@@ -498,7 +522,7 @@ function guide(){return `<div class="panel guide"><p><b>What this is:</b> short 
   <p><b>How to comment:</b> ${D.single?'this copy is read only; open the page on the PC to write comments.':'write in the box at the end of each case and press Save; you can also add or remove a tag on a picture.'}</p>
   <p class="note">The ball counts as seen when the mark of a model is on the ball or at most 3 px beside it (always at least 6 px from its center, in a 1920 x 1080 picture), with a value over the limit of the model. "Preliminary" marks a reason that nobody has checked yet.</p></div>`}
 function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$('count').textContent=cs.length+' of '+D.cases.length+' cases';
-  $('main').innerHTML=(D.notice?`<p class="chip some" style="display:block">⚠ ${esc(D.notice)}</p>`:'')+guide()+totals()+tagTable()+condTable()+(cond?`<div class="bar"><span class="chip some">${esc(cond[0])}: ${esc(cond[1])}</span><button onclick="go('')">Show all cases</button></div>`:'')+`<div class="bar"><b>Cases</b>${nl?`<button onclick="go('look')">Things that look like a ball (${nl})</button>`:''}${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
+  $('main').innerHTML=(D.notice?`<p class="chip some" style="display:block">⚠ ${esc(D.notice)}</p>`:'')+guide()+totals()+tagTable()+freqTable()+condTable()+(cond?`<div class="bar"><span class="chip some">${esc(cond[0])}: ${esc(cond[1])}</span><button onclick="go('')">Show all cases</button></div>`:'')+`<div class="bar"><b>Cases</b>${nl?`<button onclick="go('look')">Things that look like a ball (${nl})</button>`:''}${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
    <div class="grid">${cs.map(c=>{const a=c.models[model],b=c.models[cmp],ch=cmp&&a&&b&&(a.seen!==b.seen||a.false!==b.false);
     const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>`).join(''):'<span class="chip">no model result yet</span>';
     return `<div class="card ${ch?'changed':''}" onclick="go('case/${jsq(c.folder)}')"><canvas class="cut" width="480" height="270" data-c="${esc(c.folder)}"></canvas>
@@ -518,6 +542,7 @@ function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter
    ${c.conditions?`<p class="note">Conditions: ${Object.entries(c.conditions).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</p>`:''}
    ${learned(c).length?`<p class="chip some">⚠ ${esc(learned(c).join(', '))} learned this match: a good result here proves less.</p>`:''}${same.length?`<p class="note">The same play: ${same.map(x=>`<a href="#case/${encodeURIComponent(x.folder)}">${esc(x.title||x.id)}</a>`).join(' · ')}</p>`:''}
    <div class="models">${D.models.map(m=>`<div class="panel"><b>${esc(m.name)}</b>: ${seenText(c,m.model)}${c.models[m.model]&&c.models[m.model].summary?`<br>${esc(c.models[m.model].summary)}`:''}</div>`).join('')||'<p class="note">No model result yet.</p>'}</div>
+   ${D.notice?`<p class="note" style="color:var(--part)">⚠ ${esc(D.notice)}</p>`:''}
    <p class="note">Click a picture to see it large.</p><div class="strip">${c.pictures.map((p,i)=>picCard(c,p,i)).join('')}</div>
    ${D.single?'':`<div class="panel"><b>Your comment on this case</b><textarea id="cText" placeholder="What do you see?">${esc(r.comment||'')}</textarea>
     <label><input type="checkbox" id="cWrong" ${r.descriptionWrong?'checked':''}> The description is wrong</label>
@@ -541,6 +566,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
    <div class="big"><div class="zoom"><div class="note">Zoom on the ball</div><canvas id="zm" width="520" height="520"></canvas></div>
     <div class="main"><div class="note">The whole picture</div><canvas id="cv" width="1920" height="1080"></canvas>
      <div class="ba">${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div></div>
+   ${D.notice?`<p class="note" style="color:var(--part)">⚠ ${esc(D.notice)}</p>`:''}
    <div class="models">${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result yet</div>`;
      if(r.old)return `<div class="panel"><b>${esc(m.name)}: old result</b><div class="note">The case changed after the run of this model, so this result is not shown and not counted. The next run makes it new.</div></div>`;
      const f=r.find,rs=r.reason,ff=r.falseFinds||[],ef=r.echoFinds||[],disk=rs&&(rs.tests||[]).filter(x=>x.mask==='disk');return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)}${r.state==='false'&&f.kind?', on '+esc(f.kind):''})</span>`:''}

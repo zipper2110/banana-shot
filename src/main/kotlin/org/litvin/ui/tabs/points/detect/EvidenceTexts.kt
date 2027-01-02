@@ -31,7 +31,8 @@ internal object EvidenceTexts {
             tr("detect.review.evidence.foundShort")
         } else {
             val model = rally.prob?.let { percent(it) }
-            val shots = rally.shots
+            // The shots from the serve, as in the statistics; not rally.shots (all flights of the clip)
+            val shots = rally.chain?.pointShots()
             when {
                 model != null && shots != null -> tr("detect.review.evidence.foundRallyModelShots", "percent" to model, "count" to shots)
                 model != null -> tr("detect.review.evidence.foundRallyModel", "percent" to model)

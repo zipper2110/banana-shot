@@ -72,6 +72,22 @@ class MatchSummaryTest {
     }
 
     @Test
+    fun theShotCountReplacesTheClipLengthWhenBothSayTheSame() {
+        // All clips are short, and Ann won them all. The detection counts 1 to 4 shots in 20 of them.
+        val report = report("1111".repeat(6))
+        fun topics(p1: Int) = summary(report, DetectedStats(lengthGroups = DetectedStats.LENGTH_GROUPS.mapIndexed { index, _ ->
+            if (index == 0) PerPlayer(Ratio(p1, 20), Ratio(20 - p1, 20)) else PerPlayer(Ratio(0, 0), Ratio(0, 0))
+        }))?.facts.orEmpty().map { it.topic }
+
+        assertEquals(true, SummaryTopic.SHORT_RALLIES in topics(20))
+        assertEquals(false, SummaryTopic.SHORT_POINTS in topics(20))
+        // Bea won the points of 1 to 4 shots: the two measures do not agree, so neither is a fact
+        assertEquals(false, topics(0).any { it == SummaryTopic.SHORT_RALLIES || it == SummaryTopic.SHORT_POINTS })
+        // With no shot fact, the clip length stays
+        assertEquals(true, SummaryTopic.SHORT_POINTS in topics(10))
+    }
+
+    @Test
     fun aTopicWithoutItsRowInTheTabIsNotUsed() {
         val report = report("1111".repeat(6))
         val rows = StatRows.build(report.match, report.score.rules).filter { it.stat != MatchStat.SHORT_POINTS_WON }

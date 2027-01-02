@@ -203,6 +203,7 @@ data class MatchSummary(
             val facts = facts(stats, settings, detected)
                 .filter { it.topic.stat in shown && it.strength >= it.topic.minStrength && !(serveCheckFrom != null && it.topic.server) }
                 .filter { it.topic !in unsure }
+                .let(::withoutDoubles)
                 .sortedByDescending { it.strength }
             if (facts.isEmpty()) return null
             val sets = stats.setsWon
@@ -257,6 +258,25 @@ data class MatchSummary(
         }
 
         /** All facts of [stats] with enough cases, in no order. */
+        /** The topics of the clip length and the topics of the shot count that say the same thing. */
+        private val SAME_TOPICS = mapOf(SummaryTopic.SHORT_POINTS to SummaryTopic.SHORT_RALLIES, SummaryTopic.LONG_POINTS to SummaryTopic.LONG_RALLIES)
+
+        /**
+         * One sentence for the short points and one for the long points (the manager, 2027-01-02). When the clip length
+         * and the shot count both give a fact for the same player, only the shot count stays. When they give different
+         * players, neither stays: two measures that do not agree are not a sure fact.
+         */
+        private fun withoutDoubles(facts: List<SummaryFact>): List<SummaryFact> {
+            val drop = mutableSetOf<SummaryTopic>()
+            for ((length, shots) in SAME_TOPICS) {
+                val byLength = facts.firstOrNull { it.topic == length } ?: continue
+                val byShots = facts.firstOrNull { it.topic == shots } ?: continue
+                drop += length
+                if (byLength.leader != byShots.leader) drop += shots
+            }
+            return facts.filter { it.topic !in drop }
+        }
+
         fun facts(stats: MatchStats, settings: StatsSettingsV1, detected: DetectedStats?): List<SummaryFact> {
             val normalized = settings.normalized()
             val facts = mutableListOf<SummaryFact?>()

@@ -104,7 +104,14 @@ data class ShotChain(
     val shots: List<ChainShot> = emptyList(),
     val doubt: String? = null,
     val last: Int? = null,
-)
+) {
+    /**
+     * The shots of the point from the serve: the length that the statistics use (DetectedStats.pointLengths, from the
+     * same chain shots). Null when the chain has no serve. [DetectedRally.shots] is not this count: it counts all usable
+     * flights of the clip, also the ball before the serve and after the point.
+     */
+    fun pointShots(): Int? = shots.indexOfLast { it.serve != null }.takeIf { it >= 0 }?.let { shots.size - it }
+}
 
 /**
  * One shot: [t] is the start in s, [near] is true when the player at the near end hit it. [how] says how the hitter
@@ -129,6 +136,8 @@ data class ChainShot(
     /** The time of the end of the shot (the bounce or the net touch), in s. Null: the end was not seen. JSON "tEnd", as [tLast]. */
     @get:JsonProperty("tEnd") @param:JsonAlias("tend")
     val tEnd: Double? = null,
+    /** Only for the shot that the chain takes as the serve (shot_chain.py "serve"): the serve side, -1 or 1. */
+    val serve: ChainServe? = null,
     /** Only when the end was not seen ([end] is "none"): the end that the fit of the last flight gives. */
     val predicted: PredictedEnd? = null,
     /**
@@ -141,6 +150,9 @@ data class ChainShot(
     /** The measuring error of a line call on the half of the bounce in m (E378): nearer the line is too close to call. */
     val callError: Double? = null,
 )
+
+/** The serve part of a [ChainShot]. The app reads only the side; the other values stay in the lab. */
+data class ChainServe(val side: Int? = null)
 
 /**
  * The end of a shot that was not seen: the landing of the fit of its flight. [t] is the landing time in s, [end] is

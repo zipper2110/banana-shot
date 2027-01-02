@@ -1,5 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.autodetect.ChainServe
+import org.litvin.autodetect.ChainShot
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.NetHit
 import org.litvin.autodetect.ShotChain
@@ -36,5 +38,16 @@ class EvidenceTextsTest {
         val net = outcome(DetectedRally(pBall = 0.8, pNearWins = 0.8, netHit = NetHit(t = 10.0, hitterNear = true)))
         assertTrue("Warning: the winner of the rally is the player who hit the net." in net, net.toString())
         assertEquals(0, (chain + net).count { "score model" in it })
+    }
+
+    @Test
+    fun `the found line counts the shots of the chain from the serve, as the statistics`() {
+        // The clip has 25 usable flights, but the point has 3 shots: the ball before the serve does not count
+        val shots = listOf(ChainShot(t = 1.0), ChainShot(t = 3.0, serve = ChainServe(side = 1)), ChainShot(t = 4.0), ChainShot(t = 5.0))
+        val lines = EvidenceTexts.lines(DetectedRally(shots = 25, chain = ShotChain(shots = shots)), near = 1, players = players)
+        assertEquals("Found as: a rally, 3 shots", lines.first())
+        // With no serve in the chain, the line has no count
+        val noServe = EvidenceTexts.lines(DetectedRally(shots = 25, chain = ShotChain(shots = shots.take(1))), near = 1, players = players)
+        assertEquals("Found as: a rally", noServe.first())
     }
 }

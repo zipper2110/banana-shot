@@ -7,6 +7,8 @@ A case is a folder with case.json and the judged pictures of one play (the form:
   run      a model on all cases -> <case>/results/<name>.json (the form: docstring of ball_case_page.py), and the changed
            pictures of the reason tests as jpg beside it.
   check    the values on the saved pictures against the finds that the app saved for the same pictures.
+Three kinds of finds: the ball in play, another real ball ("otherBalls" of the picture: lying, in a hand, next court), no ball.
+Only the last one is a wrong find.
 The groups of the app: 3 pictures with a step of 2 at 60 fps (g, g+2, g+4). Each picture is in exactly one group.
 
 A reason test changes one thing in all 3 pictures of the group and looks if the model sees the ball then:
@@ -15,6 +17,7 @@ A reason test changes one thing in all 3 pictures of the group and looks if the 
   brightness  the ball 15 points brighter       darkness  the ball 15 points darker
   color       the color difference of the ball to its surroundings 2.5 times
   background  the same ball on a plain color: no racket, body, net or line near it
+  detail+background  the two changes together. A reason only if no single change brings the ball back
 Control of each test: the same change at a place with no ball. It must not give a find.
   proven      exactly one reason brings the ball back, clearly (0.1 over the limit), its control is quiet, the ball was
               changed in 2 or more of the 3 pictures, and all tests could be made
@@ -29,7 +32,7 @@ Usage:
   python ball_cases.py check <library> --matches <matches.json> --weights <file> [--cases a,b]
   python ball_cases.py table <library> --matches <matches.json>
 matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; grid = the
-number of a first picture of a group, modulo 6. folds.json: {"<match>": <weights of a model that did not see this match>}.
+number of a first picture of a group, modulo 6. Without "folder" (the app never ran on it) the full picture is used. folds.json: {"<match>": <weights of a model that did not see this match>}.
 """
 import argparse, glob, json, os, subprocess, sys
 
@@ -43,34 +46,55 @@ import platform_cfg
 import ball_wasb as B
 import wasb_hrnet
 
-LOW, TOL, HALF, CUT_W, CUT_H = 0.15, 10.0, 7, 512, 288
+LOW, TOL, HALF, CUT_W, CUT_H = 0.15, 6.0, 7, 512, 288     # TOL: 95 % of the correct finds are within 4 to 5 px of the truth
 GRAY = np.array([0.299, 0.587, 0.114], np.float32)
-TESTS = ("size", "detail", "brightness", "darkness", "color", "background")
+SINGLE = ("size", "detail", "brightness", "darkness", "color", "background")
+TESTS = SINGLE + ("detail+background",)
 SAY = {"size": "The ball is too small for the model. It sees the ball when the same picture is enlarged 2 times.",
        "detail": "The small picture of the model loses the detail of the ball. It sees the ball in the sharper, larger picture.",
        "brightness": "The ball is not bright enough against its surroundings.",
        "darkness": "The ball is not dark enough against its surroundings.",
        "color": "The color of the ball is too near to the color of its surroundings.",
-       "background": "The things around the ball hide it from the model. It sees the same ball on a plain background."}
+       "background": "The things around the ball hide it from the model. It sees the same ball on a plain background.",
+       "detail+background": "Two things together: the small picture loses the detail of the ball, and the things around the ball hide it. One change alone does not help."}
 CAPTION = {"size": "enlarged 2 times, no new detail", "detail": "enlarged 2 times, with the real detail", "brightness": "ball brighter",
-           "darkness": "ball darker", "color": "stronger ball color", "background": "plain background"}
+           "darkness": "ball darker", "color": "stronger ball color", "background": "plain background", "detail+background": "2 times with the real detail, on a plain background"}
 
 
 # ---------- the matches, the groups and the pictures of the app ----------
 class Match:
     def __init__(self, name, d):
         self.name, self.video, self.grid = name, d["video"], d.get("grid", 0)
-        self.pts = np.load(d["folder"] + "/pts.npy")
+        self.folder, self.slots, self.pts = d["folder"], None, None
+        r = subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation",
+                            "-of", "csv=p=0"] + [d["video"]], capture_output=True, text=True).stdout.strip()
+        self.turned = bool(r) and abs(round(float(r.split(",")[-1]))) == 180      # the app turns these pictures after the scale (rotation.py)
+        self.full = not d["folder"] or not os.path.exists(d["folder"] + "/court.json")
         lab.MATCHES[name] = {"id": name, "video": d["video"]}
         old = lab.mdir
         lab.mdir = lambda m: d["folder"] if m == name else old(m)
+        if not d["folder"] or not os.path.exists(d["folder"] + "/pts.npy"):
+            return                                  # the app never ran on this match: the times come from the case
+        self.pts = np.load(d["folder"] + "/pts.npy")
         f = d["folder"] + "/pts_video.npy"
-        self.slots = None
         if os.path.exists(f):                       # uneven picture times: the app reads the video at 30 fps
             import ball_full
             self.pts = np.load(f)
             self.slots = ball_full.slot_frames(self.pts, len(np.load(d["folder"] + "/pts.npy")) // 2 + 1)
-        self.folder = d["folder"]
+
+    def time(self, frame, c):
+        """The time of a picture. Without times of the app: from the nearest picture of the case (60 pictures a second)."""
+        if self.pts is not None:
+            return float(self.pts[frame])
+        q = min(c["pictures"], key=lambda q: abs(q["frame"] - frame))
+        return float(q["t"]) + (frame - q["frame"]) / 60
+
+    def box(self, scale):
+        """x0, y0, width, height, full width, full height of the court region; the full picture if the court is not known."""
+        if self.full:
+            w, h = int(1920 * scale), int(1080 * scale)
+            return 0, 0, w // 2 * 2, h // 2 * 2, w, h
+        return B.crop_box(self.name, scale, True)
 
     def group(self, p):
         """The 3 pictures of the group of picture p, and the place of p in it."""
@@ -85,24 +109,20 @@ class Match:
         return [int(v) for v in self.slots[g:g + 3]], k - g
 
 
-def box(mid, scale):
-    return B.crop_box(mid, scale, True)             # x0, y0, width, height, full width, full height
-
-
-def read(m, first, n, boxes):
-    """n pictures from picture `first`, each as one list of cuts; the same chain as ball_wasb.frames."""
+def read(m, start, n, boxes):
+    """n pictures from the one at the time `start`, each as one list of cuts; the same chain as ball_wasb.frames."""
     w, h = max(b[2] for b in boxes), sum(b[3] for b in boxes)
     vf = "split=%d" % len(boxes) + "".join("[a%d]" % i for i in range(len(boxes))) + ";"
     for i, (x, y, cw, ch, fw, fh) in enumerate(boxes):
-        vf += ("[a%d]scale_cuda=%d:%d:format=nv12,hwdownload,format=nv12,crop=%d:%d:%d:%d,format=rgb24,pad=%d:%d:0:0[b%d];"
-               % (i, fw, fh, cw, ch, x, y, w, ch, i))
-    vf += "".join("[b%d]" % i for i in range(len(boxes))) + "vstack=%d" % len(boxes)
+        vf += ("[a%d]scale_cuda=%d:%d:format=nv12,hwdownload,format=nv12%s,crop=%d:%d:%d:%d,format=rgb24,pad=%d:%d:0:0[b%d];"
+               % (i, fw, fh, ",hflip,vflip" if m.turned else "", cw, ch, x, y, w, ch, i))
+    vf += "".join("[b%d]" % i for i in range(len(boxes))) + ("vstack=%d" % len(boxes) if len(boxes) > 1 else "null")
     out = subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda",
-                          "-ss", "%.4f" % max(0.0, float(m.pts[first]) - 0.004), "-i", m.video, "-filter_complex", vf,
+                          "-ss", "%.4f" % max(0.0, start - 0.004), "-i", m.video, "-filter_complex", vf,
                           "-frames:v", str(n), "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True).stdout
     a = np.frombuffer(out, np.uint8)
     if len(a) != n * w * h * 3:
-        raise RuntimeError("pictures are missing: %s from %d" % (m.name, first))
+        raise RuntimeError("pictures are missing: %s from %.3f s" % (m.name, start))
     res = []
     for f in a.reshape(n, h, w, 3):
         y, q = 0, []
@@ -128,9 +148,12 @@ def center(pic):
     return float(t["x"]), float(t["y"])
 
 
+VERSION = 2                                         # of the inputs
+
+
 def state(c):
     """What the inputs depend on. If the case changes, the inputs are made again."""
-    return [[p["frame"], list(center(p))] for p in c["pictures"] if p.get("role", "judged") == "judged"]
+    return [VERSION] + [[p["frame"], list(center(p))] for p in c["pictures"] if p.get("role", "judged") == "judged"]
 
 
 def ready(root, c):
@@ -142,7 +165,7 @@ def make_inputs(root, c, m):
     d = os.path.join(root, c["folder"], "input")
     os.makedirs(d, exist_ok=True)
     info = {"match": c["match"], "state": state(c), "groups": {}}
-    small = box(m.name, 0.35)
+    small = m.box(0.35)
     for pic in c["pictures"]:
         if pic.get("role", "judged") != "judged":
             continue
@@ -151,11 +174,17 @@ def make_inputs(root, c, m):
         if group is None:
             info["groups"][str(p)] = None
             continue
-        x0, y0, cw, ch, fw, fh = box(m.name, 0.7)
+        x0, y0, cw, ch, fw, fh = m.box(0.7)
         x, y = center(pic)
         a = x0 + int(np.clip(x * 0.7 - x0 - CUT_W / 2, 0, max(0, cw - CUT_W))) // 2 * 2
         b = y0 + int(np.clip(y * 0.7 - y0 - CUT_H / 2, 0, max(0, ch - CUT_H))) // 2 * 2
-        fr = read(m, group[0], group[-1] - group[0] + 1, [small, (a, b, CUT_W, CUT_H, fw, fh)])
+        fr = read(m, m.time(group[0], c), group[-1] - group[0] + 1, [small, (a, b, CUT_W, CUT_H, fw, fh)])
+        whole = cv2.imread(os.path.join(root, c["folder"], pic.get("file") or "p%d.png" % p))
+        if whole is not None:                       # a guard: the same picture as the one that the person sees?
+            e = cv2.resize(whole, small[4:], interpolation=cv2.INTER_AREA)[small[1]:small[1] + small[3], small[0]:small[0] + small[2], ::-1]
+            e = float(np.abs(e.astype(np.float32) - fr[p - group[0]][0]).mean())
+            if e > 15:
+                raise RuntimeError("%s %d: the input is not the picture of the case (difference %.0f)" % (c["folder"], p, e))
         for k, g in enumerate(group):
             png("%s/%d-035.png" % (d, g), fr[g - group[0]][0])
             png("%s/%d-%d-070.png" % (d, p, k), fr[g - group[0]][1])
@@ -206,57 +235,58 @@ def weak(hm):
 
 
 # ---------- the changes of the pictures ----------
-def share(img, px, py):
+def share(img, px, py, s=1):
     """The ball share (0..1) of each pixel around (px, py), and the color of the surroundings. None: no clear ball."""
     cx, cy = int(round(px)), int(round(py))
-    q = img[max(0, cy - HALF):cy + HALF + 1, max(0, cx - HALF):cx + HALF + 1]
-    if q.shape[:2] != (2 * HALF + 1, 2 * HALF + 1):
+    half, z0 = HALF * s, s
+    q = img[max(0, cy - half):cy + half + 1, max(0, cx - half):cx + half + 1]
+    if q.shape[:2] != (2 * half + 1, 2 * half + 1):
         return None
-    yy, xx = np.mgrid[-HALF:HALF + 1, -HALF:HALF + 1]
+    yy, xx = np.mgrid[-half:half + 1, -half:half + 1]
     r = np.hypot(xx - (px - cx), yy - (py - cy))
-    ring = (r >= 5) & (r <= 7.5)
+    ring = (r >= 5 * z0) & (r <= 7.5 * z0)
     wall = np.median(q[ring], 0)
     v = q - wall
     d = np.abs(v).max(2)
     noise = float(np.median(d[ring]))
-    z = np.where(r <= 2.0, d, 0)
+    z = np.where(r <= 2.0 * z0, d, 0)
     k = int(z.argmax())
     top = float(z.flat[k])
     if top < max(3 * noise, 0.06):
         return None
     ky, kx = np.unravel_index(k, z.shape)
     lo = max(1.5 * noise, 0.08 * top)
-    s = np.clip((d - lo) / (0.9 * top - lo), 0, 1) * np.clip(4.5 - np.hypot(xx - xx[ky, kx], yy - yy[ky, kx]), 0, 1)
+    s = np.clip((d - lo) / (0.9 * top - lo), 0, 1) * np.clip(4.5 * z0 - np.hypot(xx - xx[ky, kx], yy - yy[ky, kx]), 0, 1)
     b = v[ky, kx]
     cos = (v @ b) / (np.linalg.norm(v, axis=2) * np.linalg.norm(b) + 1e-6)
     s = s * np.clip((cos - 0.6) / 0.3, 0, 1)
     _, l = cv2.connectedComponents((s > 0).astype(np.uint8), connectivity=4)
     s = np.where(l == l.flat[k], s, 0).astype(np.float32)
-    if r[s > 0.5].max() > 3.5:                      # a leg, a line or a racket came along: this is not only the ball
+    if r[s > 0.5].max() > 3.5 * z0:                      # a leg, a line or a racket came along: this is not only the ball
         return None
     return s, wall.astype(np.float32)
 
 
-def paint(x, places, kind, ball=True):
+def paint(x, places, kind, ball=True, s=1):
     """A copy of the 3 small pictures with the change at the places (px of the small picture; None = no change there).
-    ball=False: the control, the same change with no ball (the places are beside the ball). None: cannot be made."""
+    s: 1 for the small picture, 2 for the large cut. ball=False: the control, the same change with no ball (the places are beside the ball). None: cannot be made."""
     y, h, w = x.copy(), x.shape[1], x.shape[2]
     yy, xx = np.mgrid[0:h, 0:w]
-    done = 0
+    done, half = 0, HALF * s
     for j, p in enumerate(places):
         if p is None:
             continue
         d = np.hypot(xx - p[0], yy - p[1])
-        disk = np.clip(2.5 - d, 0, 1)[..., None]
+        disk = np.clip(2.5 * s - d, 0, 1)[..., None]
         cx, cy = int(round(p[0])), int(round(p[1]))
-        sl = (slice(cy - HALF, cy + HALF + 1), slice(cx - HALF, cx + HALF + 1))
-        s = share(x[j], *p) if ball else None
+        sl = (slice(cy - half, cy + half + 1), slice(cx - half, cx + half + 1))
+        sh = share(x[j], *p, s) if ball else None
         if ball:                                    # only the pixels of the ball change, not the wall around it
-            if s is None:
+            if sh is None:
                 return None
             disk = np.zeros((h, w, 1), np.float32)
-            disk[sl] = s[0][..., None]
-        ring = (d >= 5) & (d <= 7.5)
+            disk[sl] = sh[0][..., None]
+        ring = (d >= 5 * s) & (d <= 7.5 * s)
         wall = np.median(x[j][ring], 0)
         if kind in ("brightness", "darkness"):
             y[j] = np.clip(x[j] + (0.15 if kind == "brightness" else -0.15) * disk, 0, 1)
@@ -264,13 +294,13 @@ def paint(x, places, kind, ball=True):
             v = x[j] - wall
             y[j] = np.clip(x[j] + 1.5 * disk * (v - (v @ GRAY)[..., None]), 0, 1)
         else:                                       # background: a plain disk of 14 px, with a soft border of 4 px
-            far = (d >= 14) & (d <= 24)
+            far = (d >= 14 * s) & (d <= 24 * s)
             plain = np.median(x[j][far], 0)
-            a = np.clip((18 - d) / 4, 0, 1)[..., None]
+            a = np.clip((18 * s - d) / (4 * s), 0, 1)[..., None]
             new = x[j] * (1 - a) + plain * a
             if ball:
-                sh = s[0][..., None]
-                new[sl] = np.where(sh > 0, np.clip(x[j][sl] + (1 - sh) * (plain - s[1]), 0, 1), new[sl])
+                q = sh[0][..., None]
+                new[sl] = np.where(q > 0, np.clip(x[j][sl] + (1 - q) * (plain - sh[1]), 0, 1), new[sl])
             y[j] = new
         done += 1
     return y if done else None
@@ -295,6 +325,38 @@ def places_of(model, c, pic, group, place, x, small):
     return [None if p is None else (p[0] * 0.35 - small[0], p[1] * 0.35 - small[1]) for p in out]
 
 
+def width(img, px, py):
+    """The width of the ball in px of a 1920 x 1080 picture, from the large cut. 0: not clear."""
+    cx, cy, R = int(round(px)), int(round(py)), 24
+    q = img[max(0, cy - R):cy + R + 1, max(0, cx - R):cx + R + 1].astype(np.float32)
+    if q.shape[:2] != (2 * R + 1, 2 * R + 1):
+        return 0.0
+    yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
+    r = np.hypot(xx, yy)
+    ball, wall = np.median(q[r <= 1.5], 0), np.median(q[(r >= 16) & (r <= 22)], 0)
+    if np.abs(ball - wall).max() < 20:
+        return 0.0
+    near_ball = np.linalg.norm(q - ball, axis=2) < np.linalg.norm(q - wall, axis=2)
+    _, l, st, _ = cv2.connectedComponentsWithStats(near_ball.astype(np.uint8), connectivity=4)
+    _, _, w, h, area = st[l[R, R]]
+    round_ = max(w, h) <= 1.5 * min(w, h) + 1 and area >= 0.6 * w * h     # else a racket, a line or a body came along
+    return 2 * float(np.sqrt(area / np.pi)) / 0.7 if near_ball[R, R] and round_ and max(w, h) <= 21 else 0.0
+
+
+def widths(root, c):
+    """frame -> ball width. Where the ball touches a racket or a line, the median of the other pictures of the case."""
+    if "widths" not in c:
+        d = os.path.join(root, c["folder"], "input")
+        g, w = json.load(open(d + "/input.json"))["groups"], {}
+        for q in c["pictures"]:
+            e, t = g.get(str(q["frame"])), q.get("truth")
+            if e and t and q.get("role", "judged") == "judged":
+                w[q["frame"]] = width(png("%s/%s-%d-070.png" % (d, q["frame"], e["place"])), t["x"] * 0.7 - e["cut"][0], t["y"] * 0.7 - e["cut"][1])
+        known = [v for v in w.values() if v]
+        c["widths"] = {f: v or (float(np.median(known)) if known else 0.0) for f, v in w.items()}
+    return c["widths"]
+
+
 # ---------- one judged picture ----------
 def near(finds, x, y, tol):
     return max([f[2] for f in finds if np.hypot(f[0] - x, f[1] - y) <= tol], default=0.0)
@@ -311,17 +373,22 @@ def judge(model, root, c, pic, g, limit, name):
     group, place, small, cut = g["pictures"], g["place"], g["small"], g["cut"]
     x = np.stack([png("%s/input/%d-035.png" % (d, f)) for f in group]).astype(np.float32) / 255
     finds = model.finds(x, place, *small, 0.35)
-    r = {"t": pic["t"], "frame": pic["frame"], "limit": limit, "reason": None}
-    over = [f for f in finds if f[2] > limit]
+    r = {"t": pic["t"], "frame": pic["frame"], "limit": limit, "reason": None, "otherBallsKnown": "otherBalls" in pic}
+    over, others = [f for f in finds if f[2] > limit], pic.get("otherBalls") or []
+    real = lambda f: any(np.hypot(f[0] - o["x"], f[1] - o["y"]) <= max(8.0, float(o.get("size") or 0)) for o in others)
     asd = lambda f: {"x": round(float(f[0]), 1), "y": round(float(f[1]), 1), "value": round(float(f[2]), 3)}
     tr = pic.get("truth")
     if tr is None:
-        r.update(find=asd(over[0]) if over else None, seen=not over, falseFinds=[asd(f) for f in over])
+        no = [f for f in over if not real(f)]
+        r.update(find=asd(no[0]) if no else None, seen=not no, falseFinds=[asd(f) for f in no], otherFinds=[asd(f) for f in over if real(f)])
         return r
-    tol = float(pic.get("tol") or TOL)
+    size = float(tr.get("size") or 0) or widths(root, c).get(pic["frame"], 0.0)
+    tol = max(TOL, size / 2 + 3)                    # the find is on the ball (3 px for the noise of a correct find)
+    r.update(ballWidth=round(size, 1), seenWithin=round(tol, 1))
     hit = [f for f in over if np.hypot(f[0] - tr["x"], f[1] - tr["y"]) <= tol]
     r.update(find=asd(hit[0]) if hit else None, seen=bool(hit), valueAtBall=round(near(finds, tr["x"], tr["y"], tol), 3),
-             falseFinds=[asd(f) for f in over if np.hypot(f[0] - tr["x"], f[1] - tr["y"]) > max(tol, 20)])
+             falseFinds=[asd(f) for f in over if np.hypot(f[0] - tr["x"], f[1] - tr["y"]) > tol and not real(f)],
+             otherFinds=[asd(f) for f in over if np.hypot(f[0] - tr["x"], f[1] - tr["y"]) > tol and real(f)])
     if hit:
         return r
     # the reason tests
@@ -351,6 +418,23 @@ def judge(model, root, c, pic, g, limit, name):
             control = max([q[2] for q in f if np.hypot(q[0] - tr["x"], q[1] - tr["y"]) > 40], default=0.0)
             im = cv2.resize(cv2.getRectSubPix((z[place] * 255).round().astype(np.uint8)[:, :, ::-1].copy(), (120, 90),
                                               (float(tr["x"] * 0.7 - ox), float(tr["y"] * 0.7 - oy))), (480, 360), interpolation=cv2.INTER_NEAREST)
+        elif kind == "detail+background":
+            z = np.stack([png("%s/input/%s-%d-070.png" % (d, pic["frame"], k)) for k in range(3)]).astype(np.float32) / 255
+            Q = [None if p is None else (2 * (p[0] + small[0]) - cut[0], 2 * (p[1] + small[1]) - cut[1]) for p in P]
+            inside = all(q is None or (48 < q[0] < CUT_W - 48 and 48 < q[1] < CUT_H - 48) for q in Q)
+            e = None
+            if inside and off is not None:
+                O = [None if q is None else (q[0] + 2 * off[0], q[1] + 2 * off[1]) for q in Q]
+                if all(q is None or (48 < q[0] < CUT_W - 48 and 48 < q[1] < CUT_H - 48) for q in O):
+                    e = paint(z, O, "background", ball=False, s=2)
+            z = paint(z, Q, "background", s=2) if inside else None
+            if z is None:
+                tests.append({"what": kind, "value": None, "control": None})
+                continue
+            value = near(model.finds(z, place, *cut, 0.7), tr["x"], tr["y"], tol)
+            control = None if e is None else near(model.finds(e, place, *cut, 0.7), (px + off[0] + small[0]) / 0.35, (py + off[1] + small[1]) / 0.35, 35)
+            im = cv2.resize(cv2.getRectSubPix((z[place] * 255).round().astype(np.uint8)[:, :, ::-1].copy(), (120, 90),
+                                              (float(Q[place][0]), float(Q[place][1]))), (480, 360), interpolation=cv2.INTER_NEAREST)
         else:
             z = paint(x, P, kind)
             if z is None:
@@ -378,11 +462,13 @@ def reason(tests, limit, known):
     back = [k for k in TESTS if V[k]["value"] is not None and V[k]["value"] > limit]
     if "size" in back and "detail" in back:
         back.remove("detail")                       # size alone is enough
+    if "detail+background" in back and len(back) > 1:
+        back.remove("detail+background")
     if not back:
-        return {"text": "Not known: no single change brings the ball back." + (" The ball could not be separated from its surroundings, so only the larger picture was tried." if V["color"]["value"] is None else ""), "kind": None, "proof": "not known", "sure": 0.0}
+        return {"text": "Not known: no change brings the ball back." + (" The ball could not be separated from its surroundings, so only the larger picture was tried." if V["color"]["value"] is None else ""), "kind": None, "proof": "not known", "sure": 0.0}
     quiet = [k for k in back if V[k]["control"] is not None and V[k]["control"] <= limit]
     main = max(quiet or back, key=lambda k: V[k]["value"])
-    full = all(V[k]["value"] is not None for k in TESTS)
+    full = all(V[k]["value"] is not None for k in SINGLE)
     clear = V[main]["value"] >= limit + 0.1 and (known >= 2 or main in ("size", "detail"))
     if len(back) == 1 and quiet and clear and full:
         return {"text": SAY[main], "kind": main, "proof": "proven", "sure": 0.9}
@@ -423,7 +509,12 @@ def summary(P, truth):
         q = [r for r, t in zip(P, truth) if not t]
         s.append("No ball in %d pictures; the model calls something a ball in %d of them." % (len(q), sum(bool(r["falseFinds"]) for r in q)))
     if false:
-        s.append("False finds in all: %d." % false)
+        s.append("Finds with no ball: %d." % false)
+    other = sum(len(r["otherFinds"]) for r in P)
+    if other:
+        s.append("Finds of another real ball: %d (not a fault)." % other)
+    if not all(r["otherBallsKnown"] for r in P):
+        s.append("The other real balls are not listed yet, so a find with no ball can be a real ball.")
     return " ".join(s)
 
 
@@ -455,7 +546,7 @@ def check(A, C, M):
     for c in C:
         f = os.path.join(A.library, c["folder"], "input", "input.json")
         m = M[c["match"]]
-        S = sorted(glob.glob(m.folder + "/wasb_*_s0.35_ball_e38_dim_*_k2.npy"))
+        S = sorted(glob.glob(str(m.folder) + "/wasb_*_s0.35_ball_e38_dim_*_k2.npy"))
         if not os.path.exists(f) or not S:
             print(c["folder"], "no saved finds to compare")
             continue

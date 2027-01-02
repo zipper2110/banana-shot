@@ -37,6 +37,16 @@ MIN_N = 6             # samples
 SAME_GAP = 0.6        # s: a flight in the same direction after a shorter gap is the same shot (as old_quantities)
 NEW_GAP = 1.5         # s: after a longer gap it is a new shot (a tennis ball is in the air for less than this between two hits)
 BACK_M = 3.0          # m: or a new shot if the flight starts this far behind the last known place of the ball
+# CROSSED (held repair 2, S4 2027-01-02; the manager: point 57 of a match of the user, 40:18 to 40:24): a ball that was
+# seen BACK_M or more past the net cannot come down on the side of its hitter without a hit of the other player.
+# Physics: nothing but a racket sends a ball back over the net (a net cord drops it within a metre or two of the net;
+# BACK_M also covers the depth error of a fit). So a bounce on the side of the hitter after that is the bounce of a
+# return that was not seen, as came_back() says when the shot has a bounce on the other side. A time limit is not the
+# fact: a high lob is in the air up to about 3.5 s before its first bounce (top 10 to 15 m: 2 x sqrt(2 h / g) = 2.9 to
+# 3.5 s), and the bounce of point 57 came 2.96 s after the hit. The ball was not seen for 2.0 s there because the
+# return was not tracked, not because it was a lob. CHAIN_CROSSED=0 gives the old way.
+CROSSED = os.environ.get("CHAIN_CROSSED", "1") == "1"
+CROSSED_LOG = []      # lab: (bounce time, shot time, reach m, where) of each bounce that CROSSED gives to a return
 HIT_V = 8.0           # m/s along the court: a flight back that is faster than this is a hit (ball_bounce.HIT_V)
 # A175 (S3): a bounce on the side of the hitter OWN_WIDE m or more outside a sideline is "out" (a mishit that never
 # reached the net; the user's labels call it out, label_measure E170), not "own". The labeled points m1021 34:17.95,
@@ -509,14 +519,14 @@ def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves
             else:
                 back = pos_ok(f) and cur["reach"] is not None and f["p0"][1] * s < cur["reach"] - BACK_M
                 new, how = (gap >= NEW_GAP or back), "gap"
-            if not new and came_back(cur, [e for e in (b0, _ev(events, f.get("bounceEv"), "bounce")) if e is not None]):
+            if not new and came_back(cur, [e for e in (b0, _ev(events, f.get("bounceEv"), "bounce")) if e is not None], "same"):
                 # The ball bounced on the other side, and now it bounces on the side of the hitter: the other
                 # player returned it. The return was not seen (or its fit has the wrong direction).
                 new, how, to_far, s = True, "back", not to_far, -s
         elif cur is not None:
             if CONT and not continuous(cur, f, b0) and not (AUDIO_RETURN and audio_return(cur, f, audio)):
                 # E39: the fit does not start where the ball was. It is not a new shot. Its bounce event is the bounce of the shot.
-                if b0 is not None and b0["court"] is not None and came_back(cur, [b0]) and to_far != cur["near"]:
+                if b0 is not None and b0["court"] is not None and came_back(cur, [b0], "notContinuous") and to_far != cur["near"]:
                     # The ball bounced on the other side before, and now it bounces on the side of the hitter: the other
                     # player returned it (the return was not seen). The fit agrees with the direction of the return.
                     cur = {"t": float(f["t0"]), "near": bool(to_far), "how": "back", "fl": [f], "bounces": [b0], "net": None,
@@ -544,6 +554,10 @@ def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves
                     cur["bounces"] = [e for e in cur["bounces"] if e is not b0]
                     cur["returned"] = True
                     b0 = None
+                elif CROSSED and came_back(cur, [b0], "slowBack"):
+                    # CROSSED: the ball was on the other side (a bounce there, or seen BACK_M past the net), and now it
+                    # bounces on the side of the hitter: the bounce of a return that was not seen (as in the other branches)
+                    how = "back"
                 else:
                     new, to_far, s = False, cur["near"], -s
         if new:
@@ -873,12 +887,24 @@ def late_bounces(shots, events):
                 break
 
 
-def came_back(sh, evs):
-    """True if one of the bounce events evs is more than BACK_M behind a bounce of the shot that is on the other side."""
+def came_back(sh, evs, where=""):
+    """True if one of the bounce events evs is more than BACK_M behind a bounce of the shot that is on the other side.
+    CROSSED: also when the ball of the shot was seen BACK_M or more past the net (its reach), and the bounce is on the side
+    of the hitter."""
     s = 1.0 if sh["near"] else -1.0
     far = [e["court"][1] * s for e in sh["bounces"] if e["court"][1] * s > 0]
-    return bool(far) and any(e["court"] is not None and all(e is not x for x in sh["bounces"]) and e["court"][1] * s < min(0.0, max(far) - BACK_M)
-                             for e in evs)
+    for e in evs:
+        if far and e["court"] is not None and all(e is not x for x in sh["bounces"]) and e["court"][1] * s < min(0.0, max(far) - BACK_M):
+            if where == "slowBack":                       # CROSSED: this branch asks came_back() only with CROSSED
+                CROSSED_LOG.append((float(e["t"]), float(sh["t"]), float(max(far)), where + ":farBounce"))
+            return True
+    if not CROSSED or sh["reach"] is None or sh["reach"] < BACK_M:
+        return False
+    for e in evs:
+        if e["court"] is not None and all(e is not x for x in sh["bounces"]) and e["court"][1] * s < 0.0:
+            CROSSED_LOG.append((float(e["t"]), float(sh["t"]), float(sh["reach"]), where))
+            return True
+    return False
 
 
 def first_bounce(sh):

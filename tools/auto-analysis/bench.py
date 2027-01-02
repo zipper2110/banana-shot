@@ -1018,7 +1018,9 @@ def report(man, sets, skipped, same):
 
 
 # ---- heavy stages (item 7a): the ball detector against the hand labels of the ball (E27a) ----------------------------
-BALL_LABELS = os.path.join(HERE, "ball_labels_e27.json")
+BALL_LABEL_FILES = {"e27": "ball_labels_e27.json",      # the first version: the known answers of E100 and later runs
+                    "e27b": "ball_labels_e27b.json"}    # 11 marks "no ball" -> ball in m0913 (S3 1290 k93-96; S2 1290 k89-92, 1329 k92-94)
+BALL_LABELS = os.path.join(HERE, BALL_LABEL_FILES[os.environ.get("BALL_LABELS", "e27b")])   # BALL_LABELS=e27: the old answers
 BALL_FOLD = {"m1021": "e38_f1.pth", "m1020": "e38_f2.pth", "m1015": "e38_f3.pth", "m1030": "e38_f4.pth"}   # E38 folds
 BALL_SHIPPED = "ball_e38.pth"
 LAB_BLOB_PASSES = ["dim"]     # E38b, E38d: the passes of the stored lab blob files (wasb_*_s0.35_e27_k2.npy)
@@ -1129,7 +1131,7 @@ def heavy_ball(a):
            "device": str(platform_cfg.device()), "decode": platform_cfg.decode()}
     man["hash"] = hashlib.sha256(json.dumps(man, sort_keys=True, default=str).encode()).hexdigest()[:16]
     who, what = WHO, f"bench.py heavy ball: {len(wins)} label windows, setup {a.passes}, weights {a.weights} (about 5 min)"
-    rows, nets, rc = [], {}, 1
+    rows, nets, rc, kept = [], {}, 1, {}
     heavy_lock.acquire(who, what)
     tl = time.time()
     try:
@@ -1148,6 +1150,7 @@ def heavy_ball(a):
             if w["step"] == 2:                       # blob frames of 1/60 s -> label frames of 1/30 s
                 b = b[b[:, 0] % 2 == 0].copy()
                 b[:, 0] /= 2
+            kept[f"{w['mid']}_{w['start']}"] = b         # the blobs: a later score with other labels needs no GPU
             sc = ball_score(w, b)
             vis = [r for r in sc if r["ball"]]
             rows.append({"mid": w["mid"], "start": w["start"], "dur": w["dur"], "set": w["set"], "weights": wt,
@@ -1167,6 +1170,7 @@ def heavy_ball(a):
     man["time"] = time.strftime("%Y-%m-%d %H:%M:%S")
     json.dump(man, open(os.path.join(d, "manifest.json"), "w"), indent=1, default=str)
     json.dump(out, open(os.path.join(d, "metrics.json"), "w"), indent=1, default=float)
+    np.savez_compressed(os.path.join(d, "blobs.npz"), **kept)
     with open(os.path.join(d, "rows.jsonl"), "w") as f:
         for r in rows:
             f.write(json.dumps(r, default=float) + "\n")

@@ -17,6 +17,13 @@ misses.
   second pass finds a ball in front of a bright wall or sky. It doubles the time of the ball stage.
 - Recall on the hand-labeled frames (E80, `ball_labels_e27.json`, 2842 frames): m0913 92 %, lab 88 % (held out:
   m1015 96 %, m1020 94 %, m1030 96 %, m1021 66 %). False blobs: about 0.2 to 0.5 for each frame.
+- Known answers of `bench.py heavy --stage ball` (held-out, dim). Old labels (`BALL_LABELS=e27`, E100 run
+  20261126-143623): m0913 noted 1268 of 1375 (92.2 %), other 514 of 549, false blobs 436 in 1943 frames (0.224). New
+  labels `ball_labels_e27b.json` (the default since 2 January 2027; 11 marks in window 1290 k89-96 and 1329 k92-94 were
+  "no ball", but the ball is there, S3 and S2): m0913 noted 1278 of 1386 (92.2 %), other 514 of 549, false blobs 426 in 1943
+  (0.219). Only these 11 frames change (10 found, 1329 k94 not found). Run 20270102-144435 saves its blobs (blobs.npz).
+  The lab part does not depend on the labels; on 2 January 2027 it differed from E100 because of the videos: m1020 has a
+  new file (9f9006bc: 99 of 107 against 101), and the m1021 file D:/PXL_20261021_1_Stas.mp4 was not on the disk.
 - Cost: the ball stage is the largest stage (m0913, a 96 min video: ball 4214 s of 6739 s for all stages, G15).
   Training one weight file: about 1 h on the 6 GB card (E38: 3 epochs, about 1 s for each step).
 

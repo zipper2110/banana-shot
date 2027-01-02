@@ -880,6 +880,25 @@ The work for the paid version is in `backlog-paid.md`.
   off-screen image of the Stats tab of a real basic project (171 points, a
   server mark added to a copy). No project with advanced mode was available,
   thus the Attack and Consistency rows were not checked in the app.
+- Decided by the manager on 2027-01-02: on a detected match the ratings wait
+  for the check of the user. While the serve note is open, or while a point
+  has a detected winner that is not sure (under 85 %) and that the user did
+  not check, the Ratings group has one row with no values: "Check the points
+  first. Then the ratings show." The video card gets no rating row then. A
+  reviewed project and a project with no detection do not change. One
+  condition in the code (`StatsReport.ratingsWait`): to show the numbers
+  again, change it there. Measured on a detected match of the user (140
+  points, 10 missed and 8 false points); the server clicks did not repair
+  the ratings, and the right winners did not either:
+
+  | Rating | True | Detected | After the server clicks | Right winners, after the clicks |
+  |---|---|---|---|---|
+  | Serve, player A | 7.5 | 7.0 | 6.3 | 7.6 |
+  | Return, player A | 3.6 | 7.5 | 7.2 | 6.0 |
+  | Pressure, player A | 5.2 | 5.9 | 7.1 | 1.3 |
+  | Serve, player B | 6.4 | 4.6 | 5.2 | 5.7 |
+  | Return, player B | 2.5 | 3.9 | 4.6 | 3.1 |
+  | Pressure, player B | 4.8 | 5.3 | 4.0 | 9.2 |
 
 ### B-79 Table tennis
 

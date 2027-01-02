@@ -303,6 +303,7 @@ object StatRows {
     val NO_GAMES: String get() = tr("stats.reason.noGames")
     val NO_MATCH_END: String get() = tr("stats.reason.noMatchEnd")
     val NO_VALUE: String get() = tr("stats.reason.noValue")
+    val RATINGS_WAIT: String get() = tr("stats.reason.ratingsWait")
     val NO_POINTS_OF_LENGTH: String get() = tr("stats.reason.noPointsOfLength")
     val NO_DETAILS: String get() = tr("stats.reason.noDetails")
     val NO_ERROR_KIND: String get() = tr("stats.reason.noErrorKind")
@@ -338,11 +339,18 @@ object StatRows {
         sport: Sport = Sport.TENNIS,
         detected: DetectedStats? = null,
         detectionReason: String? = null,
+        /** True while the ratings wait for a check of the user ([StatsReport.ratingsWait]). */
+        ratingsWait: Boolean = false,
     ): List<StatRow> {
         val normalized = settings.normalized()
         val ratings by lazy { PerformanceRatings.of(stats, rules, sport) }
-        return shownStats(stats, rules, sport, detected != null || detectionReason != null).map { stat ->
+        // While the ratings wait, the group has one row with the reason, and no values
+        val shown = shownStats(stats, rules, sport, detected != null || detectionReason != null)
+            .filter { !ratingsWait || it.group != StatGroup.RATINGS || it == MatchStat.RATING_OVERALL }
+        return shown.map { stat ->
             when {
+                stat.group == StatGroup.RATINGS && ratingsWait ->
+                    StatRow(stat, unavailableReason = RATINGS_WAIT).copy(label = label(stat, normalized, rules, sport))
                 stat.group == StatGroup.RATINGS -> ratingRow(stat, ratings, stats.serve != null).copy(label = label(stat, normalized, rules, sport))
                 stat.detection && detected == null -> StatRow(stat, unavailableReason = detectionReason)
                 stat.detection -> DetectedRows.row(stat, detected!!)

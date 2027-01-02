@@ -229,6 +229,25 @@ class MatchSummaryTest {
     }
 
     @Test
+    fun theRatingsWaitForTheCheckOfWinnersThatAreNotSure() {
+        val mark = AutoMarkV1(winnerPercent = 70)
+        val all = 0..47
+        assertEquals(false, report("1111".repeat(12)).ratingsWait(all, null))
+        assertEquals(true, report("1111".repeat(12), auto = mapOf("p6" to mark)).ratingsWait(all, null))
+        // Only the points of the range count
+        assertEquals(false, report("1111".repeat(12), auto = mapOf("p6" to mark)).ratingsWait(24..47, null))
+        assertEquals(false, report("1111".repeat(12), auto = mapOf("p6" to mark.copy(checked = true))).ratingsWait(all, null))
+
+        val report = report("1111".repeat(12), auto = mapOf("p6" to mark))
+        val rows = StatRows.build(report.match, report.score.rules, ratingsWait = report.ratingsWait(all, null))
+        val ratings = rows.filter { it.stat.group == StatGroup.RATINGS }
+        // One row with the reason for the whole group: the card cannot select it
+        assertEquals(listOf(MatchStat.RATING_OVERALL), ratings.map { it.stat })
+        assertEquals(StatRows.RATINGS_WAIT, ratings.single().unavailableReason)
+        assertEquals(false, ratings.single().available)
+    }
+
+    @Test
     fun theNotSureLimitIsTheLimitOfTheReview() {
         assertEquals((AdvancedReview.NOT_SURE_BELOW * 100).roundToInt(), SummaryPoints.NOT_SURE_PERCENT)
     }

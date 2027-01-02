@@ -108,11 +108,7 @@ class SummaryPoints(
     }
 
     /** True for a point with a detected winner that is not sure ([NOT_SURE_PERCENT]) and that the user did not review. */
-    private fun unsure(point: PointV1): Boolean {
-        val mark = point.auto ?: return false
-        val percent = mark.winnerPercent ?: return false
-        return !mark.reviewed && percent < NOT_SURE_PERCENT && winner(indexOf.getValue(point.id)) != null
-    }
+    private fun unsure(point: PointV1): Boolean = isUnsure(point, outcomes[point.id])
 
     private fun duration(index: Int): Long = (points[index].endMs - points[index].startMs).coerceAtLeast(0).toLong()
 
@@ -162,5 +158,12 @@ class SummaryPoints(
          * (org.litvin.ui.tabs.points.detect.AdvancedReview.NOT_SURE_BELOW, a test keeps them the same).
          */
         const val NOT_SURE_PERCENT = 85
+
+        /** True for a point with a detected winner that is not sure ([NOT_SURE_PERCENT]) and that the user did not review. */
+        fun isUnsure(point: PointV1, outcome: Outcome?): Boolean {
+            val mark = point.auto ?: return false
+            val percent = mark.winnerPercent ?: return false
+            return !mark.reviewed && percent < NOT_SURE_PERCENT && (outcome == Outcome.P1 || outcome == Outcome.P2)
+        }
     }
 }

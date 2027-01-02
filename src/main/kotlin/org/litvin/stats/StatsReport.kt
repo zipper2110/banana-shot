@@ -86,6 +86,20 @@ data class StatsReport(
         return setWinners().getOrNull(scope - 1) != null
     }
 
+    /**
+     * True while the ratings (B-77) of the points of [range] wait for a check of the user: the detection sees the other
+     * player serving (the serve note of the tab), or a point has a detected winner that is not sure and that the user
+     * did not check ([SummaryPoints.isUnsure]). The manager, 2027-01-02: on a detected match the ratings were up to
+     * 3.6 from the true ones, also after the server clicks. This is the only condition: to show the numbers again,
+     * change it here.
+     */
+    fun ratingsWait(range: IntRange, facts: DetectionFacts?): Boolean {
+        if (range.isEmpty()) return false
+        val serveCheck = facts?.let { DetectedServers.of(it, points, timeline).swapFrom }
+        if (serveCheck != null && serveCheck <= range.last) return true
+        return range.any { SummaryPoints.isUnsure(points[it], score.outcomes[points[it].id]) }
+    }
+
     /** The winner (1 or 2) of each set of [setRanges], or null for a set that the score engine did not end. */
     fun setWinners(): List<Int?> = setRanges.mapIndexed { index, range ->
         timeline.setsAfterPoint[range.last].getOrNull(index)?.let { if (it.p1 > it.p2) 1 else 2 }

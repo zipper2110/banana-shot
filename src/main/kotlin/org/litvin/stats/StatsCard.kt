@@ -115,7 +115,10 @@ object StatsCard {
                 scope == 0 -> setScores.joinToString("   ")
                 else -> setScores.getOrElse(scope - 1) { "" }
             },
-            rows = StatRows.build(stats, score.rules.normalized(), settings, score.sport, detected(report, scope, facts))
+            rows = StatRows.build(
+                stats, score.rules.normalized(), settings, score.sport, detected(report, scope, facts),
+                ratingsWait = report.ratingsWait(range(report, scope), facts),
+            )
                 .filter { it.available && settings.inVideo(it.stat) }
                 .let { rows -> if (facts == null) rows else rows.sortedBy { StatSection.ORDER.indexOf(it.stat) } },
             sections = facts != null,

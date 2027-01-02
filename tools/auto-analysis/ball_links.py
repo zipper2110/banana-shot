@@ -36,6 +36,12 @@ LAST_LINK: after the last shot of a point the ball is often slow in the picture 
   it, up to LAST_S s after its end. A piece slower than LAST_SLOW px a picture stops the chain (a rolling or still ball).
   REJECTED (lap 12, 2027-01-02): 0 of the 6 points get path finds at the expected bounce; the finds near that time are
   not on the curve of the last flight. Keep it off.
+
+GAP_SHOW: the overlay shows the ball only on flights. ball_3d.flights leaves out the kink picture and 1 picture on each side, and a
+  short piece between close kinks (under min_pts = 8 finds) makes no flight. So the places AT a hit or a bounce are lost, although
+  the chosen path holds the ball (S3, Oksana bench A: 16 of the 17 far losses with a find). The rule: a find of the chosen path at a
+  picture with no shown place, between the end of one flight and the start of the next flight, with a gap of at most GAP_N
+  pictures, is shown (one place for each picture: the highest peak). It changes only the shown places, not flights or events.
 """
 import json, os
 import numpy as np
@@ -47,6 +53,8 @@ LINK_BACK = os.environ.get("LINK_BACK") == "1"
 BACK_SHARE = 3
 HIT_SPLIT = os.environ.get("HIT_SPLIT") == "1"
 LAST_LINK = os.environ.get("LAST_LINK") == "1"
+GAP_SHOW = os.environ.get("GAP_SHOW") == "1"
+GAP_N = 15                                         # pictures between the end of one flight and the start of the next (60 a second)
 LAST_GAP, LAST_S, LAST_SLOW = 60, 36, 0.7          # pictures (1.0 s, 0.6 s at 60 a second), px a picture
 
 
@@ -369,6 +377,31 @@ def fit_edge(work, n):
     json.dump(ov, open(f, "w"), default=float)
 
 
+def gap_show(work, n):
+    """GAP_SHOW (see above): path finds in the short gaps between two flights become shown places."""
+    import ball_coverage, detect, lab
+    f = os.path.join(work, "overlay.json")
+    ov = json.load(open(f))
+    start, dur = detect.ball_window(n)
+    d, ft, _, _, path = ball_coverage.stage_rows(work, lab.blob_file(work, start, dur))
+    shown = {round(b[0], 3) for b in ov["ball"]}
+    t0 = np.sort([fl["t0"] for fl in ov["flights"]])
+    t1 = np.sort([fl["t1"] for fl in ov["flights"]])
+    inside = lambda t: any(fl["t0"] - 1e-4 <= t <= fl["t1"] + 1e-4 for fl in ov["flights"])
+    add = {}
+    for i in np.flatnonzero(path):
+        t = round(float(ft[i]), 3)
+        if t in shown:
+            continue
+        a, b = t1[t1 < t], t0[t0 > t]
+        if not len(a) or not len(b) or (b[0] - a[-1]) * 60 > GAP_N + 0.5 or inside(t):
+            continue
+        if t not in add or d[i, 4] > add[t][0]:
+            add[t] = (float(d[i, 4]), [t, round(float(d[i, 1]), 1), round(float(d[i, 2]), 1)])
+    ov["ball"] = sorted(ov["ball"] + [v[1] for v in add.values()], key=lambda q: q[0])
+    json.dump(ov, open(f, "w"), default=float)
+
+
 def link_back(orig):
     def link(d, max_disp=90.0):
         fw = orig(d, max_disp)
@@ -453,11 +486,14 @@ def install():
         if not getattr(ball_tracks.link, "_s3", False):
             new = link_back(ball_tracks.link)
             ball_tracks.link = ball_3d.link = ball_events.link = new
-    if FIT_EDGE and not getattr(detect.write_overlay, "_s3", False):
+    if (FIT_EDGE or GAP_SHOW) and not getattr(detect.write_overlay, "_s3", False):
         orig = detect.write_overlay
 
         def write_overlay(work, n, full, serves, net_ev=()):
             orig(work, n, full, serves, net_ev)
-            fit_edge(work, n)
+            if FIT_EDGE:
+                fit_edge(work, n)
+            if GAP_SHOW:
+                gap_show(work, n)
         write_overlay._s3 = True
         detect.write_overlay = write_overlay

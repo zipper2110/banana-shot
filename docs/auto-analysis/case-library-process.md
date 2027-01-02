@@ -112,7 +112,12 @@ A second worker measures the places and the tags without seeing the values of th
 before any model runs. The second worker also looks at each find with no ball, because it can be a real ball that lies on the court.
 Then the second worker draws the **check cases** by lot: about one third of each kind. Cases of the same play stay
 together. Cases from a match that was in a training are never check cases. A new case goes to the split first, and the models run
-on it only after the split; the worker who improves sees no results of the check cases. The second worker keeps the list, and the page hides the results
+on it only after the split; the worker who improves sees no results of the check cases.
+**The unit of the split is the rally** (rule of 2 Jan 2027): cases and moments of one video that are 10 s or less apart, in a
+chain, found by time and never by the name of a case or a play. `split_guard.py` checks all difficult and ordinary cases together
+and ends with an error when a rally has cases on both sides; each lot runs it. A case that shares a rally with a work case is a
+work case. Until the library has 30 check plays, half of the new difficult plays (not one third) go to the check side. Ordinary
+check plays count in the regression, but apart from the difficult ones. The second worker keeps the list, and the page hides the results
 of the check cases from the people who do the improvement. **Output:** the new version number of the
 library.
 

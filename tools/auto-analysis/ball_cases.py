@@ -116,7 +116,7 @@ def read(m, start, n, boxes):
     for i, (x, y, cw, ch, fw, fh) in enumerate(boxes):
         vf += ("[a%d]scale_cuda=%d:%d:format=nv12,hwdownload,format=nv12%s,crop=%d:%d:%d:%d,format=rgb24,pad=%d:%d:0:0[b%d];"
                % (i, fw, fh, ",hflip,vflip" if m.turned else "", cw, ch, x, y, w, ch, i))
-    vf += "".join("[b%d]" % i for i in range(len(boxes))) + "vstack=%d" % len(boxes)
+    vf += "".join("[b%d]" % i for i in range(len(boxes))) + ("vstack=%d" % len(boxes) if len(boxes) > 1 else "null")
     out = subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda",
                           "-ss", "%.4f" % max(0.0, start - 0.004), "-i", m.video, "-filter_complex", vf,
                           "-frames:v", str(n), "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True).stdout

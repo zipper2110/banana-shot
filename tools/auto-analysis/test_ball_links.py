@@ -116,3 +116,64 @@ class LastLink(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HitStory(unittest.TestCase):
+    """HIT_SPLIT=2: the story of a cluster of kinks between two long pieces."""
+
+    def test_one_contact_in_a_cluster(self):
+        P = cam()
+        path, pc = rally(P)
+        r = bl._choose(path, P, 46.0, 55.0)
+        self.assertEqual(r["model"], 1)
+        self.assertAlmostEqual(r["events"][0], 50, delta=1.6)
+
+    def test_one_smooth_flight_has_no_event(self):
+        P = cam()
+        rng = np.random.default_rng(3)
+        f = np.arange(0, 100)
+        X = ball_3d.simulate(np.array([1.0, -11, 1]), np.array([-1.0, 24, 4]), f / 60.0)
+        path = np.c_[f, ball_3d.project(P, X) + rng.normal(0, 0.3, (len(f), 2))]
+        self.assertEqual(bl._choose(path, P, 46.0, 55.0)["model"], 0)
+
+    def test_a_racket_find_does_not_make_an_event(self):
+        P = cam()
+        rng = np.random.default_rng(4)
+        f = np.arange(0, 100)
+        X = ball_3d.simulate(np.array([1.0, -11, 1]), np.array([-1.0, 24, 4]), f / 60.0)
+        xy = ball_3d.project(P, X) + rng.normal(0, 0.3, (len(f), 2))
+        xy[49:52] += [40.0, -25.0]                                        # 3 finds on a racket, 47 px off
+        self.assertEqual(bl._choose(np.c_[f, xy], P, 46.0, 55.0)["model"], 0)
+
+    def test_the_wrapper_replaces_the_cluster_kinks(self):
+        P = cam()
+        path, pc = rally(P)
+        path = np.c_[path, np.zeros(len(path)), np.zeros(len(path))]
+        sc = type("Sc", (), {"m": staticmethod(lambda y: np.ones_like(y) * 30.0)})()
+        row = lambda fr: np.array([fr, 0, 0, 0, 0, 0, 0, 0, 0, 0], np.float32)
+        kk = np.array([row(47), row(50), row(53)])                      # 3 cuts: 2 short pieces between the flights
+        out = bl.hit_story(lambda path, kk, P, sc, *a, **k: kk)(path, kk, P, sc)
+        self.assertEqual(len(out), 1)
+        self.assertAlmostEqual(float(out[0, 0]), 50.5, delta=1.6)
+
+    def test_a_half_volley_is_a_bounce_and_a_contact(self):
+        P = cam()
+        rng = np.random.default_rng(5)
+        pA, vA = np.array([0.5, 8.0, 1.2]), np.array([0.0, 14.0, -2.0])      # to the far player, down to the ground
+        tb = 0.0
+        while ball_3d.simulate(pA, vA, [tb + 1 / 600])[0][2] > 0.033:
+            tb += 1 / 600
+        (pb,), (vb,) = bl.sim_pv(pA, vA, [tb])
+        vb = vb * [1, 1, -0.7]
+        th = tb + 7 / 60                                                      # the contact 7 pictures after the bounce
+        (ph,), _ = bl.sim_pv(pb, vb, [th - tb])
+        vB = np.array([0.0, -18.0, 3.0])
+        f = np.arange(0, round((th + 0.8) * 60))
+        X = np.array([ball_3d.simulate(pA, vA, [t])[0] if t <= tb else ball_3d.simulate(pb, vb, [t - tb])[0] if t <= th
+                      else ball_3d.simulate(ph, vB, [t - th])[0] for t in f / 60.0])
+        xy = ball_3d.project(P, X) + rng.normal(0, 0.6, (len(f), 2))
+        fb, fh = tb * 60, th * 60
+        r = bl._choose(np.c_[f, xy], P, fb - 3, fh + 3)
+        self.assertEqual(r["model"], 2)
+        self.assertAlmostEqual(r["events"][0], fb, delta=2.1)
+        self.assertAlmostEqual(r["events"][1], fh, delta=2.1)

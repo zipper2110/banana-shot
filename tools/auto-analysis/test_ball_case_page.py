@@ -128,6 +128,17 @@ class CasePage(unittest.TestCase):
         self.assertEqual(got["free (no tag)"], (1, ["a"], True))
         self.assertEqual(got["clutter (chairs, bags)"], (0, [], False))
 
+    def test_the_zoom_cut_puts_the_place_in_the_middle(self):
+        import numpy as np
+        im = np.zeros((2160, 3840, 3), np.uint8)
+        im[1000:1004, 2000:2004] = 255                  # a spot at x 1001, y 501 of 1920 x 1080
+        z = page.zoom_cut(im, 1001.0, 501.0)
+        ys, xs = np.nonzero(z[:, :, 0] > 128)
+        self.assertEqual(z.shape, (520, 520, 3))
+        self.assertAlmostEqual(xs.mean(), 259.5, delta=1.0)
+        self.assertAlmostEqual(ys.mean(), 259.5, delta=1.0)
+        self.assertEqual(int(page.zoom_cut(im, 5.0, 5.0)[0, 0, 0]), 0)      # outside the picture: black
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

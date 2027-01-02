@@ -25,7 +25,7 @@ The server writes <root>/review.json: {"cases": {"<case>": {"comment", "descript
 
 Usage:
   python ball_case_page.py serve <root> [--port 8797] [--no-browser]
-  python ball_case_page.py single <root> --out <file.html> [--cases a,b] [--width 1280]
+  python ball_case_page.py single <root> --out <file.html> [--cases a,b] [--width 960] [--side 400]
 single makes one HTML file with the data and the pictures in it, for sending to a phone (read only: no comments).
 The server answers only on this computer (127.0.0.1) and only for the page, the case data and the case pictures.
 """
@@ -304,12 +304,30 @@ def serve(root, port, browser=True):
         pass
 
 
-def single(root, out, only=None, width=1280):
-    """One HTML file with the data and the pictures (as data URLs) in it. Read only."""
+ZOOM_S, ZOOM_W = 50, 520     # the zoom shows 2*ZOOM_S px of 1920 around the ball, in a canvas of ZOOM_W px
+
+
+def zoom_cut(im, cx, cy, s=ZOOM_S, w=ZOOM_W):
+    """The part of the picture that the zoom of the page shows (2*s px of 1920 around cx, cy), as w x w px:
+    the same place as drawImage(im, (cx-s)*sx, (cy-s)*sy, 2*s*sx, 2*s*sy, 0, 0, w, w). Outside the picture: black."""
+    import cv2, numpy as np
+    sx, sy = im.shape[1] / 1920, im.shape[0] / 1080
+    kx, ky = w / (2 * s * sx), w / (2 * s * sy)
+    m = np.float32([[kx, 0, -(cx - s) * sx * kx + 0.5 * kx - 0.5], [0, ky, -(cy - s) * sy * ky + 0.5 * ky - 0.5]])
+    return cv2.warpAffine(im, m, (w, w), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+
+def single(root, out, only=None, width=960, side=400, match=""):
+    """One HTML file with the data and the pictures (as data URLs) in it. Read only. The zoom of each judged picture
+    is a cut of the full picture; the whole picture is width px wide, the pictures before and after side px."""
     import cv2
     cases, models = read_root(root)
+    total = len(cases)
     if only:
         cases = [c for c in cases if c["folder"] in only or c["id"] in only]
+    if match:       # "Oksana": only the cases of this match; "!Oksana": all other cases
+        no = match.startswith("!")
+        cases = [c for c in cases if (c.get("match") == match.lstrip("!")) != no]
     files = {}
 
     def embed(rel, w):
@@ -326,13 +344,28 @@ def single(root, out, only=None, width=1280):
             embed(c["folder"] + "/" + (p.get("view") or p["file"]), width)
             for k in ("before", "after"):
                 if p.get(k):
-                    embed(c["folder"] + "/" + p[k], width // 2)
+                    embed(c["folder"] + "/" + p[k], side)
             for r in p["res"].values():
                 for q in (r.get("reason") or {}).get("pictures", []):
-                    embed(c["folder"] + "/results/" + q["file"], width // 2)
+                    embed(c["folder"] + "/results/" + q["file"], side)
+            # each centre that the zoom can have: the ball, else the find of a model, else the first look-alike
+            ctrs = [p["truth"]] if p.get("truth") else [r["find"] for r in p["res"].values() if r.get("find")] + \
+                (p.get("lookalikes") or [])[:1] + [{"x": 960, "y": 540}]
+            im = cv2.imread(os.path.join(root, c["folder"], p["file"]))
+            p["zooms"] = []
+            for q in ctrs if im is not None else []:
+                if any(abs(z["x"] - q["x"]) < 1e-6 and abs(z["y"] - q["y"]) < 1e-6 for z in p["zooms"]):
+                    continue
+                key = "%s/zoom/%s_%d.jpg" % (c["folder"], p.get("frame", p["t"]), len(p["zooms"]))
+                ok, b = cv2.imencode(".jpg", zoom_cut(im, q["x"], q["y"]), [cv2.IMWRITE_JPEG_QUALITY, 88])
+                files[key] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
+                p["zooms"].append({"key": key, "x": q["x"], "y": q["y"]})
     data = {"cases": cases, "models": models, "review": load(os.path.join(root, "review.json"), {}),
             "conditions": conditions(root, cases),
-            "nearPx": NEAR_PX, "files": files, "single": True}
+            "nearPx": NEAR_PX, "files": files, "single": True,
+            "part": "" if len(cases) == total else "%d of the %d cases%s" % (len(cases), total, (
+                " (the match %s)" % match if match and not match.startswith("!") else
+                " (all matches but %s)" % match[1:] if match else ""))}
     html = PAGE.replace("const EMBED=null;", "const EMBED=" + json.dumps(data).replace("</", "<\\/") + ";")
     open(out, "w", encoding="utf-8").write(html)
     print(out, round(len(html) / 1e6, 1), "MB,", len(cases), "cases,", len(files), "pictures")
@@ -461,6 +494,7 @@ function condTable(){const rows=D.conditions||[];if(!rows.length)return '';let l
 function looks(){const out=[];D.cases.forEach(c=>c.pictures.forEach((p,i)=>(p.lookalikes||[]).forEach(l=>out.push([c,p,i,l]))));return out}
 function guide(){return `<div class="panel guide"><p><b>What this is:</b> short pieces of real matches where a ball detector can fail, and what ${D.models.length>1?'the two models':'the model'} found in each picture.</p>
   <p><b>How to go through it:</b> open a case, then click a picture to see it large: the green ring is the true place of the ball, the red cross is the find of a model; the arrows go to the next picture.</p>
+  ${D.part?`<p><b>This file has ${esc(D.part)}.</b> The totals and the tables count only these cases; the other file has the rest.</p>`:''}
   <p><b>How to comment:</b> ${D.single?'this copy is read only; open the page on the PC to write comments.':'write in the box at the end of each case and press Save; you can also add or remove a tag on a picture.'}</p>
   <p class="note">The ball counts as seen when the mark of a model is on the ball or at most 3 px beside it (always at least 6 px from its center, in a 1920 x 1080 picture), with a value over the limit of the model. "Preliminary" marks a reason that nobody has checked yet.</p></div>`}
 function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$('count').textContent=cs.length+' of '+D.cases.length+' cases';
@@ -550,7 +584,9 @@ function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d'
   drawZoom(im,p)}
 function drawZoom(im,p){const cv=$('zm');if(!cv)return;const r=model&&p.res[model]&&!p.res[model].old?p.res[model]:null,f=r&&r.find,tr=p.truth;
   const lk=(p.lookalikes||[])[0],z=cv.getContext('2d'),c=tr||f||lk||{x:960,y:540},s=50,k=cv.width/(2*s),sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
-  z.drawImage(im,(c.x-s)*sx,(c.y-s)*sy,2*s*sx,2*s*sy,0,0,cv.width,cv.height);z.lineWidth=1.5;
+  const zq=D.files&&(p.zooms||[]).find(q=>Math.abs(q.x-c.x)<1e-6&&Math.abs(q.y-c.y)<1e-6),zc=zq?D.files[zq.key]:null;
+  if(zc&&im.dataset.zoom!=='1'){const zi=new Image();zi.dataset.zoom='1';zi.onload=()=>{if(cur&&cur.pictures[ci]===p)drawZoom(zi,p)};zi.src=zc;return}
+  if(im.dataset.zoom==='1')z.drawImage(im,0,0,cv.width,cv.height);else z.drawImage(im,(c.x-s)*sx,(c.y-s)*sy,2*s*sx,2*s*sy,0,0,cv.width,cv.height);z.lineWidth=1.5;
   if(showTruth&&tr){z.strokeStyle='#3fb950';z.beginPath();z.arc((tr.x-c.x+s)*k,(tr.y-c.y+s)*k,Math.max(22,((p.widthPx||4)/2+4)*k),0,7);z.stroke()}
   if(showMarks)(p.lookalikes||[]).forEach(l=>{const x=(l.x-c.x+s)*k,y=(l.y-c.y+s)*k;z.strokeStyle='#f0883e';z.beginPath();z.moveTo(x,y-12);z.lineTo(x+12,y);z.lineTo(x,y+12);z.lineTo(x-12,y);z.closePath();z.stroke()});
   if(showFind&&f){const x=(f.x-c.x+s)*k,y=(f.y-c.y+s)*k;z.strokeStyle='#ff4d4d';z.beginPath();z.moveTo(x-14,y-14);z.lineTo(x-5,y-5);z.moveTo(x+5,y+5);z.lineTo(x+14,y+14);z.moveTo(x+14,y-14);z.lineTo(x+5,y-5);z.moveTo(x-5,y+5);z.lineTo(x-14,y+14);z.stroke()}}
@@ -579,14 +615,16 @@ def main():
     s = sub.add_parser("serve"); s.add_argument("root"); s.add_argument("--port", type=int, default=8797); s.add_argument("--no-browser", action="store_true")
     s.add_argument("--notice", default="", help="one line at the top of the page, for example about a known fault")
     g = sub.add_parser("single"); g.add_argument("root"); g.add_argument("--out", required=True); g.add_argument("--cases", default="")
-    g.add_argument("--width", type=int, default=1280)
+    g.add_argument("--width", type=int, default=960)
+    g.add_argument("--side", type=int, default=400, help="width of the pictures before and after and of the reasons")
+    g.add_argument("--match", default="", help='only the cases of one match ("Oksana"), or all others ("!Oksana")')
     a = ap.parse_args()
     if a.cmd == "serve":
         global NOTICE
         NOTICE = a.notice
         serve(a.root, a.port, not a.no_browser)
     else:
-        single(a.root, a.out, [x for x in a.cases.split(",") if x] or None, a.width)
+        single(a.root, a.out, [x for x in a.cases.split(",") if x] or None, a.width, a.side, a.match)
 
 
 if __name__ == "__main__":

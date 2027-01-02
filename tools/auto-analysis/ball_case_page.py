@@ -160,6 +160,8 @@ def read_root(root):
             c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad}
             if old:
                 c["models"][m]["old"] = True
+            if not rows:        # an empty result: the run did not judge this case
+                c["models"][m] = {"summary": "", "seen": 0, "of": 0, "false": 0, "notRun": True}
             if "fold" in res:
                 c["models"][m]["fold"] = {"seen": fk, "of": fn}
         cases.append(c)
@@ -369,10 +371,10 @@ function tagsOf(c,p){const e=((rv(c).tags||{})[p.t.toFixed(4)])||{add:[],remove:
 function caseTags(c){return [...new Set(c.pictures.flatMap(p=>tagsOf(c,p).all))]}
 function kindOf(c){return caseTags(c).filter(t=>t!=='no ball').length<=1?'simple':'complex'}   /* simple: all judged pictures have the same one tag or none */
 function learned(c){const t={};Object.entries(c.training||{}).forEach(([k,v])=>t[k.toLowerCase()]=v);return D.models.filter(m=>t[m.model.toLowerCase()]===true||t[String(m.name).toLowerCase()]===true).map(m=>m.name)}
-function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(s.old)return 'old';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
+function stateOf(c,m){const s=c.models[m];if(!s||s.notRun)return 'na';if(s.old)return 'old';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
 const unchecked=c=>c.pictures.some(p=>p.otherBalls===undefined);
-function seenText(c,m){const s=c.models[m];if(!s)return 'no result';if(s.old)return 'old result (the case changed after the run)';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
-  if(s.fold)t+=`; trained without this match: ${s.fold.seen} of ${s.fold.of}`;
+function seenText(c,m){const s=c.models[m];if(!s)return 'no result';if(s.notRun)return 'not run yet';if(s.old)return 'old result (the case changed after the run)';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
+  if(s.fold&&s.fold.of)t+=`; trained without this match: ${s.fold.seen} of ${s.fold.of}`;
   if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
 const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)',hidden:'the ball is hidden behind a player: not counted'};
 function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;if(r.old)return `<div class="r old">${esc(name(m))}: old result</div>`;
@@ -406,7 +408,7 @@ function route(){const h=decodeURIComponent(location.hash.slice(1)).split('/');d
 function go(h){location.hash=h.split('/').map(encodeURIComponent).join('/')}
 function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').value,cmp=$('fCmp').value;
   let cs=D.cases.filter(c=>(!tg||caseTags(c).includes(tg))&&(!k||kindOf(c)===k)&&(!s||stateOf(c,model)===s)&&(!cond||(c.conditions||{})[cond[0]]===cond[1]));
-  const grp=c=>{const ms=D.models.map(m=>c.models[m.model]).filter(s=>s&&!s.old);if(!ms.length)return 2;if(ms.some(s=>s.seen<s.of))return 0;
+  const grp=c=>{const ms=D.models.map(m=>c.models[m.model]).filter(s=>s&&!s.old&&!s.notRun);if(!ms.length)return 2;if(ms.some(s=>s.seen<s.of))return 0;
     return ms.some(s=>s.seen!==ms[0].seen||s.false!==ms[0].false)?1:2};if(!cmp)cs=cs.map((c,i)=>[grp(c),i,c]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
   if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b&&!a.old&&!b.old?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
   return cs}

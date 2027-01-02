@@ -107,6 +107,11 @@ class CasePage(unittest.TestCase):
         self.assertEqual(c["models"]["today"]["fold"], {"seen": 1, "of": 2})
         self.assertEqual([p["res"]["today"]["fold"] for p in c["pictures"]], ["seen", "missed"])
 
+    def test_an_empty_result_is_not_run_yet(self):
+        self.case("a", [pic(10)], {"today": []})
+        cases, _ = page.read_root(self.root)
+        self.assertTrue(cases[0]["models"]["today"]["notRun"])
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

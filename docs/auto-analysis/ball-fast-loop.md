@@ -65,3 +65,23 @@ If one of them does not show, the bench is wrong. The smallest difference that t
 - The camera repair (the fit uses the camera of each picture time, not one camera for each window) changes the winners by +1 on today's finds and by 0 on v6. The bounce places are better: 107 to 10 bounces are more than 0.30 m off against the court of their time.
 - Point 57: the pictures show a real bounce that only the version with the repair finds. The winner is wrong there because the far hit before the bounce is not seen.
 - Next: the proof of far + guard on five matches, one count, with the limits written before. The cause of the other wrong winners is after the ball: events and decision (S3).
+
+## Result: the proof of far on four matches (2027-01-02, 07:14)
+
+**Not decided. The gain for the winners is small, if there is one.** One count, with the rule and the limits written before. Reliability: good. All known answers were right, and a second count with other code gives 40 won and 34 lost.
+
+| Match | Points | Right, today | Right, far + guard | Won | Lost |
+|---|---|---|---|---|---|
+| Yana | 148 | 119 | 118 | 12 | 13 |
+| Igor | 195 | 167 | 171 | 14 | 10 |
+| Edvard | 146 | 124 | 126 | 9 | 7 |
+| Vika | 90 | 77 | 80 | 6 | 3 |
+| All | 579 | 487 (84.1 %) | 495 (85.5 %) | 41 | 33 |
+
+- Net +8. By luck alone this comes in 21 of 100 cases (the limit for "yes" was 5). Yana and Igor alone, the two matches that were in no choice: +3.
+- Expected before: +12 to +24. That was too high. It came from Oksana (10 won, 4 lost), but far was made on Oksana.
+- 95 % range of the true net: -11 to +23 points of 579. So a large gain is excluded.
+- New knowledge: the winner of 74 points changes, nearly as often to wrong as to right. So more found balls alone do not give better winners. The events and the decision come first now.
+- Not measured: the ball places on these four matches (no ball labels). On Oksana, far shows the ball in 76.0 % of the moments of the bench.
+- Iliya was in the plan and is out. Before the count, a check showed that his video on the PC is a newer encoding since 2026-12-29, and the saved finds come from the original. Do not mix the two without a check.
+- Yana, Igor, Edvard and Vika now have a count of far. A later version of far needs other matches for a proof.

@@ -11,7 +11,7 @@
   The user did the test on 2026-12-28, 21:11 to 21:29. The playback was smooth (0.3 to 2.4 % lost frames).
   The user decided for 36.6 Mbit/s. An independent review of the result was not done.
   One match is converted (2026-12-29, see link 8), and the user replaced the original with it.
-  Vika is converted too (2027-01-02). The user did not look at it yet.
+  Vika is converted too, and the user accepted it (2027-01-02).
 - Data and scripts: `D:\bananashot-lab\ws\bitrate\` (`code\` has the scripts and the
   page).
 
@@ -226,7 +226,8 @@ excluded.
   It is `D:\PXL_20261020_1_Iliya_36.6.mp4`. The original has no copy on D now.
 - 2027-01-02: the user asked for the next conversion ("Also let's run the video conversion to
   reduce the size, as we did with one already"). The first one is Vika (see below). The user
-  did not look at it yet.
+  accepted it on the same day ("Then it's fine", after the answer that the bitrate is 36.6 Mbit/s).
+  This is not a go to delete its original.
 - The other 7 matches are not started. The manager proposes this order: Edvard, Vlad, Oksana, the
   doubles of 26 December, Igor, Yana_Ilya_Masha, Yana. The user did not agree to it yet.
 - Each deletion of an original needs a word of the user.

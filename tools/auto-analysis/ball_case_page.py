@@ -49,6 +49,11 @@ def on_other(pic, q):
                            for o in pic.get("otherBalls") or [])
 
 
+def same_place(q, finds):
+    """True if the find q is one of finds (same place within 0.5 px)."""
+    return bool(q) and any(abs(q["x"] - o["x"]) < 0.5 and abs(q["y"] - o["y"]) < 0.5 for o in finds or [])
+
+
 def judge(pic, r):
     """"seen", "missed", "quiet" (no ball and no find), "other" (no ball, a find on another ball: not wrong), "false"
     (no ball, a find) or None (no result). The "seen" of the result (with the tolerance of the truth) wins over NEAR_PX."""
@@ -56,7 +61,7 @@ def judge(pic, r):
         return None
     f, tr = r.get("find"), pic.get("truth")
     if tr is None:
-        return ("other" if on_other(pic, f) else "false") if f else "quiet"
+        return ("other" if on_other(pic, f) or same_place(f, r.get("otherFinds")) else "false") if f else "quiet"
     if r.get("seen") is not None:
         return "seen" if r["seen"] else "missed"
     if f and ((f["x"] - tr["x"]) ** 2 + (f["y"] - tr["y"]) ** 2) ** 0.5 <= NEAR_PX:
@@ -104,13 +109,16 @@ def read_root(root):
                           is not None else abs(x["t"] - p["t"]) < SAME_T)), None)
                 s = judge(p, r)
                 if r is not None:
-                    p["res"][m] = {k2: r.get(k2) for k2 in ("find", "reason", "limit", "valueAtBall")}
+                    p["res"][m] = {k2: r.get(k2) for k2 in ("find", "reason", "limit", "valueAtBall", "seenWithin",
+                                                            "otherBallsKnown")}
                     f0 = r.get("find")        # no ball: the find is also in falseFinds; count it one time
                     ff = [q for q in r.get("falseFinds") or [] if not (f0 and p.get("truth") is None and
                           abs(q["x"] - f0["x"]) < 0.5 and abs(q["y"] - f0["y"]) < 0.5)]
-                    p["res"][m].update(state=s, falseFinds=[q for q in ff if not on_other(p, q)],
-                                       otherFinds=[q for q in ff if on_other(p, q)],
-                                       otherFind=s == "missed" and on_other(p, r.get("find")))
+                    known = [q for q in r.get("otherFinds") or [] if not (f0 and p.get("truth") is None and
+                             same_place(q, [f0]))]      # the result marks finds on other real balls: not wrong
+                    p["res"][m].update(state=s, falseFinds=[q for q in ff if not on_other(p, q) and not same_place(q, known)],
+                                       otherFinds=known + [q for q in ff if on_other(p, q) and not same_place(q, known)],
+                                       otherFind=s == "missed" and (on_other(p, f0) or same_place(f0, known)))
                 if p.get("truth") is not None and s is not None:
                     n += 1; k += s == "seen"
                 bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None else 0
@@ -424,6 +432,8 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
      ${!f&&r.state!=='quiet'?`<div class="note">No find in this picture (so no red cross).</div>`:''}
      ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)).join(', ')} (small red circles)${p.otherBalls===undefined?'; other balls not checked yet':''}</div>`:''}
      ${(r.otherFinds||[]).length||r.otherFind?`<div class="note" style="color:#58a6ff">The model found another ball (not the ball in play; not wrong).</div>`:''}
+     ${r.otherBallsKnown===false?`<div class="note" style="color:var(--warn,#d29922)">The other balls of this picture are not listed yet: a false find can be a real ball.</div>`:''}
+     ${r.seenWithin!=null&&p.truth?`<div class="note">A find counts as seen within ${r.seenWithin.toFixed(1)} px of the ball.</div>`:''}
      ${r.state==='missed'||r.state==='false'?(rs?`<p>${proofWord(rs)} ${esc(rs.text)}</p>
       <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption${/\(seen\)/.test(q.caption||'')?' style="color:var(--ok);font-weight:600"':''}>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}`;
   $('pPrev').onclick=()=>step(-1);$('pNext').onclick=()=>step(1);

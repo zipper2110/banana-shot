@@ -57,6 +57,19 @@ class CasePage(unittest.TestCase):
         self.assertEqual((len(b["falseFinds"]), len(b["otherFinds"])), (1, 1))
         self.assertEqual(cases[0]["models"]["today"]["false"], 1)        # only the find at 900, 900 is wrong
 
+    def test_the_other_finds_of_the_result_are_not_wrong(self):
+        # The model result marks a find on another real ball (otherFinds); the case does not list that ball.
+        self.case("a", [pic(10, truth=None), pic(11)], {
+            "today": [{"frame": 10, "find": {"x": 700, "y": 300, "value": 0.7}, "otherFinds": [{"x": 700, "y": 300, "value": 0.7}],
+                       "otherBallsKnown": False},
+                      {"frame": 11, "find": {"x": 100, "y": 200, "value": 0.9}, "seen": True, "seenWithin": 6.0,
+                       "falseFinds": [{"x": 900, "y": 900, "value": 0.55}], "otherFinds": [{"x": 40, "y": 40, "value": 0.6}]}]})
+        cases, _ = page.read_root(self.root)
+        a, b = (p["res"]["today"] for p in cases[0]["pictures"])
+        self.assertEqual((a["state"], a["otherBallsKnown"], a["otherFinds"]), ("other", False, []))
+        self.assertEqual((len(b["falseFinds"]), len(b["otherFinds"]), b["seenWithin"]), (1, 1, 6.0))
+        self.assertEqual(cases[0]["models"]["today"]["false"], 1)        # only the find at 900, 900 is wrong
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

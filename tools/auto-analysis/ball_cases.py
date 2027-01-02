@@ -21,16 +21,17 @@ A reason test changes one thing in all 3 pictures of the group and looks if the 
   cut         only the same cut, not enlarged. If this brings the ball back, the size is not the reason
   brightness  the ball 15 points brighter       darkness  the ball 15 points darker
   color       the color difference of the ball to its surroundings 2.5 times
-  background  the same ball on a plain color: no racket, body, net or line near it
+  background  the same ball on a plain color, the same in the 3 pictures: no racket, body, net or line near it
   detail+background  the two changes together. A reason only if no single change brings the ball back
 Controls (they must not give a find): brightness, darkness, color = exactly the same change of the pixels at up to 4 empty places
-beside the ball; background = the same plain disk at the same place, with the ball removed; the cuts = the strongest find far
+beside the ball; background = the same plain disk at the same place, with the ball removed, and a second control that MUST give a
+find: a clear known ball on that disk ("known"). If the model does not see it, the test is not valid and is no answer; the cuts = the strongest find far
 from the ball that is not a real ball.
 If the pixels of the ball cannot be separated (something touches it, or the contrast is low), a round disk of the ball width
 is changed in place of them ("mask": "disk").
 A change whose control gives a find too has no information: it is never the reason.
   proven      exactly one change brings the ball back, clearly (0.1 over the limit), its control is quiet, the ball was changed
-              in 2 or more of the 3 pictures, all single tests could be made, and no disk was used beside a thing that touches the ball
+              in 2 or more of the 3 pictures, all single tests could be made and are valid, and no disk was used beside a thing that touches the ball
   likely      several do, or one of these conditions fails (also: another change brings it back too, but its control fails)
   not known   none does with a quiet control, or only the larger pictures could be tried
 "size" and "detail" are one step apart: detail is a reason only if size alone (with a quiet control) does not bring the ball back.
@@ -349,13 +350,33 @@ def ball_mask(img, p, s, size):
     return np.clip(size * 0.35 * s / 2 + 0.5 - r, 0, 1).astype(np.float32), wall.astype(np.float32), m
 
 
-def paint(x, places, kind, s=1, sizes=(0, 0, 0), empty=False):
+KNOWN_W = 10.0                                      # the width of the known ball (px of 1920): a size that the model sees in play
+
+
+def plain_color(x, places, s=1):
+    """The plain color of the test "background": ONE color for the 3 pictures, and a color that is really in the ring around the
+    ball (5 to 12 px, the one with the most similar pixels), so the ball keeps about the contrast that it has there. The median of each picture gave a disk that changed its color from picture to
+    picture, and a color that is nowhere in the scene, when half of the ring is wall and half is court (2 Jan 2027)."""
+    q = []
+    for j, p in enumerate(places):
+        if p is not None:
+            yy, xx = np.mgrid[0:x.shape[1], 0:x.shape[2]]
+            d = np.hypot(xx - p[0], yy - p[1])
+            q.append(x[j][(d >= 5 * s) & (d <= 12 * s)])
+    q = np.concatenate(q)
+    q = q[::max(1, len(q) // 1500)]
+    return q[(np.abs(q[:, None] - q[None]).max(2) <= 12 / 255).sum(1).argmax()]
+
+
+def paint(x, places, kind, s=1, sizes=(0, 0, 0), empty=False, known=False):
     """A copy of the 3 pictures with the change at the ball (places in px of the picture; None = no change there), and how the ball
     was separated in each. s: 1 for the small picture, 2 for the large cut. empty (background only): the ball is removed.
+    known (background only): a clear round ball in place of the real one (KNOWN_W or the width of the real ball).
     None: cannot be made."""
     y, h, w = x.copy(), x.shape[1], x.shape[2]
     yy, xx = np.mgrid[0:h, 0:w]
     how, half = [], HALF * s
+    plain = plain_color(x, places, s) if kind == "background" and any(p is not None for p in places) else None
     for j, p in enumerate(places):
         if p is None:
             continue
@@ -367,10 +388,14 @@ def paint(x, places, kind, s=1, sizes=(0, 0, 0), empty=False):
         cx, cy = int(round(p[0])), int(round(p[1]))
         sl = (slice(cy - half, cy + half + 1), slice(cx - half, cx + half + 1))
         if kind == "background":                    # a plain disk of 14 px, with a soft border of 4 px
-            plain = np.median(x[j][(d >= 14 * s) & (d <= 24 * s)], 0)
             a = np.clip((18 * s - d) / (4 * s), 0, 1)[..., None]
             new = x[j] * (1 - a) + plain * a
-            if not empty:
+            if known:
+                color = np.array([0.85, 0.95, 0.35], np.float32)
+                color = color if abs(float((color - plain) @ GRAY)) >= 40 / 255 else 0.6 * color
+                q = np.clip(max(KNOWN_W, sizes[j]) * 0.35 * s / 2 + 0.5 - d, 0, 1)[..., None]
+                new = new * (1 - q) + color * q
+            elif not empty:
                 q = m[0][..., None]
                 new[sl] = np.where(q > 0, np.clip(x[j][sl] + (1 - q) * (plain - m[1]), 0, 1), new[sl])
             y[j] = new
@@ -460,13 +485,13 @@ def view(x, px, py, mark=True):
     return cv2.resize(z, (480, 360), interpolation=cv2.INTER_NEAREST)
 
 
-def judge(model, root, c, pic, g, limit, name, far_box=None):
+def judge(model, root, c, pic, g, limit, name, far_box=None, far_limit=0.0):
     d = os.path.join(root, c["folder"])
     group, place, small, cut = g["pictures"], g["place"], g["small"], g["cut"]
     x = np.stack([png("%s/input/%d-035.png" % (d, f)) for f in group]).astype(np.float32) / 255
     finds = model.finds(x, place, *small, 0.35)
     if far_box:
-        finds = strongest(finds + far_finds(model, root, c, g, far_box))
+        finds = strongest(finds + [f for f in far_finds(model, root, c, g, far_box) if f[2] > far_limit])
     r = {"t": pic["t"], "frame": pic["frame"], "limit": limit, "reason": None, "otherBallsKnown": "otherBalls" in pic}
     over, others = [f for f in finds if f[2] > limit], pic.get("otherBalls") or []
     real = lambda f: any(np.hypot(f[0] - o["x"], f[1] - o["y"]) <= max(8.0, float(o.get("size") or 0)) for o in others)
@@ -531,6 +556,7 @@ def judge(model, root, c, pic, g, limit, name, far_box=None):
                 continue
             value = near(model.finds(e[0], place, *cut, 0.7), tr["x"], tr["y"], tol)
             control = near(model.finds(paint(z, Q, "background", 2, S, empty=True)[0], place, *cut, 0.7), tr["x"], tr["y"], tol)
+            known = near(model.finds(paint(z, Q, "background", 2, S, known=True)[0], place, *cut, 0.7), tr["x"], tr["y"], tol)
             z, how = e
             im = cv2.resize(cv2.getRectSubPix((z[place] * 255).round().astype(np.uint8)[:, :, ::-1].copy(), (120, 90),
                                               (float(Q[place][0]), float(Q[place][1]))), (480, 360), interpolation=cv2.INTER_NEAREST)
@@ -543,15 +569,18 @@ def judge(model, root, c, pic, g, limit, name, far_box=None):
             value = near(model.finds(z, place, *small, 0.35), tr["x"], tr["y"], tol)
             if kind == "background":
                 control = near(model.finds(paint(x, P, kind, 1, S, empty=True)[0], place, *small, 0.35), tr["x"], tr["y"], tol)
+                known = near(model.finds(paint(x, P, kind, 1, S, known=True)[0], place, *small, 0.35), tr["x"], tr["y"], tol)
             else:                                   # the same change of the pixels, moved to the empty places
                 q = [near(model.finds(np.clip(x + np.roll(z - x, (o[1], o[0]), (1, 2)), 0, 1), place, *small, 0.35),
                           (px + o[0] + small[0]) / 0.35, (py + o[1] + small[1]) / 0.35, 35) for o in offs]
                 control = max(q) if q else None
             im = view(z[place], px, py)
         tests.append({"what": kind, "value": round(value, 3), "control": None if control is None else round(control, 3)})
+        if "background" in kind:
+            tests[-1]["known"] = round(known, 3)
         if how:
             tests[-1].update(mask="own" if set(how) == {"own"} else "disk", why=sorted(set(how) - {"own"}))
-        pics.append((CAPTION[kind], im, value))
+        pics.append((CAPTION[kind] + ("" if valid(tests[-1], limit) else ": TEST NOT VALID"), im, value))
     r["reason"] = reason(tests, limit, sum(p is not None for p in P))
     r["reason"].update(tests=tests, placesKnown=sum(p is not None for p in P), pictures=[])
     r["reason"]["controlPlaces"] = len(offs)
@@ -586,8 +615,15 @@ def sort_finds(r, looked):
 PRELIMINARY = " Preliminary: the place of the ball in the other pictures is not checked yet."
 
 
+def valid(t, limit):
+    """False: the test "background" cannot answer. The model does not see the ball, and it does not see a clear known ball on the same
+    plain disk either. Then a value of 0 says nothing about the things around the ball."""
+    return t["value"] is None or t["value"] > limit or t.get("known") is None or t["known"] > limit
+
+
 def reason(tests, limit, known):
     V = {t["what"]: t for t in tests}
+    dead = [k for k in TESTS if not valid(V[k], limit)]
     back = [k for k in TESTS if V[k]["value"] is not None and V[k]["value"] > limit]
     quiet = [k for k in back if V[k]["control"] is not None and V[k]["control"] <= limit]
     gone = set()
@@ -607,11 +643,13 @@ def reason(tests, limit, known):
         return {"text": "Not known: only the larger picture could be tried, not the brightness, the color and the background."
                 + (" With it: %s." % ", ".join("%s %s" % (CAPTION[k], "helps" if k in quiet else "does not help, or not clearly") for k in ("size", "detail"))), **none}
     warn = " No information from: %s. The model sees a ball there with the same change and no ball too." % ", ".join(CAPTION[k] for k in loud) if loud else ""
+    if dead:
+        warn += " Test not valid: %s. The model does not see a clear known ball there either." % ", ".join(CAPTION[k] for k in dead)
     if not quiet:
         return {"text": ("Not known: no change brings the ball back." if not loud else "Not known.") + warn + note, **none}
     main = max(quiet, key=lambda k: V[k]["value"])
     clear = V[main]["value"] >= limit + 0.1 and (known >= 2 or main in ("size", "detail", "cut"))
-    if len(back) == 1 and clear and "touches" not in disk and main != "detail+background":
+    if len(back) == 1 and clear and "touches" not in disk and main != "detail+background" and "background" not in dead:
         return {"text": SAY[main] + note, "kind": main, "proof": "proven", "sure": 0.9}
     others = [CAPTION[k] for k in quiet if k != main]
     text = SAY[main] + (" These changes bring it back too: %s." % ", ".join(others) if others else "")
@@ -768,10 +806,11 @@ def run(A, C, M):
         if A.far and M[c["match"]].far_id:
             import ball_far
             far = [int(v) for v in ball_far.far_box(M[c["match"]].far_id)]
-        R = [sort_finds(judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name, far), look) for p in J]
+        R = [sort_finds(judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name, far, A.far_limit), look) for p in J]
         trained = c["match"] in (A.trained or "").split(",")
         o = {"model": A.name, "name": A.title, "limit": A.limit, "trained": trained, "caseState": used(c), "summary": "", "pictures": R}
         if A.far:
+            o["farLimit"] = A.far_limit or A.limit
             o["farPart"] = far                      # None: no court, so only the normal look
         if trained and c["match"] in folds:
             if c["match"] not in loaded:
@@ -889,6 +928,7 @@ def main():
     ap.add_argument("--by", default="", help="looked: who looked")
     ap.add_argument("--only-old", action="store_true", help="run: only the cases with no result or with an old one")
     ap.add_argument("--far", action="store_true", help="run: also the far part at 2 times the size")
+    ap.add_argument("--far-limit", type=float, default=0.0, help="run: with --far, an own limit for the finds of the far part (none = --limit)")
     ap.add_argument("--results", default=RES, help="the folder of the results in each case")
     A = ap.parse_args()
     globals()["RES"] = A.results

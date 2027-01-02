@@ -54,6 +54,30 @@ A failed test, an open review or a missing picture does not stop a delivery.
 - An experiment that needs hours still gets its review before the run, because
   a wrong run costs more time than the review.
 
+## Two modes of work with the user
+
+Agreed with the user on 2027-01-02.
+
+**Interactive:** the user writes with the manager now. The manager answers and reports at once.
+
+**Away:** the user is mostly not there. The mode starts when the user says so, or after about 30 minutes with no message of
+the user. The work goes on as agreed.
+
+- The manager writes no reports into the chat. Results, decisions and questions go into the notes for the next meeting.
+- The manager sends a short notification, like an SMS, only if the user is necessary soon: all work is blocked, the agreed
+  plan needs a large change, or data of the user is in danger. One message for each topic, no reminders.
+- The manager decides what it may decide, and writes the reason down. What only the user can decide waits for the meeting,
+  and the work goes on with another part.
+
+**The meeting:** it starts with the next message of the user. If this message is a question or an order, that comes first.
+Then the manager gives the catch-up. The user did not watch the work, so it explains each thing from the start:
+
+1. What we wanted, and what came out: the results, also the bad ones.
+2. What the manager decided, and why.
+3. What is not proven or not checked.
+4. The plan for the next part, to agree on.
+5. The open decisions, with a recommendation and its reason, one at a time.
+
 ## How we make sure that it works
 
 1. Each brief starts with the goal: what the user wants to see, and why. The

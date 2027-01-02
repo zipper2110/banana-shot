@@ -48,6 +48,7 @@ Scope now (user decision, 2026-11-16):
 | Path | Content |
 |---|---|
 | `docs/auto-analysis/README.md` | This journal: facts, hypotheses, experiment log, decisions |
+| `docs/auto-analysis/case-library-process.md` | The process from a new video to a better detector: exam, search, cases, causes, tests, app, review of the library (the user, 2027-01-02) |
 | `docs/auto-analysis/research/ball-court-tracking.md` | Research: ball trackers, court detection, bounces, 3D and speed |
 | `docs/auto-analysis/research/rally-events-strokes.md` | Research: rally segmentation, event spotting, strokes, pose, audio, foundation models |
 | `docs/auto-analysis/research/products-and-open-source.md` | Research: how the rival products work, open-source projects, inference runtimes |

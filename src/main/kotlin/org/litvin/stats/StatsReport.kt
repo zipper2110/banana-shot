@@ -73,6 +73,20 @@ data class StatsReport(
         }
     }
 
+    /**
+     * True when the score engine ended the scope: the match for [scope] 0, else set [scope]. A format with no end
+     * ([MatchStructure.GAMES_ONLY], [MatchStructure.PLAIN_POINTS], sets with no match end) and manual scoring have no
+     * end of the engine: true.
+     */
+    fun scopeEnded(scope: Int): Boolean {
+        val rules = score.rules.normalized()
+        val noEnd = rules.manualScoring || rules.structure == MatchStructure.GAMES_ONLY ||
+            rules.structure == MatchStructure.PLAIN_POINTS || (scope == 0 && !rules.hasMatchEnd())
+        if (scope == 0) return noEnd || MatchStats.matchEndIndex(timeline, rules) != null
+        val range = setRanges.getOrNull(scope - 1) ?: return false
+        return noEnd || timeline.setsAfterPoint[range.last].getOrNull(scope - 1) != null
+    }
+
     /** True when the units of the scope are table tennis games, not sets ([MatchStructure.RALLY_GAMES]). */
     val hasRallyGames: Boolean get() = score.rules.isRallyGames
 

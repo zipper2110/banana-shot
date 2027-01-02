@@ -4,6 +4,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.litvin.points.EdlV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ErrorKind
+import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.Ratio
@@ -138,6 +139,37 @@ class MatchSummaryTest {
     }
 
     @Test
+    fun aMatchThatTheEngineDidNotEndHasNoWinnerYet() {
+        // Best of 3: Ann wins the first set 6-0, Bea leads the second set 2-0. The match goes on.
+        val report = report("1111".repeat(6) + "2222".repeat(2))
+        assertEquals(listOf(false, true, false), listOf(0, 1, 2).map(report::scopeEnded))
+        val rows = StatRows.build(report.match, report.score.rules)
+        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, ended = report.scopeEnded(0))!!
+
+        assertNull(summary.score)
+        assertEquals("Ann won more points: 24 of 32.", summary.lines(names).first().text)
+    }
+
+    @Test
+    fun aMatchThatTheEngineEndedHasItsScore() {
+        val report = report("1111".repeat(6), MatchRulesV1(bestOfSets = 1))
+        val rows = StatRows.build(report.match, report.score.rules)
+        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, ended = report.scopeEnded(0))!!
+
+        assertEquals(true, report.scopeEnded(0))
+        assertEquals("Ann won the match 6-0.", summary.lines(names).first().text)
+    }
+
+    @Test
+    fun withTheServeNoteTheResultHasNoSetScores() {
+        val report = report("1111".repeat(6), MatchRulesV1(bestOfSets = 1))
+        val rows = StatRows.build(report.match, report.score.rules)
+        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, serveCheckFrom = 3)!!
+
+        assertEquals("Ann won the match. The score can change when the servers are correct.", summary.lines(names).first().text)
+    }
+
+    @Test
     fun aSetScoreFlipsForPlayer2() {
         assertEquals("6-4", MatchSummary.flip("4-6"))
         assertEquals("[10-7]", MatchSummary.flip("[7-10]"))
@@ -148,9 +180,9 @@ class MatchSummaryTest {
         return MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), detected)
     }
 
-    private fun report(winners: String): StatsReport {
+    private fun report(winners: String, rules: MatchRulesV1 = MatchRulesV1()): StatsReport {
         val points = (1..winners.length).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 5_000) }
         val outcomes = points.zip(winners.toList()).associate { (point, c) -> point.id to if (c == '1') Outcome.P1 else Outcome.P2 }
-        return StatsReport.build(EdlV1(points = points), ScoreV1(outcomes = outcomes, serverMarks = mapOf("p1" to Outcome.P1)))
+        return StatsReport.build(EdlV1(points = points), ScoreV1(outcomes = outcomes, serverMarks = mapOf("p1" to Outcome.P1), rules = rules))
     }
 }

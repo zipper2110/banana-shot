@@ -114,6 +114,9 @@ data class MatchSummary(
         fun pointsFor(fact: SummaryFact, player: Int, weak: Boolean) = pointsOf?.of(fact.topic, player, weak).orEmpty()
         val result = when {
             winner == 0 -> null
+            // With the serve note open, the set scores can change when the servers are correct (the manager, 2027-01-02)
+            score != null && serveCheckFrom != null ->
+                tr(if (forSet) "stats.summary.wonSet.serveCheck" else "stats.summary.wonMatch.serveCheck", "name" to names[winner])
             score != null -> tr(if (forSet) "stats.summary.wonSet" else "stats.summary.wonMatch", "name" to names[winner], "score" to score)
             else -> tr(
                 "stats.summary.morePoints",
@@ -164,6 +167,11 @@ data class MatchSummary(
             serveCheckFrom: Int? = null,
             /** The lines "What to work on" of the players ([WorkAreas.lines]). */
             work: List<WorkCandidate> = emptyList(),
+            /**
+             * True when the score engine ended the scope ([StatsReport.scopeEnded]). Only then the player with more sets
+             * (or games) won it. Else the summary tells who won more points: an open match has no winner yet.
+             */
+            ended: Boolean = true,
         ): MatchSummary? {
             if (stats.scoredPoints < MIN_POINTS) return null
             val shown = rows.filter { it.available }.map { it.stat }.toSet()
@@ -172,7 +180,7 @@ data class MatchSummary(
                 .sortedByDescending { it.strength }
             if (facts.isEmpty()) return null
             val sets = stats.setsWon
-            val byScore = when {
+            val byScore = if (!ended) 0 else when {
                 sets.p1 > sets.p2 -> 1
                 sets.p2 > sets.p1 -> 2
                 else -> 0

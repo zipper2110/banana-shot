@@ -87,7 +87,15 @@ data class MatchSummary(
     val serveCheckFrom: Int? = null,
     /** "What to work on": the lines of each player ([WorkAreas.lines]), first of the winner. */
     val work: List<WorkCandidate> = emptyList(),
+    /**
+     * The sets that the score engine ended in a match that it did not end, for example a video of one part of a match.
+     * The first sentence tells who won each of them. Empty when the match ended or when no set ended.
+     */
+    val endedSets: List<SetResult> = emptyList(),
 ) {
+    /** Set [number] (from 1) that [winner] won [score] (from the view of the winner). */
+    data class SetResult(val number: Int, val winner: Int, val score: String)
+
     val facts: List<SummaryFact> get() = listOfNotNull(decided) + strong + weak
 
     /**
@@ -112,16 +120,23 @@ data class MatchSummary(
      */
     fun lines(names: PerPlayer<String>, pointsOf: SummaryPoints? = null, number: (Int) -> Int = { it + 1 }): List<Line> {
         fun pointsFor(fact: SummaryFact, player: Int, weak: Boolean) = pointsOf?.of(fact.topic, player, weak).orEmpty()
+        val total = pointsWon.p1 + pointsWon.p2
         val result = when {
-            winner == 0 -> null
-            // With the serve note open, the set scores can change when the servers are correct (the manager, 2027-01-02)
-            score != null && serveCheckFrom != null ->
-                tr(if (forSet) "stats.summary.wonSet.serveCheck" else "stats.summary.wonMatch.serveCheck", "name" to names[winner])
+            // With the serve note open, the winner of the sets is not known: the score can change when the servers are
+            // correct. The points won do not depend on the servers (the manager, 2027-01-02).
+            serveCheckFrom != null -> if (winner == 0) null else
+                tr("stats.summary.morePoints.serveCheck", "name" to names[winner], "won" to pointsWon[winner], "total" to total)
             score != null -> tr(if (forSet) "stats.summary.wonSet" else "stats.summary.wonMatch", "name" to names[winner], "score" to score)
-            else -> tr(
-                "stats.summary.morePoints",
-                "name" to names[winner], "won" to pointsWon[winner], "total" to pointsWon.p1 + pointsWon.p2,
-            )
+            endedSets.isNotEmpty() -> endedSets.joinToString(" ") { set ->
+                tr(setKey(set.number), "name" to names[set.winner], "score" to set.score)
+            }
+            winner == 0 -> null
+            else -> tr("stats.summary.morePoints", "name" to names[winner], "won" to pointsWon[winner], "total" to total)
+        }
+        val resultPlayer = if (score == null && serveCheckFrom == null && endedSets.isNotEmpty()) {
+            endedSets.map { it.winner }.distinct().singleOrNull() ?: 0
+        } else {
+            winner
         }
         val first = if (winner == 2) 2 else 1
         val players = listOf(first, 3 - first).flatMap { player ->
@@ -130,7 +145,7 @@ data class MatchSummary(
                     Line(sentence(it, player, names, weak = true), player, weak = true, points = pointsFor(it, player, true))
                 }
         }
-        return listOfNotNull(result?.let { Line(it, winner) }) +
+        return listOfNotNull(result?.let { Line(it, resultPlayer) }) +
             listOfNotNull(decided?.let {
                 Line(tr("stats.summary.decided", "text" to sentence(it, it.leader, names)), it.leader, points = pointsFor(it, it.leader, false))
             }) +
@@ -172,11 +187,22 @@ data class MatchSummary(
              * (or games) won it. Else the summary tells who won more points: an open match has no winner yet.
              */
             ended: Boolean = true,
+            /**
+             * The winner of each set of [setScores] that the engine ended, or null ([StatsReport.setWinners]). With a match
+             * that did not end, the first sentence tells who won these sets.
+             */
+            setWinners: List<Int?> = emptyList(),
+            /**
+             * The topics with a point that has a detected winner that is not sure and not checked
+             * ([SummaryPoints.unsureTopics]). The summary does not use them until the user checks these points.
+             */
+            unsure: Set<SummaryTopic> = emptySet(),
         ): MatchSummary? {
             if (stats.scoredPoints < MIN_POINTS) return null
             val shown = rows.filter { it.available }.map { it.stat }.toSet()
             val facts = facts(stats, settings, detected)
                 .filter { it.topic.stat in shown && it.strength >= it.topic.minStrength && !(serveCheckFrom != null && it.topic.server) }
+                .filter { it.topic !in unsure }
                 .sortedByDescending { it.strength }
             if (facts.isEmpty()) return null
             val sets = stats.setsWon
@@ -202,7 +228,22 @@ data class MatchSummary(
             val strong = players.mapNotNull { player -> take { it.leader == player && it.topic.strong } }
             val weak = players.mapNotNull { player -> take { it.leader != player && it.topic.weak } }
             val workLines = players.flatMap { player -> work.filter { it.player == player } }
-            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak, serveCheckFrom, workLines)
+            val endedSets = if (forSet || ended) emptyList() else setWinners.mapIndexedNotNull { index, setWinner ->
+                val set = setScores.getOrNull(index)
+                if (setWinner == null || set == null) null else SetResult(index + 1, setWinner, if (setWinner == 1) set else flip(set))
+            }.takeIf { it.size <= MAX_NAMED_SETS }.orEmpty()
+            return MatchSummary(winner, score, forSet, stats.pointsWon, decided, strong, weak, serveCheckFrom, workLines, endedSets)
+        }
+
+        /** The sets that the first sentence can name one by one ("the first set" to "the fifth set"). */
+        private const val MAX_NAMED_SETS = 5
+
+        private fun setKey(number: Int): String = when (number) {
+            1 -> "stats.summary.wonFirstSet"
+            2 -> "stats.summary.wonSecondSet"
+            3 -> "stats.summary.wonThirdSet"
+            4 -> "stats.summary.wonFourthSet"
+            else -> "stats.summary.wonFifthSet"
         }
 
         /** "4-6" from the view of player 2 is "6-4"; "[7-10]" is "[10-7]". */

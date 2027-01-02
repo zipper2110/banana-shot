@@ -92,7 +92,9 @@ data class PerformanceRatings(
             val hasEnd = structure == MatchStructure.SETS || structure == MatchStructure.SINGLE_TIEBREAK
             val manual = rules.manualScoring
             val serve = stats.serve
-            val details = stats.details?.takeIf { it.detailedPoints > 0 }
+            val details = stats.details?.takeIf { it.hasServes }
+            // The aces, winners and errors are known only with endings ([DetailStats.hasEndings]): a 0 is not known
+            val endings = details?.takeIf { it.hasEndings }
             val inputs = mutableListOf<PerPlayer<Double>>()
 
             /** A percentage input. The ratio of each player must have [min] events or more. */
@@ -120,7 +122,7 @@ data class PerformanceRatings(
                         share(details.firstServePointsWon, MIN_POINTS, 40.0, 80.0)
                         share(details.secondServePointsWon, MIN_SECOND_SERVES, 30.0, 65.0)
                         val served = PerPlayer(details.firstServeIn.p1.total, details.firstServeIn.p2.total)
-                        rate(details.unreturnedServes, served, 0.0, 0.25)
+                        if (endings != null) rate(endings.unreturnedServes, served, 0.0, 0.25)
                         rate(details.doubleFaults, served, 0.15, 0.0)
                     }
                 }
@@ -132,16 +134,16 @@ data class PerformanceRatings(
                         share(details.secondServeReturnPointsWon, MIN_SECOND_SERVES, 35.0, 70.0)
                     }
                 }
-                RatingArea.ATTACK -> if (details != null) {
-                    val points = PerPlayer(details.detailedPoints, details.detailedPoints)
+                RatingArea.ATTACK -> if (endings != null) {
+                    val points = PerPlayer(endings.detailedPoints, endings.detailedPoints)
                     val made = PerPlayer(
-                        details.winners.p1 + details.forcedErrors.p2,
-                        details.winners.p2 + details.forcedErrors.p1,
+                        endings.winners.p1 + endings.forcedErrors.p2,
+                        endings.winners.p2 + endings.forcedErrors.p1,
                     )
                     rate(made, points, 0.0, 0.4)
                 }
-                RatingArea.CONSISTENCY -> if (details != null) {
-                    rate(details.unforcedErrors, PerPlayer(details.detailedPoints, details.detailedPoints), 0.45, 0.05)
+                RatingArea.CONSISTENCY -> if (endings != null) {
+                    rate(endings.unforcedErrors, PerPlayer(endings.detailedPoints, endings.detailedPoints), 0.45, 0.05)
                 }
                 RatingArea.PRESSURE -> if (!manual) {
                     if (hasGames) {

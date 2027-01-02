@@ -74,17 +74,21 @@ data class StatsReport(
     }
 
     /**
-     * True when the score engine ended the scope: the match for [scope] 0, else set [scope]. A format with no end
-     * ([MatchStructure.GAMES_ONLY], [MatchStructure.PLAIN_POINTS], sets with no match end) and manual scoring have no
-     * end of the engine: true.
+     * True when the score engine ended the scope: the match for [scope] 0, else set [scope]. Sets with no match end
+     * ([MatchRulesV1.hasMatchEnd]) never end the match. A format with no sets ([MatchStructure.GAMES_ONLY],
+     * [MatchStructure.PLAIN_POINTS]) and manual scoring have no end of the engine: true, as before.
      */
     fun scopeEnded(scope: Int): Boolean {
         val rules = score.rules.normalized()
-        val noEnd = rules.manualScoring || rules.structure == MatchStructure.GAMES_ONLY ||
-            rules.structure == MatchStructure.PLAIN_POINTS || (scope == 0 && !rules.hasMatchEnd())
-        if (scope == 0) return noEnd || MatchStats.matchEndIndex(timeline, rules) != null
-        val range = setRanges.getOrNull(scope - 1) ?: return false
-        return noEnd || timeline.setsAfterPoint[range.last].getOrNull(scope - 1) != null
+        val noEnd = rules.manualScoring || rules.structure == MatchStructure.GAMES_ONLY || rules.structure == MatchStructure.PLAIN_POINTS
+        if (noEnd) return true
+        if (scope == 0) return MatchStats.matchEndIndex(timeline, rules) != null
+        return setWinners().getOrNull(scope - 1) != null
+    }
+
+    /** The winner (1 or 2) of each set of [setRanges], or null for a set that the score engine did not end. */
+    fun setWinners(): List<Int?> = setRanges.mapIndexed { index, range ->
+        timeline.setsAfterPoint[range.last].getOrNull(index)?.let { if (it.p1 > it.p2) 1 else 2 }
     }
 
     /** True when the units of the scope are table tennis games, not sets ([MatchStructure.RALLY_GAMES]). */

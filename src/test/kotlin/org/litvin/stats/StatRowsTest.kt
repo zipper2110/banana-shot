@@ -285,6 +285,46 @@ class StatRowsTest {
     }
 
     @Test
+    fun faultClipsGiveTheServeRowsButNoZeroAces() {
+        // A detected project: fault clips and one double fault, but no ending from the user
+        val points = listOf(
+            PointV1(id = "f1", startMs = 0, endMs = 2_000),
+            PointV1(id = "p1", startMs = 3_000, endMs = 10_000),
+            PointV1(id = "f2", startMs = 12_000, endMs = 14_000),
+            PointV1(id = "d", startMs = 15_000, endMs = 17_000),
+        )
+        val outcomes = mapOf("f1" to Outcome.NONE, "p1" to Outcome.P1, "f2" to Outcome.NONE, "d" to Outcome.P2)
+        val details = mapOf(
+            "f1" to PointDetailV1(Ending.SERVE_FAULT),
+            "f2" to PointDetailV1(Ending.SERVE_FAULT),
+            "d" to PointDetailV1(Ending.SERVE_FAULT),
+        )
+        val score = ScoreV1(outcomes = outcomes, serverMarks = mapOf("p1" to Outcome.P1), scoringMode = ScoringMode.ADVANCED, details = details)
+        val rows = rows(StatsReport.build(EdlV1(points = points), score))
+
+        // The zeros of the endings are not known
+        for (stat in listOf(MatchStat.ACES, MatchStat.UNRETURNED_SERVES, MatchStat.WINNERS, MatchStat.UNFORCED_ERRORS)) {
+            assertEquals(StatRows.NO_DETAILS, rows.of(stat).unavailableReason, stat.name)
+        }
+        // The serve rows come from the fault clips of all service points: no note "In 1 point with details"
+        val firstIn = rows.of(MatchStat.FIRST_SERVE_IN)
+        assertEquals(PerPlayer(StatValue("0%", "0/2"), StatValue("—", "0/0")), firstIn.values)
+        assertNull(firstIn.coverage)
+        assertEquals(PerPlayer(StatValue("1"), StatValue("0")), rows.of(MatchStat.DOUBLE_FAULTS).values)
+        assertNull(rows.of(MatchStat.DOUBLE_FAULTS).coverage)
+    }
+
+    @Test
+    fun oneEndingIsNotEnoughForTheRowsOfTheEndings() {
+        val rows = rows(report("1122", serverMarks = mapOf("p1" to Outcome.P1), details = mapOf("p1" to PointDetailV1(Ending.WINNER))))
+
+        assertEquals(StatRows.NO_DETAILS, rows.of(MatchStat.WINNERS).unavailableReason)
+        assertEquals(StatRows.NO_DETAILS, rows.of(MatchStat.ACES).unavailableReason)
+        // The serves are known: the user marks the fault clips in advanced mode
+        assertEquals(PerPlayer(StatValue("100%", "4/4"), StatValue("—", "0/0")), rows.of(MatchStat.FIRST_SERVE_IN).values)
+    }
+
+    @Test
     fun theUnreturnedServesAndTheReturnRowsOfTheServes() {
         // Player 1 serves all points: an ace, an unreturned serve, and two points that player 2 won on the 1st serve.
         val details = mapOf("p1" to PointDetailV1(Ending.ACE), "p2" to PointDetailV1(Ending.UNRETURNED_SERVE))

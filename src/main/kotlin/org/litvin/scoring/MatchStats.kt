@@ -98,9 +98,30 @@ data class DetailStats(
     val errors: Int,
     /** The errors of each player with each error kind. A kind with no error has the value 0 for both players. */
     val errorKinds: Map<ErrorKind, PerPlayer<Int>>,
+    /** The points with an ending that ends the rally: an ace, a winner or an error. A double fault is not one. */
+    val endingPoints: Int = detailedPoints,
+    /** The points that started with a serve fault clip (a second serve or a double fault): the fault clips are marked. */
+    val faultPoints: Int = 0,
 ) {
     /** The errors that have an error kind. */
     val errorsWithKind: Int get() = errorKinds.values.sumOf { it.p1 + it.p2 }
+
+    /**
+     * True when the points have endings that the user entered: [MIN_ENDING_POINTS] or more. Else an ace, a winner or an
+     * error count of 0 is not known, and a "0" is a false fact (the manager, 2027-01-02).
+     */
+    val hasEndings: Boolean get() = endingPoints >= MIN_ENDING_POINTS
+
+    /**
+     * True when the serve numbers are known: the points have details, or serve fault clips (marked by the user, or from
+     * the detection). The serve numbers count all service points, not only the points with an ending.
+     */
+    val hasServes: Boolean get() = detailedPoints > 0 || faultPoints > 0
+
+    companion object {
+        /** The points with an ending that the ace, winner and error rows need: one point is not enough. */
+        const val MIN_ENDING_POINTS = 2
+    }
 }
 
 /**
@@ -597,6 +618,8 @@ data class MatchStats(
             val indexOf = points.withIndex().associate { (index, point) -> point.id to index }
             val inRange = indices.toSet()
             var detailed = 0
+            var endings = 0
+            var faultPoints = 0
             var errors = 0
             val aces = IntArray(3)
             val unreturned = IntArray(3)
@@ -625,6 +648,7 @@ data class MatchStats(
                     (server ?: winner?.let { 3 - it })?.let { doubleFaults[it]++ }
                 } else if (detail?.ending?.endsRally == true) {
                     detailed++
+                    endings++
                     val player = PointDetails.playerOfEnding(detail.ending, outcome)
                     if (player != null) {
                         when (detail.ending) {
@@ -641,6 +665,7 @@ data class MatchStats(
                         }
                     }
                 }
+                if (clip.serve == 2) faultPoints++
                 if (server == null || winner == null) continue
                 served[server]++
                 if (clip.serve == 1) {
@@ -674,6 +699,8 @@ data class MatchStats(
                 unforcedErrors = perPlayer(unforced),
                 errors = errors,
                 errorKinds = kinds.mapValues { perPlayer(it.value) },
+                endingPoints = endings,
+                faultPoints = faultPoints,
             )
         }
 

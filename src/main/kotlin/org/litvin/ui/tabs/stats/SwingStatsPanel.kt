@@ -618,6 +618,9 @@ class SwingStatsPanel(
         val score = report.score
         // A set before the note keeps its serve numbers
         val serveCheck = serveCheckFrom?.takeIf { it <= scopeRange(report).last }
+        val pointsOf = SummaryPoints(
+            report.points, score.outcomes, score.details, report.timeline, score.rules.normalized(), scopeRange(report), settings, detected,
+        )
         val summary = if (!advanced) null else {
             val areas = WorkAreas(
                 report.points, score.outcomes, score.details, report.timeline, score.rules.normalized(), scopeRange(report),
@@ -626,6 +629,9 @@ class SwingStatsPanel(
             MatchSummary.of(
                 stats, rows, if (scope == 0) setScores else listOfNotNull(setScores.getOrNull(scope - 1)), scope > 0, settings, detected,
                 serveCheck, work = areas.lines(1) + areas.lines(2), ended = report.scopeEnded(scope),
+                // A table tennis game is an engine set: the sentence of the sets is only for sets
+                setWinners = if (report.hasRallyGames) emptyList() else report.setWinners(),
+                unsure = pointsOf.unsureTopics(),
             )
         }
         val names = PerPlayer(
@@ -633,9 +639,6 @@ class SwingStatsPanel(
             displayName(score.player2Name, score.sport.defaultSideName(2)),
         )
         val title = tr(if (scope == 0) "stats.summary.title" else "stats.summary.title.set")
-        val pointsOf = SummaryPoints(
-            report.points, score.outcomes, score.details, report.timeline, score.rules.normalized(), scopeRange(report), settings, detected,
-        )
         fun open(index: Int): (() -> Unit)? = report.points.getOrNull(index)?.id?.let { id -> { onOpenPoint(id) } }
         table.summary.show(
             title,

@@ -1,6 +1,7 @@
 package org.litvin.stats
 
 import org.junit.jupiter.api.extension.ExtendWith
+import org.litvin.points.AutoMarkV1
 import org.litvin.points.EdlV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ErrorKind
@@ -10,6 +11,8 @@ import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.Ratio
 import org.litvin.scoring.ScoreV1
 import org.litvin.shared.util.PaidEdition
+import org.litvin.ui.tabs.points.detect.AdvancedReview
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -139,34 +142,87 @@ class MatchSummaryTest {
     }
 
     @Test
-    fun aMatchThatTheEngineDidNotEndHasNoWinnerYet() {
-        // Best of 3: Ann wins the first set 6-0, Bea leads the second set 2-0. The match goes on.
+    fun aMatchThatTheEngineDidNotEndNamesTheSetsThatEnded() {
+        // Best of 3: Ann wins the first set 6-0, Bea leads the second set 2-0. The video can be a part of the match.
         val report = report("1111".repeat(6) + "2222".repeat(2))
         assertEquals(listOf(false, true, false), listOf(0, 1, 2).map(report::scopeEnded))
-        val rows = StatRows.build(report.match, report.score.rules)
-        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, ended = report.scopeEnded(0))!!
 
+        val summary = open(report)
         assertNull(summary.score)
-        assertEquals("Ann won more points: 24 of 32.", summary.lines(names).first().text)
+        assertEquals("Ann won the first set 6-0.", summary.lines(names).first().text)
+        assertEquals(1, summary.lines(names).first().player)
+    }
+
+    @Test
+    fun eachEndedSetHasItsOwnWinner() {
+        val report = report("1111".repeat(6) + "2222".repeat(6) + "1111")
+        // The faster serve of Ann is a fact, so that the summary has a fact
+        val detected = DetectedStats(serveSpeed = PerPlayer(Average(1200.0, 10), Average(1000.0, 10)))
+
+        val first = open(report, detected).lines(names).first()
+        assertEquals("Ann won the first set 6-0. Bea won the second set 6-0.", first.text)
+        assertEquals(0, first.player)
+    }
+
+    @Test
+    fun withNoEndedSetTheResultIsThePointsWon() {
+        val summary = open(report("1111".repeat(5)))
+
+        assertEquals("Ann won more points: 20 of 20.", summary.lines(names).first().text)
     }
 
     @Test
     fun aMatchThatTheEngineEndedHasItsScore() {
         val report = report("1111".repeat(6), MatchRulesV1(bestOfSets = 1))
-        val rows = StatRows.build(report.match, report.score.rules)
-        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, ended = report.scopeEnded(0))!!
 
         assertEquals(true, report.scopeEnded(0))
-        assertEquals("Ann won the match 6-0.", summary.lines(names).first().text)
+        assertEquals("Ann won the match 6-0.", open(report).lines(names).first().text)
     }
 
     @Test
-    fun withTheServeNoteTheResultHasNoSetScores() {
+    fun withTheServeNoteTheResultIsThePointsWon() {
         val report = report("1111".repeat(6), MatchRulesV1(bestOfSets = 1))
         val rows = StatRows.build(report.match, report.score.rules)
         val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, serveCheckFrom = 3)!!
 
-        assertEquals("Ann won the match. The score can change when the servers are correct.", summary.lines(names).first().text)
+        assertEquals(
+            "Ann won more points: 24 of 24. The score can change when the servers are correct.",
+            summary.lines(names).first().text,
+        )
+    }
+
+    @Test
+    fun breakPointsAndDeuceGamesWaitForTheCheckOfWinnersThatAreNotSure() {
+        // Ann wins all points: break points qualify. Point 6 is in a game of Bea with a break point, and it has a
+        // detected winner that is not sure (70 %).
+        val mark = AutoMarkV1(winnerPercent = 70)
+        val report = report("1111".repeat(12), auto = mapOf("p6" to mark))
+        val range = StatsCard.range(report, 0)
+        fun unsure(r: StatsReport) = SummaryPoints(
+            r.points, r.score.outcomes, r.score.details, r.timeline, r.score.rules, range, StatsSettingsV1(), null,
+        ).unsureTopics()
+        val rows = StatRows.build(report.match, report.score.rules)
+
+        assertEquals(setOf(SummaryTopic.BREAK_POINTS), unsure(report))
+        val summary = MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), null, unsure = unsure(report))!!
+        assertEquals(false, summary.facts.any { it.topic == SummaryTopic.BREAK_POINTS })
+        // A checked point, a game that the user accepted, or a sure winner: the topic comes back
+        for (done in listOf(mark.copy(checked = true), mark.copy(gameAccepted = true), mark.copy(winnerPercent = 90))) {
+            assertEquals(emptySet(), unsure(report("1111".repeat(12), auto = mapOf("p6" to done))))
+        }
+    }
+
+    @Test
+    fun theNotSureLimitIsTheLimitOfTheReview() {
+        assertEquals((AdvancedReview.NOT_SURE_BELOW * 100).roundToInt(), SummaryPoints.NOT_SURE_PERCENT)
+    }
+
+    private fun open(report: StatsReport, detected: DetectedStats? = null): MatchSummary {
+        val rows = StatRows.build(report.match, report.score.rules, detected = detected)
+        return MatchSummary.of(
+            report.match, rows, report.setScores(), false, StatsSettingsV1(), detected,
+            ended = report.scopeEnded(0), setWinners = report.setWinners(),
+        )!!
     }
 
     @Test
@@ -180,8 +236,8 @@ class MatchSummaryTest {
         return MatchSummary.of(report.match, rows, report.setScores(), false, StatsSettingsV1(), detected)
     }
 
-    private fun report(winners: String, rules: MatchRulesV1 = MatchRulesV1()): StatsReport {
-        val points = (1..winners.length).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 5_000) }
+    private fun report(winners: String, rules: MatchRulesV1 = MatchRulesV1(), auto: Map<String, AutoMarkV1> = emptyMap()): StatsReport {
+        val points = (1..winners.length).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 5_000, auto = auto["p$it"]) }
         val outcomes = points.zip(winners.toList()).associate { (point, c) -> point.id to if (c == '1') Outcome.P1 else Outcome.P2 }
         return StatsReport.build(EdlV1(points = points), ScoreV1(outcomes = outcomes, serverMarks = mapOf("p1" to Outcome.P1), rules = rules))
     }

@@ -546,8 +546,13 @@ object StatRows {
             MatchStat.FIRST_SERVE_POINTS_WON, MatchStat.SECOND_SERVE_POINTS_WON, MatchStat.FIRST_SERVE_RETURN_POINTS_WON,
             MatchStat.SECOND_SERVE_RETURN_POINTS_WON, MatchStat.WINNERS, MatchStat.FORCED_ERRORS, MatchStat.UNFORCED_ERRORS,
             MatchStat.WINNERS_TO_UNFORCED_ERRORS, MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE ->
-                if (details == null || details.detailedPoints == 0) unavailable(NO_DETAILS)
-                else detailRow(stat, details, stats.scoredPoints, serve != null)
+                when {
+                    details == null -> unavailable(NO_DETAILS)
+                    // The serve rows count the fault clips of all service points; the other rows need endings
+                    stat in SERVE_DETAIL_ROWS -> if (details.hasServes) detailRow(stat, details, stats.scoredPoints, serve != null) else unavailable(NO_DETAILS)
+                    details.hasEndings -> detailRow(stat, details, stats.scoredPoints, serve != null)
+                    else -> unavailable(NO_DETAILS)
+                }
             MatchStat.RATING_OVERALL, MatchStat.RATING_SERVE, MatchStat.RATING_RETURN, MatchStat.RATING_ATTACK,
             MatchStat.RATING_CONSISTENCY, MatchStat.RATING_PRESSURE -> error("build() makes the rating rows: $stat")
             MatchStat.AVERAGE_SERVE_SPEED, MatchStat.SERVES_WIDE, MatchStat.SERVES_BODY, MatchStat.SERVES_T,
@@ -628,6 +633,8 @@ object StatRows {
         }
         if (!row.available) return row
         val coverage = when (stat) {
+            // The serve rows count all service points with a known server, not only the points with an ending
+            in SERVE_DETAIL_ROWS -> null
             MatchStat.ERRORS_NET, MatchStat.ERRORS_LONG, MatchStat.ERRORS_WIDE ->
                 StatCoverage(CoverageKind.ERRORS_WITH_KIND, details.errorsWithKind).takeIf { it.count < details.errors }
             else -> StatCoverage(CoverageKind.DETAILED_POINTS, details.detailedPoints).takeIf { it.count < scoredPoints }
@@ -636,6 +643,15 @@ object StatRows {
     }
 
     private fun <T, R> PerPlayer<T>.map(transform: (T) -> R): PerPlayer<R> = PerPlayer(transform(p1), transform(p2))
+
+    /**
+     * The rows of advanced mode that come from the serve fault clips of the points ([DetailStats.hasServes]), not from
+     * the endings that the user enters: they show without the note "In x points with details".
+     */
+    private val SERVE_DETAIL_ROWS = setOf(
+        MatchStat.DOUBLE_FAULTS, MatchStat.FIRST_SERVE_IN, MatchStat.FIRST_SERVE_POINTS_WON, MatchStat.SECOND_SERVE_POINTS_WON,
+        MatchStat.FIRST_SERVE_RETURN_POINTS_WON, MatchStat.SECOND_SERVE_RETURN_POINTS_WON,
+    )
 
     private const val PERCENT_MAX = 100.0
 

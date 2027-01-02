@@ -1,6 +1,7 @@
 package org.litvin.stats
 
 import org.litvin.points.PointV1
+import org.litvin.points.reviewed
 import org.litvin.scoring.Ending
 import org.litvin.scoring.ErrorKind
 import org.litvin.scoring.MatchRulesV1
@@ -68,10 +69,49 @@ class SummaryPoints(
         }
     }
 
+    /**
+     * The topics with few cases that wait for a check (the manager, 2027-01-02): a game with a break point, or a game
+     * that reached deuce, has a point with a winner from the detection that is not sure and that the user did not check
+     * ([unsure]). One wrong winner can turn such a sentence into a false one. When the user checks these points, or
+     * accepts their game, the topics come back. The rows of the tab stay.
+     */
+    fun unsureTopics(): Set<SummaryTopic> {
+        if (rules.isRallyGames || rules.manualScoring) return emptySet()
+        val topics = mutableSetOf<SummaryTopic>()
+        var deuce = false
+        var breakPoint = false
+        var open = false
+        for (i in range) {
+            if (i !in points.indices) continue
+            val before = timeline.stateBefore(i)
+            if (!before.isTiebreak) {
+                if (before.p1Pts == before.p2Pts && before.p1Pts >= 3) deuce = true
+                if (isBreakPointOf(i, 1) || isBreakPointOf(i, 2)) breakPoint = true
+            }
+            open = open || unsure(points[i])
+            val after = timeline.statesAfterPoint[i]
+            if (after.lastGameWonBy != null || after.lastSetWonBy != null || i == range.last) {
+                if (open && deuce) topics += SummaryTopic.DEUCE_GAMES
+                if (open && breakPoint) topics += SummaryTopic.BREAK_POINTS
+                deuce = false
+                breakPoint = false
+                open = false
+            }
+        }
+        return topics
+    }
+
     private fun isBreakPointOf(index: Int, receiver: Int): Boolean {
         if (rules.isRallyGames || timeline.stateBefore(index).isTiebreak) return false
         val server = timeline.serverOfPoint.getOrNull(index) ?: return false
         return server == 3 - receiver && timeline.stakesOfPoint[index].of(receiver) >= ScoringEngine.Stake.GAME
+    }
+
+    /** True for a point with a detected winner that is not sure ([NOT_SURE_PERCENT]) and that the user did not review. */
+    private fun unsure(point: PointV1): Boolean {
+        val mark = point.auto ?: return false
+        val percent = mark.winnerPercent ?: return false
+        return !mark.reviewed && percent < NOT_SURE_PERCENT && winner(indexOf.getValue(point.id)) != null
     }
 
     private fun duration(index: Int): Long = (points[index].endMs - points[index].startMs).coerceAtLeast(0).toLong()
@@ -115,4 +155,12 @@ class SummaryPoints(
     /** The last points of the games with [filter] that the player won, or with [weak] lost. */
     private fun gameEnds(weak: Boolean, player: Int, filter: (Game) -> Boolean): List<Int> =
         if (rules.isRallyGames) emptyList() else games.filter { filter(it) && (it.winner == player) != weak }.map { it.last }
+
+    companion object {
+        /**
+         * A detected winner under this percent is not sure: the yellow mark of the review
+         * (org.litvin.ui.tabs.points.detect.AdvancedReview.NOT_SURE_BELOW, a test keeps them the same).
+         */
+        const val NOT_SURE_PERCENT = 85
+    }
 }

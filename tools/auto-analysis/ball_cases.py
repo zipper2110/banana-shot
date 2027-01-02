@@ -24,19 +24,21 @@ beside the ball; background = the same plain disk at the same place, with the ba
 from the ball that is not a real ball.
 If the pixels of the ball cannot be separated (something touches it, or the contrast is low), a round disk of the ball width
 is changed in place of them ("mask": "disk").
-  proven      exactly one reason brings the ball back, clearly (0.1 over the limit), its control is quiet, the ball was
-              changed in 2 or more of the 3 pictures, all tests could be made, and no disk was necessary
-  likely      several do, or one of these conditions fails
-  not known   none does, or only the larger pictures could be tried
-"size" and "detail" are one step apart: detail is a reason only if size alone does not bring the ball back.
+A change whose control gives a find too has no information: it is never the reason.
+  proven      exactly one change brings the ball back, clearly (0.1 over the limit), its control is quiet, the ball was changed
+              in 2 or more of the 3 pictures, all single tests could be made, and no disk was used beside a thing that touches the ball
+  likely      several do, or one of these conditions fails (also: another change brings it back too, but its control fails)
+  not known   none does with a quiet control, or only the larger pictures could be tried
+"size" and "detail" are one step apart: detail is a reason only if size alone (with a quiet control) does not bring the ball back.
 A result keeps the part of the case that it used. If the case changed after the run, the result is old: table does not count it.
 
 Usage:
   python ball_cases.py inputs <library> --matches <matches.json> [--cases a,b]
   python ball_cases.py run <library> --matches <matches.json> --name k1 --title "new model" --weights <file> --limit 0.46
-         [--trained matchA,matchB] [--folds folds.json] [--cases a,b]
+         [--trained matchA,matchB] [--folds folds.json] [--cases a,b] [--only-old]
   python ball_cases.py check <library> --matches <matches.json> --weights <file> [--cases a,b]
   python ball_cases.py table <library> --matches <matches.json>
+  python ball_cases.py reasons <library> --matches <matches.json>      (judges the saved values again, no model)
 matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; grid = the
 number of a first picture of a group, modulo 6. Without "folder" (the app never ran on it) the full picture is used. folds.json: {"<match>": <weights of a model that did not see this match>}.
 """
@@ -63,7 +65,7 @@ SAY = {"size": "The ball is too small for the model. It sees the ball when the s
        "darkness": "The ball is not dark enough against its surroundings.",
        "color": "The color of the ball is too near to the color of its surroundings.",
        "background": "The things around the ball hide it from the model. It sees the same ball on a plain background.",
-       "detail+background": "Two things together: the small picture loses the detail of the ball, and the things around the ball hide it. One change alone does not help."}
+       "detail+background": "Two things together: the small picture loses the detail of the ball, and the things around the ball hide it."}
 CAPTION = {"size": "enlarged 2 times, no new detail", "detail": "enlarged 2 times, with the real detail", "cut": "only the part around the ball, not enlarged", "brightness": "ball brighter",
            "darkness": "ball darker", "color": "stronger ball color", "background": "plain background", "detail+background": "2 times with the real detail, on a plain background"}
 
@@ -495,7 +497,7 @@ def judge(model, root, c, pic, g, limit, name):
     r["reason"]["controlPlaces"] = len(offs)
     r["reason"]["preliminary"] = bool(guess)        # a place in the group was not checked by eye yet
     if guess:
-        r["reason"]["text"] += " Preliminary: the place of the ball in the other pictures is not checked yet."
+        r["reason"]["text"] += PRELIMINARY
     for i, (cap, im, v) in enumerate(pics):
         f = "%s-%s-%d.jpg" % (name, pic["frame"], i)
         cv2.imwrite("%s/results/%s" % (d, f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -503,38 +505,43 @@ def judge(model, root, c, pic, g, limit, name):
     return r
 
 
+PRELIMINARY = " Preliminary: the place of the ball in the other pictures is not checked yet."
+
+
 def reason(tests, limit, known):
     V = {t["what"]: t for t in tests}
     back = [k for k in TESTS if V[k]["value"] is not None and V[k]["value"] > limit]
-    if "cut" in back:                               # the same cut without the enlargement is enough
-        back = [k for k in back if k not in ("size", "detail", "detail+background")]
-    if "size" in back and "detail" in back:
-        back.remove("detail")                       # size alone is enough
-    if "detail+background" in back and len(back) > 1:
-        back.remove("detail+background")
-    full = all(V[k]["value"] is not None for k in SINGLE)
-    disk = sorted({w for t in tests for w in t.get("why", [])})
-    note = "" if not disk else " The ball could not be separated exactly (%s), so a round disk of its width was changed." % " and ".join(
-        {"touches": "something touches it", "low contrast": "its contrast is low"}[w] for w in disk)
-    if not full:
-        return {"text": "Not known: only the larger picture could be tried, not the brightness, the color and the background."
-                + (" With it: %s." % ", ".join("%s %s" % (CAPTION[k], "helps" if k in back else "does not help") for k in ("size", "detail"))),
-                "kind": None, "proof": "not known", "sure": 0.0}
-    if not back:
-        return {"text": "Not known: no change brings the ball back." + note, "kind": None, "proof": "not known", "sure": 0.0}
     quiet = [k for k in back if V[k]["control"] is not None and V[k]["control"] <= limit]
-    main = max(quiet or back, key=lambda k: V[k]["value"])
+    gone = set()
+    if "cut" in quiet:                              # the same cut without the enlargement is enough
+        gone |= {"size", "detail", "detail+background"}
+    if "size" in quiet:
+        gone.add("detail")                          # size alone is enough
+    if [k for k in quiet if k != "detail+background"]:
+        gone.add("detail+background")
+    back, quiet = [k for k in back if k not in gone], [k for k in quiet if k not in gone]
+    loud = [k for k in back if k not in quiet]
+    disk = {w for k in SINGLE for w in V[k].get("why", [])}
+    note = "" if not disk else " The ball could not be separated exactly (%s), so a round disk of its width was changed." % " and ".join(
+        {"touches": "something touches it", "low contrast": "its contrast is low"}[w] for w in sorted(disk))
+    none = {"kind": None, "proof": "not known", "sure": 0.0}
+    if any(V[k]["value"] is None for k in SINGLE):
+        return {"text": "Not known: only the larger picture could be tried, not the brightness, the color and the background."
+                + (" With it: %s." % ", ".join("%s %s" % (CAPTION[k], "helps" if k in quiet else "does not help, or not clearly") for k in ("size", "detail"))), **none}
+    warn = " No information from: %s. The model sees a ball there with the same change and no ball too." % ", ".join(CAPTION[k] for k in loud) if loud else ""
+    if not quiet:
+        return {"text": ("Not known: no change brings the ball back." if not loud else "Not known.") + warn + note, **none}
+    main = max(quiet, key=lambda k: V[k]["value"])
     clear = V[main]["value"] >= limit + 0.1 and (known >= 2 or main in ("size", "detail", "cut"))
-    if len(back) == 1 and quiet and clear and not disk:
-        return {"text": SAY[main], "kind": main, "proof": "proven", "sure": 0.9}
-    others = [CAPTION[k] for k in back if k != main]
+    if len(back) == 1 and clear and "touches" not in disk and main != "detail+background":
+        return {"text": SAY[main] + note, "kind": main, "proof": "proven", "sure": 0.9}
+    others = [CAPTION[k] for k in quiet if k != main]
     text = SAY[main] + (" These changes bring it back too: %s." % ", ".join(others) if others else "")
-    if len(back) == 1 and quiet and not clear:
+    if not clear:
         text += " The effect is small, or the ball was changed in only one of the 3 pictures, so this is not sure."
-    text += note
-    if main not in quiet:
-        text += " But the control gives a find too, so this is not sure." if V[main]["control"] is not None else " There was no empty place for a control, so this is not sure."
-    return {"text": text, "kind": main, "proof": "likely", "sure": 0.6 if quiet else 0.3}
+    if main == "detail+background" and not loud:
+        text += " One change alone does not help."
+    return {"text": text + warn + note, "kind": main, "proof": "likely", "sure": 0.6}
 
 
 # ---------- the commands ----------
@@ -585,6 +592,33 @@ def old(c, o):
     return o.get("caseState") != used(c)
 
 
+def about(c, o):
+    """The text of a result."""
+    T = {p["frame"]: p.get("truth") for p in c["pictures"]}
+    return summary(o["pictures"], [T[r["frame"]] for r in o["pictures"]]) + (
+        " This match was in the training of this model%s." % ("" if "fold" in o else ", so the result can be too good") if o["trained"] else "")
+
+
+def reasons(A, C):
+    """Judges the saved values of the reason tests again with the rules of reason(). No model runs."""
+    for c in C:
+        for f in glob.glob(os.path.join(A.library, c["folder"], "results", "*.json")):
+            o = json.load(open(f, encoding="utf-8"))
+            if old(c, o):
+                print(c["folder"], o["model"], "is old: run it again")
+                continue
+            for r in o["pictures"] + o.get("fold", []):
+                q = r["reason"]
+                if q:
+                    n = reason(q["tests"], r["limit"], q["placesKnown"])
+                    n["text"] += PRELIMINARY if q["preliminary"] else ""
+                    if (n["proof"], n["kind"]) != (q["proof"], q["kind"]):
+                        print("%s %s %s: %s %s -> %s %s" % (c["folder"], r["frame"], o["model"], q["proof"], q["kind"], n["proof"], n["kind"]))
+                    q.update(n)
+            o["summary"] = about(c, o)
+            json.dump(o, open(f, "w", encoding="utf-8"), indent=1)
+
+
 def run(A, C):
     model, folds, loaded = Model(A.weights), json.load(open(A.folds)) if A.folds else {}, {}
     for c in C:
@@ -592,17 +626,20 @@ def run(A, C):
         if not ready(A.library, c):
             print(c["folder"], "no inputs, or the case changed: run inputs again")
             continue
+        f2 = os.path.join(A.library, c["folder"], "results", A.name + ".json")
+        if A.only_old and os.path.exists(f2) and not old(c, json.load(open(f2, encoding="utf-8"))):
+            continue
         G = json.load(open(f))["groups"]
         J = [p for p in c["pictures"] if p.get("role", "judged") == "judged" and G.get(str(p["frame"]))]
         os.makedirs(os.path.join(A.library, c["folder"], "results"), exist_ok=True)
         R = [judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name) for p in J]
         trained = c["match"] in (A.trained or "").split(",")
-        o = {"model": A.name, "name": A.title, "limit": A.limit, "trained": trained, "caseState": used(c),
-             "summary": summary(R, [p.get("truth") for p in J]) + (" This match was in the training of this model%s." % ("" if c["match"] in folds else ", so the result can be too good") if trained else ""), "pictures": R}
+        o = {"model": A.name, "name": A.title, "limit": A.limit, "trained": trained, "caseState": used(c), "summary": "", "pictures": R}
         if trained and c["match"] in folds:
             if c["match"] not in loaded:
                 loaded[c["match"]] = Model(folds[c["match"]])
             o["fold"] = [judge(loaded[c["match"]], A.library, c, p, G[str(p["frame"])], A.limit, A.name + "-fold") for p in J]
+        o["summary"] = about(c, o)
         json.dump(o, open(os.path.join(A.library, c["folder"], "results", A.name + ".json"), "w", encoding="utf-8"), indent=1)
         print(c["folder"], "|", o["summary"], flush=True)
 
@@ -681,7 +718,7 @@ def table(A, C):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=("inputs", "run", "check", "table"))
+    ap.add_argument("command", choices=("inputs", "run", "check", "table", "reasons"))
     ap.add_argument("library")
     ap.add_argument("--matches", required=True)
     ap.add_argument("--cases", default="")
@@ -691,6 +728,7 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--trained", default="")
     ap.add_argument("--folds")
+    ap.add_argument("--only-old", action="store_true", help="run: only the cases with no result or with an old one")
     A = ap.parse_args()
     C = library(A.library, [q for q in A.cases.split(",") if q])
     D = json.load(open(A.matches, encoding="utf-8"))
@@ -707,6 +745,8 @@ def main():
         run(A, C)
     elif A.command == "table":
         table(A, C)
+    elif A.command == "reasons":
+        reasons(A, C)
     else:
         check(A, C, M)
 

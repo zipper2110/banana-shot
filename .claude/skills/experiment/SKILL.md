@@ -170,7 +170,11 @@ videos only.
 - **Apply** a change that is correct in principle and improves its target cases,
   also when the total stays inside the noise. Small improvements add up.
   Report the target cases first, then the total with its noise.
-- **Reject** a change that makes the total clearly worse, or a rule that fits only
+- **Apply** also a change that makes the numbers worse, when the facts show that it does
+  the right thing and we saw it in the pictures (the user, 2027-01-02). Then a second
+  fault was hidden by the first one: find it, name it, and repair it next. Tell the
+  user what gets worse before it goes into the app.
+- **Reject** a change that does the wrong thing in the cases that we looked at, or a rule that fits only
   one case, court or camera angle.
 - **Propose a follow-up** for a gap with no known cause, a good side finding or a
   weak fact that matters: hypothesis, value and cost in one line each. Do not start

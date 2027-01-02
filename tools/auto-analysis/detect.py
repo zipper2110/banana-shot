@@ -1658,6 +1658,68 @@ def cut_source(work, blob, weights, passes, n, force=False):
     return full_file if np.percentile(np.diff(np.load(os.path.join(work, "pts.npy"))), 90) < 0.02 else None
 
 
+def far_stage(work, blob, rows, n, force, warn):
+    """The setting "ballFar" (off by default, not in RUN_DEFAULTS): the ball model also looks at the far part of the court at 2
+    times the size, in the clips of the basic detection, or in the full range with no clips (ball_far.app_run). About 22
+    minutes of GPU for 1 hour of match. Returns (the file of the finds, the tag of the joined ball file), or None."""
+    import numpy as np
+    import ball_far, ball_full, ball_wasb, cuda_scale, lab
+    uneven = os.path.exists(os.path.join(work, "pts_video.npy"))      # the ball file counts places of 1/60 s, and each second one is a picture
+    if uneven and RANGE is not None:
+        warn("No closer look at the far side: it does not work yet for a video that is not 60 fps with a match range.")
+        return None
+    pts = np.load(os.path.join(work, "pts_video.npy" if uneven else "pts.npy"))
+    if uneven:
+        video, times = ball_full.slot_frames(pts, n * 30), np.arange(n * 30) / 30.0
+    else:
+        i0, i1 = range_frames(pts, RANGE)
+        video, times = np.arange(i0, i1), pts[i0:i1]
+    stride = 1 if uneven else 2
+    plan = ball_far.app_plan(rows or [(float(times[0]), float(times[-1]))], times, 3 * stride)
+    tag = lab.BLOB_TAG + "_far" + content_key(plan, files=[os.path.join(HERE, "ball_far.py")])
+    out = os.path.join(work, "ballfar" + tag + ".npy")
+    total = max(1, sum(b - a for a, b in plan))
+
+    def run():
+        net, done = [], [0]
+        flog = FfmpegLog(list({id(m): m for m in (ball_wasb, cuda_scale, sys.modules.get(ball_wasb.frames.__module__)) if m}.values()))
+
+        def part(ss, dur, f0, f1):
+            net.append(ball_wasb.load_model()) if not net else None
+            count = []
+            d = ball_far.app_run(MID, f0, f1, video, pts, stride, net[0], count)
+            check_decode(count[0], f1 - f0, flog.text(), float(times[f0]), float(times[f1 - 1] - times[f0]))
+            done[0] += f1 - f0
+            say("@progress ballfar %.3f" % (done[0] / total))
+            return d
+        try:
+            d, files = ball_parts(out, [(a, b, None, None) for a, b in plan], part) if plan else (np.zeros((0, 5), np.float32), [])
+        finally:
+            flog.close()
+        d[:, 0] *= 3 - stride                       # the places of the ball file
+        np.save(out, d)
+        for f in files:
+            os.remove(f)
+        import platform_cfg
+        platform_cfg.empty_cache()
+    stage("ballfar", [out], run, force)
+    return out, tag
+
+
+def far_join(work, blob, far):
+    """Writes the ball file with the finds of the far part (far_stage) under its own tag and sets lab.BLOB_TAG, so the stages
+    after it (net band, flights, winners) read it and have their own keys. Returns its path."""
+    import numpy as np
+    import ball_far, lab
+    lab.BLOB_TAG = far[1]
+    new = lab.blob_file(work, *ball_window(lab.video_seconds(work)))
+    if not os.path.exists(new) or os.path.getmtime(new) < max(os.path.getmtime(f) for f in (blob, far[0])):
+        tmp = new[:-4] + ".tmp.npy"
+        np.save(tmp, ball_far.app_join(np.load(blob), np.load(far[0])))
+        os.replace(tmp, new)
+    return new
+
+
 def flight_camera(Hm):
     """A74 (E261): the 3x4 camera of the court model Hm for the curve of a flight in the overlay, or None when the
     model gives no camera (ball_3d.NoCamera, A80). Then the flight has no curve, and the other data of the overlay stay."""
@@ -2315,6 +2377,11 @@ def main():
                 raise
             say(f"ball: the ball stage stops: the court model has a problem ({e})")
         save_times()
+        far = None                                   # the setting "ballFar" (off): before the pose, the GPU is free
+        if cfg.get("ballFar") and os.path.exists(blob):
+            far = far_stage(work, blob, None if given is None else [(r["start"], r["end"]) for r in given.rows + given.possible],
+                            n, a.force, warn)
+            save_times()
         if side is not None:
             side.ball_done()                         # pose (features side process) starts now: the GPU is free
             if mode["court"]:                        # A132: else the main process ran the court stages before
@@ -2365,11 +2432,17 @@ def main():
                 save_times()
 
             # Level 2: the bins of the net and the ball mask (cheap: no decode).
+            if far is not None:                      # the masks above do not depend on the far look; all after them does
+                blob = far_join(work, blob, far)
+
             def netband():
                 import net_band
                 net_band.build(mask_file, np.load(blob), json.load(open(W("court.json")))["H"], W("net_band.npz"))
-            stage("netband", [W("net_band.npz")], netband, a.force, STAGE_KEYS["netmask"] + "_" + code_key("netband"))
+            stage("netband", [W("net_band.npz")], netband, a.force, STAGE_KEYS["netmask"] + "_" + code_key("netband")
+                  + ("" if far is None else far[1][-12:]))
             save_times()
+        elif far is not None:
+            blob = far_join(work, blob, far)
 
         def wasbf():
             feat_wasb.run(MID)

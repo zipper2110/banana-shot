@@ -658,12 +658,25 @@ The work for the paid version is in `backlog-paid.md`.
   winner that the user did not check gives no line.
 - The display has two parts (the user, 2027-01-03): tags around the
   scoreboard, for example "Break point", and animated pop-ups for the
-  commentary. The style of the two parts is open.
+  commentary.
+- Decided by the user on 2027-01-03, from the style page:
+  - Four tag styles: a small tab, a strip at the board, a flag at the row of
+    the player, and a dark box with the number in the color of the player
+    (the default).
+  - Two pop-up styles: the TV bar (the default) and the number card.
+  - The scoreboard settings window gets a tab "Narrator" with all settings:
+    the level, the tag style and the pop-up style.
+  - Basic and Narrator are free. The free version shows Pro narrator, but the
+    user cannot select it. It has the mark "Coming later with Pro".
+- The narrator is off by default, so the videos of the existing projects do not
+  change. In an export of only the points, a line after a point shows at the
+  start of the next point, because the video has no time between the points.
+- Pro narrator uses only the advanced markup on `master`. The lines from the
+  advanced detection (rally length, serve speed, serve direction) come with
+  that detection.
 - Related items: B-56 (the scoreboard after each point), P-1 and P-3 in
   `backlog-paid.md` (the comment styles and the animations).
-- Open questions: free or paid version (B-66); the list of announcements;
-  where the announcement shows and for how long; whether the user can turn
-  off each announcement or change its text.
+- Open question: whether the user can turn off each line or change its text.
 - Done when: the export shows an announcement before each point that has a
   set point, a match point, or a break point.
 

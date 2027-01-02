@@ -1,0 +1,81 @@
+"""Tests of the ball case page (ball_case_page.py): the cases in the format of the case library, the join of the model
+results, the table of conditions and the review file. Usage: python -m unittest test_ball_case_page"""
+import json, os, shutil, tempfile, unittest
+import ball_case_page as page
+
+
+def save(obj, path):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f)
+
+
+def pic(frame, role="judged", truth=(100.0, 200.0), tags=(), looks=()):
+    return {"frame": frame, "t": frame / 60, "file": f"p{frame}.png", "role": role,
+            "truth": None if truth is None else {"x": truth[0], "y": truth[1]}, "seen": "yes", "tags": list(tags),
+            "lookalikes": [{"what": w, "x": 1, "y": 2} for w in looks]}
+
+
+class CasePage(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="cases_")
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def case(self, cid, pictures, results=None, **more):
+        d = os.path.join(self.root, cid)
+        os.makedirs(os.path.join(d, "results"))
+        save(dict(id=cid, title=cid, match="A", pictures=pictures, **more), os.path.join(d, "case.json"))
+        for m, rows in (results or {}).items():
+            save({"model": m, "name": m, "summary": "s", "pictures": rows}, os.path.join(d, "results", m + ".json"))
+
+    def test_judged_pictures_get_the_context_pictures_before_and_after(self):
+        self.case("a", [pic(9, "context"), pic(10, tags=["racket"]), pic(11, "context")])
+        cases, _ = page.read_root(self.root)
+        p = cases[0]["pictures"]
+        self.assertEqual([x["frame"] for x in p], [10])
+        self.assertEqual((p[0]["before"], p[0]["after"]), ("p9.png", "p11.png"))
+
+    def test_results_join_by_frame_and_count_seen_missed_and_false_finds(self):
+        self.case("a", [pic(10), pic(11), pic(12, truth=None)], {
+            "today": [{"frame": 10, "find": {"x": 103, "y": 204, "value": 0.9}},          # 5 px away: seen
+                      {"frame": 11, "find": {"x": 130, "y": 200, "value": 0.8}},          # 30 px away: not seen
+                      {"frame": 12, "find": {"x": 5, "y": 5, "value": 0.4}}]})            # no ball: a false find
+        cases, models = page.read_root(self.root)
+        c = cases[0]
+        self.assertEqual([p["res"]["today"]["state"] for p in c["pictures"]], ["seen", "missed", "false"])
+        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 2, "false": 1})
+        self.assertEqual(models, [{"model": "today", "name": "today"}])
+
+    def test_a_result_by_time_joins_a_picture_with_a_frame(self):
+        self.case("a", [pic(60)], {"k1": [{"t": 1.0, "find": None}]})
+        cases, _ = page.read_root(self.root)
+        self.assertEqual(cases[0]["pictures"][0]["res"]["k1"]["state"], "missed")
+
+    def test_the_table_of_conditions_counts_the_cases_and_keeps_the_gaps(self):
+        self.case("a", [pic(1)], conditions={"light": "sun"})
+        self.case("b", [pic(1)], conditions={"light": "sun"})
+        cases, _ = page.read_root(self.root)
+        self.assertEqual(page.conditions(self.root, cases), [{"condition": "light", "value": "sun", "videos": ["A"], "cases": 2}])
+        save([{"condition": "light", "value": "evening lamps", "videos": []}], os.path.join(self.root, "conditions.json"))
+        self.assertEqual(page.conditions(self.root, cases)[0]["cases"], 0)
+
+    def test_the_review_keeps_tag_changes_apart_from_the_case(self):
+        r = page.review_update({}, {"case": "a", "t": 1.5, "tag": "shadow", "op": "add"}, "now")
+        r = page.review_update(r, {"case": "a", "t": 1.5, "tag": "racket", "op": "remove"}, "now")
+        self.assertEqual(r["cases"]["a"]["tags"]["1.5000"], {"add": ["shadow"], "remove": ["racket"]})
+        r = page.review_update(r, {"case": "a", "t": 1.5, "tag": "racket", "op": "clear"}, "now")
+        self.assertEqual(r["cases"]["a"]["tags"]["1.5000"]["remove"], [])
+        r = page.review_update(r, {"case": "a", "comment": "c", "descriptionWrong": True}, "now")
+        self.assertEqual((r["cases"]["a"]["comment"], r["cases"]["a"]["descriptionWrong"]), ("c", True))
+        r = page.review_update(r, {"own": {"match": "A", "time": "1:00", "text": "x"}}, "now")
+        self.assertEqual(r["own"][0]["text"], "x")
+
+    def test_only_pictures_of_a_case_folder_are_served(self):
+        self.case("a", [pic(1)])
+        save("x", os.path.join(self.root, "a", "p1.png"))
+        self.assertTrue(page.safe(self.root, "a/p1.png"))
+        for bad in ("a/case.json", "../x/p1.png", "a/../../p1.png", "review.json"):
+            self.assertIsNone(page.safe(self.root, bad), bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

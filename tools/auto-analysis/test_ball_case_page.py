@@ -45,6 +45,23 @@ class CasePage(unittest.TestCase):
         self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 2, "false": 1})
         self.assertEqual(models, [{"model": "today", "name": "today"}])
 
+    def test_a_find_on_another_ball_is_not_wrong(self):
+        lying = [{"x": 500.0, "y": 500.0, "what": "a ball on the ground"}]
+        self.case("a", [dict(pic(10, truth=None), otherBalls=lying), dict(pic(11), otherBalls=lying)], {
+            "today": [{"frame": 10, "find": {"x": 505, "y": 503, "value": 0.7}},
+                      {"frame": 11, "find": {"x": 100, "y": 200, "value": 0.9}, "seen": True,
+                       "falseFinds": [{"x": 498, "y": 502, "value": 0.6}, {"x": 900, "y": 900, "value": 0.55}]}]})
+        cases, _ = page.read_root(self.root)
+        a, b = (p["res"]["today"] for p in cases[0]["pictures"])
+        self.assertEqual(a["state"], "other")
+        self.assertEqual((len(b["falseFinds"]), len(b["otherFinds"])), (1, 1))
+        self.assertEqual(cases[0]["models"]["today"]["false"], 1)        # only the find at 900, 900 is wrong
+
+    def test_the_seen_of_the_result_wins_over_the_distance(self):
+        self.case("a", [pic(10)], {"today": [{"frame": 10, "find": {"x": 115, "y": 200, "value": 0.9}, "seen": True}]})
+        cases, _ = page.read_root(self.root)
+        self.assertEqual(cases[0]["pictures"][0]["res"]["today"]["state"], "seen")
+
     def test_a_result_by_time_joins_a_picture_with_a_frame(self):
         self.case("a", [pic(60)], {"k1": [{"t": 1.0, "find": None}]})
         cases, _ = page.read_root(self.root)

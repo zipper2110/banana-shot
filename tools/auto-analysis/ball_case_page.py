@@ -6,7 +6,9 @@ The case folder (D:/bananashot-lab/cases/ball/, format of the cases: its FORMAT.
                       value), training ({"<model>": true/false/null}: the model learned this match), conditions
                       ({"light": "sun", ...}), pictures: [{"frame", "t": video s, "file" (1920 x 1080), "role": "judged" |
                       "context", "truth": {"x", "y"} or null (no ball), "seen": "yes" | "partly" | "no" (a person),
-                      "tags": [...], "lookalikes": [{"what", "x", "y"}], "note", "view": a smaller copy (JPEG) to show}].
+                      "tags": [...], "lookalikes": [{"what", "x", "y"}], "otherBalls": [{"x", "y", "what"}] (a real
+                      ball that is not the ball in play: a find on it is not wrong), "note", "view": a smaller copy
+                      (JPEG) to show}].
                       The picture before and after a judged picture is the picture of the case with the frame one step
                       before and after (or "before", "after"). The page shows "view" and zooms on "file" (full size).
   <case>/results/<model>.json   model, name ("today's model", "new model"), summary (one sentence on the sequence),
@@ -31,6 +33,7 @@ import argparse, base64, datetime, http.server, json, os, re, socket, sys, urlli
 
 NEAR_PX = 8.0          # a find within this distance (px of a 1920 x 1080 picture) of the true place sees the ball
 SAME_T = 0.005         # s: a result belongs to the judged picture of the same time
+OTHER_PX = 12.0        # a find within this distance (px of 1920 x 1080) of another ball of the picture finds that ball
 
 
 def load(p, default=None):
@@ -40,13 +43,20 @@ def load(p, default=None):
         return json.load(f)
 
 
+def on_other(pic, q):
+    """True if the find q is on another ball of the picture ("otherBalls": a lying ball, a ball in a hand)."""
+    return bool(q) and any(((q["x"] - o["x"]) ** 2 + (q["y"] - o["y"]) ** 2) ** 0.5 <= OTHER_PX
+                           for o in pic.get("otherBalls") or [])
+
+
 def judge(pic, r):
-    """"seen", "missed", "quiet" (no ball and no find), "false" (no ball, a find) or None (no result)."""
+    """"seen", "missed", "quiet" (no ball and no find), "other" (no ball, a find on another ball: not wrong), "false"
+    (no ball, a find) or None (no result). The "seen" of the result (with the tolerance of the truth) wins over NEAR_PX."""
     if r is None:
         return None
     f, tr = r.get("find"), pic.get("truth")
     if tr is None:
-        return "false" if f else "quiet"
+        return ("other" if on_other(pic, f) else "false") if f else "quiet"
     if r.get("seen") is not None:
         return "seen" if r["seen"] else "missed"
     if f and ((f["x"] - tr["x"]) ** 2 + (f["y"] - tr["y"]) ** 2) ** 0.5 <= NEAR_PX:
@@ -95,10 +105,13 @@ def read_root(root):
                 s = judge(p, r)
                 if r is not None:
                     p["res"][m] = {k2: r.get(k2) for k2 in ("find", "reason", "limit", "valueAtBall")}
-                    p["res"][m].update(state=s, falseFinds=r.get("falseFinds") or [])
+                    ff = r.get("falseFinds") or []
+                    p["res"][m].update(state=s, falseFinds=[q for q in ff if not on_other(p, q)],
+                                       otherFinds=[q for q in ff if on_other(p, q)],
+                                       otherFind=s == "missed" and on_other(p, r.get("find")))
                 if p.get("truth") is not None and s is not None:
                     n += 1; k += s == "seen"
-                bad += (s == "false") + len(r.get("falseFinds") or []) if r is not None else 0
+                bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None else 0
             c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad}
         cases.append(c)
     order = sorted(models, key=lambda m: (m != "today" and models[m] != "today's model", m))     # today's model first
@@ -265,11 +278,11 @@ button{cursor:pointer}button.on{background:#2f6feb;border-color:#2f6feb}main{pad
 .cut{display:block;width:100%;aspect-ratio:1;background:#000}.card .cut{aspect-ratio:16/9}
 .note{color:var(--dim);font-size:13px}.kind{font-size:12px;color:var(--dim)}
 .chip{display:inline-block;font-size:12px;border-radius:10px;padding:2px 8px;border:1px solid var(--line);margin:2px 2px 0 0}
-.chip.all,.s-seen,.s-quiet{background:#1a3d24;border-color:var(--ok)}.chip.some{background:#3d321a;border-color:var(--part)}.chip.none,.s-missed,.s-false{background:#3d1a1a;border-color:var(--bad)}
+.chip.all,.s-seen,.s-quiet{background:#1a3d24;border-color:var(--ok)}.chip.some{background:#3d321a;border-color:var(--part)}.chip.none,.s-missed,.s-false{background:#3d1a1a;border-color:var(--bad)}.s-other{background:#1a2d4d;border-color:#58a6ff}
 .tag{display:inline-block;font-size:12px;border-radius:4px;padding:1px 6px;margin:2px 2px 0 0;background:#2d333b;border:1px solid var(--line)}
 .tag.user{border-style:dashed;border-color:#58a6ff}.tag.gone{text-decoration:line-through;opacity:.6}
 .changed{outline:2px solid #2f6feb}table{border-collapse:collapse;margin:6px 0 14px;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:left}
-td.n{cursor:pointer;color:#58a6ff}.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+td.n{cursor:pointer;color:#58a6ff}.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .pic{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer}.pic .r{font-size:13px;margin-top:3px;border-radius:4px;padding:1px 5px;border:1px solid var(--line)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
 .big{display:flex;gap:10px;align-items:flex-start}.big .main{flex:1;min-width:0}.big .side{width:260px;flex:0 0 260px;display:flex;flex-direction:column;gap:6px}
@@ -305,10 +318,11 @@ function kindOf(c){return caseTags(c).filter(t=>t!=='no ball').length<=1?'simple
 function learned(c){const t={};Object.entries(c.training||{}).forEach(([k,v])=>t[k.toLowerCase()]=v);return D.models.filter(m=>t[m.model.toLowerCase()]===true||t[String(m.name).toLowerCase()]===true).map(m=>m.name)}
 function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
 function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}`;return t}
-const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find'};
+const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)'};
 function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;
   const v=r.find&&r.find.value!=null&&(r.state==='seen'||r.state==='false')?' '+r.find.value.toFixed(2):r.state==='missed'&&r.valueAtBall!=null?' ('+r.valueAtBall.toFixed(2)+')':'';
-  const ff=(r.falseFinds||[]).length;return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${ff?` · ${ff} false find${ff>1?'s':''}`:''}</div>`}
+  const ff=(r.falseFinds||[]).length,of=(r.otherFinds||[]).length+(r.otherFind?1:0),nf=!r.find&&r.state!=='quiet'?' · no find':'';
+  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}</div>`}
 /* a cut-out around the ball (or the middle of the picture) drawn into a canvas */
 const shown=p=>p.view||p.file;
 function cutout(cv,c,p,size,ring){const im=new Image();im.onload=()=>{const g=cv.getContext('2d'),W=cv.width,H=cv.height,sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
@@ -336,7 +350,7 @@ function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').va
   return cs}
 const NOTAG='no tag (easy)';const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all;return a.length?a:[NOTAG]};
 function tagTable(){const rows={};D.cases.forEach(c=>c.pictures.forEach(p=>tagsOrEasy(c,p).forEach(t=>{const r=rows[t]=rows[t]||{n:0,m:{}};r.n++;
-  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x){q.of++;if(x.state==='seen'||x.state==='quiet')q.ok++}})})));
+  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
   const ts=Object.keys(rows).sort((a,b)=>rows[b].n-rows[a].n);if(!ts.length)return '';
   const cell=(t,v)=>`<td class="n" onclick="go('tag/${jsq(t)}')">${v}</td>`;
   return `<details open><summary><b>By tag</b> <span class="note">(right = the ball seen, or no find where there is no ball)</span></summary><table><tr><th>Tag</th><th>Pictures</th>${D.models.map(m=>`<th>${esc(m.name)}: right</th>`).join('')}</tr>
@@ -356,14 +370,15 @@ function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$(
      <div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div><div>${caseTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div>${chips}</div></div></div>`}).join('')||'<p class="note">No case fits the filter.</p>'}</div>`;
   document.querySelectorAll('canvas.cut[data-c]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);const p=c.pictures.find(q=>q.truth)||c.pictures[0];if(p)cutout(cv,c,p,480)})}
 const SEEN={yes:'a person sees it',partly:'a person sees it in part',no:'a person cannot see it'};
-function picCard(c,p,i,extra){const t=tagsOf(c,p);return `<div class="pic" onclick="go('case/${jsq(c.folder)}/${i}')"><canvas class="cut" width="220" height="220" data-c="${esc(c.folder)}" data-i="${i}"></canvas>
+function picCard(c,p,i,extra){const t=tagsOf(c,p);return `<div class="pic" onclick="go('case/${jsq(c.folder)}/${i}')"><canvas class="cut" width="360" height="360" data-c="${esc(c.folder)}" data-i="${i}"></canvas>
   <div class="note">${extra||''}${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:'no ball'}${(p.lookalikes||[]).length?' · '+p.lookalikes.length+' look-alike'+(p.lookalikes.length>1?'s':''):''}</div>
   <div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}</span>`).join('')}</div>${D.models.map(m=>resLine(p,m.model)).join('')}</div>`}
-function drawCuts(){document.querySelectorAll('canvas.cut[data-i]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);cutout(cv,c,c.pictures[+cv.dataset.i],220)})}
+function drawCuts(){document.querySelectorAll('canvas.cut[data-i]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);cutout(cv,c,c.pictures[+cv.dataset.i],180)})}
 function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter(x=>x!==c&&c.play&&x.play===c.play);
   $('main').innerHTML=`<div class="bar"><button onclick="go('')">◀ All cases</button><span class="kind">${kindOf(c)}</span></div>
    <h2 style="margin:4px 0">${esc(c.title||c.id)}</h2><div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div>
    <p>${esc(c.description||'')}</p>${c.found?`<p class="note">How it was found: ${esc(c.found)}</p>`:''}
+   ${c.modelStep>1?`<p class="note">The app uses each ${c.modelStep===2?'2nd':c.modelStep===3?'3rd':c.modelStep+'th'} picture of this video.</p>`:''}
    ${c.conditions?`<p class="note">Conditions: ${Object.entries(c.conditions).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</p>`:''}
    ${learned(c).length?`<p class="chip some">⚠ ${esc(learned(c).join(', '))} learned this match: a good result here proves less.</p>`:''}${same.length?`<p class="note">The same play: ${same.map(x=>`<a href="#case/${encodeURIComponent(x.folder)}">${esc(x.title||x.id)}</a>`).join(' · ')}</p>`:''}
    ${D.models.map(m=>`<div class="panel"><b>${esc(m.name)}</b>: ${seenText(c,m.model)}${c.models[m.model]&&c.models[m.model].summary?`<br>${esc(c.models[m.model].summary)}`:''}</div>`).join('')||'<p class="note">No model result yet.</p>'}
@@ -384,7 +399,7 @@ let cur=null,ci=0;
 function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const p=c.pictures[ci],t=tagsOf(c,p);$('count').textContent='';
   $('main').innerHTML=`<div class="bar"><button onclick="go('case/${jsq(c.folder)}')">◀ The case</button>
     <button id="pPrev" ${ci?'':'disabled'}>◀ Picture</button><span>${ci+1} of ${c.pictures.length}</span><button id="pNext" ${ci<c.pictures.length-1?'':'disabled'}>Picture ▶</button>
-    <button id="bT" class="${showTruth?'on':''}">Green ring: true place</button><button id="bF" class="${showFind?'on':''}">Red cross: find of the model</button>${(p.lookalikes||[]).length?`<button id="bL" class="${showMarks?'on':''}">Orange: looks like a ball</button>`:''}</div>
+    <button id="bT" class="${showTruth?'on':''}">Green ring: true place</button><button id="bF" class="${showFind?'on':''}">Red cross: find of the model</button>${(p.lookalikes||[]).length||(p.otherBalls||[]).length?`<button id="bL" class="${showMarks?'on':''}">${(p.lookalikes||[]).length?'Orange: looks like a ball':''}${(p.lookalikes||[]).length&&(p.otherBalls||[]).length?' · ':''}${(p.otherBalls||[]).length?'Blue: another ball':''}</button>`:''}</div>
    <div class="note">${esc(c.title||c.id)} · ${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:'no ball in this picture'}</div>
    <div class="bar">${D.models.map(m=>`<button data-m="${esc(m.model)}" class="${m.model===model?'on':''}">${esc(m.name)}</button>`).join('')}</div>
    <div class="big"><div class="main"><canvas id="cv" width="1920" height="1080"></canvas></div>
@@ -396,7 +411,9 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
    ${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result</div>`;
      const f=r.find,rs=r.reason,ff=r.falseFinds||[];return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
      ${r.valueAtBall!=null||r.limit!=null?`<div class="note">Value at the ball ${r.valueAtBall!=null?r.valueAtBall.toFixed(2):'–'}; the model needs ${r.limit!=null?r.limit.toFixed(2):'–'} or more.</div>`:''}
+     ${!f&&r.state!=='quiet'?`<div class="note">No find in this picture (so no red cross).</div>`:''}
      ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)).join(', ')} (small red circles)</div>`:''}
+     ${(r.otherFinds||[]).length||r.otherFind?`<div class="note" style="color:#58a6ff">The model found another ball (not the ball in play; not wrong).</div>`:''}
      ${r.state==='missed'||r.state==='false'?(rs?`<p>Why: ${esc(rs.text)}${rs.proof?` <span class="note">(${esc(rs.proof)})</span>`:rs.sure!=null?` <span class="note">(how sure: ${Math.round(100*rs.sure)} %)</span>`:''}</p>
       <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}`;
   $('pPrev').onclick=()=>step(-1);$('pNext').onclick=()=>step(1);
@@ -410,10 +427,15 @@ function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d'
   if(showMarks)(p.lookalikes||[]).forEach(l=>{g.strokeStyle='#f0883e';g.lineWidth=4;g.beginPath();g.moveTo(l.x,l.y-20);g.lineTo(l.x+20,l.y);g.lineTo(l.x,l.y+20);g.lineTo(l.x-20,l.y);g.closePath();g.stroke();
     g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(l.what,l.x+24,l.y+30);g.fillStyle='#f0883e';g.fillText(l.what,l.x+24,l.y+30)});
   if(showTruth&&tr){g.strokeStyle='#3fb950';g.lineWidth=4;g.beginPath();g.arc(tr.x,tr.y,22,0,7);g.stroke()}
+  if(showMarks)(p.otherBalls||[]).forEach(o=>{g.strokeStyle='#58a6ff';g.lineWidth=4;g.beginPath();g.arc(o.x,o.y,20,0,7);g.stroke();
+    g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';const w=o.what||'another ball';g.strokeText(w,o.x+24,o.y+30);g.fillStyle='#58a6ff';g.fillText(w,o.x+24,o.y+30)});
+  if(showFind&&r)(r.otherFinds||[]).forEach(q=>{g.strokeStyle='#58a6ff';g.lineWidth=3;g.beginPath();g.moveTo(q.x-12,q.y-12);g.lineTo(q.x+12,q.y+12);g.moveTo(q.x+12,q.y-12);g.lineTo(q.x-12,q.y+12);g.stroke()});
+  if(showFind&&r&&!f){const t=name(model)+': no find';g.font='bold 40px system-ui';g.lineWidth=8;g.strokeStyle='#000';g.strokeText(t,30,60);g.fillStyle='#ff4d4d';g.fillText(t,30,60)}
   if(showFind&&r)(r.falseFinds||[]).forEach(q=>{g.strokeStyle='#ff4d4d';g.lineWidth=3;g.beginPath();g.arc(q.x,q.y,14,0,7);g.stroke();
     g.font='bold 24px system-ui';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(q.value.toFixed(2),q.x+18,q.y+26);g.fillStyle='#ff4d4d';g.fillText(q.value.toFixed(2),q.x+18,q.y+26)});
-  if(showFind&&f){g.strokeStyle='#ff4d4d';g.lineWidth=4;g.beginPath();g.moveTo(f.x-16,f.y-16);g.lineTo(f.x+16,f.y+16);g.moveTo(f.x+16,f.y-16);g.lineTo(f.x-16,f.y+16);g.stroke();
-    if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle='#ff4d4d';g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}}
+  const fc=r&&(r.state==='other'||r.otherFind)?'#58a6ff':'#ff4d4d';
+  if(showFind&&f){g.strokeStyle=fc;g.lineWidth=4;g.beginPath();g.moveTo(f.x-16,f.y-16);g.lineTo(f.x+16,f.y+16);g.moveTo(f.x+16,f.y-16);g.lineTo(f.x-16,f.y+16);g.stroke();
+    if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle=fc;g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}}
   drawZoom(im,p)}
 function drawZoom(im,p){const cv=$('zm');if(!cv)return;const r=model?p.res[model]:null,f=r&&r.find,tr=p.truth;
   const lk=(p.lookalikes||[])[0],z=cv.getContext('2d'),c=tr||f||lk||{x:960,y:540},s=50,k=300/(2*s),sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;

@@ -70,6 +70,17 @@ class CasePage(unittest.TestCase):
         self.assertEqual((len(b["falseFinds"]), len(b["otherFinds"]), b["seenWithin"]), (1, 1, 6.0))
         self.assertEqual(cases[0]["models"]["today"]["false"], 1)        # only the find at 900, 900 is wrong
 
+    def test_a_hidden_ball_counts_neither_as_seen_nor_missed_nor_no_ball(self):
+        hid = dict(pic(11, truth=None), truthSource="hidden behind the body of the player")
+        self.case("a", [pic(10), hid], {"today": [{"frame": 10, "find": {"x": 100, "y": 200, "value": 0.9}, "seen": True},
+                                                  {"frame": 11, "find": {"x": 5, "y": 5, "value": 0.8},
+                                                   "falseFinds": [{"x": 5, "y": 5, "value": 0.8}]}]})
+        cases, _ = page.read_root(self.root)
+        c = cases[0]
+        self.assertEqual([p["res"]["today"]["state"] for p in c["pictures"]], ["seen", "hidden"])
+        self.assertEqual((c["pictures"][1]["hidden"], c["pictures"][0]["hidden"]), (True, False))
+        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 1, "false": 0})
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

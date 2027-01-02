@@ -54,12 +54,19 @@ def same_place(q, finds):
     return bool(q) and any(abs(q["x"] - o["x"]) < 0.5 and abs(q["y"] - o["y"]) < 0.5 for o in finds or [])
 
 
+def hidden(pic):
+    """True if the ball is in play but hidden (truth null, and the truth source or a "hidden" field says so)."""
+    return pic.get("truth") is None and (pic.get("hidden") is True or "hidden" in str(pic.get("truthSource") or "").lower())
+
+
 def judge(pic, r):
     """"seen", "missed", "quiet" (no ball and no find), "other" (no ball, a find on another ball: not wrong), "false"
     (no ball, a find) or None (no result). The "seen" of the result (with the tolerance of the truth) wins over NEAR_PX."""
     if r is None:
         return None
     f, tr = r.get("find"), pic.get("truth")
+    if hidden(pic):
+        return "hidden"
     if tr is None:
         return ("other" if on_other(pic, f) or same_place(f, r.get("otherFinds")) else "false") if f else "quiet"
     if r.get("seen") is not None:
@@ -88,6 +95,7 @@ def read_root(root):
             p["res"] = {}
             p.setdefault("tags", [])
             p.setdefault("lookalikes", [])
+            p["hidden"] = hidden(p)
             for k, dk in (("before", -step), ("after", step)):
                 q = by_frame.get(p["frame"] + dk) if p.get("frame") is not None else None
                 if not p.get(k) and q is not None:
@@ -121,7 +129,7 @@ def read_root(root):
                                        otherFind=s == "missed" and (on_other(p, f0) or same_place(f0, known)))
                 if p.get("truth") is not None and s is not None:
                     n += 1; k += s == "seen"
-                bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None else 0
+                bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None and s != "hidden" else 0
             c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad}
         cases.append(c)
     order = sorted(models, key=lambda m: (m != "today" and models[m] != "today's model", m))     # today's model first
@@ -295,6 +303,7 @@ button{cursor:pointer}button.on{background:#2f6feb;border-color:#2f6feb}main{pad
 .changed{outline:2px solid #2f6feb}table{border-collapse:collapse;margin:6px 0 14px;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:left}
 td.n{cursor:pointer;color:#58a6ff}.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .pic{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer}.pic .r{font-size:13px;margin-top:3px;border-radius:4px;padding:1px 5px;border:1px solid var(--line)}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 10px}.guide p{margin:4px 0}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
 .big{display:flex;gap:10px;align-items:flex-start}.big .main{flex:1;min-width:0}.big .side{width:260px;flex:0 0 260px;display:flex;flex-direction:column;gap:6px}
 #cv{width:100%;display:block;background:#000;border-radius:6px;touch-action:pan-y}.side canvas,.side img{width:100%;border-radius:4px;background:#000}
@@ -331,15 +340,15 @@ function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(!s.of)return 'nob
 const unchecked=c=>c.pictures.some(p=>p.otherBalls===undefined);
 function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
   if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
-const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)'};
+const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)',hidden:'the ball is hidden behind a player: not counted'};
 function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;
   const v=r.find&&r.find.value!=null&&(r.state==='seen'||r.state==='false')?' '+r.find.value.toFixed(2):r.state==='missed'&&r.valueAtBall!=null?' ('+r.valueAtBall.toFixed(2)+')':'';
   const ff=(r.falseFinds||[]).length,of=(r.otherFinds||[]).length+(r.otherFind?1:0),nf=!r.find&&r.state!=='quiet'?' · no find':'';
   const nc=ff&&p.otherBalls===undefined?' (other balls not checked yet)':'';
   const why=r.state==='missed'||r.state==='false'?`<div class="why">${r.reason?`${proofWord(r.reason)} ${esc(r.reason.text)}`:'<span class="note">No reason yet.</span>'}</div>`:'';
   return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}${nc}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}${why}</div>`}
-function proofWord(rs){const w=rs.proof||(rs.sure!=null?`how sure: ${Math.round(100*rs.sure)} %`:'');if(!w)return 'Why:';
-  const k=rs.proof==='proven'?'proven':rs.proof==='likely'?'likely':'unknown';return `<span class="proof ${k}">Why (${esc(w)}):</span>`}
+function proofWord(rs){const pre=rs.reviewed?'':'<span class="proof unknown">preliminary</span> ',w=rs.proof||(rs.sure!=null?`how sure: ${Math.round(100*rs.sure)} %`:'');if(!w)return pre+'Why:';
+  const k=rs.proof==='proven'?'proven':rs.proof==='likely'?'likely':'unknown';return `${pre}<span class="proof ${k}">Why (${esc(w)}):</span>`}
 /* a cut-out around the ball (or the middle of the picture) drawn into a canvas */
 const shown=p=>p.view||p.file;
 function cutout(cv,c,p,size,ring){const im=new Image();im.onload=()=>{const g=cv.getContext('2d'),W=cv.width,H=cv.height,sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
@@ -365,10 +374,10 @@ function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').va
   let cs=D.cases.filter(c=>(!tg||caseTags(c).includes(tg))&&(!k||kindOf(c)===k)&&(!s||stateOf(c,model)===s)&&(!cond||(c.conditions||{})[cond[0]]===cond[1]));
   if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
   return cs}
-const NOTAG='no tag (easy)',NOBALL='no ball in play';
-const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all.filter(t=>t!=='no ball');if(!p.truth)return [NOBALL,...a];return a.length?a:[NOTAG]};
+const NOTAG='no tag (easy)',NOBALL='no ball in play',HIDDEN='ball hidden (not counted)';
+const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all.filter(t=>t!=='no ball');if(p.hidden)return [HIDDEN,...a];if(!p.truth)return [NOBALL,...a];return a.length?a:[NOTAG]};
 function tagTable(){const rows={};D.cases.forEach(c=>c.pictures.forEach(p=>tagsOrEasy(c,p).forEach(t=>{const r=rows[t]=rows[t]||{n:0,m:{}};r.n++;
-  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
+  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x&&x.state!=='hidden'){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
   const ts=Object.keys(rows).sort((a,b)=>rows[b].n-rows[a].n);if(!ts.length)return '';
   const cell=(t,v)=>`<td class="n" onclick="go('tag/${jsq(t)}')">${v}</td>`;
   return `<details open><summary><b>By tag</b> <span class="note">(right = the ball seen, or no find where there is no ball)</span></summary><table><tr><th>Tag</th><th>Pictures</th>${D.models.map(m=>`<th>${esc(m.name)}: right</th>`).join('')}</tr>
@@ -379,8 +388,12 @@ function condTable(){const rows=D.conditions||[];if(!rows.length)return '';let l
    ${rows.map(r=>{const k=r.condition===last?'':esc(r.condition);last=r.condition;return `<tr><td>${k}</td><td>${esc(r.value)}</td>${r.cases?`<td class="n" onclick="go('cond/${jsq(r.condition)}/${jsq(r.value)}')">${r.cases}</td>`:'<td>0</td>'}
     <td>${(r.videos||[]).length?esc(r.videos.join(', ')):'<span style="color:var(--bad)">no video</span>'}</td></tr>`}).join('')}</table></details>`}
 function looks(){const out=[];D.cases.forEach(c=>c.pictures.forEach((p,i)=>(p.lookalikes||[]).forEach(l=>out.push([c,p,i,l]))));return out}
+function guide(){return `<div class="panel guide"><p><b>What this is:</b> short pieces of real matches where a ball detector can fail, and what ${D.models.length>1?'the two models':'the model'} found in each picture.</p>
+  <p><b>How to go through it:</b> open a case, then click a picture to see it large: the green ring is the true place of the ball, the red cross is the find of a model; the arrows go to the next picture.</p>
+  <p><b>How to comment:</b> ${D.single?'this copy is read only; open the page on the PC to write comments.':'write in the box at the end of each case and press Save; you can also add or remove a tag on a picture.'}</p>
+  <p class="note">A model "sees" the ball when it marks a place with a value over its limit, within half the ball width plus 3 px of the true place (at least 6 px, in the 1920 px picture). "Preliminary" marks a reason that nobody has checked yet.</p></div>`}
 function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$('count').textContent=cs.length+' of '+D.cases.length+' cases';
-  $('main').innerHTML=tagTable()+condTable()+(cond?`<div class="bar"><span class="chip some">${esc(cond[0])}: ${esc(cond[1])}</span><button onclick="go('')">Show all cases</button></div>`:'')+`<div class="bar"><b>Cases</b>${nl?`<button onclick="go('look')">Things that look like a ball (${nl})</button>`:''}${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
+  $('main').innerHTML=guide()+tagTable()+condTable()+(cond?`<div class="bar"><span class="chip some">${esc(cond[0])}: ${esc(cond[1])}</span><button onclick="go('')">Show all cases</button></div>`:'')+`<div class="bar"><b>Cases</b>${nl?`<button onclick="go('look')">Things that look like a ball (${nl})</button>`:''}${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
    <div class="grid">${cs.map(c=>{const a=c.models[model],b=c.models[cmp],ch=cmp&&a&&b&&(a.seen!==b.seen||a.false!==b.false);
     const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>`).join(''):'<span class="chip">no model result yet</span>';
     return `<div class="card ${ch?'changed':''}" onclick="go('case/${jsq(c.folder)}')"><canvas class="cut" width="480" height="270" data-c="${esc(c.folder)}"></canvas>
@@ -389,7 +402,7 @@ function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$(
   document.querySelectorAll('canvas.cut[data-c]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);const p=c.pictures.find(q=>q.truth)||c.pictures[0];if(p)cutout(cv,c,p,480)})}
 const SEEN={yes:'a person sees it',partly:'a person sees it in part',no:'a person cannot see it'};
 function picCard(c,p,i,extra){const t=tagsOf(c,p);return `<div class="pic" onclick="go('case/${jsq(c.folder)}/${i}')"><canvas class="cut" width="360" height="360" data-c="${esc(c.folder)}" data-i="${i}"></canvas>
-  <div class="note">${extra||''}${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:'no ball'}${(p.lookalikes||[]).length?' · '+p.lookalikes.length+' look-alike'+(p.lookalikes.length>1?'s':''):''}</div>
+  <div class="note">${extra||''}${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:p.hidden?'ball hidden':'no ball'}${(p.lookalikes||[]).length?' · '+p.lookalikes.length+' look-alike'+(p.lookalikes.length>1?'s':''):''}</div>
   <div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}</span>`).join('')}</div>${D.models.map(m=>resLine(p,m.model)).join('')}</div>`}
 function drawCuts(){document.querySelectorAll('canvas.cut[data-i]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);cutout(cv,c,c.pictures[+cv.dataset.i],180)})}
 function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter(x=>x!==c&&c.play&&x.play===c.play);
@@ -399,7 +412,7 @@ function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter
    ${c.modelStep>1?`<p class="note">The app uses each ${c.modelStep===2?'2nd':c.modelStep===3?'3rd':c.modelStep+'th'} picture of this video.</p>`:''}
    ${c.conditions?`<p class="note">Conditions: ${Object.entries(c.conditions).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</p>`:''}
    ${learned(c).length?`<p class="chip some">⚠ ${esc(learned(c).join(', '))} learned this match: a good result here proves less.</p>`:''}${same.length?`<p class="note">The same play: ${same.map(x=>`<a href="#case/${encodeURIComponent(x.folder)}">${esc(x.title||x.id)}</a>`).join(' · ')}</p>`:''}
-   ${D.models.map(m=>`<div class="panel"><b>${esc(m.name)}</b>: ${seenText(c,m.model)}${c.models[m.model]&&c.models[m.model].summary?`<br>${esc(c.models[m.model].summary)}`:''}</div>`).join('')||'<p class="note">No model result yet.</p>'}
+   <div class="models">${D.models.map(m=>`<div class="panel"><b>${esc(m.name)}</b>: ${seenText(c,m.model)}${c.models[m.model]&&c.models[m.model].summary?`<br>${esc(c.models[m.model].summary)}`:''}</div>`).join('')||'<p class="note">No model result yet.</p>'}</div>
    <p class="note">Click a picture to see it large.</p><div class="strip">${c.pictures.map((p,i)=>picCard(c,p,i)).join('')}</div>
    ${D.single?'':`<div class="panel"><b>Your comment on this case</b><textarea id="cText" placeholder="What do you see?">${esc(r.comment||'')}</textarea>
     <label><input type="checkbox" id="cWrong" ${r.descriptionWrong?'checked':''}> The description is wrong</label>
@@ -418,7 +431,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
   $('main').innerHTML=`<div class="bar"><button onclick="go('case/${jsq(c.folder)}')">◀ The case</button>
     <button id="pPrev" ${ci?'':'disabled'}>◀ Picture</button><span>${ci+1} of ${c.pictures.length}</span><button id="pNext" ${ci<c.pictures.length-1?'':'disabled'}>Picture ▶</button>
     <button id="bT" class="${showTruth?'on':''}">Green ring: true place</button><button id="bF" class="${showFind?'on':''}">Red cross: find of the model</button>${(p.lookalikes||[]).length||(p.otherBalls||[]).length?`<button id="bL" class="${showMarks?'on':''}">${(p.lookalikes||[]).length?'Orange: looks like a ball':''}${(p.lookalikes||[]).length&&(p.otherBalls||[]).length?' · ':''}${(p.otherBalls||[]).length?'Blue: another ball':''}</button>`:''}</div>
-   <div class="note">${esc(c.title||c.id)} · ${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:'no ball in this picture'}</div>
+   <div class="note">${esc(c.title||c.id)} · ${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:p.hidden?'the ball is in play but hidden behind a player':'no ball in this picture'}</div>
    <div class="bar">${D.models.map(m=>`<button data-m="${esc(m.model)}" class="${m.model===model?'on':''}">${esc(m.name)}</button>`).join('')}</div>
    <div class="big"><div class="main"><canvas id="cv" width="1920" height="1080"></canvas></div>
     <div class="side"><div><div class="note">Zoom on the ball</div><canvas id="zm" width="300" height="300"></canvas></div>
@@ -426,7 +439,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
    ${p.note?`<p class="note">Note: ${esc(p.note)}</p>`:''}${(p.lookalikes||[]).length?`<div class="panel"><b>Things that look like a ball</b> <span class="note">(not the ball)</span><div>${p.lookalikes.map(l=>`<span class="tag" style="border-color:#f0883e">${esc(l.what)}</span>`).join('')}</div></div>`:''}
    <div class="panel"><b>Tags</b> <span class="note">(what makes it hard)</span><div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}${D.single?'':` <a href="#" data-rm="${esc(x)}" title="Remove">✕</a>`}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}${D.single?'':` <a href="#" data-back="${esc(x)}">undo</a>`}</span>`).join('')}</div>
     ${D.single?'':`<div class="bar"><input id="tagNew" list="tagList" placeholder="Add a tag" style="width:180px"><datalist id="tagList">${TAGS.map(x=>`<option value="${x}">`).join('')}</datalist><button id="tagAdd">Add</button><span class="note">Your tags go to your comments; the case does not change.</span></div>`}</div>
-   ${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result</div>`;
+   <div class="models">${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result</div>`;
      const f=r.find,rs=r.reason,ff=r.falseFinds||[];return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
      ${r.valueAtBall!=null||r.limit!=null?`<div class="note">Value at the ball ${r.valueAtBall!=null?r.valueAtBall.toFixed(2):'–'}; the model needs ${r.limit!=null?r.limit.toFixed(2):'–'} or more.</div>`:''}
      ${!f&&r.state!=='quiet'?`<div class="note">No find in this picture (so no red cross).</div>`:''}
@@ -435,7 +448,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
      ${r.otherBallsKnown===false?`<div class="note" style="color:var(--warn,#d29922)">The other balls of this picture are not listed yet: a false find can be a real ball.</div>`:''}
      ${r.seenWithin!=null&&p.truth?`<div class="note">A find counts as seen within ${r.seenWithin.toFixed(1)} px of the ball.</div>`:''}
      ${r.state==='missed'||r.state==='false'?(rs?`<p>${proofWord(rs)} ${esc(rs.text)}</p>
-      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption${/\(seen\)/.test(q.caption||'')?' style="color:var(--ok);font-weight:600"':''}>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}`;
+      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption${/\(seen\)/.test(q.caption||'')?' style="color:var(--ok);font-weight:600"':''}>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}</div>`;
   $('pPrev').onclick=()=>step(-1);$('pNext').onclick=()=>step(1);
   $('bT').onclick=()=>{showTruth=!showTruth;showPic(c,ci)};if($('bL'))$('bL').onclick=()=>{showMarks=!showMarks;showPic(c,ci)};$('bF').onclick=()=>{showFind=!showFind;showPic(c,ci)};
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{model=b.dataset.m;$('fModel').value=model;showPic(c,ci)});

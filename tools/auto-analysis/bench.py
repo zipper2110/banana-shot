@@ -1019,8 +1019,9 @@ def report(man, sets, skipped, same):
 
 # ---- heavy stages (item 7a): the ball detector against the hand labels of the ball (E27a) ----------------------------
 BALL_LABEL_FILES = {"e27": "ball_labels_e27.json",      # the first version: the known answers of E100 and later runs
-                    "e27b": "ball_labels_e27b.json"}    # 11 marks "no ball" -> ball in m0913 (S3 1290 k93-96; S2 1290 k89-92, 1329 k92-94)
-BALL_LABELS = os.path.join(HERE, BALL_LABEL_FILES[os.environ.get("BALL_LABELS", "e27b")])   # BALL_LABELS=e27: the old answers
+                    "e27b": "ball_labels_e27b.json",    # 11 marks "no ball" -> ball in m0913 (S3 1290 k93-96; S2 1290 k89-92, 1329 k92-94)
+                    "e27c": "ball_labels_e27c.json"}    # e27b + m0913 window 1442 picture 231: the place 35 px too low, corrected (S3 found it)
+BALL_LABELS = os.path.join(HERE, BALL_LABEL_FILES[os.environ.get("BALL_LABELS", "e27c")])   # BALL_LABELS=e27: the old answers
 BALL_FOLD = {"m1021": "e38_f1.pth", "m1020": "e38_f2.pth", "m1015": "e38_f3.pth", "m1030": "e38_f4.pth"}   # E38 folds
 BALL_SHIPPED = "ball_e38.pth"
 LAB_BLOB_PASSES = ["dim"]     # E38b, E38d: the passes of the stored lab blob files (wasb_*_s0.35_e27_k2.npy)

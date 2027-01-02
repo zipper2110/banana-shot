@@ -746,6 +746,30 @@ The work for the paid version is in `backlog-paid.md`.
     points of that game have no break, set or match points in the statistics
     (`TypedScoreCheck`; ScoringEngine stays the same). Found on a match of the
     user: point 76, typed 40-40, was counted as a break.
+  - The first sentence (the manager, 2027-01-02): "won the match" or "won the
+    set" with its score only when the engine ended it. While the serve note is
+    open: who won more points, with the numbers, and "The score can change
+    when the servers are correct." A match that did not end names the sets
+    that ended ("Ann won the first set 6-0."); with no ended set, who won more
+    points.
+  - Break points and deuce games stay out of the summary while a game of them
+    has a detected winner that is not sure (under 85 %, the limit of the
+    review) and that the user did not check or accept. The rows stay.
+  - The serve rows of advanced mode come from the fault clips of all points.
+    Aces, winners and errors need an ending in 2 points or more; before that
+    the row says that no point has details, not 0.
+  - Short and long points, measured on 2027-01-02 on two matches of the user
+    (140 and 100 points): the rally time (first hit to last hit) moves fewer
+    points between the groups than the clip length when the clip bounds
+    change (14 against 34 points; 0 against 9), but nothing shows that it is
+    more true. The two groups agree on 77 % and 83 % of the points, and 5 % and
+    12 % of the points have no rally time. The manager decided: the rows and
+    the settings in seconds stay. The shot groups (1-4, 5-8, 9+ shots) are
+    not a better base for the summary either: they also change with the
+    detected points and clip bounds (1-4 shots: 33 of 59 on the detected
+    points, 34 of 62 with the right winners, 40 of 66 true), and on the
+    other match the clip-length fact (41 of 67) has no shot fact in its
+    place (29 against 30 of 59). The summary keeps the clip length.
   - Not built: a summary in the free version, the summary on the statistics
     card of the export.
 

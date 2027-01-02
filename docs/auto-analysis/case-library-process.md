@@ -43,12 +43,20 @@ The user runs the Advanced detection in the app. **Output:** the work folder of 
 Note the version of the detector.
 
 ### Step 2. Exam
-Before anybody opens the difficult parts, a script draws 40 random moments. It draws them over the whole play time and not only
-inside the points that the app found, because a point that the app missed must count too. A worker sets the true place of
-the ball on **blind sheets**: the places that all models and the movement in the picture suggest, in a random order, with no
-name of a model. Then a script compares. **Output:** one line in the exam table: ball seen in x of y, ball hidden or not
-visible to a person (this is no miss), no ball in the picture, finds with no ball, and the kinds of the misses. 40 moments
-show only a large difference (one result can be off by 11 to 15 points), so we read the table over several videos, and not one line alone.
+Before anybody opens the difficult parts, `exam_draw.py` draws 40 moments with a written seed: **30 inside the points** of the
+app (each point 1 s longer at both ends) and **10 outside them**, each at an equal chance in time. The outside moments count,
+because a point that the app missed must be possible to draw. A worker sets the true place of the ball on **blind sheets**
+(2 moments on a sheet, the page of the bench: the saved finds of the app and the places that move, in a random order, with
+no name of a model). Then `exam_score.py` compares. **Output:** two lines in the exam table, because the two parts have other
+chances and are never added:
+- **in the points (the main number):** ball seen in x of y, ball hidden or not visible to a person (this is no miss), no ball
+  in the picture, finds with no ball by kind, tags;
+- **outside the points:** the same, and each ball in play there is play that the app missed.
+
+30 moments show only a large difference (one result can be off by 11 to 15 points), so we read the table over several
+videos, and not one line alone. Cost: about 20 sheets and 7 zooms (where no letter is at the ball); about 57,000 tokens for
+a session that reads them itself, about 125,000 for a reading agent. Test (2 Jan 2027): on 40 Oksana moments with known
+answers the scripts give the known line, and a blind reading agreed in 35 of 40.
 
 These moments also give the tags of real play. So we learn which conditions are frequent, and not only which are difficult.
 
@@ -177,7 +185,7 @@ when the user is happy with the layer below it.
 |---|---|
 | Format, page, model run, reason tests, second check | ready, in first use |
 | 50 cases | ready; the user has not reviewed them yet |
-| Exam of a new video (step 2) | not built |
+| Exam of a new video (step 2) | built: `exam_draw.py`, `exam_score.py` (tested on 40 known Oksana moments). The first exam is the next video that the user films |
 | Search for weak places (step 3) | parts exist (holes in the track, second look); not one tool |
 | Work cases and check cases | split by lot before any change: 39 work cases, 11 check cases. Enough check pictures (10 or more) only for pale wall (24), small and far (12, all from the Vlad hall) and no tag (10). Too few for racket, body, net mesh, shadow, blur, dull colour, white line, second ball, clutter, trees or sky: the next videos fill these kinds first |
 | Training rule | the library has cases from 3 matches that were in a training (Vika, Iliya, Edvard); the page marks them. Their pictures must go out of the next training |

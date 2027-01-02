@@ -1125,9 +1125,10 @@ def heavy_ball(a):
             return a.weights
         return BALL_FOLD.get(mid, BALL_SHIPPED)
     used = sorted({weights_of(w["mid"]) for w in wins})
+    novideo = sorted({w["mid"] for w in wins if not os.path.exists(lab.MATCHES[w["mid"]]["video"])})   # left out, never 0 found
     man = {"stage": "ball", "commit": commit, "dirty": dirty, "setup": a.passes, "weightsRule": a.weights,
            "weights": {f: sha(os.path.join(wdir, f)) for f in used}, "labels": sha(a.labels),
-           "videos": {m: lab.MATCHES[m]["video"] for m in sorted({w["mid"] for w in wins})},
+           "videos": {m: lab.MATCHES[m]["video"] for m in sorted({w["mid"] for w in wins})}, "noVideo": novideo,
            "device": str(platform_cfg.device()), "decode": platform_cfg.decode()}
     man["hash"] = hashlib.sha256(json.dumps(man, sort_keys=True, default=str).encode()).hexdigest()[:16]
     who, what = WHO, f"bench.py heavy ball: {len(wins)} label windows, setup {a.passes}, weights {a.weights} (about 5 min)"
@@ -1136,6 +1137,9 @@ def heavy_ball(a):
     tl = time.time()
     try:
         for w in wins:
+            if w["mid"] in novideo:
+                print(f"{w['mid']} {w['start']}+{w['dur']}s: no video, left out", flush=True)
+                continue
             wt = weights_of(w["mid"])
             if wt not in nets:
                 ball_wasb.WEIGHTS = wt
@@ -1186,6 +1190,8 @@ def heavy_ball(a):
         e = f"{v['errMed']:.1f} / {v['errP90']:.1f} px" if v["errMed"] is not None else "-"
         L.append(f"| {k} | {v['windows']} | {pct(v['recall'])} ± {100 * v['recallSe']:.1f} % ({v['found']} of {v['ballFrames']}) | "
                  f"{v['falsePerFrame']:.2f} | {e} | {', '.join(v['weights'])}{' (in training)' if v['inTraining'] else ''} |")
+    if novideo:
+        L += ["", "No video (left out of all totals, not counted as 0 found): " + ", ".join(f"{m} ({lab.MATCHES[m]['video']})" for m in novideo)]
     L += ["", f"Time: {time.time() - tl:.0f} s under the lock, model and decode {sum(r['sec'] for r in rows):.0f} s."]
     txt = "\n".join(L) + "\n"
     open(os.path.join(d, "report.md"), "w", encoding="utf-8").write(txt)

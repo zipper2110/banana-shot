@@ -39,13 +39,16 @@ A result keeps the part of the case that it used. If the case changed after the 
 Usage:
   python ball_cases.py inputs <library> --matches <matches.json> [--cases a,b]
   python ball_cases.py run <library> --matches <matches.json> --name k1 --title "new model" --weights <file> --limit 0.46
-         [--trained matchA,matchB] [--folds folds.json] [--cases a,b] [--only-old]
+         [--trained matchA,matchB] [--folds folds.json] [--cases a,b] [--only-old] [--far]
   python ball_cases.py check <library> --matches <matches.json> --weights <file> [--cases a,b]
   python ball_cases.py table <library> --matches <matches.json>
   python ball_cases.py reasons <library> --matches <matches.json>      (judges the saved values again, no model)
   python ball_cases.py sheet <library> --matches <matches.json> --out <folder>       (the finds that nobody looked at, no model names)
   python ball_cases.py looked <library> --matches <matches.json> --out <folder> --by <who>     (reads kinds.json of that folder: {"racket": [0, 4], ...})
-matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; grid = the
+matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; --far (run): the model also looks at the far part of the court at 2 times the size (ball_far.far_box, one pass, the same limit). Its
+finds are added to the normal finds; of two finds within 12 px the stronger one stays. The pictures come from the 4K pictures of the case.
+A match with no known court has no far part. --results <folder>: a try goes to <case>/<folder>/ and not to <case>/results/, so the page does not change.
+grid = the
 number of a first picture of a group, modulo 6. Without "folder" (the app never ran on it) the full picture is used. folds.json: {"<match>": <weights of a model that did not see this match>}.
 """
 import argparse, collections, glob, hashlib, json, os, subprocess, sys
@@ -60,6 +63,7 @@ import platform_cfg
 import ball_wasb as B
 import wasb_hrnet
 
+RES = "results"                                     # --results: the folder of the results in each case
 LOW, TOL, HALF, CUT_W, CUT_H = 0.15, 6.0, 7, 512, 288     # TOL: 95 % of the correct finds are within 4 to 5 px of the truth
 GRAY = np.array([0.299, 0.587, 0.114], np.float32)
 SINGLE = ("size", "detail", "cut", "brightness", "darkness", "color", "background")
@@ -216,24 +220,44 @@ class Model:
         self.mean = platform_cfg.fp(platform_cfg.to_device(torch.tensor(B.MEAN).view(1, 3, 1, 1)))
         self.std = platform_cfg.fp(platform_cfg.to_device(torch.tensor(B.STD).view(1, 3, 1, 1)))
 
-    def finds(self, x, place, ox, oy, scale):
+    def finds(self, x, place, ox, oy, scale, dim=True):
         """x: 3 pictures, h, w, 3 (0..1). All finds over LOW in the picture at `place`, the two passes of the app (picture and
         dim) together: [x, y, value] in px of a 1920 x 1080 picture, the strongest first."""
         t = platform_cfg.fp(platform_cfg.to_device(torch.from_numpy(np.ascontiguousarray(x, np.float32)).permute(0, 3, 1, 2)))
         h, w = t.shape[2:]
         out = []
-        for q in (t, B.dim(t)):
+        for q in (t, B.dim(t)) if dim else (t,):
             z = torch.nn.functional.pad((q - self.mean) / self.std, (0, -w % 32, 0, -h % 32), mode="replicate")
             with torch.no_grad():
                 hm = torch.sigmoid(self.net(z.reshape(1, 9, *z.shape[2:]))).float()[0, place, :h, :w].cpu().numpy()
             for f in B.blobs(hm) + weak(hm):
                 out.append([(f[0] + ox) / scale, (f[1] + oy) / scale, f[3]])
-        out.sort(key=lambda f: -f[2])
-        keep = []
-        for f in out:
-            if all(np.hypot(f[0] - k[0], f[1] - k[1]) > 12 for k in keep):
-                keep.append(f)
-        return keep
+        return strongest(out)
+
+
+def strongest(finds):
+    """Of two finds within 12 px only the stronger one, the strongest first."""
+    keep = []
+    for f in sorted(finds, key=lambda f: -f[2]):
+        if all(np.hypot(f[0] - k[0], f[1] - k[1]) > 12 for k in keep):
+            keep.append(f)
+    return keep
+
+
+def far_finds(model, root, c, g, box):
+    """The finds in the far part at scale 0.7, from the 4K pictures of the case with the scaling of the app (cuda_scale)."""
+    import cuda_scale
+    files = {q["frame"]: q.get("file") or "p%d.png" % q["frame"] for q in c["pictures"]}
+    x0, y0, w, h = box
+    dev = platform_cfg.to_device(torch.zeros(1)).device
+    on = lambda a: torch.from_numpy(np.ascontiguousarray(a)).to(dev)
+    x = []
+    for f in g["pictures"]:
+        t = on(png(os.path.join(root, c["folder"], files.get(f, "p%d.png" % f)))).float()
+        (iy, cy), (ix, cx) = cuda_scale._taps(t.shape[0], 756, y0, h), cuda_scale._taps(t.shape[1], 1344, x0, w)
+        r = sum(t[on(iy[k])] * on(cy[k])[:, None, None] for k in range(3))
+        x.append((sum(r[:, on(ix[k])] * on(cx[k])[None, :, None] for k in range(3)).clamp(0, 255) / 255).cpu().numpy())
+    return model.finds(np.stack(x), g["place"], x0, y0, 0.7, dim=False)
 
 
 def weak(hm):
@@ -408,11 +432,13 @@ def view(x, px, py, mark=True):
     return cv2.resize(z, (480, 360), interpolation=cv2.INTER_NEAREST)
 
 
-def judge(model, root, c, pic, g, limit, name):
+def judge(model, root, c, pic, g, limit, name, far_box=None):
     d = os.path.join(root, c["folder"])
     group, place, small, cut = g["pictures"], g["place"], g["small"], g["cut"]
     x = np.stack([png("%s/input/%d-035.png" % (d, f)) for f in group]).astype(np.float32) / 255
     finds = model.finds(x, place, *small, 0.35)
+    if far_box:
+        finds = strongest(finds + far_finds(model, root, c, g, far_box))
     r = {"t": pic["t"], "frame": pic["frame"], "limit": limit, "reason": None, "otherBallsKnown": "otherBalls" in pic}
     over, others = [f for f in finds if f[2] > limit], pic.get("otherBalls") or []
     real = lambda f: any(np.hypot(f[0] - o["x"], f[1] - o["y"]) <= max(8.0, float(o.get("size") or 0)) for o in others)
@@ -506,7 +532,7 @@ def judge(model, root, c, pic, g, limit, name):
         r["reason"]["text"] += PRELIMINARY
     for i, (cap, im, v) in enumerate(pics):
         f = "%s-%s-%d.jpg" % (name, pic["frame"], i)
-        cv2.imwrite("%s/results/%s" % (d, f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        cv2.imwrite("%s/%s/%s" % (d, RES, f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
         r["reason"]["pictures"].append({"file": f, "caption": "%s: %.2f%s" % (cap, v, " (seen)" if v > limit else "")})
     return r
 
@@ -621,7 +647,7 @@ def open_finds(A, C):
     """The places of the finds that nobody looked at, one for both models, in an order that does not show case or model."""
     U = {}
     for c in C:
-        for f in sorted(glob.glob(os.path.join(A.library, c["folder"], "results", "*.json"))):
+        for f in sorted(glob.glob(os.path.join(A.library, c["folder"], RES, "*.json"))):
             o = json.load(open(f, encoding="utf-8"))
             if not old(c, o):
                 for r in o["pictures"]:
@@ -677,7 +703,7 @@ def about(c, o):
 def reasons(A, C):
     """Judges the saved values of the reason tests again with the rules of reason(). No model runs."""
     for c in C:
-        for f in glob.glob(os.path.join(A.library, c["folder"], "results", "*.json")):
+        for f in glob.glob(os.path.join(A.library, c["folder"], RES, "*.json")):
             o = json.load(open(f, encoding="utf-8"))
             if old(c, o):
                 print(c["folder"], o["model"], "is old: run it again")
@@ -696,29 +722,35 @@ def reasons(A, C):
             json.dump(o, open(f, "w", encoding="utf-8"), indent=1)
 
 
-def run(A, C):
+def run(A, C, M):
     model, folds, loaded = Model(A.weights), json.load(open(A.folds)) if A.folds else {}, {}
     for c in C:
         f = os.path.join(A.library, c["folder"], "input", "input.json")
         if not ready(A.library, c):
             print(c["folder"], "no inputs, or the case changed: run inputs again")
             continue
-        f2 = os.path.join(A.library, c["folder"], "results", A.name + ".json")
+        f2 = os.path.join(A.library, c["folder"], RES, A.name + ".json")
         if A.only_old and os.path.exists(f2) and not old(c, json.load(open(f2, encoding="utf-8"))):
             continue
         G = json.load(open(f))["groups"]
         J = [p for p in c["pictures"] if p.get("role", "judged") == "judged" and G.get(str(p["frame"]))]
-        os.makedirs(os.path.join(A.library, c["folder"], "results"), exist_ok=True)
+        os.makedirs(os.path.join(A.library, c["folder"], RES), exist_ok=True)
         look = seen_by_person(A.library, c)
-        R = [sort_finds(judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name), look) for p in J]
+        far = None
+        if A.far and not M[c["match"]].full:
+            import ball_far
+            far = [int(v) for v in ball_far.far_box(c["match"])]
+        R = [sort_finds(judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name, far), look) for p in J]
         trained = c["match"] in (A.trained or "").split(",")
         o = {"model": A.name, "name": A.title, "limit": A.limit, "trained": trained, "caseState": used(c), "summary": "", "pictures": R}
+        if A.far:
+            o["farPart"] = far                      # None: no court, so only the normal look
         if trained and c["match"] in folds:
             if c["match"] not in loaded:
                 loaded[c["match"]] = Model(folds[c["match"]])
             o["fold"] = [sort_finds(judge(loaded[c["match"]], A.library, c, p, G[str(p["frame"])], A.limit, A.name + "-fold"), look) for p in J]
         o["summary"] = about(c, o)
-        json.dump(o, open(os.path.join(A.library, c["folder"], "results", A.name + ".json"), "w", encoding="utf-8"), indent=1)
+        json.dump(o, open(os.path.join(A.library, c["folder"], RES, A.name + ".json"), "w", encoding="utf-8"), indent=1)
         print(c["folder"], "|", o["summary"], flush=True)
 
 
@@ -759,7 +791,7 @@ def table(A, C):
     T, names, late, F, R, wide, K = {}, set(), [], {}, {}, [], []
     for c in C:
         tags = {p["frame"]: (p.get("tags") or ["no tag"]) for p in c["pictures"] if p.get("truth")}
-        for f in glob.glob(os.path.join(A.library, c["folder"], "results", "*.json")):
+        for f in glob.glob(os.path.join(A.library, c["folder"], RES, "*.json")):
             o = json.load(open(f, encoding="utf-8"))
             names.add(o["model"])
             if old(c, o):
@@ -813,7 +845,12 @@ def main():
     ap.add_argument("--out", help="sheet, looked: the folder of the sheets")
     ap.add_argument("--by", default="", help="looked: who looked")
     ap.add_argument("--only-old", action="store_true", help="run: only the cases with no result or with an old one")
+    ap.add_argument("--far", action="store_true", help="run: also the far part at 2 times the size")
+    ap.add_argument("--results", default=RES, help="the folder of the results in each case")
     A = ap.parse_args()
+    globals()["RES"] = A.results
+    if A.far and A.folds:
+        raise SystemExit("--far does not work with --folds yet")
     C = library(A.library, [q for q in A.cases.split(",") if q])
     D = json.load(open(A.matches, encoding="utf-8"))
     M = {n: Match(n, D[n]) for n in {c["match"] for c in C} if n in D}
@@ -826,7 +863,7 @@ def main():
                 continue
             print(c["folder"], "pictures with inputs:", make_inputs(A.library, c, M[c["match"]]), flush=True)
     elif A.command == "run":
-        run(A, C)
+        run(A, C, M)
     elif A.command == "table":
         table(A, C)
     elif A.command in ("reasons", "sheet", "looked"):

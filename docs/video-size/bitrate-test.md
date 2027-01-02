@@ -227,7 +227,7 @@ excluded.
 - 2027-01-02: the user asked for the next conversion ("Also let's run the video conversion to
   reduce the size, as we did with one already"). The first one is Vika (see below). The user
   accepted it on the same day ("Then it's fine", after the answer that the bitrate is 36.6 Mbit/s).
-  This is not a go to delete its original.
+  Later on the same day they gave the go for the exchange ("Yes replace the original").
 - The other 7 matches are not started. The manager proposes this order: Edvard, Vlad, Oksana, the
   doubles of 26 December, Igor, Yana_Ilya_Masha, Yana. The user did not agree to it yet.
 - Each deletion of an original needs a word of the user.
@@ -239,7 +239,7 @@ The lab files cannot see from a name that the content changed. So each exchange 
 | Match | Lab id | Original | Converted file | Exchange |
 |---|---|---|---|---|
 | Iliya | m1020 | `D:\PXL_20261020_1_Iliya.mp4`, removed by the user | `D:\PXL_20261020_1_Iliya_36.6.mp4` | 2026-12-29, with a new name |
-| Vika | m1015 | `D:\PXL_20261015_1_Vika.mp4`, in its place | `C:\bananashot-video\PXL_20261015_1_Vika_36.6.mp4` | none |
+| Vika | m1015 | `D:\PXL_20261015_1_Vika.mp4`, deleted with the go of the user | `D:\PXL_20261015_1_Vika_36.6.mp4` | 2027-01-02, 21:04, with a new name |
 
 ### The converted match (2026-12-29)
 
@@ -330,6 +330,11 @@ Vika in its training.
   check can show a loss, and it does not measure the gain of new balls well.
 - Vika is overcast daylight. A match with sun, a bright wall or a hall needs its own check before its
   original goes.
+
+**Exchange (2027-01-02).** Before the deletion, the copy was decoded completely (235,271 pictures, no
+fault), and the detection session said that it does not need the original. It keeps 20 exact pieces
+(9,544 pictures) in `ws\ball-loop\keep\Vika`. Then the original was deleted, and the copy went from C:
+to D:. Its SHA-256 on D: is the same as on C: (`bcc091f5...97f9ba4c`, `convert\vika_decode.log`).
 
 Not checked: the new file in the app.
 

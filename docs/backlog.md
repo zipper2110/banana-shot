@@ -622,6 +622,8 @@ The work for the paid version is in `backlog-paid.md`.
 - `ScoringEngine.PointStakes` already finds the set points, the match
   points, and the break points. Now only the Stats tab (`MatchStats`) uses
   them. The teaser concept of B-15 uses them too.
+- Table tennis already shows "Game point" and "Match point" in a badge next
+  to the scoreboard (`ScoreboardTimeline.stakesBadge`, `ScoreboardBadge`).
 - Ideas for more score comments (added on 2026-12-17 by the user):
   - At a deuce, show the count of deuces in this game, for example
     "Deuce 3".
@@ -630,6 +632,33 @@ The work for the paid version is in `backlog-paid.md`.
     show its count too, for example "Set point 2".
   - In advanced mode (B-68), show the serve faults that the user marked
     with X, for example "Fault" and "Double fault".
+- Decided by the user on 2027-01-03: the narration has three levels. Each
+  level includes the level before it. The level sets how much the narration
+  says. The markup and the detection of the project set which lines are
+  possible.
+  - **Basic:** the events of TV graphics. Break point, set point and match
+    point with their count, the number of the deuce, "serves for the set",
+    the tiebreak, "Break", "Break back", "Break point saved", and the result
+    of a set. With advanced markup: aces and double faults, with the count
+    and the share.
+  - **Narrator:** the story of the score. It needs only the winners, the
+    server and the point times. Points and games in a row, comebacks, games
+    to love, long games, break points won, points won on serve and from one
+    serve side, and the longest point so far.
+  - **Pro narrator:** why it happens. It uses the advanced markup and the
+    advanced detection. Shots in the rally, long rallies won, serve speed and
+    direction, patterns, winners and errors in a game or a set, pressure on
+    the serve, turning points, and links to an earlier part of the match.
+- Rules for the lines: a line uses only what happened up to that moment. One
+  line shows at a time. Narrator speaks every 2 to 3 points, and Pro narrator
+  at most one time for each point. Each event has several wordings. The tone
+  is friendly to the two players.
+- Not in the narration: the distance run, points won at the net, and the exact
+  distance of a ball to a line. These values are not reliable. A detected
+  winner that the user did not check gives no line.
+- The display has two parts (the user, 2027-01-03): tags around the
+  scoreboard, for example "Break point", and animated pop-ups for the
+  commentary. The style of the two parts is open.
 - Related items: B-56 (the scoreboard after each point), P-1 and P-3 in
   `backlog-paid.md` (the comment styles and the animations).
 - Open questions: free or paid version (B-66); the list of announcements;

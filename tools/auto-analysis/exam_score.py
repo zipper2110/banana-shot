@@ -5,7 +5,8 @@
 answers.tsv, tab separated, header: id  answer  x  y  sure  note  tags  kinds
   answer: a letter A-H (the ball in play is at the center of the middle cut-out), `outside` (the ball in play has no letter:
           x y = its place in px of the upper picture of the page as it is on the sheet, 960 x 540), `hidden` (in play, not
-          visible), `not_in_play`, `cannot_see`. The rules are those of the bench (ws/ball-loop/READ.md).
+          visible), `not_in_play`, `cannot_see`, or `place` (a click of the user on the click page, exam_click.py: x y in px
+          of 1920 x 1080, seen = a find within 10 px). The rules are those of the bench (ws/ball-loop/READ.md).
   tags:   optional, the tags of FORMAT.md for the ball, comma separated ("small and far,pale wall").
   kinds:  optional, what the other letters show, for example "A:racket,D:head". Only letters that are not the ball.
 Counted for the app (its saved finds, value >= limit):
@@ -31,6 +32,8 @@ def place(a, x, y, C):
     if len(a) == 1 and a in "ABCDEFGH" and "ABCDEFGH".index(a) < len(C):
         c = C["ABCDEFGH".index(a)]
         return dict(state="ball", x=c[0], y=c[1], tol=10.0)
+    if a == "place" and x and y:                    # a click on the page of the user (exam_click.py): px of 1920 x 1080
+        return dict(state="ball", x=float(x), y=float(y), tol=10.0)
     if a == "outside" and x and y:
         return dict(state="ball", x=float(x) * PAGE, y=float(y) * PAGE, tol=25.0)
     return dict(state={"hidden": "hidden", "not_in_play": "none"}.get(a, "open"))

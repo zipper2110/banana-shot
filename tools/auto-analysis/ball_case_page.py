@@ -29,7 +29,7 @@ Usage:
 single makes one HTML file with the data and the pictures in it, for sending to a phone (read only: no comments).
 The server answers only on this computer (127.0.0.1) and only for the page, the case data and the case pictures.
 """
-import argparse, base64, datetime, http.server, json, os, re, socket, sys, urllib.parse, webbrowser
+import argparse, base64, datetime, hashlib, http.server, json, os, re, socket, sys, urllib.parse, webbrowser
 
 NEAR_PX = 8.0          # a find within this distance (px of a 1920 x 1080 picture) of the true place sees the ball
 SAME_T = 0.005         # s: a result belongs to the judged picture of the same time
@@ -76,6 +76,18 @@ def judge(pic, r):
     return "missed"
 
 
+def used(pictures):
+    """The truth that a result depends on: the same code as used() in ball_cases.py. A result with another
+    "caseState" is old."""
+    keys = ("frame", "truth", "otherBalls", "role", "placeChecked")
+    return hashlib.sha1(json.dumps([{k: p.get(k) for k in keys} for p in pictures], sort_keys=True).encode()).hexdigest()[:12]
+
+
+def row_of(rows, p):
+    return next((x for x in rows or [] if (x["frame"] == p["frame"] if x.get("frame") is not None and p.get("frame")
+                 is not None else abs(x["t"] - p["t"]) < SAME_T)), None)
+
+
 def read_root(root):
     """All cases with their results joined to the pictures: each picture gets "res": {model: {find, state, reason}};
     each case gets "models": {model: {"summary", "seen", "of", "false"}}. Also the list of models."""
@@ -88,6 +100,7 @@ def read_root(root):
         c["folder"] = d
         c.setdefault("id", d)
         every = c.get("pictures", [])
+        state = used(every)
         pics = c["pictures"] = [p for p in every if p.get("role", "judged") == "judged"]
         by_frame = {p["frame"]: p for p in every if p.get("frame") is not None}
         step = int(c.get("step") or 1)
@@ -114,14 +127,25 @@ def read_root(root):
             n = k = bad = 0
             frames = {q["frame"] for q in every if q.get("frame") is not None}
             rf = {x["frame"] for x in rows if x.get("frame") is not None}
-            old = bool(rf) and (not {q["frame"] for q in pics if q.get("frame") is not None} <= rf or not rf <= frames)
+            if res.get("caseState"):
+                old = res["caseState"] != state
+            else:       # a result from before "caseState": the frames must agree
+                old = bool(rf) and (not {q["frame"] for q in pics if q.get("frame") is not None} <= rf or not rf <= frames)
+            fn = fk = 0
             for p in pics:
-                r = next((x for x in rows if (x["frame"] == p["frame"] if x.get("frame") is not None and p.get("frame")
-                          is not None else abs(x["t"] - p["t"]) < SAME_T)), None)
+                r = row_of(rows, p)
                 s = judge(p, r)
                 if r is not None:
                     p["res"][m] = {k2: r.get(k2) for k2 in ("find", "reason", "limit", "valueAtBall", "seenWithin",
-                                                            "otherBallsKnown")}
+                                                            "otherBallsKnown", "distance")}
+                    p["res"][m]["echoFinds"] = r.get("echoFinds") or []
+                    if old:
+                        p["res"][m]["old"] = True
+                    if "fold" in res:
+                        fs = judge(p, row_of(res["fold"], p))
+                        p["res"][m]["fold"] = fs
+                        if p.get("truth") is not None and fs not in (None, "hidden"):
+                            fn += 1; fk += fs == "seen"
                     f0 = r.get("find")        # no ball: the find is also in falseFinds; count it one time
                     ff = [q for q in r.get("falseFinds") or [] if not (f0 and p.get("truth") is None and
                           abs(q["x"] - f0["x"]) < 0.5 and abs(q["y"] - f0["y"]) < 0.5)]
@@ -130,12 +154,14 @@ def read_root(root):
                     p["res"][m].update(state=s, falseFinds=[q for q in ff if not on_other(p, q) and not same_place(q, known)],
                                        otherFinds=known + [q for q in ff if on_other(p, q) and not same_place(q, known)],
                                        otherFind=s == "missed" and (on_other(p, f0) or same_place(f0, known)))
-                if p.get("truth") is not None and s is not None:
+                if p.get("truth") is not None and s not in (None, "hidden"):
                     n += 1; k += s == "seen"
                 bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None and s != "hidden" else 0
             c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad}
             if old:
                 c["models"][m]["old"] = True
+            if "fold" in res:
+                c["models"][m]["fold"] = {"seen": fk, "of": fn}
         cases.append(c)
     order = sorted(models, key=lambda m: (m != "today" and models[m] != "today's model", m))     # today's model first
     return cases, [{"model": m, "name": models[m]} for m in order]
@@ -301,7 +327,7 @@ button{cursor:pointer}button.on{background:#2f6feb;border-color:#2f6feb}main{pad
 .cut{display:block;width:100%;aspect-ratio:1;background:#000}.card .cut{aspect-ratio:16/9}
 .note{color:var(--dim);font-size:13px}.kind{font-size:12px;color:var(--dim)}
 .chip{display:inline-block;font-size:12px;border-radius:10px;padding:2px 8px;border:1px solid var(--line);margin:2px 2px 0 0}
-.chip.all,.s-seen,.s-quiet{background:#1a3d24;border-color:var(--ok)}.chip.some{background:#3d321a;border-color:var(--part)}.chip.none,.s-missed,.s-false{background:#3d1a1a;border-color:var(--bad)}.s-other{background:#1a2d4d;border-color:#58a6ff}
+.chip.old{background:#3d321a;border-color:var(--part)}.chip.all,.s-seen,.s-quiet{background:#1a3d24;border-color:var(--ok)}.chip.some{background:#3d321a;border-color:var(--part)}.chip.none,.s-missed,.s-false{background:#3d1a1a;border-color:var(--bad)}.s-other{background:#1a2d4d;border-color:#58a6ff}
 .proof{font-weight:600}.proof.proven{color:var(--ok)}.proof.likely{color:var(--part)}.proof.unknown{color:var(--dim)}.why{font-size:12px;margin:2px 0 0 4px}
 .tag{display:inline-block;font-size:12px;border-radius:4px;padding:1px 6px;margin:2px 2px 0 0;background:#2d333b;border:1px solid var(--line)}
 .tag.user{border-style:dashed;border-color:#58a6ff}.tag.gone{text-decoration:line-through;opacity:.6}
@@ -323,7 +349,7 @@ td.n{cursor:pointer;color:#58a6ff}.strip{display:grid;grid-template-columns:repe
 <label>Tag <select id="fTag"></select></label>
 <label>Kind <select id="fKind"><option value="">all</option><option value="simple">simple (one tag)</option><option value="complex">complex (several tags)</option></select></label>
 <label>Model <select id="fModel"></select></label>
-<label>Seen <select id="fState"><option value="">any</option><option value="all">in all pictures</option><option value="some">in some</option><option value="none">in no picture</option></select></label>
+<label>Seen <select id="fState"><option value="">any</option><option value="all">in all pictures</option><option value="some">in some</option><option value="none">in no picture</option><option value="old">old result</option></select></label>
 <label>Compare with <select id="fCmp"><option value="">none</option></select></label>
 <span class="note" id="count"></span></header>
 <main id="main"></main>
@@ -343,17 +369,18 @@ function tagsOf(c,p){const e=((rv(c).tags||{})[p.t.toFixed(4)])||{add:[],remove:
 function caseTags(c){return [...new Set(c.pictures.flatMap(p=>tagsOf(c,p).all))]}
 function kindOf(c){return caseTags(c).filter(t=>t!=='no ball').length<=1?'simple':'complex'}   /* simple: all judged pictures have the same one tag or none */
 function learned(c){const t={};Object.entries(c.training||{}).forEach(([k,v])=>t[k.toLowerCase()]=v);return D.models.filter(m=>t[m.model.toLowerCase()]===true||t[String(m.name).toLowerCase()]===true).map(m=>m.name)}
-function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
+function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(s.old)return 'old';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
 const unchecked=c=>c.pictures.some(p=>p.otherBalls===undefined);
-function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=(s.old?'old result: ':'')+(s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see');
+function seenText(c,m){const s=c.models[m];if(!s)return 'no result';if(s.old)return 'old result (the case changed after the run)';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
+  if(s.fold)t+=`; trained without this match: ${s.fold.seen} of ${s.fold.of}`;
   if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
 const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)',hidden:'the ball is hidden behind a player: not counted'};
-function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;
+function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;if(r.old)return `<div class="r old">${esc(name(m))}: old result</div>`;
   const v=r.find&&r.find.value!=null&&(r.state==='seen'||r.state==='false')?' '+r.find.value.toFixed(2):r.state==='missed'&&r.valueAtBall!=null?' ('+r.valueAtBall.toFixed(2)+')':'';
   const ff=(r.falseFinds||[]).length,of=(r.otherFinds||[]).length+(r.otherFind?1:0),nf=!r.find&&r.state!=='quiet'?' · no find':'';
   const nc=ff&&p.otherBalls===undefined?' (other balls not checked yet)':'';
   const why=r.state==='missed'||r.state==='false'?`<div class="why">${r.reason?`${proofWord(r.reason)} ${esc(r.reason.text)}`:'<span class="note">No reason yet.</span>'}</div>`:'';
-  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}${nc}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}${why}</div>`}
+  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}${nc}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}${(r.echoFinds||[]).length?' · <span style="color:#d2a8ff">ball marked in the wrong picture</span>':''}${why}</div>`}
 function proofWord(rs){const pre=rs.reviewed?'':'<span class="proof unknown">preliminary</span> ',w=rs.proof||(rs.sure!=null?`how sure: ${Math.round(100*rs.sure)} %`:'');if(!w)return pre+'Why:';
   const k=rs.proof==='proven'?'proven':rs.proof==='likely'?'likely':'unknown';return `${pre}<span class="proof ${k}">Why (${esc(w)}):</span>`}
 /* a cut-out around the ball (or the middle of the picture) drawn into a canvas */
@@ -379,14 +406,14 @@ function route(){const h=decodeURIComponent(location.hash.slice(1)).split('/');d
 function go(h){location.hash=h.split('/').map(encodeURIComponent).join('/')}
 function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').value,cmp=$('fCmp').value;
   let cs=D.cases.filter(c=>(!tg||caseTags(c).includes(tg))&&(!k||kindOf(c)===k)&&(!s||stateOf(c,model)===s)&&(!cond||(c.conditions||{})[cond[0]]===cond[1]));
-  const grp=c=>{const ms=D.models.map(m=>c.models[m.model]).filter(Boolean);if(ms.some(s=>s.seen<s.of))return 0;
+  const grp=c=>{const ms=D.models.map(m=>c.models[m.model]).filter(s=>s&&!s.old);if(!ms.length)return 2;if(ms.some(s=>s.seen<s.of))return 0;
     return ms.some(s=>s.seen!==ms[0].seen||s.false!==ms[0].false)?1:2};if(!cmp)cs=cs.map((c,i)=>[grp(c),i,c]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
-  if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
+  if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b&&!a.old&&!b.old?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
   return cs}
 const NOTAG='no tag (easy)',NOBALL='no ball in play',HIDDEN='ball hidden (not counted)';
 const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all.filter(t=>t!=='no ball');if(p.hidden)return [HIDDEN,...a];if(!p.truth)return [NOBALL,...a];return a.length?a:[NOTAG]};
 function tagTable(){const rows={};D.cases.forEach(c=>c.pictures.forEach(p=>tagsOrEasy(c,p).forEach(t=>{const r=rows[t]=rows[t]||{n:0,m:{}};r.n++;
-  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x&&x.state!=='hidden'){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
+  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x&&!x.old&&x.state!=='hidden'){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
   const ts=Object.keys(rows).sort((a,b)=>rows[b].n-rows[a].n);if(!ts.length)return '';
   const cell=(t,v)=>`<td class="n" onclick="go('tag/${jsq(t)}')">${v}</td>`;
   return `<details open><summary><b>By tag</b> <span class="note">(right = the ball seen, or no find where there is no ball)</span></summary><table><tr><th>Tag</th><th>Pictures</th>${D.models.map(m=>`<th>${esc(m.name)}: right</th>`).join('')}</tr>
@@ -400,11 +427,11 @@ function looks(){const out=[];D.cases.forEach(c=>c.pictures.forEach((p,i)=>(p.lo
 function guide(){return `<div class="panel guide"><p><b>What this is:</b> short pieces of real matches where a ball detector can fail, and what ${D.models.length>1?'the two models':'the model'} found in each picture.</p>
   <p><b>How to go through it:</b> open a case, then click a picture to see it large: the green ring is the true place of the ball, the red cross is the find of a model; the arrows go to the next picture.</p>
   <p><b>How to comment:</b> ${D.single?'this copy is read only; open the page on the PC to write comments.':'write in the box at the end of each case and press Save; you can also add or remove a tag on a picture.'}</p>
-  <p class="note">A model "sees" the ball when it marks a place with a value over its limit, within half the ball width plus 3 px of the true place (at least 6 px, in the 1920 px picture). "Preliminary" marks a reason that nobody has checked yet.</p></div>`}
+  <p class="note">The ball counts as seen when the mark of a model is on the ball or at most 3 px beside it (always at least 6 px from its center, in a 1920 x 1080 picture), with a value over the limit of the model. "Preliminary" marks a reason that nobody has checked yet.</p></div>`}
 function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$('count').textContent=cs.length+' of '+D.cases.length+' cases';
   $('main').innerHTML=guide()+tagTable()+condTable()+(cond?`<div class="bar"><span class="chip some">${esc(cond[0])}: ${esc(cond[1])}</span><button onclick="go('')">Show all cases</button></div>`:'')+`<div class="bar"><b>Cases</b>${nl?`<button onclick="go('look')">Things that look like a ball (${nl})</button>`:''}${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
    <div class="grid">${cs.map(c=>{const a=c.models[model],b=c.models[cmp],ch=cmp&&a&&b&&(a.seen!==b.seen||a.false!==b.false);
-    const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>${(c.models[m.model]||{}).old?'<span class="chip old">old</span>':''}`).join(''):'<span class="chip">no model result yet</span>';
+    const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>`).join(''):'<span class="chip">no model result yet</span>';
     return `<div class="card ${ch?'changed':''}" onclick="go('case/${jsq(c.folder)}')"><canvas class="cut" width="480" height="270" data-c="${esc(c.folder)}"></canvas>
      <div class="b"><div class="kind">${kindOf(c)} · ${c.pictures.length} picture${c.pictures.length>1?'s':''}${ch?' · changed':''}${rv(c).comment?' · 💬':''}${learned(c).length?' · ⚠ learned by '+esc(learned(c).join(', ')):''}</div><div>${esc(c.title||c.id)}</div>
      <div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div><div>${caseTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div>${chips}</div></div></div>`}).join('')||'<p class="note">No case fits the filter.</p>'}</div>`;
@@ -446,7 +473,12 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
     <div class="main"><div class="note">The whole picture</div><canvas id="cv" width="1920" height="1080"></canvas>
      <div class="ba">${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div></div>
    <div class="models">${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result</div>`;
-     const f=r.find,rs=r.reason,ff=r.falseFinds||[];return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
+     if(r.old)return `<div class="panel"><b>${esc(m.name)}: old result</b><div class="note">The case changed after the run of this model, so this result is not shown and not counted. The next run makes it new.</div></div>`;
+     const f=r.find,rs=r.reason,ff=r.falseFinds||[],ef=r.echoFinds||[],disk=rs&&(rs.tests||[]).filter(x=>x.mask==='disk');return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
+     ${r.state==='seen'&&r.distance!=null?`<div class="note">The find is ${r.distance.toFixed(1)} px from the true place.</div>`:''}
+     ${r.fold?`<div class="note">The same model trained without this match: ${STATE[r.fold]}.</div>`:''}
+     ${ef.length?`<div class="note" style="color:#d2a8ff">The model found the ball, but marked it in another picture of its group of 3 (purple cross): ${ef.map(q=>q.value.toFixed(2)).join(', ')}. This is not a false find.</div>`:''}
+     ${disk&&disk.length?`<div class="note">The ball could not be cut out exactly (${esc([...new Set(disk.flatMap(x=>x.why||[]))].join(', ')||'no cause given')}), so a round disk of its width was changed in: ${esc(disk.map(x=>x.what).join(', '))}.</div>`:''}
      ${r.valueAtBall!=null||r.limit!=null?`<div class="note">Value at the ball ${r.valueAtBall!=null?r.valueAtBall.toFixed(2):'–'}; the model needs ${r.limit!=null?r.limit.toFixed(2):'–'} or more.</div>`:''}
      ${!f&&r.state!=='quiet'?`<div class="note">No find in this picture (so no red cross).</div>`:''}
      ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)).join(', ')} (small red circles)${p.otherBalls===undefined?'; other balls not checked yet':''}</div>`:''}
@@ -466,13 +498,14 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
     document.querySelectorAll('[data-rm]').forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.rm;tagOp(c,p,x,t.add.includes(x)?'clear':'remove')});
     document.querySelectorAll('[data-back]').forEach(a=>a.onclick=e=>{e.preventDefault();tagOp(c,p,a.dataset.back,'clear')})}
   const im=new Image();im.onload=()=>{drawBig(im,p);if(!D.files&&p.view){const full=new Image();full.onload=()=>{if(cur===c&&c.pictures[ci]===p)drawZoom(full,p)};full.src=src(c,p.file)}};im.src=src(c,shown(p));scrollTo(0,0)}
-function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d');g.drawImage(im,0,0,1920,1080);const r=model?p.res[model]:null,f=r&&r.find,tr=p.truth;
+function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d');g.drawImage(im,0,0,1920,1080);const r=model&&p.res[model]&&!p.res[model].old?p.res[model]:null,f=r&&r.find,tr=p.truth;
   if(showMarks)(p.lookalikes||[]).forEach(l=>{g.strokeStyle='#f0883e';g.lineWidth=4;g.beginPath();g.moveTo(l.x,l.y-20);g.lineTo(l.x+20,l.y);g.lineTo(l.x,l.y+20);g.lineTo(l.x-20,l.y);g.closePath();g.stroke();
     g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(l.what,l.x+24,l.y+30);g.fillStyle='#f0883e';g.fillText(l.what,l.x+24,l.y+30)});
   if(showTruth&&tr){g.strokeStyle='#3fb950';g.lineWidth=2;g.beginPath();g.arc(tr.x,tr.y,Math.max(26,(p.widthPx||0)+14),0,7);g.stroke()}
   if(showMarks)(p.otherBalls||[]).forEach(o=>{g.strokeStyle='#58a6ff';g.lineWidth=4;g.beginPath();g.arc(o.x,o.y,20,0,7);g.stroke();
     g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';const w=o.what||'another ball';g.strokeText(w,o.x+24,o.y+30);g.fillStyle='#58a6ff';g.fillText(w,o.x+24,o.y+30)});
   if(showFind&&r)(r.otherFinds||[]).forEach(q=>{g.strokeStyle='#58a6ff';g.lineWidth=3;g.beginPath();g.moveTo(q.x-12,q.y-12);g.lineTo(q.x+12,q.y+12);g.moveTo(q.x+12,q.y-12);g.lineTo(q.x-12,q.y+12);g.stroke()});
+  if(showFind&&r&&!r.old)(r.echoFinds||[]).forEach(q=>{g.strokeStyle='#d2a8ff';g.lineWidth=3;g.beginPath();g.moveTo(q.x-14,q.y-14);g.lineTo(q.x+14,q.y+14);g.moveTo(q.x+14,q.y-14);g.lineTo(q.x-14,q.y+14);g.stroke()});
   if(showFind&&r&&!f){const t=name(model)+': no find';g.font='bold 40px system-ui';g.lineWidth=8;g.strokeStyle='#000';g.strokeText(t,30,60);g.fillStyle='#ff4d4d';g.fillText(t,30,60)}
   if(showFind&&r)(r.falseFinds||[]).forEach(q=>{g.strokeStyle='#ff4d4d';g.lineWidth=3;g.beginPath();g.arc(q.x,q.y,14,0,7);g.stroke();
     g.font='bold 24px system-ui';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(q.value.toFixed(2),q.x+18,q.y+26);g.fillStyle='#ff4d4d';g.fillText(q.value.toFixed(2),q.x+18,q.y+26)});
@@ -480,7 +513,7 @@ function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d'
   if(showFind&&f){g.strokeStyle=fc;g.lineWidth=4;g.beginPath();g.moveTo(f.x-16,f.y-16);g.lineTo(f.x+16,f.y+16);g.moveTo(f.x+16,f.y-16);g.lineTo(f.x-16,f.y+16);g.stroke();
     if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle=fc;g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}}
   drawZoom(im,p)}
-function drawZoom(im,p){const cv=$('zm');if(!cv)return;const r=model?p.res[model]:null,f=r&&r.find,tr=p.truth;
+function drawZoom(im,p){const cv=$('zm');if(!cv)return;const r=model&&p.res[model]&&!p.res[model].old?p.res[model]:null,f=r&&r.find,tr=p.truth;
   const lk=(p.lookalikes||[])[0],z=cv.getContext('2d'),c=tr||f||lk||{x:960,y:540},s=50,k=cv.width/(2*s),sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
   z.drawImage(im,(c.x-s)*sx,(c.y-s)*sy,2*s*sx,2*s*sy,0,0,cv.width,cv.height);z.lineWidth=1.5;
   if(showTruth&&tr){z.strokeStyle='#3fb950';z.beginPath();z.arc((tr.x-c.x+s)*k,(tr.y-c.y+s)*k,Math.max(22,((p.widthPx||4)/2+4)*k),0,7);z.stroke()}

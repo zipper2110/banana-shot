@@ -87,6 +87,26 @@ class CasePage(unittest.TestCase):
         cases, _ = page.read_root(self.root)
         self.assertEqual((cases[0]["models"]["today"].get("old"), cases[0]["models"]["new"].get("old")), (True, None))
 
+    def test_case_state_decides_old_and_the_fold_is_judged(self):
+        pics = [pic(10), pic(12)]
+        self.case("a", pics, {"today": [{"frame": 10, "find": None}, {"frame": 12, "find": None}],
+                              "new": [{"frame": 10, "find": None}, {"frame": 12, "find": None}]})
+        with open(os.path.join(self.root, "a", "case.json"), encoding="utf-8") as o:
+            raw = json.load(o)["pictures"]
+        for m, st in (("today", page.used(raw)), ("new", "000000000000")):
+            f = os.path.join(self.root, "a", "results", m + ".json")
+            with open(f, encoding="utf-8") as o:
+                r = json.load(o)
+            r["caseState"] = st
+            r["fold"] = [{"frame": 10, "find": {"x": 100, "y": 200, "value": 0.9}, "seen": True}, {"frame": 12, "find": None}]
+            with open(f, "w", encoding="utf-8") as o:
+                json.dump(r, o)
+        cases, _ = page.read_root(self.root)
+        c = cases[0]
+        self.assertEqual((c["models"]["today"].get("old"), c["models"]["new"].get("old")), (None, True))
+        self.assertEqual(c["models"]["today"]["fold"], {"seen": 1, "of": 2})
+        self.assertEqual([p["res"]["today"]["fold"] for p in c["pictures"]], ["seen", "missed"])
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

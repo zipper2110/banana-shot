@@ -179,7 +179,7 @@ when the user is happy with the layer below it.
 | 50 cases | ready; the user has not reviewed them yet |
 | Exam of a new video (step 2) | not built |
 | Search for weak places (step 3) | parts exist (holes in the track, second look); not one tool |
-| Work cases and check cases | the lot is drawn now, before the first change uses the cases |
+| Work cases and check cases | split by lot before any change: 39 work cases, 11 check cases. Enough check pictures (10 or more) only for pale wall (24), small and far (12, all from the Vlad hall) and no tag (10). Too few for racket, body, net mesh, shadow, blur, dull colour, white line, second ball, clutter, trees or sky: the next videos fill these kinds first |
 | Training rule | the library has cases from 3 matches that were in a training (Vika, Iliya, Edvard); the page marks them. Their pictures must go out of the next training |
 | Regression on complete matches | exists (`ball-fast-loop.md`, set B) |
 | Table of section 6, library version number, archive folder | not built |

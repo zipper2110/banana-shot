@@ -57,6 +57,12 @@ class CasePage(unittest.TestCase):
         self.assertEqual((len(b["falseFinds"]), len(b["otherFinds"])), (1, 1))
         self.assertEqual(cases[0]["models"]["today"]["false"], 1)        # only the find at 900, 900 is wrong
 
+    def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
+        self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
+                                                         "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})
+        cases, _ = page.read_root(self.root)
+        self.assertEqual(cases[0]["models"]["today"]["false"], 2)
+
     def test_the_seen_of_the_result_wins_over_the_distance(self):
         self.case("a", [pic(10)], {"today": [{"frame": 10, "find": {"x": 115, "y": 200, "value": 0.9}, "seen": True}]})
         cases, _ = page.read_root(self.root)

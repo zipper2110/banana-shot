@@ -105,7 +105,9 @@ def read_root(root):
                 s = judge(p, r)
                 if r is not None:
                     p["res"][m] = {k2: r.get(k2) for k2 in ("find", "reason", "limit", "valueAtBall")}
-                    ff = r.get("falseFinds") or []
+                    f0 = r.get("find")        # no ball: the find is also in falseFinds; count it one time
+                    ff = [q for q in r.get("falseFinds") or [] if not (f0 and p.get("truth") is None and
+                          abs(q["x"] - f0["x"]) < 0.5 and abs(q["y"] - f0["y"]) < 0.5)]
                     p["res"][m].update(state=s, falseFinds=[q for q in ff if not on_other(p, q)],
                                        otherFinds=[q for q in ff if on_other(p, q)],
                                        otherFind=s == "missed" and on_other(p, r.get("find")))
@@ -279,6 +281,7 @@ button{cursor:pointer}button.on{background:#2f6feb;border-color:#2f6feb}main{pad
 .note{color:var(--dim);font-size:13px}.kind{font-size:12px;color:var(--dim)}
 .chip{display:inline-block;font-size:12px;border-radius:10px;padding:2px 8px;border:1px solid var(--line);margin:2px 2px 0 0}
 .chip.all,.s-seen,.s-quiet{background:#1a3d24;border-color:var(--ok)}.chip.some{background:#3d321a;border-color:var(--part)}.chip.none,.s-missed,.s-false{background:#3d1a1a;border-color:var(--bad)}.s-other{background:#1a2d4d;border-color:#58a6ff}
+.proof{font-weight:600}.proof.proven{color:var(--ok)}.proof.likely{color:var(--part)}.proof.unknown{color:var(--dim)}.why{font-size:12px;margin:2px 0 0 4px}
 .tag{display:inline-block;font-size:12px;border-radius:4px;padding:1px 6px;margin:2px 2px 0 0;background:#2d333b;border:1px solid var(--line)}
 .tag.user{border-style:dashed;border-color:#58a6ff}.tag.gone{text-decoration:line-through;opacity:.6}
 .changed{outline:2px solid #2f6feb}table{border-collapse:collapse;margin:6px 0 14px;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:left}
@@ -317,12 +320,18 @@ function caseTags(c){return [...new Set(c.pictures.flatMap(p=>tagsOf(c,p).all))]
 function kindOf(c){return caseTags(c).filter(t=>t!=='no ball').length<=1?'simple':'complex'}   /* simple: all judged pictures have the same one tag or none */
 function learned(c){const t={};Object.entries(c.training||{}).forEach(([k,v])=>t[k.toLowerCase()]=v);return D.models.filter(m=>t[m.model.toLowerCase()]===true||t[String(m.name).toLowerCase()]===true).map(m=>m.name)}
 function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
-function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}`;return t}
+const unchecked=c=>c.pictures.some(p=>p.otherBalls===undefined);
+function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
+  if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
 const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)'};
 function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;
   const v=r.find&&r.find.value!=null&&(r.state==='seen'||r.state==='false')?' '+r.find.value.toFixed(2):r.state==='missed'&&r.valueAtBall!=null?' ('+r.valueAtBall.toFixed(2)+')':'';
   const ff=(r.falseFinds||[]).length,of=(r.otherFinds||[]).length+(r.otherFind?1:0),nf=!r.find&&r.state!=='quiet'?' · no find':'';
-  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}</div>`}
+  const nc=ff&&p.otherBalls===undefined?' (other balls not checked yet)':'';
+  const why=r.state==='missed'||r.state==='false'?`<div class="why">${r.reason?`${proofWord(r.reason)} ${esc(r.reason.text)}`:'<span class="note">No reason yet.</span>'}</div>`:'';
+  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}${nc}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}${why}</div>`}
+function proofWord(rs){const w=rs.proof||(rs.sure!=null?`how sure: ${Math.round(100*rs.sure)} %`:'');if(!w)return 'Why:';
+  const k=rs.proof==='proven'?'proven':rs.proof==='likely'?'likely':'unknown';return `<span class="proof ${k}">Why (${esc(w)}):</span>`}
 /* a cut-out around the ball (or the middle of the picture) drawn into a canvas */
 const shown=p=>p.view||p.file;
 function cutout(cv,c,p,size,ring){const im=new Image();im.onload=()=>{const g=cv.getContext('2d'),W=cv.width,H=cv.height,sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
@@ -348,7 +357,8 @@ function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').va
   let cs=D.cases.filter(c=>(!tg||caseTags(c).includes(tg))&&(!k||kindOf(c)===k)&&(!s||stateOf(c,model)===s)&&(!cond||(c.conditions||{})[cond[0]]===cond[1]));
   if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
   return cs}
-const NOTAG='no tag (easy)';const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all;return a.length?a:[NOTAG]};
+const NOTAG='no tag (easy)',NOBALL='no ball in play';
+const tagsOrEasy=(c,p)=>{const a=tagsOf(c,p).all.filter(t=>t!=='no ball');if(!p.truth)return [NOBALL,...a];return a.length?a:[NOTAG]};
 function tagTable(){const rows={};D.cases.forEach(c=>c.pictures.forEach(p=>tagsOrEasy(c,p).forEach(t=>{const r=rows[t]=rows[t]||{n:0,m:{}};r.n++;
   D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x){q.of++;if(x.state==='seen'||x.state==='quiet'||x.state==='other')q.ok++}})})));
   const ts=Object.keys(rows).sort((a,b)=>rows[b].n-rows[a].n);if(!ts.length)return '';
@@ -412,10 +422,10 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
      const f=r.find,rs=r.reason,ff=r.falseFinds||[];return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
      ${r.valueAtBall!=null||r.limit!=null?`<div class="note">Value at the ball ${r.valueAtBall!=null?r.valueAtBall.toFixed(2):'–'}; the model needs ${r.limit!=null?r.limit.toFixed(2):'–'} or more.</div>`:''}
      ${!f&&r.state!=='quiet'?`<div class="note">No find in this picture (so no red cross).</div>`:''}
-     ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)).join(', ')} (small red circles)</div>`:''}
+     ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)).join(', ')} (small red circles)${p.otherBalls===undefined?'; other balls not checked yet':''}</div>`:''}
      ${(r.otherFinds||[]).length||r.otherFind?`<div class="note" style="color:#58a6ff">The model found another ball (not the ball in play; not wrong).</div>`:''}
-     ${r.state==='missed'||r.state==='false'?(rs?`<p>Why: ${esc(rs.text)}${rs.proof?` <span class="note">(${esc(rs.proof)})</span>`:rs.sure!=null?` <span class="note">(how sure: ${Math.round(100*rs.sure)} %)</span>`:''}</p>
-      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}`;
+     ${r.state==='missed'||r.state==='false'?(rs?`<p>${proofWord(rs)} ${esc(rs.text)}</p>
+      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption${/\(seen\)/.test(q.caption||'')?' style="color:var(--ok);font-weight:600"':''}>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}`;
   $('pPrev').onclick=()=>step(-1);$('pNext').onclick=()=>step(1);
   $('bT').onclick=()=>{showTruth=!showTruth;showPic(c,ci)};if($('bL'))$('bL').onclick=()=>{showMarks=!showMarks;showPic(c,ci)};$('bF').onclick=()=>{showFind=!showFind;showPic(c,ci)};
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{model=b.dataset.m;$('fModel').value=model;showPic(c,ci)});

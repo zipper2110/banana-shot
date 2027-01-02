@@ -1,7 +1,7 @@
 """Test layer 1a, the raw ball detection: runs ball models on a library of described cases and finds the reason of each miss.
 
 A case is a folder with case.json and the judged pictures of one play (the form: FORMAT.md in the library folder).
-  inputs   one time for each case: reads the video and saves the exact pictures that the model gets, <case>/input/.
+  inputs   one time for each case: reads the piece of the case (the video only if the case has no piece) and saves the exact pictures that the model gets, <case>/input/.
            <frame>-035.png = the small picture of the app. <judged>-<place>-070.png = a cut of 512 x 288 around the ball
            from the picture at 2 times the size. After this step no video is read.
   run      a model on all cases -> <case>/results/<name>.json (the form: docstring of ball_case_page.py), and the changed
@@ -84,11 +84,12 @@ CAPTION = {"size": "enlarged 2 times, no new detail", "detail": "enlarged 2 time
 
 # ---------- the matches, the groups and the pictures of the app ----------
 class Match:
-    def __init__(self, name, d):
+    def __init__(self, name, d, piece=None):
+        """piece: a piece of this match. The turn of the video comes from it, so the original video is not necessary."""
         self.name, self.video, self.grid = name, d["video"], d.get("grid", 0)
         self.folder, self.slots, self.pts = d["folder"], None, None
         r = subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation",
-                            "-of", "csv=p=0"] + [d["video"]], capture_output=True, text=True).stdout.strip()
+                            "-of", "csv=p=0"] + [piece or d["video"]], capture_output=True, text=True).stdout.strip()
         self.turned = bool(r) and abs(round(float(r.split(",")[-1]))) == 180      # the app turns these pictures after the scale (rotation.py)
         self.full = not d["folder"] or not os.path.exists(d["folder"] + "/court.json")
         lab.MATCHES[name] = {"id": name, "video": d["video"]}
@@ -134,16 +135,19 @@ class Match:
         return [int(v) for v in self.slots[g:g + 3]], k - g
 
 
-def read(m, start, n, boxes):
-    """n pictures from the one at the time `start`, each as one list of cuts; the same chain as ball_wasb.frames."""
+def read(m, start, n, boxes, piece=None):
+    """n pictures from the one at the time `start`, each as one list of cuts; the same chain as ball_wasb.frames.
+    piece: (file, number of the first picture in it): read from the piece of the case in place of the full video."""
     w, h = max(b[2] for b in boxes), sum(b[3] for b in boxes)
-    vf = "split=%d" % len(boxes) + "".join("[a%d]" % i for i in range(len(boxes))) + ";"
+    vf = "trim=start_frame=%d:end_frame=%d," % (piece[1], piece[1] + n) if piece else ""
+    vf += "split=%d" % len(boxes) + "".join("[a%d]" % i for i in range(len(boxes))) + ";"
     for i, (x, y, cw, ch, fw, fh) in enumerate(boxes):
         vf += ("[a%d]scale_cuda=%d:%d:format=nv12,hwdownload,format=nv12%s,crop=%d:%d:%d:%d,format=rgb24,pad=%d:%d:0:0[b%d];"
                % (i, fw, fh, ",hflip,vflip" if m.turned else "", cw, ch, x, y, w, ch, i))
     vf += "".join("[b%d]" % i for i in range(len(boxes))) + ("vstack=%d" % len(boxes) if len(boxes) > 1 else "null")
-    out = subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda",
-                          "-ss", "%.4f" % max(0.0, start - 0.004), "-i", m.video, "-filter_complex", vf,
+    where = ["-i", piece[0]] if piece else ["-ss", "%.4f" % max(0.0, start - 0.004), "-i", m.video]
+    out = subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda"] + where +
+                         ["-filter_complex", vf,
                           "-frames:v", str(n), "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True).stdout
     a = np.frombuffer(out, np.uint8)
     if len(a) != n * w * h * 3:
@@ -167,25 +171,40 @@ def png(path, rgb=None):
     cv2.imwrite(path, cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
 
 
-PIECE = {}                                          # the pictures of the last piece: {file: [pictures]}
+PIECE = {}                                          # the pictures of the last piece: {file: {number in the piece: picture}}
+
+
+def in_piece(root, c, frame):
+    """(file, number of the picture in it) for a case with a piece, or None."""
+    return (os.path.join(root, c["piece"]), frame - c["pieceFirst"]) if c.get("piece") else None
 
 
 def picture(root, c, frame):
-    """The 4K picture `frame` of a case (BGR), or None: p<frame>.png, or the picture from "piece", a copy of a short part of the
-    video with no new encoding ("pieceFirst" = the number of its first picture in the video)."""
-    name = next((q["file"] for q in c["pictures"] if q["frame"] == frame and q.get("file")), "p%d.png" % frame)
-    a = cv2.imread(os.path.join(root, c["folder"], name)) if os.path.exists(os.path.join(root, c["folder"], name)) else None
-    if a is not None or not c.get("piece"):
-        return a
-    f = os.path.join(root, c["piece"])
-    if f not in PIECE:
+    """The 4K picture `frame` of a case (BGR), or None. From "piece", a copy of a short part of the video with no new encoding
+    ("pieceFirst" = the number of its first picture in the video). Only a case with no piece reads p<frame>.png. Never a JPG."""
+    if not c.get("piece"):
+        f = os.path.join(root, c["folder"], "p%d.png" % frame)
+        return cv2.imread(f) if os.path.exists(f) else None
+    f, k = in_piece(root, c, frame)
+    if k < 0:
+        return None
+    if k not in PIECE.get(f, {}):                   # one picture in memory at a time; only the pictures of the case stay (25 MB each)
         PIECE.clear()
+        PIECE[f] = {}
         w, h = c.get("size", [3840, 2160])
-        raw = subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-i", f, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
-                             capture_output=True, check=True).stdout
-        PIECE[f] = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)
-    k = frame - c["pieceFirst"]
-    return PIECE[f][k] if 0 <= k < len(PIECE[f]) else None
+        want = {q["frame"] - c["pieceFirst"] for q in c["pictures"]} | set(range(max(0, k - 4), k + 1))    # a group can have a picture that is not in the list
+        p = subprocess.Popen([platform_cfg.tool("ffmpeg"), "-v", "error", "-nostdin"] + (["-noautorotate"] if c.get("pieceNoautorotate") else []) +
+                             ["-i", f, "-frames:v", str(max(want) + 1), "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+                             stdout=subprocess.PIPE)
+        for n in range(max(want) + 1):
+            b = p.stdout.read(w * h * 3)
+            if len(b) < w * h * 3:                  # the end of the piece
+                break
+            if n in want:
+                PIECE[f][n] = np.frombuffer(b, np.uint8).reshape(h, w, 3)
+        p.stdout.close()
+        p.wait()
+    return PIECE[f].get(k)
 
 
 def center(pic):
@@ -224,7 +243,8 @@ def make_inputs(root, c, m):
         x, y = center(pic)
         a = x0 + int(np.clip(x * 0.7 - x0 - CUT_W / 2, 0, max(0, cw - CUT_W))) // 2 * 2
         b = y0 + int(np.clip(y * 0.7 - y0 - CUT_H / 2, 0, max(0, ch - CUT_H))) // 2 * 2
-        fr = read(m, m.time(group[0], c), group[-1] - group[0] + 1, [small, (a, b, CUT_W, CUT_H, fw, fh)])
+        fr = read(m, m.time(group[0], c), group[-1] - group[0] + 1, [small, (a, b, CUT_W, CUT_H, fw, fh)],
+                  in_piece(root, c, group[0]))
         whole = picture(root, c, p)
         if whole is not None:                       # a guard: the same picture as the one that the person sees?
             e = cv2.resize(whole, small[4:], interpolation=cv2.INTER_AREA)[small[1]:small[1] + small[3], small[0]:small[0] + small[2], ::-1]
@@ -937,7 +957,8 @@ def main():
     C = library(A.library, [q for q in A.cases.split(",") if q])
     C = [c for c in C if A.part in (None, part(c))]
     D = json.load(open(A.matches, encoding="utf-8"))
-    M = {n: Match(n, D[n]) for n in {c["match"] for c in C} if n in D}
+    pieces = {c["match"]: os.path.join(A.library, c["piece"]) for c in C if c.get("piece")}
+    M = {n: Match(n, D[n], pieces.get(n)) for n in {c["match"] for c in C} if n in D}
     for c in [c for c in C if c["match"] not in M]:
         print(c["folder"], "unknown match", c["match"])
     C = [c for c in C if c["match"] in M]

@@ -1,5 +1,7 @@
 # The fast loop of the ball work
 
+The process around this loop is in [case-library-process.md](case-library-process.md) and wins over this file (the user, 2027-01-02). The bench here is its regression (step 8).
+
 Order of the user, 2027-01-01: "keep improving the ball detection, don't stop until I say. Try faster cycles, ... but only as fast as it's really possible to have the proper measurements and the reliable understanding."
 
 **First the cause (order of the user, 2027-01-02).** A lap starts with a cause that we saw in the pictures and followed through the steps (seen by eye, found by the model, in the path, covered by a flight, drawn). No lap starts with "let us try". After the run, look at the same situations first, then at the score. The score checks that nothing else broke.

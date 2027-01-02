@@ -1,0 +1,175 @@
+# The case library process
+
+Status: version 1, 2027-01-02. The user gave the process (section 1). The manager added the rules in section 2 that
+close the gaps. This file is for layer 1a (the raw ball detection). The later layers use the same process (section 7).
+
+## 1. The idea of the user (2027-01-02)
+
+> "The library should be the most valuable part. And we should not work with videos directly during the improvement."
+
+For each new video:
+
+1. Run the Advanced detection in the app.
+2. A worker looks for the parts that are difficult for the ball detector.
+3. The worker analyses the parts where the detector of today is weak, finds out why, and brings some of them into the
+   library as cases.
+4. We work on these cases: understand the weak part of the detector, then improve it.
+5. We test on these cases. If it works, we do the regression.
+6. We bring the change into the app.
+
+From time to time we review the library. A case that is wrong or not useful any more becomes a candidate for a change or
+for removal.
+
+The process agrees with the two rules of 2026-12-10 ([test-library.md](test-library.md), section 0): the case goes into the
+library before the fix, and each new match gives its useful cases.
+
+## 2. What we added, and why
+
+| Gap | Rule |
+|---|---|
+| The detector does not know what it missed. If we look only where it has doubts, we never see its silent faults. | The worker looks at the doubtful places **and** at a fixed number of random moments of play. |
+| If we improve on a case and test on the same case, a pass can be learned by heart. | A new video is first an **exam** for the detector of today, and only then a source of cases. Some cases are check cases: nobody works on them. |
+| A library of failures alone does not show what we break. | Each video also gives a few cases that work today, of conditions that we have too seldom. |
+| A model that was trained on a case does not prove anything on it. | Pictures of the library never go into a training. The page marks a case when its match was in the training. |
+| A better result on pictures is not yet a better result in the app. | The regression also runs the real code of the app on complete matches. |
+| The library is on one disk only. | It needs a second copy (open, section 8). |
+
+## 3. The steps for one video
+
+Every step has an output. The next step starts only with this output.
+
+### Step 1. Detect
+The user runs the Advanced detection in the app. **Output:** the work folder of the run, with all finds of the model.
+Note the version of the detector.
+
+### Step 2. Exam
+Before anybody opens the difficult parts, a worker takes 40 random moments inside the points, at equal chances, and sets
+the true place of the ball by eye. Then a script compares. **Output:** one line in the exam table: ball seen in x of 40,
+finds with no ball, the kinds of the misses. 40 moments show only a large difference (one result can be off by 11 to
+15 points), so we read the table over several videos, and not one line alone.
+
+These moments also give the tags of real play. So we learn which conditions are frequent, and not only which are difficult.
+
+### Step 3. Search
+The worker lists the places where the detector is probably weak:
+- the ball track has a hole inside a point, or a jump;
+- a hit or a bounce has no find near it;
+- a second look (2 times the size with the real detail, or another model) finds a ball that the detector does not find;
+- the find has a value near the limit;
+- a find is far from the flight of the ball (probably not a ball);
+- the user commented on the place in the review.
+
+**Output:** a list with time and reason, sorted by kind. A place on the list is a suspicion and not a fault.
+
+### Step 4. Analyse and select
+The worker looks at the pictures, sets the true place, and runs the reason tests (`ball_cases.py`): proven, likely or not
+known. Then the worker selects, for each video:
+- up to 8 weak cases. A kind that is new or rare in the library comes first. Two cases that show the same thing are one case;
+- up to 2 cases that work today, for a condition that has fewer than 3 cases;
+- 1 case of a find with no ball, if there is a new kind.
+
+Zero new cases is a good result: the library knows this video already.
+
+**Output:** the cases in the format of `D:\bananashot-lab\cases\ball\FORMAT.md`, and one page with the new cases for the
+user.
+
+### Step 5. Check the cases
+A second worker measures the places and the tags without seeing the values of the first one. A place that is wrong is corrected
+before any model runs. Each third new case of a kind becomes a **check case**. **Output:** the new version number of the
+library.
+
+### Step 6. Understand
+We work on a **kind** of weakness and not on one case. Write the cause, how we know it, and what would prove it wrong.
+Use the saved pictures of the library and not the video. **Output:** a written cause and one proposed change. If the cause is not known,
+the next step is a test that can find it, and not a change.
+
+### Step 7. Improve
+One change at a time. Write the expected result before the run. A change must be right in general: no rule for one case, one
+court or one camera.
+
+If a training needs new pictures, a worker takes them from videos in a separate step, and never from the pictures of a case or
+from the same seconds of play. They belong to the training data and not to the library.
+
+### Step 8. Test, in this order
+1. **The cases of this kind.** Look at the pictures first, then count.
+2. **The complete library.** List each case that got better and each case that got worse. Each worse case needs a reason in
+   words.
+3. **The check cases**, one time for each candidate. If the work cases get better and the check cases do not, we learned the
+   cases by heart.
+4. **The regression on complete matches:** the real code of the app, on the matches with hand labels. We count the
+   ball places that are right, the wrong places, and the time.
+
+A change that is right by the facts can stay with a slightly worse number (rule of the user, 2027-01-02). Then
+the record says which fact, and which cases got worse.
+
+### Step 9. Into the app
+The user decides, with the pictures of the cases before and after. Then the change goes into the app, one worker runs the real path
+of the app on one match, and the user can pull it. **Output:** a new detector version. The next video is its exam.
+
+## 4. Who may use what
+
+| Material | Work on it | Measure on it | Train on it |
+|---|---|---|---|
+| Work cases | yes | yes | no |
+| Check cases | no | one time for each candidate | no |
+| Training pictures (separate) | yes | no | yes |
+| Matches with hand labels | no | regression only | only if they are in the training list |
+| Matches of other people | no | yes, with their permission | no |
+
+The video itself is opened in the steps 1 to 4, for training pictures in step 7, and for the regression in step 8. In all other work
+we use the library. Each case keeps its 4K pictures and the exact input of the model, so it stays complete when the video is
+deleted.
+
+## 5. The review of the library
+
+**When:** after each 5 new videos, or when the user asks. A case is also reviewed at once when somebody doubts its truth.
+
+| Sign | Proposal |
+|---|---|
+| The true place or a tag is wrong | correct it; old results of this case are not valid any more |
+| Two cases show the same thing | keep the clearer one |
+| All versions see it for a long time | keep it as a guard; run it only with the complete library |
+| A person cannot see the ball either | mark it "not possible"; it does not count as a miss |
+| A condition that we do not support | propose the removal |
+| A check case that somebody worked on | make it a work case, and choose a new check case |
+
+The worker makes a list with pictures and reasons. **The user decides about each removal.** A removed case goes to an
+archive folder and is not deleted. Results are compared only with the same library version.
+
+## 6. What we keep for each video
+
+One line in a table: date, video, detector version, exam result, number of suspicious places, new cases by kind, the causes that
+we understood, the changes that came from it. After some videos it shows two things: whether the exam results get better, and
+whether new videos still show new kinds of weakness.
+
+**The limits:** about 11 new cases for each video, about 90 MB for each case. The worker writes the number of pictures to
+look at before the start. If the work needs more, the worker stops and asks.
+
+## 7. The other layers
+
+The process is the same. Only the case, the truth and the test change.
+
+| Layer | A case is | The truth is | The input of the test |
+|---|---|---|---|
+| 1a raw ball detection | a few pictures | the place of the ball | the pictures |
+| 1b final ball track | a short piece of play | the place in each picture | the finds of 1a, and perfect finds |
+| 2 hits and bounces | one event | time, kind and player | the track of 1b, and a perfect track |
+| 3 flight on the court | one flight | the bounce place and the height | the events of 2, and perfect events |
+| 4 the point | one point | the winner and the reason | all of the above |
+
+With perfect input we see the fault of the layer itself. With the real input we see what the user gets. We start a layer only
+when the user is happy with the layer below it.
+
+## 8. What we have on 2027-01-02, and what is missing
+
+| Part | State |
+|---|---|
+| Format, page, model run, reason tests, second check | ready, in first use |
+| 50 cases | ready; the user has not reviewed them yet |
+| Exam of a new video (step 2) | not built |
+| Search for weak places (step 3) | parts exist (holes in the track, second look); not one tool |
+| Work cases and check cases | not split yet |
+| Training rule | the library has cases from 3 matches that were in a training (Vika, Iliya, Edvard); the page marks them. Their pictures must go out of the next training |
+| Regression on complete matches | exists (`ball-fast-loop.md`, set B) |
+| Table of section 6, library version number, archive folder | not built |
+| Second copy of the library | none. It is about 4.4 GB on drive D: and cannot go into the public repository. The user decides where it goes |

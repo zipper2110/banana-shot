@@ -17,6 +17,7 @@ run and before the report.
 
 | Date | What went wrong | Check |
 |---|---|---|
+| 2027-01-02 | In the training of two ball models, the brightened background left a dark ring of 24 to 49 pixels around the real ball, in about one third of the samples. Nobody saw it for weeks. | Before each training: did you look at 20 samples by lot as the model gets them, next to the original? |
 | 2026-11-26 | A diagnosis read a file with a similar name, not the file that the chain opens. The next step was wrong too. | Which `open` call reads this file? |
 | 2026-11-26 | "A serve event exists" was counted as "the serve is seen". The event was on a different ball flight. | Is it the correct event, or only an event? |
 | 2026-12-25 | A test of the serve recognition also applied the fault rules. The user: "I expect no rules to be applied." | Is it a test of facts? Then are all rules off? |

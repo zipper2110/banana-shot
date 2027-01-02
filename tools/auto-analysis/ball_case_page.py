@@ -1,29 +1,29 @@
-"""The page of the ball case library (test layer 1a, the raw ball detection): the user looks at each case, sees where
-the models see the ball and why a model does not see it, and writes a comment.
+"""The page of the ball case library (test layer 1a, the raw ball detection). The user looks at the hard balls one
+after the other and sees, for each judged picture, what makes it hard (tags), if each model sees the ball, and why not.
 
 The case folder (outside git, for example D:/bananashot-lab/cases/ball/) has one folder for each case:
-  <case>/case.json     id, kind, title (one line), description, match, point, video, t0, t1,
-                       pictures: [{"t": video s, "file": "pics/0001.jpg"}] (or "clip": mp4 with "times"),
-                       truth: [{"t", "x", "y", "seen": "yes" | "partly" | "no"}] (px of a 1920 x 1080 picture)
-  <case>/results/<model>.json   model, name ("today's model", "new model"), finds: [{"t", "x", "y", "value"}],
-                       state (optional: "all" | "some" | "none"), reason: {"text", "sure" (0..1),
-                       "pictures": [{"file", "caption"}]} (files in results/)
-The server writes <root>/review.json: {"cases": {"<case>": {"comment", "descriptionWrong", "at"}}, "own": [...]}.
-With no state in a result, the page counts the pictures where the ball can be seen: a find within NEAR_PX of the true
-place sees it. "all": in each of these pictures; "some"; "none".
+  <case>/case.json    id, title (one line), description, match, point, play (the cases of one play have the same value),
+                      pictures: [{"t": video s, "file": judged picture (1920 x 1080), "before", "after" (optional),
+                                  "truth": {"x", "y"} or null (no ball), "seen": "yes" | "partly" | "no" (a person),
+                                  "tags": ["racket", "shadow", ...]}]
+  <case>/results/<model>.json   model, name ("today's model", "new model"), summary (one sentence on the sequence),
+                      pictures: [{"t", "find": {"x", "y", "value"} or null, "seen": true | false (optional),
+                                  "reason": {"text", "sure" (0..1), "pictures": [{"file", "caption"}]} or null}]
+A picture with a true place is seen when the result says so, or else when the find is within NEAR_PX of the true
+place. A picture with no ball is right when the model has no find there; a find there is a false find.
+The server writes <root>/review.json: {"cases": {"<case>": {"comment", "descriptionWrong", "tags": {"<t>": {"add": [],
+"remove": []}}, "at"}}, "own": [{"match", "time", "text", "at"}]}. The tags of the user do not change the case.
 
 Usage:
   python ball_case_page.py serve <root> [--port 8797] [--no-browser]
-  python ball_case_page.py single <root> --out <file.html> [--cases a,b] [--every 2] [--width 960]
-single makes one HTML file with the data and the pictures in it (each n-th picture, smaller), for sending to a phone:
-the file opens in the phone's browser with no server. Comments in that file stay in the phone's browser (it shows
-them as text to copy).
+  python ball_case_page.py single <root> --out <file.html> [--cases a,b] [--width 1280]
+single makes one HTML file with the data and the pictures in it, for sending to a phone (read only: no comments).
 The server answers only on this computer (127.0.0.1) and only for the page, the case data and the case pictures.
 """
-import argparse, base64, datetime, http.server, io, json, os, re, socket, sys, urllib.parse, webbrowser
+import argparse, base64, datetime, http.server, json, os, re, socket, sys, urllib.parse, webbrowser
 
 NEAR_PX = 8.0          # a find within this distance (px of a 1920 x 1080 picture) of the true place sees the ball
-SAME_T = 0.005         # s: a find and a true place belong to the same picture
+SAME_T = 0.005         # s: a result belongs to the judged picture of the same time
 
 
 def load(p, default=None):
@@ -32,25 +32,24 @@ def load(p, default=None):
     return json.load(open(p, encoding="utf-8"))
 
 
-def state_of(case, res):
-    """"all", "some", "none" or None (no true place that can be seen): the pictures where the model sees the ball."""
-    if res.get("state") in ("all", "some", "none"):
-        return res["state"]
-    truth = [p for p in case.get("truth", []) if p.get("seen", "yes") != "no"]
-    if not truth:
+def judge(pic, r):
+    """"seen", "missed", "quiet" (no ball and no find), "false" (no ball, a find) or None (no result)."""
+    if r is None:
         return None
-    finds = res.get("finds", [])
-    seen = 0
-    for p in truth:
-        if any(abs(f["t"] - p["t"]) < SAME_T and ((f["x"] - p["x"]) ** 2 + (f["y"] - p["y"]) ** 2) ** 0.5 <= NEAR_PX
-               for f in finds):
-            seen += 1
-    return "all" if seen == len(truth) else "none" if seen == 0 else "some"
+    f, tr = r.get("find"), pic.get("truth")
+    if tr is None:
+        return "false" if f else "quiet"
+    if r.get("seen") is not None:
+        return "seen" if r["seen"] else "missed"
+    if f and ((f["x"] - tr["x"]) ** 2 + (f["y"] - tr["y"]) ** 2) ** 0.5 <= NEAR_PX:
+        return "seen"
+    return "missed"
 
 
 def read_root(root):
-    """The data of all cases: [{case fields, "folder", "results": {model: result with "state"}}] and the models."""
-    out, models = [], {}
+    """All cases with their results joined to the pictures: each picture gets "res": {model: {find, state, reason}};
+    each case gets "models": {model: {"summary", "seen", "of", "false"}}. Also the list of models."""
+    cases, models = [], {}
     for d in sorted(os.listdir(root)):
         f = os.path.join(root, d, "case.json")
         if not os.path.isfile(f):
@@ -58,27 +57,66 @@ def read_root(root):
         c = load(f)
         c["folder"] = d
         c.setdefault("id", d)
-        c["results"] = {}
+        pics = c.setdefault("pictures", [])
+        for p in pics:
+            p["res"] = {}
+            p.setdefault("tags", [])
+        c["models"] = {}
         rd = os.path.join(root, d, "results")
-        for r in sorted(os.listdir(rd)) if os.path.isdir(rd) else []:
-            if r.endswith(".json"):
-                res = load(os.path.join(rd, r))
-                m = res.get("model") or r[:-5]
-                res["state"] = state_of(c, res)
-                c["results"][m] = res
-                models.setdefault(m, res.get("name") or m)
-        out.append(c)
+        for name in sorted(os.listdir(rd)) if os.path.isdir(rd) else []:
+            if not name.endswith(".json"):
+                continue
+            res = load(os.path.join(rd, name))
+            m = res.get("model") or name[:-5]
+            models.setdefault(m, res.get("name") or m)
+            rows = res.get("pictures", [])
+            n = k = bad = 0
+            for p in pics:
+                r = next((x for x in rows if abs(x["t"] - p["t"]) < SAME_T), None)
+                s = judge(p, r)
+                if r is not None:
+                    p["res"][m] = {"find": r.get("find"), "state": s, "reason": r.get("reason")}
+                if p.get("truth") is not None and s is not None:
+                    n += 1; k += s == "seen"
+                bad += s == "false"
+            c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad}
+        cases.append(c)
     order = sorted(models, key=lambda m: (m != "today", m))          # today's model first
-    return out, [{"model": m, "name": models[m]} for m in order]
+    return cases, [{"model": m, "name": models[m]} for m in order]
 
 
 def safe(root, rel):
-    """The file of the case folder for the path rel (only pictures and clips), or None."""
+    """The file of the case folder for the path rel (only pictures), or None."""
     rel = urllib.parse.unquote(rel).lstrip("/")
-    if not re.fullmatch(r"[\w .()-]+/(?:[\w .()-]+/)*[\w .()-]+\.(?:jpg|jpeg|png|mp4)", rel, re.I) or ".." in rel:
+    if ".." in rel or not re.fullmatch(r"[\w .()-]+/(?:[\w .()-]+/)*[\w .()-]+\.(?:jpg|jpeg|png)", rel, re.I):
         return None
     p = os.path.normpath(os.path.join(root, rel))
     return p if p.startswith(os.path.normpath(root) + os.sep) and os.path.isfile(p) else None
+
+
+def review_update(r, e, now):
+    """The review after the change e of the page (a comment, a tag change or an own case)."""
+    r.setdefault("cases", {}); r.setdefault("own", [])
+    if e.get("own"):
+        o = {k: str(e["own"].get(k, ""))[:500] for k in ("match", "time", "text")}
+        o["at"] = now
+        r["own"].append(o)
+        return r
+    c = r["cases"].setdefault(str(e["case"])[:200], {})
+    if "comment" in e:
+        c["comment"] = str(e.get("comment", ""))[:4000]
+        c["descriptionWrong"] = bool(e.get("descriptionWrong"))
+    if e.get("tag"):
+        t, tag, op = "%.4f" % float(e["t"]), str(e["tag"]).strip()[:60], e.get("op")
+        if tag:
+            tg = c.setdefault("tags", {}).setdefault(t, {"add": [], "remove": []})
+            for k in ("add", "remove"):
+                if tag in tg[k]:
+                    tg[k].remove(tag)
+            if op in ("add", "remove"):
+                tg[op].append(tag)
+    c["at"] = now
+    return r
 
 
 def serve(root, port, browser=True):
@@ -96,7 +134,7 @@ def serve(root, port, browser=True):
         def do_GET(self):
             p = self.path.split("?")[0]
             if p in ("/", "/index.html"):
-                return self.send(200, PAGE.replace("/*DATA*/null", "null").encode("utf-8"), "text/html; charset=utf-8")
+                return self.send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
             if p == "/data.json":
                 cases, models = read_root(root)
                 return self.send(200, json.dumps({"cases": cases, "models": models, "review": load(rpath, {}),
@@ -104,24 +142,14 @@ def serve(root, port, browser=True):
             if p.startswith("/files/"):
                 f = safe(root, p[len("/files/"):])
                 if f:
-                    ext = f.rsplit(".", 1)[1].lower()
-                    return self.send(200, open(f, "rb").read(), {"mp4": "video/mp4", "png": "image/png"}.get(ext, "image/jpeg"))
+                    return self.send(200, open(f, "rb").read(), "image/png" if f.lower().endswith(".png") else "image/jpeg")
             self.send(404, b"not found", "text/plain")
 
         def do_POST(self):
             if self.path != "/review":
                 return self.send(404, b"not found", "text/plain")
             e = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            r = load(rpath, {})
-            r.setdefault("cases", {}); r.setdefault("own", [])
-            now = datetime.datetime.now().isoformat(timespec="seconds")
-            if e.get("own"):
-                o = {k: str(e["own"].get(k, ""))[:500] for k in ("match", "time", "text")}
-                o["at"] = now
-                r["own"].append(o)
-            else:
-                r["cases"][str(e["case"])] = {"comment": str(e.get("comment", ""))[:4000],
-                                              "descriptionWrong": bool(e.get("descriptionWrong")), "at": now}
+            r = review_update(load(rpath, {}), e, datetime.datetime.now().isoformat(timespec="seconds"))
             tmp = rpath + ".tmp"
             json.dump(r, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
             os.replace(tmp, rpath)
@@ -154,8 +182,8 @@ def serve(root, port, browser=True):
         pass
 
 
-def single(root, out, only=None, every=1, width=960):
-    """One HTML file with the data and the pictures (as data URLs) in it."""
+def single(root, out, only=None, width=1280):
+    """One HTML file with the data and the pictures (as data URLs) in it. Read only."""
     import cv2
     cases, models = read_root(root)
     if only:
@@ -163,168 +191,185 @@ def single(root, out, only=None, every=1, width=960):
     files = {}
 
     def embed(rel, w):
-        key = rel
-        if key not in files:
+        if rel and rel not in files:
             im = cv2.imread(os.path.join(root, rel))
             if im is None:
-                return None
+                return
             if im.shape[1] > w:
                 im = cv2.resize(im, (w, int(im.shape[0] * w / im.shape[1])), interpolation=cv2.INTER_AREA)
-            ok, b = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 72])
-            files[key] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
-        return key
+            ok, b = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            files[rel] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
     for c in cases:
-        c["pictures"] = [p for i, p in enumerate(c.get("pictures", [])) if i % every == 0]
         for p in c["pictures"]:
             embed(c["folder"] + "/" + p["file"], width)
-        for res in c["results"].values():
-            for p in (res.get("reason") or {}).get("pictures", []):
-                embed(c["folder"] + "/results/" + p["file"], width)
-        c.pop("clip", None)
-    data = {"cases": cases, "models": models, "review": {}, "nearPx": NEAR_PX, "files": files, "single": True}
-    html = PAGE.replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
+            for k in ("before", "after"):
+                if p.get(k):
+                    embed(c["folder"] + "/" + p[k], width // 2)
+            for r in p["res"].values():
+                for q in (r.get("reason") or {}).get("pictures", []):
+                    embed(c["folder"] + "/results/" + q["file"], width // 2)
+    data = {"cases": cases, "models": models, "review": load(os.path.join(root, "review.json"), {}),
+            "nearPx": NEAR_PX, "files": files, "single": True}
+    html = PAGE.replace("const EMBED=null;", "const EMBED=" + json.dumps(data).replace("</", "<\\/") + ";")
     open(out, "w", encoding="utf-8").write(html)
     print(out, round(len(html) / 1e6, 1), "MB,", len(cases), "cases,", len(files), "pictures")
 
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ball cases</title>
+<title>Hard balls</title>
 <style>
-:root{--bg:#15171a;--panel:#1f2226;--line:#33373d;--text:#e8e8e8;--dim:#9aa0a6;--all:#3fb950;--some:#d29922;--none:#f85149;--na:#6e7681}
+:root{--bg:#15171a;--panel:#1f2226;--line:#33373d;--text:#e8e8e8;--dim:#9aa0a6;--ok:#3fb950;--part:#d29922;--bad:#f85149;--na:#6e7681}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-header h1{font-size:17px;margin:0 12px 0 0}select,button,input,textarea{font:inherit;color:var(--text);background:#2a2e33;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
-button{cursor:pointer}button.on{background:#2f6feb;border-color:#2f6feb}
-#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;padding:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer}
-.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#000}.card .b{padding:8px}
-.kind{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.chip{font-size:12px;border-radius:10px;padding:2px 8px;border:1px solid var(--line)}
-.chip.all{background:#1a3d24;border-color:var(--all)}.chip.some{background:#3d321a;border-color:var(--some)}.chip.none{background:#3d1a1a;border-color:var(--none)}
-.changed{outline:2px solid #2f6feb}.note{color:var(--dim);font-size:13px}
-#one{display:none;padding:10px 12px;max-width:1200px;margin:0 auto}
-.view{display:flex;gap:8px;align-items:flex-start}.view>div{flex:1;min-width:0}#cv{width:100%;display:block;background:#000;border-radius:6px;touch-action:manipulation}
-.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
-.zoom{width:240px;flex:0 0 240px;border:2px solid #555;border-radius:6px;background:#000}
-@media (max-width:700px){.view{flex-direction:column}.zoom{width:100%;max-width:320px;flex:none}}
-.reason{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
-.rpics{display:flex;gap:8px;overflow-x:auto}.rpics figure{margin:0;flex:0 0 auto;width:min(360px,80vw)}.rpics img{width:100%;border-radius:4px}
-.rpics figcaption{font-size:13px;color:var(--dim)}textarea{width:100%;min-height:70px}
-@media (max-width:600px){header{position:static}header h1{width:100%}#list{grid-template-columns:1fr 1fr;gap:6px;padding:6px}.card .b{padding:6px;font-size:13px}}
+a{color:#58a6ff}header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{font-size:17px;margin:0 10px 0 0}select,button,input,textarea{font:inherit;color:var(--text);background:#2a2e33;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+button{cursor:pointer}button.on{background:#2f6feb;border-color:#2f6feb}main{padding:10px 12px;max-width:1300px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer}.card .b{padding:8px}
+.cut{display:block;width:100%;aspect-ratio:1;background:#000}.card .cut{aspect-ratio:16/9}
+.note{color:var(--dim);font-size:13px}.kind{font-size:12px;color:var(--dim)}
+.chip{display:inline-block;font-size:12px;border-radius:10px;padding:2px 8px;border:1px solid var(--line);margin:2px 2px 0 0}
+.chip.all,.s-seen,.s-quiet{background:#1a3d24;border-color:var(--ok)}.chip.some{background:#3d321a;border-color:var(--part)}.chip.none,.s-missed,.s-false{background:#3d1a1a;border-color:var(--bad)}
+.tag{display:inline-block;font-size:12px;border-radius:4px;padding:1px 6px;margin:2px 2px 0 0;background:#2d333b;border:1px solid var(--line)}
+.tag.user{border-style:dashed;border-color:#58a6ff}.tag.gone{text-decoration:line-through;opacity:.6}
+.changed{outline:2px solid #2f6feb}table{border-collapse:collapse;margin:6px 0 14px;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:left}
+td.n{cursor:pointer;color:#58a6ff}.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.pic{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer}.pic .r{font-size:13px;margin-top:3px;border-radius:4px;padding:1px 5px;border:1px solid var(--line)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
+.big{display:flex;gap:10px;align-items:flex-start}.big .main{flex:1;min-width:0}.big .side{width:260px;flex:0 0 260px;display:flex;flex-direction:column;gap:6px}
+#cv{width:100%;display:block;background:#000;border-radius:6px;touch-action:pan-y}.side canvas,.side img{width:100%;border-radius:4px;background:#000}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.rpics{display:flex;gap:8px;overflow-x:auto}.rpics figure{margin:0;flex:0 0 auto;width:min(300px,75vw)}
+.rpics img{width:100%;border-radius:4px}.rpics figcaption{font-size:13px;color:var(--dim)}textarea{width:100%;min-height:64px}
+@media (max-width:700px){header{position:static}header h1{width:100%}.grid{grid-template-columns:1fr 1fr;gap:6px}.card .b{padding:6px;font-size:13px}
+ .big{flex-direction:column}.big .side{width:100%;flex:none;flex-direction:row}.big .side>*{flex:1;min-width:0}.strip{grid-template-columns:1fr 1fr}main{padding:8px}}
 </style></head><body>
-<header><h1>Ball cases</h1>
-<label>Kind <select id="fKind"></select></label>
-<label><span id="fModelLbl">Model</span> <select id="fModel"></select></label>
-<label>State <select id="fState"><option value="">any</option><option value="all">sees it in all pictures</option><option value="some">in some pictures</option><option value="none">in no picture</option><option value="na">no result</option></select></label>
+<header><h1>Hard balls</h1>
+<label>Tag <select id="fTag"></select></label>
+<label>Kind <select id="fKind"><option value="">all</option><option value="simple">simple (one tag)</option><option value="complex">complex (several tags)</option></select></label>
+<label>Model <select id="fModel"></select></label>
+<label>Seen <select id="fState"><option value="">any</option><option value="all">in all pictures</option><option value="some">in some</option><option value="none">in no picture</option></select></label>
 <label>Compare with <select id="fCmp"><option value="">none</option></select></label>
-<button id="ownBtn">Add my own case</button>
 <span class="note" id="count"></span></header>
-<div id="list"></div>
-<div id="own" style="display:none;padding:12px;max-width:700px">
- <h2>My own case</h2><p class="note">A place where the ball is hard to see. It goes to the list of cases to make.</p>
- <p><input id="oMatch" placeholder="Match (player names)" style="width:100%"></p>
- <p><input id="oTime" placeholder="Time in the video, for example 40:18" style="width:100%"></p>
- <p><textarea id="oText" placeholder="One sentence: what happens"></textarea></p>
- <button id="oSave">Save</button> <button id="oBack">Back</button> <span class="note" id="oMsg"></span>
- <div id="ownList" class="note"></div></div>
-<div id="one"></div>
+<main id="main"></main>
 <script>
-const EMBED=/*DATA*/null;
-let D=null,cur=null,frame=0,playing=false,timer=null,speed=4,showTruth=true,showFind=true,zoomOn=true,model=null;
+const EMBED=null;
+let D=null,model=null,showTruth=true,showFind=true;
 const $=id=>document.getElementById(id);
-const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const STATE={all:'sees it in all pictures',some:'in some pictures',none:'in no picture',null:'no true place',na:'no result'};
-function hms(t){t=Math.max(0,t);const m=Math.floor(t/60),s=(t-60*m).toFixed(2).padStart(5,'0');return m+':'+s}
-function src(c,rel){if(D.files)return D.files[c.folder+'/'+rel]||'';return '/files/'+encodeURIComponent(c.folder)+'/'+rel.split('/').map(encodeURIComponent).join('/')}
-function st(c,m){const r=c.results[m];return r?(r.state||'null'):'na'}
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const jsq=s=>esc(String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"));
+function hms(t){t=Math.max(0,t||0);const m=Math.floor(t/60),s=(t-60*m).toFixed(2).padStart(5,'0');return m+':'+s}
+function src(c,rel){if(!rel)return '';if(D.files)return D.files[c.folder+'/'+rel]||'';return '/files/'+encodeURIComponent(c.folder)+'/'+rel.split('/').map(encodeURIComponent).join('/')}
+const name=m=>(D.models.find(x=>x.model===m)||{name:m}).name;
+function rv(c){return ((D.review||{}).cases||{})[c.folder]||{}}
+function tagsOf(c,p){const e=((rv(c).tags||{})[p.t.toFixed(4)])||{add:[],remove:[]};
+  return {all:[...p.tags.filter(t=>!e.remove.includes(t)),...e.add.filter(t=>!p.tags.includes(t))],own:p.tags,add:e.add,remove:e.remove}}
+function caseTags(c){return [...new Set(c.pictures.flatMap(p=>tagsOf(c,p).all))]}
+function kindOf(c){const n=Math.max(0,...c.pictures.map(p=>tagsOf(c,p).all.filter(t=>t!=='no ball').length));return n<=1?'simple':'complex'}
+function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
+function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}`;return t}
+const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find'};
+function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;
+  const v=r.find&&r.find.value!=null?' '+r.find.value.toFixed(2):'';return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${r.state==='seen'||r.state==='false'?v:''}</div>`}
+/* a cut-out around the ball (or the middle of the picture) drawn into a canvas */
+function cutout(cv,c,p,size){const im=new Image();im.onload=()=>{const g=cv.getContext('2d'),W=cv.width,H=cv.height,sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
+  const tr=p.truth||{x:960,y:540},w=size,h=size*H/W;g.drawImage(im,(tr.x-w/2)*sx,(tr.y-h/2)*sy,w*sx,h*sy,0,0,W,H);
+  if(p.truth&&showTruth){g.strokeStyle='#3fb950';g.lineWidth=2;g.beginPath();g.arc(W/2,H/2,Math.max(8,W*22/w),0,7);g.stroke()}};im.src=src(c,p.file)}
 async function start(){
   D=EMBED||await (await fetch('/data.json')).json();
-  const kinds=[...new Set(D.cases.map(c=>c.kind||'other'))].sort();
-  $('fKind').innerHTML='<option value="">all</option>'+kinds.map(k=>`<option>${esc(k)}</option>`).join('');
+  const tags=[...new Set(D.cases.flatMap(caseTags))].sort();
+  $('fTag').innerHTML='<option value="">all</option>'+tags.map(t=>`<option>${esc(t)}</option>`).join('');
   const mo=D.models.map(m=>`<option value="${esc(m.model)}">${esc(m.name)}</option>`).join('');
   $('fModel').innerHTML=mo||'<option value="">no model yet</option>';$('fCmp').innerHTML='<option value="">none</option>'+mo;
   model=D.models.length?D.models[0].model:null;
-  ['fKind','fModel','fState','fCmp'].forEach(i=>$(i).onchange=()=>{model=$('fModel').value||null;list()});
-  $('ownBtn').onclick=showOwn;$('oBack').onclick=()=>{$('own').style.display='none';$('list').style.display=''};$('oSave').onclick=saveOwn;
+  ['fTag','fKind','fState','fCmp'].forEach(i=>$(i).onchange=()=>{if(location.hash)location.hash='';else route()});
+  $('fModel').onchange=()=>{model=$('fModel').value||null;route()};
   window.onhashchange=route;route();
 }
-function route(){const h=decodeURIComponent(location.hash.slice(1));const c=D.cases.find(x=>x.folder===h);
-  stop();if(c)showCase(c);else{$('one').style.display='none';$('own').style.display='none';$('list').style.display='';list()}}
-function list(){
-  const k=$('fKind').value,s=$('fState').value,cmp=$('fCmp').value;
-  let cs=D.cases.filter(c=>(!k||(c.kind||'other')===k)&&(!s||st(c,model)===s));
-  if(cmp&&model)cs.sort((a,b)=>(st(b,model)!==st(b,cmp))-(st(a,model)!==st(a,cmp)));
-  $('count').textContent=cs.length+' of '+D.cases.length+' cases';
-  $('list').innerHTML=cs.map(c=>{const p=(c.pictures||[])[Math.floor((c.pictures||[]).length/2)];
-    const chips=D.models.length?D.models.map(m=>{const v=st(c,m.model);return `<span class="chip ${v}">${esc(m.name)}: ${STATE[v]}</span>`}).join(''):'<span class="chip">no model results yet</span>';
-    const ch=cmp&&model&&st(c,model)!==st(c,cmp);const rv=(D.review.cases||{})[c.folder];
-    return `<div class="card ${ch?'changed':''}" onclick="location.hash='${encodeURIComponent(c.folder)}'">${p?`<img loading="lazy" src="${src(c,p.file)}">`:''}
-     <div class="b"><div class="kind">${esc(c.kind||'other')}${ch?' · changed':''}</div><div>${esc(c.title||c.id)}</div>
-     <div class="note">${esc(c.match||'')} ${c.point?'· point '+esc(c.point):''} · ${hms(c.t0||0)}${rv?' · 💬 commented':''}</div><div class="chips">${chips}</div></div></div>`}).join('')||'<p class="note" style="padding:12px">No cases here yet.</p>';
-}
-function showCase(c){
-  cur=c;frame=0;$('list').style.display='none';$('own').style.display='none';const o=$('one');o.style.display='block';
-  const rv=(D.review.cases||{})[c.folder]||{};const ms=D.models;
-  o.innerHTML=`<div class="bar"><button onclick="location.hash=''">◀ All cases</button><span class="kind">${esc(c.kind||'other')}</span></div>
-   <h2 style="margin:4px 0">${esc(c.title||c.id)}</h2><div class="note">${esc(c.match||'')} ${c.point?'· point '+esc(c.point):''} · ${hms(c.t0||0)} to ${hms(c.t1||0)}</div>
-   <p>${esc(c.description||'')}</p>
-   <div class="bar">${ms.length?'Model: '+ms.map(m=>`<button data-m="${esc(m.model)}" class="${m.model===model?'on':''}">${esc(m.name)}</button>`).join(''):'<span class="note">No model result yet: the picture shows only the true place.</span>'}</div>
-   <div class="view"><div><canvas id="cv" width="1920" height="1080"></canvas></div><canvas id="zm" class="zoom" width="300" height="300" title="Zoom on the ball (3 times)"></canvas></div>
-   <div class="bar"><button id="bPlay">▶ Play</button><button id="bPrev">◀ Picture</button><button id="bNext">Picture ▶</button>
-    <select id="bSpeed"><option value="1">normal speed</option><option value="4" selected>slow ×4</option><option value="8">slow ×8</option><option value="16">slow ×16</option></select>
-    <button id="bTruth" class="on">Green ring: true place</button><button id="bFind" class="on">Red cross: find of the model</button><button id="bZoom" class="on">Zoom on the ball</button></div>
-   <div class="bar"><input type="range" id="bPos" min="0" max="${Math.max(0,(c.pictures||[]).length-1)}" value="0" style="flex:1"><span id="bInfo" class="note"></span></div>
-   <div id="reason"></div>
-   <div class="reason"><b>Your comment</b><textarea id="cText" placeholder="What do you see?">${esc(rv.comment||'')}</textarea>
-    <label><input type="checkbox" id="cWrong" ${rv.descriptionWrong?'checked':''}> The description is wrong</label>
-    <div class="bar"><button id="cSave">Save</button><span class="note" id="cMsg">${rv.at?'Saved '+esc(rv.at):''}</span></div></div>`;
-  o.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{model=b.dataset.m;showCase(c)});
-  $('bPlay').onclick=()=>playing?stop():play();$('bPrev').onclick=()=>{stop();go(frame-1)};$('bNext').onclick=()=>{stop();go(frame+1)};
-  $('bSpeed').onchange=e=>{speed=+e.target.value;if(playing){stop();play()}};$('bSpeed').value=speed;
-  const tg=(id,f)=>$(id).onclick=()=>{f();$(id).classList.toggle('on');draw()};
-  tg('bTruth',()=>showTruth=!showTruth);tg('bFind',()=>showFind=!showFind);tg('bZoom',()=>{zoomOn=!zoomOn;$('zm').style.display=zoomOn?'':'none'});
-  if(!showTruth)$('bTruth').classList.remove('on');if(!showFind)$('bFind').classList.remove('on');if(!zoomOn){$('bZoom').classList.remove('on');$('zm').style.display='none'}
-  $('bPos').oninput=e=>{stop();go(+e.target.value)};$('cSave').onclick=saveComment;
-  const r=c.results[model];
-  $('reason').innerHTML=r?`<div class="reason"><b>${esc(r.name||model)}: ${STATE[r.state||'null']}</b>
-    ${r.reason?`<p>Why: ${esc(r.reason.text)}${r.reason.sure!=null?` <span class="note">(how sure: ${Math.round(100*r.reason.sure)} %)</span>`:''}</p>
-    <div class="rpics">${(r.reason.pictures||[]).map(p=>`<figure><img src="${src(c,'results/'+p.file)}"><figcaption>${esc(p.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason yet.</p>'}</div>`:'';
-  imgs=(c.pictures||[]).map(p=>{const i=new Image();i.src=src(c,p.file);return i});go(0);
-  if(imgs[0])imgs[0].onload=()=>draw();
-}
-let imgs=[];
-function go(i){const n=imgs.length;if(!n)return;frame=(i+n)%n;$('bPos').value=frame;draw()}
-function play(){playing=true;$('bPlay').textContent='❚❚ Pause';const p=cur.pictures,dt=p.length>1?(p[p.length-1].t-p[0].t)/(p.length-1):1/60;
-  timer=setInterval(()=>go(frame+1),Math.max(16,1000*dt*speed))}
-function stop(){playing=false;clearInterval(timer);const b=$('bPlay');if(b)b.textContent='▶ Play'}
-function at(list,t){return (list||[]).filter(p=>Math.abs(p.t-t)<0.005)}
-function draw(){
-  const cv=$('cv');if(!cv||!imgs.length)return;const g=cv.getContext('2d'),im=imgs[frame],p=cur.pictures[frame];
-  g.fillStyle='#000';g.fillRect(0,0,1920,1080);if(im.complete&&im.naturalWidth)g.drawImage(im,0,0,1920,1080);
-  const tr=at(cur.truth,p.t),r=cur.results[model],fs=r?at(r.finds,p.t):[];
-  if(showTruth)tr.forEach(q=>{g.strokeStyle=q.seen==='no'?'#7ee787aa':'#3fb950';g.lineWidth=4;g.setLineDash(q.seen==='yes'?[]:[10,8]);g.beginPath();g.arc(q.x,q.y,22,0,7);g.stroke();g.setLineDash([])});
-  if(showFind)fs.forEach(f=>{g.strokeStyle='#ff4d4d';g.lineWidth=4;g.beginPath();g.moveTo(f.x-16,f.y-16);g.lineTo(f.x+16,f.y+16);g.moveTo(f.x+16,f.y-16);g.lineTo(f.x-16,f.y+16);g.stroke();
-    if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle='#ff4d4d';g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}});
-  const seen=tr.length?({yes:'the ball can be seen',partly:'the ball can be seen in part',no:'the ball cannot be seen'}[tr[0].seen||'yes']):'no true place';
-  $('bInfo').textContent=`${hms(p.t)} · picture ${frame+1} of ${imgs.length} · ${seen}`+(r?` · ${fs.length?'the model finds a ball':'no find of the model'}`:'');
-  const z=$('zm'),zg=z.getContext('2d'),c=tr[0]||fs[0];
-  if(zoomOn&&c&&c.x>0&&im.complete){const s=50,k=300/(2*s);zg.fillStyle='#000';zg.fillRect(0,0,300,300);zg.drawImage(im,(c.x-s)*im.naturalWidth/1920,(c.y-s)*im.naturalHeight/1080,2*s*im.naturalWidth/1920,2*s*im.naturalHeight/1080,0,0,300,300);
-    const P=q=>[(q.x-c.x+s)*k,(q.y-c.y+s)*k];zg.lineWidth=2;
-    if(showTruth)tr.forEach(q=>{const[x,y]=P(q);zg.strokeStyle='#3fb950';zg.beginPath();zg.arc(x,y,18,0,7);zg.stroke()});
-    if(showFind)fs.forEach(f=>{const[x,y]=P(f);zg.strokeStyle='#ff4d4d';zg.beginPath();zg.moveTo(x-9,y-9);zg.lineTo(x+9,y+9);zg.moveTo(x+9,y-9);zg.lineTo(x-9,y+9);zg.stroke()});
-    z.style.display=''}else if(zoomOn){zg.fillStyle='#000';zg.fillRect(0,0,300,300);zg.fillStyle='#9aa0a6';zg.font='16px system-ui';zg.fillText('no ball place in this picture',40,150);z.style.display=''}else z.style.display='none';
-}
-async function post(body){if(D.single){const k='ballcases';const a=JSON.parse(localStorage[k]||'[]');a.push(body);localStorage[k]=JSON.stringify(a);return null}
-  const r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json()}
-async function saveComment(){const b={case:cur.folder,comment:$('cText').value,descriptionWrong:$('cWrong').checked};const r=await post(b);
-  if(r){D.review=r;$('cMsg').textContent='Saved'}else $('cMsg').textContent='Saved in this browser. Copy it to send: '+JSON.stringify(b)}
-function showOwn(){$('list').style.display='none';$('one').style.display='none';$('own').style.display='';
-  $('ownList').innerHTML=((D.review.own)||[]).map(o=>`<p>${esc(o.match)} · ${esc(o.time)}: ${esc(o.text)}</p>`).join('')}
-async function saveOwn(){const o={match:$('oMatch').value,time:$('oTime').value,text:$('oText').value};if(!o.text.trim()){$('oMsg').textContent='Write one sentence first.';return}
-  const r=await post({own:o});if(r){D.review=r;$('oMsg').textContent='Saved';showOwn()}else $('oMsg').textContent='Saved in this browser. Copy it to send: '+JSON.stringify(o)}
-document.addEventListener('keydown',e=>{if(!cur||$('one').style.display==='none'||/TEXTAREA|INPUT/.test(e.target.tagName))return;
-  if(e.key==='ArrowRight'){stop();go(frame+1)}else if(e.key==='ArrowLeft'){stop();go(frame-1)}else if(e.key===' '){e.preventDefault();playing?stop():play()}});
+function route(){const h=decodeURIComponent(location.hash.slice(1)).split('/');
+  if(h[0]==='case'){const c=D.cases.find(x=>x.folder===h[1]);if(c)return h.length>2?showPic(c,+h[2]):showCase(c)}
+  if(h[0]==='tag')return showTag(h.slice(1).join('/'));if(h[0]==='own')return showOwn();showList()}
+function go(h){location.hash=h.split('/').map(encodeURIComponent).join('/')}
+function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').value,cmp=$('fCmp').value;
+  let cs=D.cases.filter(c=>(!tg||caseTags(c).includes(tg))&&(!k||kindOf(c)===k)&&(!s||stateOf(c,model)===s));
+  if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
+  return cs}
+function tagTable(){const rows={};D.cases.forEach(c=>c.pictures.forEach(p=>tagsOf(c,p).all.forEach(t=>{const r=rows[t]=rows[t]||{n:0,m:{}};r.n++;
+  D.models.forEach(m=>{const x=p.res[m.model];const q=r.m[m.model]=r.m[m.model]||{ok:0,of:0};if(x){q.of++;if(x.state==='seen'||x.state==='quiet')q.ok++}})})));
+  const ts=Object.keys(rows).sort((a,b)=>rows[b].n-rows[a].n);if(!ts.length)return '';
+  const cell=(t,v)=>`<td class="n" onclick="go('tag/${jsq(t)}')">${v}</td>`;
+  return `<details open><summary><b>By tag</b> <span class="note">(right = the ball seen, or no find where there is no ball)</span></summary><table><tr><th>Tag</th><th>Pictures</th>${D.models.map(m=>`<th>${esc(m.name)}: right</th>`).join('')}</tr>
+   ${ts.map(t=>`<tr><td>${esc(t)}</td>${cell(t,rows[t].n)}${D.models.map(m=>{const q=rows[t].m[m.model];return cell(t,q&&q.of?`${q.ok} of ${q.of}`:'–')}).join('')}</tr>`).join('')}</table></details>`}
+function showList(){const cs=filtered(),cmp=$('fCmp').value;$('count').textContent=cs.length+' of '+D.cases.length+' cases';
+  $('main').innerHTML=tagTable()+`<div class="bar"><b>Cases</b>${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
+   <div class="grid">${cs.map(c=>{const a=c.models[model],b=c.models[cmp],ch=cmp&&a&&b&&(a.seen!==b.seen||a.false!==b.false);
+    const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>`).join(''):'<span class="chip">no model result yet</span>';
+    return `<div class="card ${ch?'changed':''}" onclick="go('case/${jsq(c.folder)}')"><canvas class="cut" width="480" height="270" data-c="${esc(c.folder)}"></canvas>
+     <div class="b"><div class="kind">${kindOf(c)} · ${c.pictures.length} picture${c.pictures.length>1?'s':''}${ch?' · changed':''}${rv(c).comment?' · 💬':''}</div><div>${esc(c.title||c.id)}</div>
+     <div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div><div>${caseTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div>${chips}</div></div></div>`}).join('')||'<p class="note">No case fits the filter.</p>'}</div>`;
+  document.querySelectorAll('canvas.cut[data-c]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);const p=c.pictures.find(q=>q.truth)||c.pictures[0];if(p)cutout(cv,c,p,480)})}
+const SEEN={yes:'a person sees it',partly:'a person sees it in part',no:'a person cannot see it'};
+function picCard(c,p,i,extra){const t=tagsOf(c,p);return `<div class="pic" onclick="go('case/${jsq(c.folder)}/${i}')"><canvas class="cut" width="220" height="220" data-c="${esc(c.folder)}" data-i="${i}"></canvas>
+  <div class="note">${extra||''}${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:'no ball'}</div>
+  <div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}</span>`).join('')}</div>${D.models.map(m=>resLine(p,m.model)).join('')}</div>`}
+function drawCuts(){document.querySelectorAll('canvas.cut[data-i]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);cutout(cv,c,c.pictures[+cv.dataset.i],220)})}
+function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter(x=>x!==c&&c.play&&x.play===c.play);
+  $('main').innerHTML=`<div class="bar"><button onclick="go('')">◀ All cases</button><span class="kind">${kindOf(c)}</span></div>
+   <h2 style="margin:4px 0">${esc(c.title||c.id)}</h2><div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div>
+   <p>${esc(c.description||'')}</p>${same.length?`<p class="note">The same play: ${same.map(x=>`<a href="#case/${encodeURIComponent(x.folder)}">${esc(x.title||x.id)}</a>`).join(' · ')}</p>`:''}
+   ${D.models.map(m=>`<div class="panel"><b>${esc(m.name)}</b>: ${seenText(c,m.model)}${c.models[m.model]&&c.models[m.model].summary?`<br>${esc(c.models[m.model].summary)}`:''}</div>`).join('')||'<p class="note">No model result yet.</p>'}
+   <p class="note">Click a picture to see it large.</p><div class="strip">${c.pictures.map((p,i)=>picCard(c,p,i)).join('')}</div>
+   ${D.single?'':`<div class="panel"><b>Your comment on this case</b><textarea id="cText" placeholder="What do you see?">${esc(r.comment||'')}</textarea>
+    <label><input type="checkbox" id="cWrong" ${r.descriptionWrong?'checked':''}> The description is wrong</label>
+    <div class="bar"><button id="cSave">Save</button><span class="note" id="cMsg">${r.at?'Saved '+esc(r.at):''}</span></div></div>`}`;
+  drawCuts();if(!D.single)$('cSave').onclick=async()=>{await post({case:c.folder,comment:$('cText').value,descriptionWrong:$('cWrong').checked});$('cMsg').textContent='Saved'};scrollTo(0,0)}
+function showTag(tag){$('count').textContent='';const items=[];D.cases.forEach(c=>c.pictures.forEach((p,i)=>{if(tagsOf(c,p).all.includes(tag))items.push([c,p,i])}));
+  $('main').innerHTML=`<div class="bar"><button onclick="go('')">◀ All cases</button></div><h2>Tag: ${esc(tag)}</h2><p class="note">${items.length} pictures. A click opens the picture.</p>
+   <div class="strip">${items.map(([c,p,i])=>picCard(c,p,i,esc(c.title||c.id)+'<br>')).join('')}</div>`;drawCuts();scrollTo(0,0)}
+let cur=null,ci=0;
+function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const p=c.pictures[ci],t=tagsOf(c,p);$('count').textContent='';
+  $('main').innerHTML=`<div class="bar"><button onclick="go('case/${jsq(c.folder)}')">◀ The case</button>
+    <button id="pPrev" ${ci?'':'disabled'}>◀ Picture</button><span>${ci+1} of ${c.pictures.length}</span><button id="pNext" ${ci<c.pictures.length-1?'':'disabled'}>Picture ▶</button>
+    <button id="bT" class="${showTruth?'on':''}">Green ring: true place</button><button id="bF" class="${showFind?'on':''}">Red cross: find of the model</button></div>
+   <div class="note">${esc(c.title||c.id)} · ${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:'no ball in this picture'}</div>
+   <div class="bar">${D.models.map(m=>`<button data-m="${esc(m.model)}" class="${m.model===model?'on':''}">${esc(m.name)}</button>`).join('')}</div>
+   <div class="big"><div class="main"><canvas id="cv" width="1920" height="1080"></canvas></div>
+    <div class="side"><div><div class="note">Zoom on the ball</div><canvas id="zm" width="300" height="300"></canvas></div>
+     ${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div>
+   <div class="panel"><b>Tags</b> <span class="note">(what makes it hard)</span><div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}${D.single?'':` <a href="#" data-rm="${esc(x)}" title="Remove">✕</a>`}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}${D.single?'':` <a href="#" data-back="${esc(x)}">undo</a>`}</span>`).join('')}</div>
+    ${D.single?'':'<div class="bar"><input id="tagNew" placeholder="Add a tag" style="width:180px"><button id="tagAdd">Add</button><span class="note">Your tags go to your comments; the case does not change.</span></div>'}</div>
+   ${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result</div>`;
+     const f=r.find,rs=r.reason;return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
+     ${r.state==='missed'||r.state==='false'?(rs?`<p>Why: ${esc(rs.text)}${rs.sure!=null?` <span class="note">(how sure: ${Math.round(100*rs.sure)} %)</span>`:''}</p>
+      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}`;
+  $('pPrev').onclick=()=>step(-1);$('pNext').onclick=()=>step(1);
+  $('bT').onclick=()=>{showTruth=!showTruth;showPic(c,ci)};$('bF').onclick=()=>{showFind=!showFind;showPic(c,ci)};
+  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{model=b.dataset.m;$('fModel').value=model;showPic(c,ci)});
+  if(!D.single){$('tagAdd').onclick=()=>tagOp(c,p,$('tagNew').value,'add');
+    document.querySelectorAll('[data-rm]').forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.rm;tagOp(c,p,x,t.add.includes(x)?'clear':'remove')});
+    document.querySelectorAll('[data-back]').forEach(a=>a.onclick=e=>{e.preventDefault();tagOp(c,p,a.dataset.back,'clear')})}
+  const im=new Image();im.onload=()=>drawBig(im,p);im.src=src(c,p.file);scrollTo(0,0)}
+function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d');g.drawImage(im,0,0,1920,1080);const r=model?p.res[model]:null,f=r&&r.find,tr=p.truth;
+  if(showTruth&&tr){g.strokeStyle='#3fb950';g.lineWidth=4;g.beginPath();g.arc(tr.x,tr.y,22,0,7);g.stroke()}
+  if(showFind&&f){g.strokeStyle='#ff4d4d';g.lineWidth=4;g.beginPath();g.moveTo(f.x-16,f.y-16);g.lineTo(f.x+16,f.y+16);g.moveTo(f.x+16,f.y-16);g.lineTo(f.x-16,f.y+16);g.stroke();
+    if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle='#ff4d4d';g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}}
+  const z=$('zm').getContext('2d'),c=tr||f||{x:960,y:540},s=50,k=300/(2*s),sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
+  z.drawImage(im,(c.x-s)*sx,(c.y-s)*sy,2*s*sx,2*s*sy,0,0,300,300);z.lineWidth=2;
+  if(showTruth&&tr){z.strokeStyle='#3fb950';z.beginPath();z.arc((tr.x-c.x+s)*k,(tr.y-c.y+s)*k,18,0,7);z.stroke()}
+  if(showFind&&f){const x=(f.x-c.x+s)*k,y=(f.y-c.y+s)*k;z.strokeStyle='#ff4d4d';z.beginPath();z.moveTo(x-9,y-9);z.lineTo(x+9,y+9);z.moveTo(x+9,y-9);z.lineTo(x-9,y+9);z.stroke()}}
+function step(d){if(!cur)return;const n=ci+d;if(n<0||n>=cur.pictures.length)return;go('case/'+cur.folder+'/'+n)}
+async function tagOp(c,p,tag,op){tag=(tag||'').trim();if(!tag)return;await post({case:c.folder,t:p.t,tag,op});showPic(c,ci)}
+async function post(body){const r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});D.review=await r.json();return D.review}
+function showOwn(){$('count').textContent='';$('main').innerHTML=`<div class="bar"><button onclick="go('')">◀ All cases</button></div><h2>My own case</h2>
+  <p class="note">A place where the ball is hard to see. It goes to the list of cases to make.</p>
+  <p><input id="oMatch" placeholder="Match (player names)" style="width:100%"></p><p><input id="oTime" placeholder="Time in the video, for example 40:18" style="width:100%"></p>
+  <p><textarea id="oText" placeholder="One sentence: what happens"></textarea></p><button id="oSave">Save</button> <span class="note" id="oMsg"></span>
+  <div>${(((D.review||{}).own)||[]).map(o=>`<p class="note">${esc(o.match)} · ${esc(o.time)}: ${esc(o.text)}</p>`).join('')}</div>`;
+  $('oSave').onclick=async()=>{const o={match:$('oMatch').value,time:$('oTime').value,text:$('oText').value};if(!o.text.trim()){$('oMsg').textContent='Write one sentence first.';return}
+   await post({own:o});showOwn();$('oMsg').textContent='Saved'}}
+function inPic(){return location.hash.startsWith('#case/')&&location.hash.split('/').length>2}
+document.addEventListener('keydown',e=>{if(!inPic()||/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key==='Escape')go('case/'+cur.folder)});
+let tx=null;document.addEventListener('touchstart',e=>{tx=e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
+document.addEventListener('touchend',e=>{if(!tx||!inPic())return;const dx=e.changedTouches[0].clientX-tx[0],dy=e.changedTouches[0].clientY-tx[1];if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))step(dx<0?1:-1);tx=null},{passive:true});
 start();
 </script></body></html>
 """
@@ -335,12 +380,12 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve"); s.add_argument("root"); s.add_argument("--port", type=int, default=8797); s.add_argument("--no-browser", action="store_true")
     g = sub.add_parser("single"); g.add_argument("root"); g.add_argument("--out", required=True); g.add_argument("--cases", default="")
-    g.add_argument("--every", type=int, default=1); g.add_argument("--width", type=int, default=960)
+    g.add_argument("--width", type=int, default=1280)
     a = ap.parse_args()
     if a.cmd == "serve":
         serve(a.root, a.port, not a.no_browser)
     else:
-        single(a.root, a.out, [x for x in a.cases.split(",") if x] or None, a.every, a.width)
+        single(a.root, a.out, [x for x in a.cases.split(",") if x] or None, a.width)
 
 
 if __name__ == "__main__":

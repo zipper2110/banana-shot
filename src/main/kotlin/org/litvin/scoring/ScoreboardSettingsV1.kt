@@ -196,6 +196,10 @@ data class ScoreboardSettingsV1(
     val end: ScoreboardEnd = ScoreboardEnd.AFTER_20_S,
     /** The source time of a [ScoreboardEnd.FIXED_TIME] end. Null for the other ends. */
     val endMs: Long? = null,
+    /** How much the narrator says (B-71). The file keeps a paid level, and the free version uses the level before it. */
+    val narratorLevel: NarratorLevel = NarratorLevel.OFF,
+    val narratorTag: NarratorTagStyle = NarratorTagStyle.BOX,
+    val narratorPopup: NarratorPopupStyle = NarratorPopupStyle.TV_BAR,
 ) {
     /**
      * The title in the video. A [DEFAULT_TITLE] of an app language shows in the video language, because the user did

@@ -2,16 +2,23 @@ package org.litvin.ui.tabs.points
 
 import java.awt.Component
 import org.litvin.ui.commons.ErrorTexts
+import org.litvin.AssOverlayWriter
 import org.litvin.OverlaySpan
 import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
 import org.litvin.export.ExportPlanner
+import org.litvin.export.narrator.MotionClock
+import org.litvin.export.narrator.NarratorPopup
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.export.watermark.WatermarkPreview
+import org.litvin.narration.NarrationCue
+import org.litvin.narration.NarrationPlace
+import org.litvin.narration.Narrator
+import org.litvin.narration.cueAt
 import org.litvin.points.CommentV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ClipKind
@@ -269,6 +276,11 @@ internal class PointsScoring(
     // board apply (B-63). While the match has not ended, the board stays until the video ends.
     private var spans: List<OverlaySpan> = emptyList()
     private var shownSpan: OverlaySpan? = null
+
+    // The tag and the pop-up of the narrator at the playhead (B-71).
+    private var shownTag: NarrationCue? = null
+    private var shownPopup: NarrationCue? = null
+    private var popupScene: NarratorPopup? = null
     private var playheadMs: Long = 0L
 
     /**
@@ -289,16 +301,24 @@ internal class PointsScoring(
     private fun showScoreboardAt(timeMs: Long, redraw: Boolean) {
         playheadMs = timeMs
         val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs }
-        if (!redraw && span == shownSpan && (span == null) == (scene == null)) return
+        val cue = span?.cueAt(NarrationPlace.TAG, timeMs)
+        val popup = span?.cueAt(NarrationPlace.POPUP, timeMs)
+        if (!redraw && span == shownSpan && cue == shownTag && popup == shownPopup && (span == null) == (scene == null)) return
         shownSpan = span
+        shownTag = cue
+        shownPopup = popup
         scene = span?.let {
-            runCatching { I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(it), style()) } }.getOrNull()
+            runCatching {
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(it).copy(tag = cue?.line), style()) }
+            }.getOrNull()
         }
+        popupScene = popup?.let { cue -> runCatching { AssOverlayWriter.popup(span, cue, style()) }.getOrNull() }
         onOverlayChanged()
     }
 
     // The scoreboard of the review window (A82): the span and the scene that it showed last.
     private var reviewSpan: OverlaySpan? = null
+    private var reviewTag: NarrationCue? = null
     private var reviewStyle: ScoreboardSettingsV1? = null
     private var reviewScene: ScoreboardScene? = null
 
@@ -310,24 +330,49 @@ internal class PointsScoring(
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
         val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
         val style = style()
-        if (span != reviewSpan || style != reviewStyle) {
+        val cue = span.cueAt(NarrationPlace.TAG, timeMs)
+        if (span != reviewSpan || cue != reviewTag || style != reviewStyle) {
             reviewSpan = span
+            reviewTag = cue
             reviewStyle = style
             reviewScene = runCatching {
-                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style) }
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span).copy(tag = cue?.line), style) }
             }.getOrNull()
         }
         return reviewScene?.let { it to style }
     }
 
-    /** The ASS events of the scoreboard in [area], or nothing when no point is selected. */
-    fun scoreboardEvents(area: Rectangle2D.Double): List<String> {
+    /**
+     * The ASS events of the scoreboard in [area], or nothing when no point is selected. With [animated], the narrator tag
+     * shows its state at the playhead. Without it, the tag shows at its place, for a paused video.
+     */
+    fun scoreboardEvents(area: Rectangle2D.Double, animated: Boolean = false): List<String> {
         val current = scene ?: return emptyList()
         return try {
-            ScoreboardAss.events(current, ScoreboardAss.place(current, style(), area.x, area.y, area.width, area.height))
+            val clock = if (animated) clockOf(shownTag) else null
+            ScoreboardAss.events(current, ScoreboardAss.place(current, style(), area.x, area.y, area.width, area.height), clock)
         } catch (_: Throwable) {
             emptyList()
         }
+    }
+
+    /** The ASS events of the narrator pop-up at the playhead (B-71), as [scoreboardEvents]. */
+    fun popupEvents(area: Rectangle2D.Double, animated: Boolean): List<String> {
+        val popup = popupScene ?: return emptyList()
+        return runCatching {
+            popup.events(popup.place(style().position, area.x, area.y, area.width, area.height), if (animated) clockOf(shownPopup) else null)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun clockOf(cue: NarrationCue?): MotionClock? = shownSpan?.let { span -> cue?.clockAt(playheadMs - span.startMs) }
+
+    /** True when the narrator has a tag or a pop-up at the playhead. */
+    val hasNarrator: Boolean get() = shownTag != null || shownPopup != null
+
+    /** True when a tag or a pop-up of the narrator moves at the playhead, so the video must show each step. */
+    fun isNarratorMoving(): Boolean {
+        val tag = clockOf(shownTag)?.let { scene?.part?.motion?.isMoving(it) } ?: false
+        return tag || clockOf(shownPopup)?.let { popupScene?.isMoving(it) } ?: false
     }
 
     /**
@@ -1214,6 +1259,7 @@ internal class PointsScoring(
                     timing = ScoreboardTiming.of(style()),
                     preview = true,
                     secondServeIds = ScoreboardTimelineBuilder.secondServeIds(points, score),
+                    narration = Narrator.narrate(points, score, style().narratorLevel),
                 )
             }
         }.getOrDefault(emptyList())

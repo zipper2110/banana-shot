@@ -2,11 +2,16 @@ package org.litvin
 
 import org.litvin.export.comments.CommentAss
 import org.litvin.export.comments.CommentAnimations
+import org.litvin.export.narrator.MotionClock
+import org.litvin.export.narrator.NarratorPopup
 import org.litvin.export.scoreboard.BoardPlacement
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.export.watermark.WatermarkLine
+import org.litvin.narration.NarrationCue
+import org.litvin.narration.NarrationPlace
+import org.litvin.narration.boardParts
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.scoring.Sport
 import org.litvin.stats.StatsCard
@@ -30,6 +35,9 @@ object AssOverlayWriter {
 
     /** The watermark is above the scoreboard and below the comments. */
     private const val WATERMARK_LAYER = 900
+
+    /** The pop-ups of the narrator (B-71) are above the watermark and below the comments of the user. */
+    private const val NARRATOR_LAYER = 950
 
     /**
      * Write an ASS file using the given video resolution and spans.
@@ -85,12 +93,26 @@ object AssOverlayWriter {
 
             for (s in scoreboardSpans) {
                 if (s.endMs <= s.startMs) continue
-                val start = toAssTs(s.startMs)
-                val end = toAssTs(s.endMs)
-                // Each board event fades in the same way, so the whole board fades as one.
-                val fade = if (s.fadeInMs > 0 || s.fadeOutMs > 0) "{\\fad(${s.fadeInMs},${s.fadeOutMs})}" else ""
-                scoreboardEvents(s, settings, 0.0, 0.0, playResX.toDouble(), playResY.toDouble()).forEachIndexed { layer, text ->
-                    w.appendLine("Dialogue: $layer,$start,$end,Board,,0,0,0,,$fade$text")
+                // The board is written again when the narrator tag comes or goes. Without a narrator, a span is one part.
+                for (part in s.boardParts()) {
+                    val start = toAssTs(part.startMs)
+                    val end = toAssTs(part.endMs)
+                    // Each board event fades in the same way, so the whole board fades as one.
+                    val fadeIn = if (part.startMs == s.startMs) s.fadeInMs else 0L
+                    val fadeOut = if (part.endMs == s.endMs) s.fadeOutMs else 0L
+                    val fade = if (fadeIn > 0 || fadeOut > 0) "{\\fad($fadeIn,$fadeOut)}" else ""
+                    scoreboardEvents(
+                        s, settings, 0.0, 0.0, playResX.toDouble(), playResY.toDouble(), part.cue, part.cue?.exportClock(),
+                    ).forEachIndexed { layer, text ->
+                        w.appendLine("Dialogue: $layer,$start,$end,Board,,0,0,0,,$fade$text")
+                    }
+                }
+                for (cue in s.narration.filter { it.place == NarrationPlace.POPUP }) {
+                    val start = toAssTs(s.startMs + cue.fromMs)
+                    val end = toAssTs(s.startMs + cue.toMs)
+                    popupEvents(s, cue, settings, 0.0, 0.0, playResX.toDouble(), playResY.toDouble(), cue.exportClock()).forEachIndexed { layer, text ->
+                        w.appendLine("Dialogue: ${NARRATOR_LAYER + layer},$start,$end,Board,,0,0,0,,$text")
+                    }
                 }
             }
 
@@ -101,7 +123,8 @@ object AssOverlayWriter {
 
     /**
      * The board events of the scoreboard span [span] in the frame at ([x], [y]) with the size [width] × [height],
-     * without the fade. The export file and the export preview (B-75) use them.
+     * without the fade. The export file and the export preview (B-75) use them. [cue] is the tag of the narrator, and
+     * [clock] is its time (null shows the tag at its place).
      */
     fun scoreboardEvents(
         span: OverlaySpan,
@@ -110,10 +133,34 @@ object AssOverlayWriter {
         y: Double,
         width: Double,
         height: Double,
+        cue: NarrationCue? = null,
+        clock: MotionClock? = null,
     ): List<String> {
-        val scene = scene(span, settings)
-        return ScoreboardAss.events(scene, ScoreboardAss.place(scene, settings, x, y, width, height))
+        val scene = scene(span, settings, cue)
+        return ScoreboardAss.events(scene, ScoreboardAss.place(scene, settings, x, y, width, height), clock)
     }
+
+    /** The events of the narrator pop-up [cue] of [span] (B-71), in the same frame as [scoreboardEvents]. */
+    fun popupEvents(
+        span: OverlaySpan,
+        cue: NarrationCue,
+        settings: ScoreboardSettingsV1,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        clock: MotionClock?,
+    ): List<String> {
+        val popup = popup(span, cue, settings)
+        return popup.events(popup.place(settings.position, x, y, width, height), clock)
+    }
+
+    /** The narrator pop-up [cue] in the colors of the players of [span]. */
+    fun popup(span: OverlaySpan, cue: NarrationCue, settings: ScoreboardSettingsV1): NarratorPopup = NarratorPopup.of(
+        cue.line, settings,
+        ScoreboardComponent.parseHexRgbOrDefault(span.p1ColorHex, ScoreboardComponent.DEFAULT_PLAYER1_RGB),
+        ScoreboardComponent.parseHexRgbOrDefault(span.p2ColorHex, ScoreboardComponent.DEFAULT_PLAYER2_RGB),
+    )
 
     /** The area of the scoreboard of [span] in a frame of [width] x [height]. The watermark does not go there (B-101). */
     fun scoreboardBox(span: OverlaySpan, settings: ScoreboardSettingsV1, width: Double, height: Double): Rectangle2D.Double {
@@ -122,8 +169,8 @@ object AssOverlayWriter {
         return Rectangle2D.Double(place.x, place.y, scene.width * place.scale, scene.height * place.scale)
     }
 
-    private fun scene(span: OverlaySpan, settings: ScoreboardSettingsV1): ScoreboardScene =
-        ScoreboardLayouts.scene(ScoreboardComponent.display(withStructuredState(span)), settings)
+    private fun scene(span: OverlaySpan, settings: ScoreboardSettingsV1, cue: NarrationCue? = null): ScoreboardScene =
+        ScoreboardLayouts.scene(ScoreboardComponent.display(withStructuredState(span)).copy(tag = cue?.line), settings)
 
     /**
      * Writes the ASS file of the statistics card pass. The pass video starts at 0, so page i shows

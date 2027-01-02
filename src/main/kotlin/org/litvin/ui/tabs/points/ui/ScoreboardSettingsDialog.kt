@@ -31,8 +31,10 @@ import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.commons.applyDarkScrollbar
+import org.litvin.ui.commons.heightAtWidth
 import java.awt.BasicStroke
 import java.awt.BorderLayout
+import java.awt.CardLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Cursor
@@ -64,6 +66,7 @@ import javax.swing.JScrollPane
 import javax.swing.JTextField
 import javax.swing.Scrollable
 import javax.swing.SwingUtilities
+import javax.swing.Timer
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 import javax.swing.text.AbstractDocument
@@ -79,6 +82,9 @@ import org.litvin.i18n.tr
  * Modal "Scoreboard settings" dialog. It sets up the scoreboard: style, title, player colors, serve ball, app credit line,
  * font, position, size, background opacity, accent color, and the start and the end of the board in the video (B-63). The layout comes from design/dialogs-redesign/scoreboard-style.html:
  * the preview and the style gallery on the left, a side panel with three groups on the right.
+ *
+ * The dialog has two tabs under the title: "Scoreboard", and "Narrator" (B-71, [NarratorSettingsPage]). The tabs change
+ * the side panel and the cards under the preview.
  *
  * The dialog shows the result in a 16:9 frame. It also sends each change to the `onPreview` callback,
  * so the video preview can show the change at once.
@@ -104,6 +110,9 @@ class ScoreboardSettingsDialog private constructor(
         /** "Start" and "End" are short in all languages: the lists get the room for "20 s after the last point". */
         private const val TIMING_LABEL_WIDTH = 48
         private const val STYLE_COLUMNS = 4
+
+        /** The time between two pictures of the narrator preview. */
+        private const val NARRATOR_STEP_MS = 33
         private const val THUMB_HEIGHT = 64
         private const val THUMBNAIL_SCALE = 0.42
         private const val THUMBNAIL_MAX_WIDTH = 150.0
@@ -146,11 +155,39 @@ class ScoreboardSettingsDialog private constructor(
             dialog.isVisible = true
             return dialog.result
         }
+
+        /** The dialog with [sample] and no video, for the tests and the pictures. It is not visible. */
+        internal fun create(owner: Window?, initial: ScoreboardSettingsV1, sample: ScoreboardDisplay, onPreview: (ScoreboardSettingsV1) -> Unit = {}) =
+            ScoreboardSettingsDialog(
+                owner, initial.normalized(), sample, {}, { false }, onPreview, I18n.language, TimingContext(), sample.sport, { _, _ -> null },
+            )
     }
 
     private var settings = initial
     private var result: ScoreboardSettingsV1? = null
     private var updatingControls = false
+
+    /** The tabs of the dialog. */
+    private enum class Page { SCOREBOARD, NARRATOR }
+
+    private var page = Page.SCOREBOARD
+    private val pageChoice = SegmentedChoice(
+        "scoreboard-page",
+        listOf(
+            SegmentedChoice.Option(Page.SCOREBOARD, tr("narrator.page.scoreboard")),
+            SegmentedChoice.Option(Page.NARRATOR, tr("narrator.page.narrator")),
+        ),
+    ).apply {
+        selected = Page.SCOREBOARD
+        onChange { open(it) }
+    }
+    private val narrator = NarratorSettingsPage(sample, sport, videoLanguage) { change -> update(change) }
+    private val sideCards = CardLayout()
+    private val side = JPanel(sideCards).apply { isOpaque = false }
+
+    // The narrator preview plays sample moments while its tab is open.
+    private var narratorStart = System.nanoTime()
+    private val narratorTimer = Timer(NARRATOR_STEP_MS) { framePreview.repaint() }
 
     private val styleCards = ScoreboardStyleId.entries.associateWith { StyleCard(it) }
     private val styleGroup = DialogGroup(tr("scoreboard.style"), Material2MZ.STYLE, "scoreboard-style-group")
@@ -337,17 +374,27 @@ class ScoreboardSettingsDialog private constructor(
             name = "scoreboard-reset"
             toolTipText = tr("scoreboard.reset.tooltip")
             addActionListener {
-                update { ScoreboardSettingsV1() }
-                showTime(startField, null)
-                showTime(endField, null)
+                // The button resets the open tab. The settings of the other tab stay.
+                val defaults = ScoreboardSettingsV1()
+                if (page == Page.NARRATOR) {
+                    update { it.copy(narratorLevel = defaults.narratorLevel, narratorTag = defaults.narratorTag, narratorPopup = defaults.narratorPopup) }
+                } else {
+                    update { defaults.copy(narratorLevel = it.narratorLevel, narratorTag = it.narratorTag, narratorPopup = it.narratorPopup) }
+                    showTime(startField, null)
+                    showTime(endField, null)
+                }
             }
         }
 
+        side.add(sidePanel(), Page.SCOREBOARD.name)
+        side.add(scrollPanel(narrator.side), Page.NARRATOR.name)
+        val leftColumn = LeftColumn()
+        pageChoice.onChange { leftColumn.revalidate() }
         val body = JPanel(BorderLayout(16, 0)).apply {
             isOpaque = false
             border = BorderFactory.createEmptyBorder(8, DialogKit.PAD_X, 16, DialogKit.PAD_X)
-            add(LeftColumn(), BorderLayout.CENTER)
-            add(sidePanel(), BorderLayout.EAST)
+            add(leftColumn, BorderLayout.CENTER)
+            add(side, BorderLayout.EAST)
         }
         contentPane = JPanel(BorderLayout()).apply {
             background = Palette.OVERLAY
@@ -396,6 +443,28 @@ class ScoreboardSettingsDialog private constructor(
         }.getOrDefault(Dimension(DIALOG_WIDTH, height))
     }
 
+    /** Opens [next]. The narrator preview starts from its first moment. */
+    private fun open(next: Page) {
+        page = next
+        sideCards.show(side, next.name)
+        styleGroup.isVisible = next == Page.SCOREBOARD
+        narrator.gallery.isVisible = next == Page.NARRATOR
+        narratorStart = System.nanoTime()
+        playNarrator()
+        framePreview.repaint()
+    }
+
+    private fun playNarrator() {
+        val play = page == Page.NARRATOR && narrator.isPlaying
+        if (play && !narratorTimer.isRunning) narratorTimer.start()
+        if (!play) narratorTimer.stop()
+    }
+
+    override fun dispose() {
+        narratorTimer.stop()
+        super.dispose()
+    }
+
     /** A copy of [image] that is [width] px wide. It scales in steps of one half, so the small copy stays sharp. */
     private fun scaledCopy(image: BufferedImage, width: Int): BufferedImage {
         var current = image
@@ -415,8 +484,21 @@ class ScoreboardSettingsDialog private constructor(
         return current
     }
 
-    /** The title, and a line that tells how the preview works. */
-    private fun head(): JComponent = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+    /** The title with a line that tells how the preview works, and the tabs at the right. */
+    private fun head(): JComponent = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        add(titleLine(), BorderLayout.CENTER)
+        add(
+            JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply {
+                isOpaque = false
+                border = BorderFactory.createEmptyBorder(12, 0, 2, DialogKit.PAD_X)
+                add(pageChoice)
+            },
+            BorderLayout.EAST,
+        )
+    }
+
+    private fun titleLine(): JComponent = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
         isOpaque = false
         (layout as FlowLayout).alignOnBaseline = true
         border = BorderFactory.createEmptyBorder(16, DialogKit.PAD_X, 6, DialogKit.PAD_X)
@@ -469,11 +551,13 @@ class ScoreboardSettingsDialog private constructor(
             add(place, gapAfter = 12)
             add(accent)
         }
-        return DialogKit.scrollBody(column).apply {
-            // The preferred height shows all groups. The dialog uses it when the screen is tall enough.
-            preferredSize = Dimension(SIDE_WIDTH + 8, column.heightForWidth(SIDE_WIDTH + 8) + 2)
-            viewport.background = Palette.OVERLAY
-        }
+        return scrollPanel(column)
+    }
+
+    private fun scrollPanel(column: JComponent): JComponent = DialogKit.scrollBody(column).apply {
+        // The preferred height shows all groups. The dialog uses it when the screen is tall enough.
+        preferredSize = Dimension(SIDE_WIDTH + 8, heightAtWidth(column, SIDE_WIDTH + 8) + 2)
+        viewport.background = Palette.OVERLAY
     }
 
     /** A field for a fixed time, with a red border while its text is not a time. */
@@ -645,6 +729,8 @@ class ScoreboardSettingsDialog private constructor(
                 val scale = minOf(THUMBNAIL_SCALE, THUMBNAIL_MAX_WIDTH / scene.width, THUMBNAIL_MAX_HEIGHT / scene.height)
                 card.thumbnail = ScoreboardSceneImage.render(scene, scale)
             }
+            narrator.sync(settings)
+            playNarrator()
             framePreview.repaint()
         } finally {
             updatingControls = false
@@ -689,12 +775,15 @@ class ScoreboardSettingsDialog private constructor(
             styleGroup.fill(galleryScroll)
             add(stage)
             add(styleGroup)
+            add(narrator.gallery)
+            narrator.gallery.isVisible = false
         }
 
         override fun doLayout() {
             val stageHeight = min(width * 9 / 16, height - GAP - MIN_GALLERY).coerceAtLeast(120)
             stage.setBounds(0, 0, width, stageHeight)
             styleGroup.setBounds(0, stageHeight + GAP, width, max(0, height - stageHeight - GAP))
+            narrator.gallery.bounds = styleGroup.bounds
         }
 
         override fun getPreferredSize() = Dimension(600, 600)
@@ -850,10 +939,15 @@ class ScoreboardSettingsDialog private constructor(
                 }
 
                 val current = settings.normalized()
-                val scene = I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(sample, current) }
+                val narratorMs = (System.nanoTime() - narratorStart) / 1_000_000L
+                val tag = if (page == Page.NARRATOR) narrator.tagAt(narratorMs) else null
+                // The badges of the sample score stay out of the way of the narrator samples.
+                val shown = if (page == Page.NARRATOR) sample.copy(badge = null, serveMark = null, tag = tag?.first) else sample
+                val scene = I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(shown, current) }
                 val placement = ScoreboardAss.place(scene, current, 0.0, 0.0, w, h)
-                ScoreboardSceneImage.draw(g2, scene, placement.x, placement.y, placement.scale)
+                ScoreboardSceneImage.draw(g2, scene, placement.x, placement.y, placement.scale, tag?.second)
                 watermarkCorner(width, height)?.let { WatermarkAss.draw(g2, it, w, h) }
+                if (page == Page.NARRATOR) narrator.paintPopup(g2, w, h, narratorMs)
             } finally {
                 g2.dispose()
             }

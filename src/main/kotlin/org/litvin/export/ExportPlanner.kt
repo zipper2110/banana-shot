@@ -12,6 +12,7 @@ import org.litvin.points.CommentV1
 import org.litvin.points.EdlIO
 import org.litvin.points.EdlV1
 import org.litvin.points.PointOverlaps
+import org.litvin.narration.Narrator
 import org.litvin.points.PointV1
 import org.litvin.projects.ProjectManifestV1
 import org.litvin.scoring.ScoreV1
@@ -534,6 +535,7 @@ object ExportPlanner {
             videoEndMs = videoEndMs,
             // The packs need all clips, also the fault clips of zero length that the export skips (B-68).
             secondServeIds = ScoreboardTimelineBuilder.secondServeIds(edl?.points ?: scoringPoints, score),
+            narration = Narrator.narrate(scoringPoints, score, score.scoreboard.narratorLevel),
             exportedPointIds = if (effectiveIdleTrim && overlayPoints.isNotEmpty()) {
                 overlayPoints.map { it.id }.toSet()
             } else {

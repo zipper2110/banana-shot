@@ -1,5 +1,8 @@
 package org.litvin.export.scoreboard
 
+import org.litvin.export.narrator.AnimatedPart
+import org.litvin.export.narrator.NarratorTag
+import org.litvin.export.narrator.moved
 import org.litvin.scoring.ScoreboardPosition
 import kotlin.math.max
 
@@ -28,8 +31,12 @@ internal object ScoreboardBadge {
     /** One tab: its text, and the color and opacity of its box. The text is dark or white, for contrast. */
     data class Tab(val text: String, val rgb: Int, val opacity: Double = 1.0)
 
-    /** [scene] with [tabs] in one row next to the board. With no tabs, the result is [scene]. */
-    fun add(scene: ScoreboardScene, tabs: List<Tab>, position: ScoreboardPosition): ScoreboardScene {
+    /**
+     * [scene] with [fixed] in one row next to the board. [narration] is the tab of the narrator (B-71): it is the last
+     * tab of the row, and it fades. With no tabs, the result is [scene].
+     */
+    fun add(scene: ScoreboardScene, fixed: List<Tab>, position: ScoreboardPosition, narration: Tab? = null): ScoreboardScene {
+        val tabs = fixed + listOfNotNull(narration)
         if (tabs.isEmpty()) return scene
         val widths = tabs.map { ScoreboardFonts.textWidth(it.text, INTER, true, FONT_SIZE, SPACING) + 2 * PAD_X }
         val rowWidth = widths.sum() + GAP * (tabs.size - 1)
@@ -53,10 +60,13 @@ internal object ScoreboardBadge {
                 ),
             )
         }
+        // Each tab has two items. The items of the narrator tab are the last two.
+        val moving = if (narration != null) items.takeLast(2) else emptyList()
         return ScoreboardScene(
             width = width,
             height = scene.height + HEIGHT + GAP,
-            items = scene.items.map { it.moved(boardDx, boardDy) } + items,
+            items = scene.items.map { it.moved(boardDx, boardDy) } + items.dropLast(moving.size),
+            part = if (narration != null) AnimatedPart(moving, NarratorTag.TAB_MOTION) else scene.part?.moved(boardDx, boardDy),
         )
     }
 
@@ -67,15 +77,5 @@ internal object ScoreboardBadge {
         val b = rgb and 0xFF
         val luma = 0.299 * r + 0.587 * g + 0.114 * b
         return if (luma >= 140) DARK_TEXT else WHITE
-    }
-
-    private fun SceneItem.moved(dx: Double, dy: Double): SceneItem {
-        if (dx == 0.0 && dy == 0.0) return this
-        return when (this) {
-            is SceneItem.Box -> copy(x = x + dx, y = y + dy)
-            is SceneItem.Label -> copy(x = x + dx, y = y + dy)
-            is SceneItem.Polygon -> copy(points = points.map { ScenePoint(it.x + dx, it.y + dy) })
-            is SceneItem.Polyline -> copy(points = points.map { ScenePoint(it.x + dx, it.y + dy) })
-        }
     }
 }

@@ -1,8 +1,10 @@
 package org.litvin.export.scoreboard
 
+import org.litvin.export.narrator.NarratorTag
 import org.litvin.i18n.DisplayFormats
 import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardDisplay
+import org.litvin.scoring.NarratorTagStyle
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.scoring.ScoreboardStyleId
 import kotlin.math.max
@@ -59,7 +61,47 @@ object ScoreboardLayouts {
                 display.badge?.takeIf { normalized.showDecidingPoint }?.let { ScoreboardBadge.Tab(it, look.accentRgb) },
                 display.serveMark?.let { ScoreboardBadge.Tab(it, ScoreboardBadge.MARK_RGB, ScoreboardBadge.MARK_OPACITY) },
             )
-            ScoreboardBadge.add(board, tabs, normalized.position)
+            val tag = display.tag
+            when {
+                tag == null -> ScoreboardBadge.add(board, tabs, normalized.position)
+                normalized.narratorTag == NarratorTagStyle.TAB -> ScoreboardBadge.add(
+                    board, tabs, normalized.position, narration = ScoreboardBadge.Tab(NarratorTag.oneLine(tag), look.accentRgb),
+                )
+                else -> {
+                    val playerRgb = when {
+                        !look.playerColors -> null
+                        tag.player == 1 -> display.player1Rgb
+                        tag.player == 2 -> display.player2Rgb
+                        else -> null
+                    }
+                    // The narrator tag is at the board, and the other tabs are after it.
+                    val tagged = NarratorTag.add(
+                        board, tag, normalized.narratorTag, normalized.position, look.accentRgb, playerRgb, rowMiddle(board, display, tag.player),
+                    )
+                    ScoreboardBadge.add(tagged, tabs, normalized.position)
+                }
+            }
+        }
+    }
+
+    /**
+     * The middle of the row of [player] on [board]: the middle of the capital letters of the name. The middle of the two
+     * rows when the tag has no player.
+     */
+    private fun rowMiddle(board: ScoreboardScene, display: ScoreboardDisplay, player: Int): Double {
+        val labels = board.items.filterIsInstance<SceneItem.Label>()
+        fun middle(label: SceneItem.Label?): Double? = label?.let {
+            val ascent = ScoreboardFonts.ascentShare(it.font, it.bold) * it.size
+            it.y - it.size / 2 + ascent - ScoreboardFonts.capHeight(it.font, it.bold, it.size) / 2
+        }
+        // Two players can have the same name: then the first label is player 1, and the last label is player 2.
+        val first = middle(labels.firstOrNull { it.text == display.player1Name })
+        val second = middle(labels.lastOrNull { it.text == display.player2Name })
+        return when {
+            first == null || second == null -> board.height / 2
+            player == 1 -> first
+            player == 2 -> second
+            else -> (first + second) / 2
         }
     }
 

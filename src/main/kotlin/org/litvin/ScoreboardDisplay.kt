@@ -1,6 +1,7 @@
 package org.litvin
 
 import org.litvin.shared.util.DrawnText
+import org.litvin.narration.NarrationLine
 import org.litvin.scoring.Sport
 import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.MachineFormats
@@ -46,6 +47,8 @@ data class ScoreboardDisplay(
      * The usual styles do not show them. Only the "Table Tennis" style shows them small, before the games won.
      */
     val gameScores: List<Pair<Int, Int>> = emptyList(),
+    /** The tag of the narrator (B-71), for example the 2nd break point, or null. */
+    val tag: NarrationLine? = null,
 ) {
     val player1Leading: Boolean
         get() = pointLeader == 1

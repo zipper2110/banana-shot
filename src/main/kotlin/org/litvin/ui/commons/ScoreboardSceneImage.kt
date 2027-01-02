@@ -1,5 +1,7 @@
 package org.litvin.ui.commons
 
+import org.litvin.export.narrator.AnimatedPart
+import org.litvin.export.narrator.MotionClock
 import org.litvin.shared.util.DrawnText
 import org.litvin.export.scoreboard.Corners
 import org.litvin.export.scoreboard.SceneItem
@@ -7,11 +9,13 @@ import org.litvin.export.scoreboard.ScenePoint
 import org.litvin.export.scoreboard.ScoreboardFonts
 import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.export.scoreboard.TextAnchor
+import java.awt.AlphaComposite
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.geom.Path2D
+import java.awt.geom.Rectangle2D
 import java.awt.image.BufferedImage
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -38,8 +42,39 @@ object ScoreboardSceneImage {
         return image
     }
 
-    /** Draws the scene with its top-left corner at ([x], [y]) in [g] coordinates. */
-    fun draw(g: Graphics2D, scene: ScoreboardScene, x: Double, y: Double, scale: Double) {
+    /**
+     * Draws the scene with its top-left corner at ([x], [y]) in [g] coordinates. [clock] is the time of the narrator tag.
+     * Without it, the tag shows at its place.
+     */
+    fun draw(g: Graphics2D, scene: ScoreboardScene, x: Double, y: Double, scale: Double, clock: MotionClock? = null) {
+        drawItems(g, scene.items, x, y, scale)
+        scene.part?.let { draw(g, it, x, y, scale, clock) }
+    }
+
+    /** Draws a moving part of the narrator (B-71) in its state at the time of [clock], as the video shows it. */
+    fun draw(g: Graphics2D, part: AnimatedPart, x: Double, y: Double, scale: Double, clock: MotionClock?) {
+        val state = part.motion.at(clock)
+        if (state.opacity <= 0.0) return
+        val g2 = g.create() as Graphics2D
+        try {
+            if (state.opacity < 1.0) g2.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, state.opacity.toFloat())
+            state.clip?.let { g2.clip(Rectangle2D.Double(x + it.x * scale, y + it.y * scale, it.width * scale, it.height * scale)) }
+            g2.translate(x + state.dx * scale, y + state.dy * scale)
+            if (state.pop == 1.0) {
+                drawItems(g2, part.items, 0.0, 0.0, scale)
+            } else {
+                part.items.forEach { item ->
+                    val label = item as? SceneItem.Label ?: return@forEach drawItems(g2, listOf(item), 0.0, 0.0, scale)
+                    val pop = state.pop
+                    drawItems(g2, listOf(label), label.x * scale * (1 - pop), label.y * scale * (1 - pop), scale * pop)
+                }
+            }
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    private fun drawItems(g: Graphics2D, items: List<SceneItem>, x: Double, y: Double, scale: Double) {
         val saved = g.transform
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -48,7 +83,7 @@ object ScoreboardSceneImage {
         g.translate(x, y)
         g.scale(scale, scale)
         try {
-            scene.items.forEach { item ->
+            items.forEach { item ->
                 when (item) {
                     is SceneItem.Box -> drawBox(g, item)
                     is SceneItem.Label -> drawLabel(g, item)

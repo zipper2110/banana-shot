@@ -1,5 +1,8 @@
 package org.litvin
 
+import org.litvin.narration.Narration
+import org.litvin.narration.NarrationCue
+import org.litvin.narration.cutTo
 import org.litvin.points.CommentAnimation
 import org.litvin.points.CommentPosition
 import org.litvin.points.CommentStyle
@@ -68,6 +71,8 @@ data class OverlaySpan(
      * the finished games, [setsP1] and [setsP2] are the games won, and the points are plain numbers.
      */
     val sport: Sport = Sport.TENNIS,
+    /** The lines of the narrator in this span (B-71), with their times. A saved export job without this field has no narrator. */
+    val narration: List<NarrationCue> = emptyList(),
 )
 
 data class CommentOverlaySpan(
@@ -141,6 +146,8 @@ object ScoreboardTimelineBuilder {
      * [secondServeIds] are the clips on the 2nd serve (see [secondServeIds]). Their spans get the "2nd serve" mark. A
      * span goes from the end of the clip before it to the end of its clip, so in a full video the mark shows from the
      * end of the fault to the end of the 2nd-serve clip.
+     *
+     * [narration] has the lines of the narrator (B-71) for [points].
      */
     fun build(
         points: List<PointV1>,
@@ -160,12 +167,13 @@ object ScoreboardTimelineBuilder {
         preview: Boolean = false,
         videoEndMs: Long? = null,
         secondServeIds: Set<String> = emptySet(),
+        narration: Narration = Narration.NONE,
     ): List<OverlaySpan> {
         if (points.isEmpty()) return emptyList()
         if (fullVideo) {
             return buildFullVideo(
                 points, outcomes, player1Name, player2Name, player1ColorHex, player2ColorHex, rules, manualMarks, serverMarks, sport,
-                timing, preview, videoEndMs, secondServeIds,
+                timing, preview, videoEndMs, secondServeIds, narration,
             )
         }
         val ordered = points.sortedBy { it.startMs }
@@ -207,7 +215,7 @@ object ScoreboardTimelineBuilder {
             ScoreboardComponent.pointsLabel(pMine, pOther)
         }
 
-        val out = ArrayList<OverlaySpan>(ordered.size)
+        val out = ArrayList<IndexedValue<OverlaySpan>>(ordered.size)
         // A blank name or a default name shows the default side name of the sport in the video language, for example "Team 1".
         val n1 = sport.videoSideName(player1Name, 1)
         val n2 = sport.videoSideName(player2Name, 2)
@@ -239,7 +247,7 @@ object ScoreboardTimelineBuilder {
                 append(st?.setsP2 ?: 0)
                 if (setsBrief.isNotEmpty()) append(setsBrief)
             }
-            out += OverlaySpan(
+            out += IndexedValue(i, OverlaySpan(
                 startMs = start,
                 endMs = end,
                 text = text,
@@ -259,13 +267,17 @@ object ScoreboardTimelineBuilder {
                 completedSets = completedSets,
                 completedSetTiebreaks = st?.completedSetTiebreaks ?: emptyList(),
                 server = st?.server,
-                badge = if (sport.usesRallyScoring) st?.let(::stakesBadge) else badge?.takeIf { st?.decidingPoint == true },
+                badge = when {
+                    // The narrator shows the game points and the match points with their number, in place of the badge.
+                    sport.usesRallyScoring -> if (narration.isEmpty) st?.let(::stakesBadge) else null
+                    else -> badge?.takeIf { st?.decidingPoint == true }
+                },
                 serveMark = serveMark?.takeIf { ordered[i].id in secondServeIds },
                 matchEnded = st?.matchEnded ?: false,
                 sport = sport,
-            )
+            ))
         }
-        return out
+        return narration.addTo(out, ordered)
     }
 
     /**
@@ -350,6 +362,7 @@ object ScoreboardTimelineBuilder {
         preview: Boolean,
         videoEndMs: Long?,
         secondServeIds: Set<String>,
+        narration: Narration,
     ): List<OverlaySpan> {
         val ordered = points.sortedBy { it.startMs }
         if (ordered.isEmpty()) return emptyList()
@@ -369,13 +382,14 @@ object ScoreboardTimelineBuilder {
             serverMarks = serverMarks,
             sport = sport,
             secondServeIds = secondServeIds,
+            narration = narration,
         )
         val matchEnded = spans.lastOrNull()?.matchEnded ?: false
         val range = fullVideoRange(ordered, matchEnded, timing, preview, videoEndMs) ?: return emptyList()
         val rangeEnd = range.endMs ?: Long.MAX_VALUE
         val shown = spans
             .filter { it.endMs > range.startMs && it.startMs < rangeEnd }
-            .map { it.copy(startMs = maxOf(it.startMs, range.startMs), endMs = minOf(it.endMs, rangeEnd)) }
+            .map { it.cutTo(maxOf(it.startMs, range.startMs), minOf(it.endMs, rangeEnd)) }
             .filter { it.endMs > it.startMs }
         if (shown.isEmpty()) return emptyList()
         // A fade is at most half of its span, so that a short span still shows the board.

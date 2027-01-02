@@ -676,6 +676,10 @@ The work for the paid version is in `backlog-paid.md`.
   that detection.
 - Related items: B-56 (the scoreboard after each point), P-1 and P-3 in
   `backlog-paid.md` (the comment styles and the animations).
+- Implemented on 2027-01-03: the levels, the four tags, the two pop-ups, the tab
+  "Narrator", the preview and the export (`Narrator`, `NarratorTag`,
+  `NarratorPopup`, `NarratorSettingsPage`). Each event has one wording. Only the
+  streak lines have two. `NarratorPreviewMain` makes sample pictures.
 - Open question: whether the user can turn off each line or change its text.
 - Done when: the export shows an announcement before each point that has a
   set point, a match point, or a break point.

@@ -1530,7 +1530,7 @@ class SwingPointsPanel internal constructor(
         scoring.moveTo(shown)
         commentTimeMs = shown
         val replayChanged = updateReplayComments(ms)
-        showComments(commentPreview.moveTo(shown) || replayChanged || commentFramesChanged())
+        showComments(commentPreview.moveTo(shown) || replayChanged || commentFramesChanged() || narratorFrameChanged())
     }
 
     /**
@@ -1571,8 +1571,13 @@ class SwingPointsPanel internal constructor(
         val showBoard = !replays.isActive
         val badgeText = activeBadgeText()
         badgeShown = badgeText
+        // The narrator moves only while the video plays. A paused video shows its lines at their place.
+        val animated = player.status() == PlayerStatus.PLAYING
+        narratorAnimated = animated
+        narratorMoving = animated && scoring.isNarratorMoving()
         player.setPreviewOverlay(VideoOverlay { area ->
-            (if (showBoard) scoring.scoreboardEvents(area) else emptyList()) + scoring.watermark.events(area) +
+            (if (showBoard) scoring.scoreboardEvents(area, animated) else emptyList()) + scoring.watermark.events(area) +
+                (if (showBoard) scoring.popupEvents(area, animated) else emptyList()) +
                 CommentAss.previewEvents(shown, area, clocks) +
                 (badgeText?.let { org.litvin.export.ReplayBadgeAss.events(it, area.width, area.height, area.x, area.y) } ?: emptyList())
         })
@@ -1584,6 +1589,20 @@ class SwingPointsPanel internal constructor(
         // The replay comments draw over the point comments. Only the point comments can be dragged on this tab.
         val point = withDialogComment(commentDrag.displayed(visiblePointComments()))
         return (point + replayCommentsShown) to commentClocks(point, replayCommentsShown)
+    }
+
+    // The last narrator state on the video (B-71): with the animation, and in a movement.
+    private var narratorAnimated = false
+    private var narratorMoving = false
+
+    /**
+     * True when the narrator moves, or when its last movement or the playback ended after the last refresh. Then the
+     * video must show the next state.
+     */
+    private fun narratorFrameChanged(): Boolean {
+        if (!scoring.hasNarrator) return false
+        val animated = player.status() == PlayerStatus.PLAYING
+        return narratorMoving || animated != narratorAnimated || (animated && scoring.isNarratorMoving())
     }
 
     /** True when an animation of a comment on the video is at a new state, so the video must show it. */

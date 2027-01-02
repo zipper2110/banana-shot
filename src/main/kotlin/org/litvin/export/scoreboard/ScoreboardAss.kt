@@ -1,5 +1,7 @@
 package org.litvin.export.scoreboard
 
+import org.litvin.export.narrator.AnimatedPartAss
+import org.litvin.export.narrator.MotionClock
 import org.litvin.shared.util.DrawnText
 import org.litvin.scoring.ScoreboardPosition
 import org.litvin.scoring.ScoreboardSettingsV1
@@ -60,8 +62,11 @@ object ScoreboardAss {
         }
     }
 
-    /** Returns one ASS event text for each scene item, in drawing order. */
-    fun events(scene: ScoreboardScene, placement: BoardPlacement): List<String> =
+    /**
+     * Returns one ASS event text for each scene item, in drawing order. [clock] is the time of the narrator tag of the
+     * scene. Without it, the tag shows at its place.
+     */
+    fun events(scene: ScoreboardScene, placement: BoardPlacement, clock: MotionClock? = null): List<String> =
         scene.items.mapNotNull { item ->
             when (item) {
                 is SceneItem.Box -> box(item, placement)
@@ -69,7 +74,7 @@ object ScoreboardAss {
                 is SceneItem.Polygon -> polygon(item, placement)
                 is SceneItem.Polyline -> polyline(item, placement)
             }
-        }
+        } + scene.part?.let { AnimatedPartAss.events(it, placement, clock) }.orEmpty()
 
     private fun box(box: SceneItem.Box, placement: BoardPlacement): String? {
         val s = placement.scale

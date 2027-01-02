@@ -1,5 +1,7 @@
 package org.litvin.export.scoreboard
 
+import org.litvin.export.narrator.AnimatedPart
+
 /**
  * A scoreboard drawing that does not depend on the output. The export (FFmpeg + libass), the Points
  * tab preview (mpv + libass) and the settings dialog (Java2D) all draw the same scene.
@@ -11,6 +13,8 @@ data class ScoreboardScene(
     val width: Double,
     val height: Double,
     val items: List<SceneItem>,
+    /** The tag of the narrator (B-71), or null. It can move. It draws after [items]. */
+    val part: AnimatedPart? = null,
 )
 
 /** Corner radii, clockwise from the top-left corner. */

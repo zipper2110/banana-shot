@@ -12,6 +12,8 @@ import org.litvin.export.scoreboard.BoardPlacement
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.watermark.WatermarkAss
 import org.litvin.i18n.I18n
+import org.litvin.narration.NarrationPlace
+import org.litvin.narration.cueAt
 import org.litvin.points.CommentAnimation
 import org.litvin.stats.StatsCard
 import org.litvin.videoTextLanguage
@@ -54,17 +56,22 @@ object ExportPreviewOverlay {
         }
 
     private fun videoEvents(job: RenderJob, overlayMs: Long, area: Rectangle2D.Double, watermark: Double?): List<String> {
-        val board = if (job.includeScoreboard) {
-            job.overlayTimeline.filter { overlayMs >= it.startMs && overlayMs < it.endMs }.flatMap { span ->
-                val fade = fadeTag(span, overlayMs)
-                AssOverlayWriter.scoreboardEvents(span, job.scoreboardSettings, area.x, area.y, area.width, area.height)
-                    .map { fade + it }
-            }
-        } else {
-            emptyList()
+        val spans = if (job.includeScoreboard) job.overlayTimeline.filter { overlayMs >= it.startMs && overlayMs < it.endMs } else emptyList()
+        val board = spans.flatMap { span ->
+            val fade = fadeTag(span, overlayMs)
+            val cue = span.cueAt(NarrationPlace.TAG, overlayMs)
+            AssOverlayWriter.scoreboardEvents(
+                span, job.scoreboardSettings, area.x, area.y, area.width, area.height, cue, cue?.clockAt(overlayMs - span.startMs),
+            ).map { fade + it }
+        }
+        val narrator = spans.flatMap { span ->
+            val cue = span.cueAt(NarrationPlace.POPUP, overlayMs) ?: return@flatMap emptyList()
+            AssOverlayWriter.popupEvents(
+                span, cue, job.scoreboardSettings, area.x, area.y, area.width, area.height, cue.clockAt(overlayMs - span.startMs),
+            )
         }
         val comments = if (job.includeComments) commentEvents(job.commentOverlayTimeline, overlayMs, area) else emptyList()
-        return board + watermarkEvents(job, area, watermark) + comments
+        return board + watermarkEvents(job, area, watermark) + narrator + comments
     }
 
     private fun watermarkEvents(job: RenderJob, area: Rectangle2D.Double, openness: Double?): List<String> {

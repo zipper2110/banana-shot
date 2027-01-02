@@ -4,6 +4,7 @@ import org.litvin.CommentOverlaySpan
 import org.litvin.OverlaySpan
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.TrimRange
+import org.litvin.narration.cutTo
 
 /**
  * The trim of a "Full video" export (B-62). The export uses only the source between [startMs] and [endMs]. The
@@ -24,7 +25,7 @@ data class ExportTrim(val startMs: Long, val endMs: Long?) {
      */
     fun overlays(spans: List<OverlaySpan>): List<OverlaySpan> = spans.mapNotNull { span ->
         shift(span.startMs, span.endMs)?.let { (start, end) ->
-            span.copy(
+            span.cutTo(maxOf(span.startMs, startMs), minOf(span.endMs, endMs ?: Long.MAX_VALUE)).copy(
                 startMs = start,
                 endMs = end,
                 fadeInMs = if (span.startMs <= startMs) 0L else span.fadeInMs,

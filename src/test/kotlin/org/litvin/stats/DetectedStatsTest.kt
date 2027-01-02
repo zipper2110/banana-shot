@@ -88,6 +88,23 @@ class DetectedStatsTest {
     }
 
     @Test
+    fun `a speed far from the other speeds of the player does not count from 8 speeds on, but the shot still counts`() {
+        val clips = listOf(clip(1))
+        val speeds = listOf(50.0, 52.0, 54.0, 56.0, 58.0, 60.0, 62.0)
+        val far = shot(1.0 + 10.0, near = true, kmh = 262.0, depth = 2.0)
+        val shots = speeds.mapIndexed { i, kmh -> shot(10.1 + i * 0.5, near = true, kmh = kmh) } + far
+        val stats = DetectedStats.of(DetectionFacts(shots = shots), clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices)
+        // Q1 53.5, Q3 60.5, IQR 7: the limits are 43 to 71 km/h, so 262 km/h goes.
+        assertEquals(Average(speeds.sum(), 7), stats.shotSpeed.p1)
+        assertEquals(Ratio(1, 1), stats.deep.p1)
+        // With 7 speeds (fewer than 8), all speeds count.
+        val seven = DetectedStats.of(DetectionFacts(shots = speeds.drop(1).mapIndexed { i, kmh -> shot(10.1 + i * 0.5, near = true, kmh = kmh) } + far),
+            clips, mapOf("c1" to Outcome.P1), emptyMap(), clips.indices)
+        assertEquals(7, seven.shotSpeed.p1.count)
+        assertEquals(listOf(40.0, 41.0), DetectedRules.withoutOutliers(listOf(40.0, 41.0)))
+    }
+
+    @Test
     fun `the range of a set takes only its clips`() {
         val clips = listOf(clip(1), clip(2))
         val facts = DetectionFacts(shots = listOf(serve(10.5, near = true, kmh = 150.0), serve(20.5, near = true, kmh = 130.0)))

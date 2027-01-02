@@ -770,6 +770,20 @@ The work for the paid version is in `backlog-paid.md`.
     points, 34 of 62 with the right winners, 40 of 66 true), and on the
     other match the clip-length fact (41 of 67) has no shot fact in its
     place (29 against 30 of 59). The summary keeps the clip length.
+  - Speed outliers (the user, 2026-12-30: "we find the outliers and remove
+    them from the count"; built 2027-01-02): for each player, serves and
+    shots apart, a speed outside Q1 - 1.5 x IQR to Q3 + 1.5 x IQR does not
+    count for the average speed, from 8 speeds on. The shot still counts for
+    all other numbers. On two matches of the user, 0 to 10 % of the speeds of
+    a player go, and all speeds over 150 km/h go (up to 262 km/h). Rejected
+    before: a speed error of the fit over 20 km/h (22 % of the speeds lost on
+    one match, and 210 and 199 km/h stay), and "the fit and the app speed
+    agree" (up to 31 % lost). The app shows no top speed.
+  - For the later work on the hit times, the causes of the false fast
+    speeds: a weak bounce event 0.29 s after the hit (the fitted flight lands
+    later on the other half), and a hit time from the start of the seen
+    flight when no hit event is there (the flight starts past the net, but
+    the hit place is the feet at the end line).
   - Not built: a summary in the free version, the summary on the statistics
     card of the export.
 

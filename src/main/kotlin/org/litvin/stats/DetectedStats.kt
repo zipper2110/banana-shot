@@ -40,9 +40,9 @@ data class ServeDirections(val wide: ZoneServes = ZoneServes(), val body: ZoneSe
  * count. A serve fault clip is not a point: its serves count for the serve speed, but not for the points won.
  */
 data class DetectedStats(
-    /** The good serve speeds (km/h) of the serves of each player. */
+    /** The good serve speeds (km/h) of the serves of each player, without the outliers ([DetectedRules.withoutOutliers]). */
     val serveSpeed: PerPlayer<Average> = PerPlayer(Average(), Average()),
-    /** The good speeds (km/h) of the rally shots of each player. */
+    /** The good speeds (km/h) of the rally shots of each player, without the outliers ([DetectedRules.withoutOutliers]). */
     val shotSpeed: PerPlayer<Average> = PerPlayer(Average(), Average()),
     /** The distance (m) of the first bounce from the end line, for the rally shots in of each player. */
     val depth: PerPlayer<Average> = PerPlayer(Average(), Average()),
@@ -89,8 +89,8 @@ data class DetectedStats(
                 val ending = details[clip.id]?.ending
                 ending == Ending.SERVE_FAULT || outcomes[clip.id].let { it == Outcome.P1 || it == Outcome.P2 }
             }
-            val serveSpeed = Players { Average() }
-            val shotSpeed = Players { Average() }
+            val serveSpeeds = Players { emptyList<Double>() }
+            val shotSpeeds = Players { emptyList<Double>() }
             val depth = Players { Average() }
             val deep = Players { Ratio(0, 0) }
             val directions = Players { ServeDirections() }
@@ -101,7 +101,7 @@ data class DetectedStats(
                 val hitter = if (shot.near) nearPlayer else 3 - nearPlayer
                 val speed = shot.kmh?.takeIf { it.isFinite() && it > 0 }
                 if (shot.isServe) {
-                    if (speed != null) serveSpeed.update(hitter) { it + speed }
+                    if (speed != null) serveSpeeds.update(hitter) { it + speed }
                     val outcome = outcomes[clip.id]
                     val isPoint = details[clip.id]?.ending != Ending.SERVE_FAULT && (outcome == Outcome.P1 || outcome == Outcome.P2)
                     val dir = shot.dir
@@ -117,7 +117,7 @@ data class DetectedStats(
                         }
                     }
                 } else {
-                    if (speed != null) shotSpeed.update(hitter) { it + speed }
+                    if (speed != null) shotSpeeds.update(hitter) { it + speed }
                     val d = shot.depth?.takeIf { it.isFinite() && it >= 0 }
                     if (d != null) {
                         depth.update(hitter) { it + d }
@@ -128,7 +128,9 @@ data class DetectedStats(
             val lengths = pointLengths(facts, clips, outcomes, details)
             val kinds = errorKinds(facts, clips, outcomes, details)
             return DetectedStats(
-                serveSpeed.result, shotSpeed.result, depth.result, deep.result, directions.result,
+                serveSpeeds.result.let { PerPlayer(DetectedRules.speedAverage(it.p1), DetectedRules.speedAverage(it.p2)) },
+                shotSpeeds.result.let { PerPlayer(DetectedRules.speedAverage(it.p1), DetectedRules.speedAverage(it.p2)) },
+                depth.result, deep.result, directions.result,
                 rallyLength = lengths.fold(Average()) { sum, (_, length, _) -> sum + length.toDouble() },
                 longestRally = lengths.maxOfOrNull { it.second } ?: 0,
                 lengthGroups = LENGTH_GROUPS.map { group ->
@@ -255,6 +257,41 @@ object DetectedRules {
 
     /** [kmh] rounded to [SPEED_STEP] km/h. */
     fun roundSpeed(kmh: Double): Int = (kmh / SPEED_STEP).roundToInt() * SPEED_STEP
+
+    /** From this many speeds on, [withoutOutliers] removes the outliers; with fewer, all speeds count. */
+    const val MIN_SPEEDS_FOR_OUTLIERS = 8
+
+    /** The factor of the interquartile range of the outlier limits (the standard rule). */
+    const val OUTLIER_IQR = 1.5
+
+    /** The average of the speeds of one player, serves or shots apart, without the outliers ([withoutOutliers]). */
+    fun speedAverage(kmh: List<Double>): Average = withoutOutliers(kmh).fold(Average()) { sum, v -> sum + v }
+
+    /**
+     * The speeds of one player inside Q1 - [OUTLIER_IQR] x IQR to Q3 + [OUTLIER_IQR] x IQR (the quartiles with a linear
+     * step between two values, as numpy). The user (2026-12-30): "we find the outliers and remove them from the count".
+     * A removed speed does not count for the speed only: the shot still counts. The rule needs no fit data, so it works
+     * in each project. Measured (S4, 2027-01-02): on two matches of the user, 0 to 10 % of the speeds of a player go,
+     * and the false values of 151 to 262 km/h (a weak bounce soon after the hit, or a hit time from the start of the seen
+     * flight) go too.
+     * The known cost (E507): a true fast serve can go too.
+     */
+    fun withoutOutliers(kmh: List<Double>): List<Double> {
+        if (kmh.size < MIN_SPEEDS_FOR_OUTLIERS) return kmh
+        val sorted = kmh.sorted()
+        val q1 = quantile(sorted, 0.25)
+        val q3 = quantile(sorted, 0.75)
+        val margin = OUTLIER_IQR * (q3 - q1)
+        return kmh.filter { it >= q1 - margin && it <= q3 + margin }
+    }
+
+    /** The quantile [q] of [sorted] with a linear step between two values (numpy "linear"). */
+    private fun quantile(sorted: List<Double>, q: Double): Double {
+        val at = q * (sorted.size - 1)
+        val low = at.toInt()
+        val high = minOf(low + 1, sorted.size - 1)
+        return sorted[low] + (at - low) * (sorted[high] - sorted[low])
+    }
 }
 
 /** The table rows of the numbers from the detection ([MatchStat.detection]), with the show rules of [DetectedRules]. */

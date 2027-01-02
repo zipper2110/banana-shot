@@ -2431,6 +2431,11 @@ def main():
     say("@stage rallies start")
     t = time.time()
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None
+    if full is not None:                             # HIT_NEEDS_PLAYER: a hit far from every player is no hit
+        import ball_events
+        gone = ball_events.hits_need_player(full["events"], work)
+        if gone:
+            print("HIT_NEEDS_PLAYER: hit events with no player in reach, now \"other\":", len(gone), flush=True)
     if given is None:
         prob = rally_model.predict(MID, model_name, flights=None if full is None else full["flights"])
         STAGE_KEYS["rallies"] = rally_key(model_name)

@@ -195,6 +195,54 @@ def kinks(path, sc, thr=None):
     return np.array(rows, np.float32).reshape(-1, 10)
 
 
+# HIT_NEEDS_PLAYER (S3 measure ws/s3/r2/reach/reach.py, lap 18; held change of the manager, 2027-01-02): a racket hits
+# the ball, so a player is near the ball at a hit. A hit event with no player box within HIT_REACH_M becomes "other".
+# Reach = the picture distance from the ball to the nearest player box at the two pose key frames around the hit (about
+# 1 a second), in metres of that player (box height = 1.75 m; up to 0.6 m over the head is in reach). It has no depth,
+# so it can only remove hits far from every player in the picture. Labels of 4 matches: 0 of 42 true hits over 3 m,
+# 11 of 78 false hits over 1.0 m. On by default; HIT_NEEDS_PLAYER=0 gives the events of before.
+HIT_NEEDS_PLAYER = os.environ.get("HIT_NEEDS_PLAYER", "1") == "1"
+HIT_REACH_M, PLAYER_H_M, OVER_HEAD_M = 1.0, 1.75, 0.6
+
+
+def player_boxes(work):
+    """{key frame: [box x0, y0, x1, y1]} of the sure players (pose.npy) and the key frame times; None with no pose."""
+    f, kf = os.path.join(work, "pose.npy"), os.path.join(work, "kf_times.csv")
+    if not (os.path.exists(f) and os.path.exists(kf)):
+        return None
+    p, kt = np.load(f), np.loadtxt(kf, ndmin=1)
+    p = p[(p[:, 5] > 0.3) & (p[:, 4] - p[:, 2] > 30)]
+    by = {}
+    for r in p:
+        by.setdefault(int(r[0]), []).append(r[1:5])
+    return by, kt
+
+
+def player_reach(boxes, t, px):
+    """Metres (of the player) from the ball at px to the nearest player box at the key frames around t; None: no box."""
+    by, kt = boxes
+    i, best = int(np.searchsorted(kt, t)), None
+    for k in (i - 1, i):
+        for x0, y0, x1, y1 in by.get(k, []):
+            m = (y1 - y0) / PLAYER_H_M
+            d = np.hypot(max(x0 - px[0], 0, px[0] - x1), max(y0 - OVER_HEAD_M * m - px[1], 0, px[1] - y1)) / m
+            best = d if best is None else min(best, d)
+    return best
+
+
+def hits_need_player(events, work):
+    """HIT_NEEDS_PLAYER: each hit event with no player in reach becomes "other" (in place). Returns the changed events."""
+    boxes = player_boxes(work) if HIT_NEEDS_PLAYER else None
+    out = []
+    for e in events if boxes else ():
+        if e.get("kind") == "hit" and e.get("px") is not None:
+            r = player_reach(boxes, e["t"], e["px"])
+            if r is not None and r > HIT_REACH_M:
+                e["kind"], e["noPlayer"] = "other", round(float(r), 2)
+                out.append(e)
+    return out
+
+
 if __name__ == "__main__":
     # test on one window file: python ball_events.py <match> <start> <dur> <tag>
     mid, start, dur, tag = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]

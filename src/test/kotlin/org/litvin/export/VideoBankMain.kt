@@ -29,18 +29,20 @@ import kotlin.math.min
  * - `--out=<folder>`: the folder of the exported videos and of `report.tsv`. The default is `target/video-bank`.
  * - `--encoders=<id,id>`: the [ExportEncoder.id] values. The default is each encoder that works on this computer.
  * - `--preset=<id>`: the [ExportSimplePreset.id]. The default is `balanced`.
+ * - `--content=<points|full>`: two short points (the default) or the full video. Use `full` only for short videos.
  * - `--only=<text>`: only the videos with this text in the path.
  */
 fun main(args: Array<String>) {
     System.setProperty("java.awt.headless", "true")
     val options = args.associate { it.removePrefix("--").substringBefore('=') to it.substringAfter('=') }
-    val unknown = options.keys - setOf("videos", "out", "encoders", "preset", "only")
+    val unknown = options.keys - setOf("videos", "out", "encoders", "preset", "only", "content")
     require(unknown.isEmpty()) { "Unknown options: $unknown" }
     val roots = requireNotNull(options["videos"]) { "Give the videos with --videos=<path;path>" }.split(';').map(::File)
     roots.forEach { require(it.exists()) { "Not found: $it" } }
     val out = File(options["out"] ?: "target/video-bank").absoluteFile.apply { mkdirs() }
     val capabilities = EncoderCapabilities.production()
     val encoders = options["encoders"]?.split(',')?.map { requireNotNull(ExportEncoder.fromId(it)) { "Unknown encoder $it" } } ?: capabilities.options
+    val full = options["content"] == "full"
     val preset = requireNotNull(ExportSimplePreset.fromId(options["preset"] ?: "balanced"))
     val videos = roots.flatMap { root -> root.walkTopDown().map { it to (if (root.isFile) root.absoluteFile.parentFile else root) } }.filter { (it, _) -> it.isFile && it.extension.lowercase() in VideoBank.EXTENSIONS }
         .filter { (it, _) -> options["only"]?.lowercase()?.let { text -> text in it.path.lowercase() } ?: true }.sortedBy { it.first.path }
@@ -49,7 +51,7 @@ fun main(args: Array<String>) {
     var bad = 0
     videos.forEach { (video, folder) ->
         encoders.forEach { encoder ->
-            val line = VideoBank.check(video, folder, encoder, preset, out)
+            val line = VideoBank.check(video, folder, encoder, preset, out, full)
             if (!line.startsWith("OK")) bad++
             lines += line
             println(line)
@@ -60,11 +62,11 @@ fun main(args: Array<String>) {
 }
 
 private object VideoBank {
-    val EXTENSIONS = setOf("mp4", "mov", "m4v", "mts", "m2ts", "avi", "mkv", "3gp", "webm", "insv", "360", "lrv", "ts")
+    val EXTENSIONS = setOf("mp4", "mov", "m4v", "mts", "m2ts", "avi", "mkv", "3gp", "webm", "insv", "360", "lrv", "ts", "mxf", "mod", "3g2")
     private const val OWNER = "video-bank"
     private val layout = ApplicationLayout.current()
 
-    fun check(video: File, folder: File, encoder: ExportEncoder, preset: ExportSimplePreset, out: File): String {
+    fun check(video: File, folder: File, encoder: ExportEncoder, preset: ExportSimplePreset, out: File, full: Boolean): String {
         val name = video.absoluteFile.relativeTo(folder.absoluteFile).path.replace('\\', '/')
         val started = System.nanoTime()
         fun line(result: String, used: String, source: String, export: String, problem: String) = listOf(
@@ -88,7 +90,7 @@ private object VideoBank {
                     manifest = null, sourcePath = video.absolutePath, edl = EdlV1(points = points), score = ScoreV1(),
                     preset = presets[ExportPresetsIO.defaultBalancedIndex(presets)], resolution = target.resolution,
                     outputFrameRate = target.frameRate?.ffmpegArgument, videoBitrateK = target.bitrateK, encoderLabel = used.jobLabel,
-                    idleTrim = true, favoriteOnly = false, includeScoreboard = true, outputPath = output.path, sourceDurationMs = duration,
+                    idleTrim = !full, favoriteOnly = false, includeScoreboard = true, outputPath = output.path, sourceDurationMs = duration,
                 ),
             ).job
             run(job)
@@ -97,7 +99,8 @@ private object VideoBank {
             }
             val result = ExportSourceProbe.probe(job.outputPath, layout.ffprobeExecutable)
             val exportText = result.resolution?.let { "${it.width}x${it.height}@${result.frameRate?.displayFps} ${result.durationMs}ms" } ?: "-"
-            val problems = problems(points, target, size, result) + decodeErrors(File(job.outputPath)) + audioProblem(video, File(job.outputPath))
+            val expectedMs = if (full) duration else points.sumOf { (it.endMs - it.startMs).toLong() }
+            val problems = problems(expectedMs, target, size, result) + decodeErrors(File(job.outputPath)) + audioProblem(video, File(job.outputPath))
             line(if (problems.isEmpty()) "OK" else "CHECK", used.title, sourceText, exportText, problems.joinToString("; "))
         } catch (t: Throwable) {
             line("FAULT", "-", "-", "-", t.toString())
@@ -121,8 +124,7 @@ private object VideoBank {
         }
     }
 
-    private fun problems(points: List<PointV1>, target: ExportVideoTarget, source: ExportResolution, result: ExportSourceInfo) = buildList {
-        val expectedMs = points.sumOf { (it.endMs - it.startMs).toLong() }
+    private fun problems(expectedMs: Long, target: ExportVideoTarget, source: ExportResolution, result: ExportSourceInfo) = buildList {
         val actualMs = result.durationMs ?: 0
         if (abs(actualMs - expectedMs) > 250) add("duration $actualMs ms, expected $expectedMs ms")
         val size = result.resolution

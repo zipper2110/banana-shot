@@ -37,6 +37,13 @@ class ExportErrorKindTest {
     }
 
     @Test
+    fun `a part of the video with no picture is a damaged video`() {
+        val output = "[Parsed_concat_6 @ 0x1] Input link in0:v0 parameters (size 160x240, SAR 1:2) do not match the corresponding " +
+            "output link in0:v0 parameters (240x160, SAR 2:1)\n[Parsed_concat_6 @ 0x1] Failed to configure output pad\n$progress"
+        assertEquals(ExportErrorKind.BAD_VIDEO, exit(output))
+    }
+
+    @Test
     fun `a full disk wins over the encoder error that it causes`() {
         assertEquals(ExportErrorKind.DISK, exit("Error while opening encoder\nError writing trailer: No space left on device"))
     }

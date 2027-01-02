@@ -213,6 +213,21 @@ class ExportVideoOptionsTest {
     }
 
     @Test
+    fun `a nominal rate that is far too high gives the next common rate`() {
+        fun rate(nominal: String, average: String) = ExportSourceProbe.parseFlat(
+            "streams.stream.0.r_frame_rate=\"$nominal\"\nstreams.stream.0.avg_frame_rate=\"$average\"",
+        ).frameRate?.ffmpegArgument
+
+        // An iPhone 4 video.
+        assertEquals("30/1", rate("120/1", "13700/563"))
+        assertEquals("60/1", rate("240/1", "55/1"))
+        // Real slow motion and a change between 120 and 60 fps keep the nominal rate.
+        assertEquals("240/1", rate("240/1", "239/1"))
+        assertEquals("120/1", rate("120/1", "60/1"))
+        assertEquals("60/1", rate("60/1", "20/1"))
+    }
+
+    @Test
     fun `a time base in r_frame_rate falls back to the average rate`() {
         val info = ExportSourceProbe.parseFlat(
             """

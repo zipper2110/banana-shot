@@ -72,7 +72,11 @@ enum class ExportErrorKind {
             DISK to listOf("no space left on device", "disk quota exceeded"),
             PERMISSION to listOf("permission denied", "operation not permitted"),
             MEMORY to listOf("cannot allocate memory", "out of memory"),
-            BAD_VIDEO to listOf("moov atom not found", "error opening input: invalid data found"),
+            BAD_VIDEO to listOf(
+                "moov atom not found", "error opening input: invalid data found",
+                // A part of the video has no picture, because the file is cut off. ffmpeg cannot join it to the other parts.
+                "do not match the corresponding output link",
+            ),
             ACCESS_LOST to listOf("input/output error", "error opening input: no such file or directory"),
             ENCODER to listOf("error while opening encoder", "cannot create compression session", "error encoding frame", "error submitting video frame to the encoder"),
             STOPPED to listOf("exiting normally, received signal"),
@@ -84,7 +88,7 @@ enum class ExportErrorKind {
 object FfmpegOutput {
     private const val LINES = 40
     private val PROGRESS = Regex("""^(frame=.*|[a-z_0-9]+=\S*)$""")
-    private val ERROR = Regex("""error|fail|invalid|cannot|could not|unable|unsupported|exceeds|denied|no space|not divisible|not found""", RegexOption.IGNORE_CASE)
+    private val ERROR = Regex("""error|fail|invalid|cannot|could not|unable|unsupported|exceeds|denied|no space|not divisible|not found|do not match""", RegexOption.IGNORE_CASE)
 
     /** The last lines without the progress values, oldest first. */
     fun lastLines(output: String, count: Int = LINES): List<String> =

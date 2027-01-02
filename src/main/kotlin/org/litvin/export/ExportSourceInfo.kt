@@ -105,6 +105,7 @@ object ExportSourceProbe {
         val averageFrameRate = stream("avg_frame_rate")?.let(ExportFrameRates::parse)
         val frameRate = stream("r_frame_rate")?.let(ExportFrameRates::parse)
             ?.takeIf { it.framesPerSecond <= MAX_NOMINAL_FPS }
+            ?.let { realRate(it, averageFrameRate) }
             ?: averageFrameRate
         // Matroska and some other containers record only the container bitrate.
         val bitrate = ExportSourceBitrates.parse(stream("bit_rate"))
@@ -115,5 +116,17 @@ object ExportSourceProbe {
         return ExportSourceInfo(resolution, frameRate, bitrate, durationMs, averageFrameRate)
     }
 
+    /**
+     * The nominal rate, or a lower one when the video has far fewer frames. An iPhone 4 video with 24.3 frames per second
+     * reports 120 (2027-01-03). An export at 120 fps takes some times longer and adds no picture. A phone video that
+     * changes between 60 and 30 fps keeps 60.
+     */
+    private fun realRate(nominal: ExportFrameRate, average: ExportFrameRate?): ExportFrameRate {
+        if (average == null || nominal.framesPerSecond <= 60.0 || nominal.framesPerSecond <= average.framesPerSecond * MAX_RATE_CHANGE) return nominal
+        return COMMON_RATES.mapNotNull(ExportFrameRates::parse).firstOrNull { it.framesPerSecond >= average.framesPerSecond } ?: nominal
+    }
+
     private const val MAX_NOMINAL_FPS = 240.0
+    private const val MAX_RATE_CHANGE = 2.1
+    private val COMMON_RATES = listOf("30/1", "60/1", "120/1")
 }

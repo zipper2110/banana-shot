@@ -1812,7 +1812,7 @@ def write_overlay(work, n, full, serves, net_ev=()):
               open(W("overlay.json"), "w"), default=float)
     if FIT_EDGE:
         import ball_links
-        ball_links.fit_edge(work, n)
+        ball_links.fit_edge(work, n, lab.blob_file(work, *ball_window(n)))
     say("@overlay", W("overlay.json"))
 
 

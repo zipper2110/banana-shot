@@ -542,6 +542,7 @@ function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter
    ${c.conditions?`<p class="note">Conditions: ${Object.entries(c.conditions).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</p>`:''}
    ${learned(c).length?`<p class="chip some">⚠ ${esc(learned(c).join(', '))} learned this match: a good result here proves less.</p>`:''}${same.length?`<p class="note">The same play: ${same.map(x=>`<a href="#case/${encodeURIComponent(x.folder)}">${esc(x.title||x.id)}</a>`).join(' · ')}</p>`:''}
    <div class="models">${D.models.map(m=>`<div class="panel"><b>${esc(m.name)}</b>: ${seenText(c,m.model)}${c.models[m.model]&&c.models[m.model].summary?`<br>${esc(c.models[m.model].summary)}`:''}</div>`).join('')||'<p class="note">No model result yet.</p>'}</div>
+   ${D.notice?`<p class="note" style="color:var(--part)">⚠ ${esc(D.notice)}</p>`:''}
    <p class="note">Click a picture to see it large.</p><div class="strip">${c.pictures.map((p,i)=>picCard(c,p,i)).join('')}</div>
    ${D.single?'':`<div class="panel"><b>Your comment on this case</b><textarea id="cText" placeholder="What do you see?">${esc(r.comment||'')}</textarea>
     <label><input type="checkbox" id="cWrong" ${r.descriptionWrong?'checked':''}> The description is wrong</label>
@@ -565,6 +566,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
    <div class="big"><div class="zoom"><div class="note">Zoom on the ball</div><canvas id="zm" width="520" height="520"></canvas></div>
     <div class="main"><div class="note">The whole picture</div><canvas id="cv" width="1920" height="1080"></canvas>
      <div class="ba">${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div></div>
+   ${D.notice?`<p class="note" style="color:var(--part)">⚠ ${esc(D.notice)}</p>`:''}
    <div class="models">${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result yet</div>`;
      if(r.old)return `<div class="panel"><b>${esc(m.name)}: old result</b><div class="note">The case changed after the run of this model, so this result is not shown and not counted. The next run makes it new.</div></div>`;
      const f=r.find,rs=r.reason,ff=r.falseFinds||[],ef=r.echoFinds||[],disk=rs&&(rs.tests||[]).filter(x=>x.mask==='disk');return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)}${r.state==='false'&&f.kind?', on '+esc(f.kind):''})</span>`:''}

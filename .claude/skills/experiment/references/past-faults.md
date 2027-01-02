@@ -17,6 +17,7 @@ run and before the report.
 
 | Date | What went wrong | Check |
 |---|---|---|
+| 2027-01-02 | The false finds of two ball models were compared at one fixed limit of the value. The start model seemed to have no finds at rackets (12, our models 31 to 38). At an equal share of seen balls (98 %) it had 157, and our models 29 and 7. Its low values only hid them, and a day went to the wrong cause. | Are the false finds of two models compared at an equal share of seen balls, and not only at a fixed limit? |
 | 2027-01-02 | In the training of two ball models, the brightened background left a dark ring of 24 to 49 pixels around the real ball, in about one third of the samples. Nobody saw it for weeks. | Before each training: did you look at 20 samples by lot as the model gets them, next to the original? |
 | 2027-01-02 | A blind reading sheet gave letters at moving places, but no clear answer for "a ball with no letter at it". The reader wrote "no ball" for a ball in play. | Does the answer list have a word for each real state, also "the ball is at no letter"? |
 | 2027-01-02 | On a reading sheet, two balls moved (the ball in play and a ball between the players). The reader took the wrong one. | Can the reader tell the ball in play from other moving balls on the sheet? |

@@ -36,6 +36,7 @@ run and before the report.
 | 2026-12-09 | A session crashed, and its run froze. The run held the lock of the PC for 49 minutes and did nothing. | Is the run detached? When was the newest line? |
 | 2026-12-22 | The app restarted at 00:14 and stopped the queue of the night before any test had run. The queue started again at 01:09. | Did you look a few minutes after the start, and then every 10 to 30 minutes? |
 | 2026-12-26 | Git Bash changed `cmd /c` to `cmd C:/`. An empty command window held the lock of the PC for 8 minutes and did nothing. | Is a real work process running, and is its first log line there? From Git Bash write `cmd //c`. |
+| 2027-01-02 | Two blind readings by agents went over their token limit: 192k for a limit of 150k, then 70k for a hard stop of 35k. The cost was estimated by sheets, but an agent pays again for its whole context at each tool call (about 4,600 tokens a call). | Before a reading by agents, tell the manager the number of calls and sheets. The brief gives the number of calls as the limit, with "stop and report what you have". Run the first 5 sheets as a cost test, then the rest. |
 
 ## Time
 

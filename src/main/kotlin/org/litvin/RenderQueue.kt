@@ -457,6 +457,8 @@ object RenderQueueManager {
                 // A source without audio gets silent audio. Without it, the filter graph refers to a missing stream.
                 val sourceHasAudio = org.litvin.export.SourceAudioProbe.probe(job.sourcePath, ApplicationLayout.current().ffprobeExecutable)
 
+                val interlaced = org.litvin.export.SourceInterlaceProbe.probe(job.sourcePath, ApplicationLayout.current().ffprobeExecutable)
+
                 // Files with a different frame rate or sound (B-100). All parts of the export get the same format.
                 val mix = if (source.isJoined) {
                     org.litvin.export.SourceMix.of(org.litvin.media.CachingSourceFileProbe.SHARED.probeAll(source))
@@ -548,6 +550,7 @@ object RenderQueueManager {
                         freezeFrame = freezeFrame,
                         sourceHasAudio = sourceHasAudio,
                         mix = mix,
+                        interlaced = interlaced,
                         fadeIn = fadeIn,
                         fadeOut = fadeOut,
                         replay = replay,

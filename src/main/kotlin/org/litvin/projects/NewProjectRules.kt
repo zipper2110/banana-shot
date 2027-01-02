@@ -7,7 +7,7 @@ import org.litvin.i18n.tr
 
 /** Rules for the name and the source video of a new project. */
 object NewProjectRules {
-    val VIDEO_EXTENSIONS = listOf("mp4", "mov", "mkv", "avi", "m4v", "wmv")
+    val VIDEO_EXTENSIONS = listOf("mp4", "mov", "mkv", "avi", "m4v", "wmv", "mts", "m2ts", "3gp", "webm")
     const val MAX_NAME_LENGTH = 80
     val DEFAULT_NAME: String get() = tr("projects.defaultName")
     private const val FALLBACK_FOLDER_NAME = "Project"

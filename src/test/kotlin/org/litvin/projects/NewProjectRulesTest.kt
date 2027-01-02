@@ -88,6 +88,10 @@ class NewProjectRulesTest {
 
         assertNull(NewProjectRules.sourceVideoError(video.absolutePath))
         assertNull(NewProjectRules.sourceVideoError("  ${video.absolutePath}  "))
+        for (type in listOf("MTS", "m2ts", "3gp", "webm")) {
+            val camera = tempDir.resolve("camera.$type").toFile().apply { writeText("x") }
+            assertNull(NewProjectRules.sourceVideoError(camera.absolutePath), type)
+        }
         assertNotNull(NewProjectRules.sourceVideoError(""))
         assertNotNull(NewProjectRules.sourceVideoError(tempDir.resolve("missing.mp4").toString()))
         assertNotNull(NewProjectRules.sourceVideoError(tempDir.toString()))

@@ -93,6 +93,37 @@ object SourceToneRangeProbe {
 }
 
 /**
+ * Finds if the source has interlaced video. Many camcorders record each picture as two fields, one after the other.
+ * Without a filter, motion then shows thin horizontal lines. A failed probe returns false.
+ * A source of several files is interlaced when one of its files is: the filter changes only interlaced pictures.
+ */
+object SourceInterlaceProbe {
+    private val FIELD_ORDERS = setOf("tt", "bb", "tb", "bt")
+
+    fun probe(sourcePath: String, ffprobeExecutable: String): Boolean =
+        SourceVideo.of(sourcePath).files.any { probeFile(it, ffprobeExecutable) }
+
+    private fun probeFile(path: String, ffprobeExecutable: String): Boolean {
+        return try {
+            val process = ProcessBuilder(
+                ffprobeExecutable, "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=field_order", "-of", "csv=p=0", path,
+            ).redirectErrorStream(true).start()
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                return false
+            }
+            process.exitValue() == 0 && parse(process.inputStream.bufferedReader().use { it.readText() })
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Parses the `csv=p=0` output of ffprobe. A transport stream can give the line two times, with a comma at the end. */
+    internal fun parse(output: String): Boolean = output.lineSequence().any { it.trim().trimEnd(',') in FIELD_ORDERS }
+}
+
+/**
  * Finds if the source has an audio stream. A camera or a screen recorder can write a video with no audio.
  * A failed probe returns true, so the export uses the source audio as before.
  * A source of several files has audio when one of its files has audio ([SourceMix.silentFiles] has the others, B-100).

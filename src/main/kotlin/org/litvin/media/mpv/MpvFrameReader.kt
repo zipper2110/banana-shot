@@ -1,6 +1,8 @@
 package org.litvin.media.mpv
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.litvin.media.SeekLead
+import org.litvin.media.SourceVideo
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.util.Locale
@@ -65,7 +67,7 @@ class MpvFrameReader(private val idleCloseMs: Long = DEFAULT_IDLE_CLOSE_MS) : Au
             // The ffmpeg frame has square pixels. Without "setsar", mpv can make the frame one pixel wider for the aspect.
             val graph = "$filters,setsar=1"
             if (mpv.setPropertySync("vf", "lavfi=graph=%${graph.toByteArray().size}%$graph") < 0) return null
-            mpv.commandSync("loadfile", sourcePath, "replace", "-1", "start=$seconds" + if (turned) ",video-rotate=no" else "")
+            mpv.commandSync("loadfile", sourcePath, "replace", "-1", "start=$seconds" + SeekLead.mpvOption(SourceVideo.of(sourcePath)) + if (turned) ",video-rotate=no" else "")
             // A video that played before can send events. Only the events after FILE_LOADED are for this video.
             if (!await(LibMpv.EVENT_FILE_LOADED) || !await(LibMpv.EVENT_PLAYBACK_RESTART)) return fail(sourcePath)
             loadedPath = sourcePath

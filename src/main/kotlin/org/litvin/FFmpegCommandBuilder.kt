@@ -4,6 +4,7 @@ import org.litvin.adjustments.ColorTimeline
 import org.litvin.adjustments.CropRect
 import org.litvin.adjustments.GeometryPlan
 import org.litvin.adjustments.GeometryTimeline
+import org.litvin.media.SeekLead
 import org.litvin.media.SourceVideo
 import org.litvin.points.PointV1
 import kotlin.math.roundToInt
@@ -58,6 +59,8 @@ object FFmpegCommandBuilder {
         val sourceHasAudio: Boolean = true,
         // The different formats of the files of the source (B-100). All passes write one frame rate and one sound format.
         val mix: org.litvin.export.SourceMix = org.litvin.export.SourceMix.NONE,
+        // True for a source with interlaced video. Then a filter makes full pictures, so that motion shows no lines.
+        val interlaced: Boolean = false,
         // A dip to black or white at the start and the end of the pass (B-50). Only a pass of kept segments and a
         // replay pass use them.
         val fadeIn: org.litvin.export.PassFade? = null,
@@ -116,6 +119,27 @@ object FFmpegCommandBuilder {
     /** The length of the source window that the freeze reads. The last frame of the window is the still frame. */
     private const val FREEZE_WINDOW_SECS = 0.25
     private const val FREEZE_WINDOW_MS = 250L
+
+    /**
+     * Makes full pictures from interlaced video: one picture from each field, so the motion stays smooth. ffprobe gives
+     * the field rate as the nominal rate of such a camcorder file. Pictures that are not interlaced do not change.
+     */
+    private const val DEINTERLACE = "bwdif=mode=send_field:deint=interlaced"
+
+    /** As [DEINTERLACE], but the number of pictures stays the same. */
+    private const val DEINTERLACE_STILL = "bwdif=mode=send_frame:deint=interlaced"
+
+    /**
+     * Removes the [leadMs] at the start of an input ([SeekLead]) and sets its time back to 0. With a comma at the end, or "".
+     * It also ends the input after [durationMs]: the input option "-t" counts from the first picture that the decoder can
+     * show, which can be later than the start of the input.
+     */
+    private fun leadFilter(leadMs: Long, durationMs: Long?, sound: Boolean): String {
+        if (leadMs <= 0L) return ""
+        val start = (leadMs / 1000.0).formatSecs()
+        val end = durationMs?.let { ":end=${((leadMs + it) / 1000.0).formatSecs()}" }.orEmpty()
+        return if (sound) "atrim=start=$start$end,asetpts=PTS-$start/TB," else "trim=start=$start$end,setpts=PTS-$start/TB,"
+    }
 
     data class Result(
         val args: List<String>,
@@ -556,15 +580,17 @@ object FFmpegCommandBuilder {
         sourceWidth: Int? = null,
         sourceHeight: Int? = null,
         toneRange: ToneRange = ToneRange.LIMITED,
+        interlaced: Boolean = false,
     ): List<String> {
-        val filters = stillFrameFilters(atMs, width, adjustments, sourceWidth, sourceHeight, toneRange)
+        val filters = stillFrameFilters(atMs, width, adjustments, sourceWidth, sourceHeight, toneRange, interlaced = interlaced)
         // A source of several files (B-49) reads the frame from its file.
         val seek = SourceVideo.of(sourcePath).at(stillFrameSeekMs(atMs))
-        val seekSecs = (seek.startMs / 1000.0).formatSecs()
+        val leadMs = SeekLead.msFor(seek.path).coerceAtMost(seek.startMs)
+        val seekSecs = ((seek.startMs - leadMs) / 1000.0).formatSecs()
         val output = if (outputPath == PIPE) BMP_PIPE_OUTPUT else listOf("-update", "1", outputPath)
         return listOf(
             "-y", "-v", "error", "-ss", seekSecs, "-i", seek.path,
-            "-frames:v", "1", "-vf", filters,
+            "-frames:v", "1", "-vf", leadFilter(leadMs, null, sound = false) + filters,
         ) + output
     }
 
@@ -584,9 +610,11 @@ object FFmpegCommandBuilder {
         sourceHeight: Int? = null,
         toneRange: ToneRange = ToneRange.LIMITED,
         lgpl: Boolean = false,
+        interlaced: Boolean = false,
     ): String {
         val height = width * 9 / 16
         return listOfNotNull(
+            DEINTERLACE_STILL.takeIf { interlaced },
             geometryFilter(adjustments, sourceWidth, sourceHeight, width, height, atMs - STILL_FRAME_OFFSET_MS),
             "scale=$width:-2",
             colorFilter(adjustments?.let { ColorTimeline.at(it, atMs - STILL_FRAME_OFFSET_MS) }, toneRange, lgpl),
@@ -691,13 +719,16 @@ object FFmpegCommandBuilder {
             source, p.sourceHasAudio, p.mix,
             joinFrameRate = inputFrameRate?.let { if (replay != null) it else p.outputFrameRate ?: it },
             frameRate = inputFrameRate?.takeIf { replay != null },
+            interlaced = p.interlaced,
         )
         if (replay != null) {
             inputs.span(replay.startMs, replay.endMs)
         } else if (freeze != null) {
             val atMs = freeze.atMs
             if (atMs == null) {
-                inputs.raw("-sseof", (-FREEZE_WINDOW_SECS).formatSecs(), "-i", source.lastFile, path = source.lastFile)
+                val leadMs = SeekLead.msFor(source.lastFile)
+                val fromEnd = (-FREEZE_WINDOW_SECS - leadMs / 1000.0).formatSecs()
+                inputs.raw("-sseof", fromEnd, "-i", source.lastFile, path = source.lastFile, leadMs = leadMs)
             } else {
                 val startMs = (atMs - FREEZE_WINDOW_MS).coerceAtLeast(0L)
                 inputs.span(startMs, startMs + FREEZE_WINDOW_MS)
@@ -1005,6 +1036,7 @@ object FFmpegCommandBuilder {
             val sub = p.subtitlesAssPath
             val color = buildColorFilter(p.adjustments)
             val filters = mutableListOf<String>()
+            if (p.interlaced) filters += DEINTERLACE
             if (geometry != null) filters += geometry
             filters += scale
             if (color != null) filters += color
@@ -1067,13 +1099,17 @@ object FFmpegCommandBuilder {
         private val mix: org.litvin.export.SourceMix,
         private val joinFrameRate: String?,
         private val frameRate: String?,
+        private val interlaced: Boolean,
     ) {
         val args = mutableListOf<String>()
         private var inputCount = 0
         private val slots = mutableListOf<Slot>()
 
-        /** One ffmpeg input of [durationMs] from the file [path]. Null for an input that is not a range of a source file. */
-        private class Input(val index: Int, val path: String?, val durationMs: Long?)
+        /**
+         * One ffmpeg input of [durationMs] from the file [path]. Null for an input that is not a range of a source file.
+         * The input starts [leadMs] before the range ([SeekLead]), and the filters remove this lead.
+         */
+        private class Input(val index: Int, val path: String?, val durationMs: Long?, val leadMs: Long = 0L)
 
         private class Slot(val inputs: List<Input>, val withAudio: Boolean) {
             var videoUsed = false
@@ -1084,19 +1120,20 @@ object FFmpegCommandBuilder {
         fun span(startMs: Long, endMs: Long?, videoOnly: Boolean = false): Int {
             val indices = source.spans(startMs, endMs).map { span ->
                 if (videoOnly) args += "-an"
-                args += listOf("-ss", (span.startMs / 1000.0).formatSecs())
-                span.durationMs?.let { args += listOf("-t", (it / 1000.0).formatSecs()) }
+                val leadMs = SeekLead.msFor(span.path).coerceAtMost(span.startMs)
+                args += listOf("-ss", ((span.startMs - leadMs) / 1000.0).formatSecs())
+                span.durationMs?.let { args += listOf("-t", ((it + leadMs) / 1000.0).formatSecs()) }
                 args += listOf("-i", span.path)
-                Input(inputCount++, span.path, span.durationMs)
+                Input(inputCount++, span.path, span.durationMs, leadMs)
             }
             slots += Slot(indices, withAudio = !videoOnly && sourceHasAudio)
             return slots.lastIndex
         }
 
         /** Adds one input with the arguments [inputArgs]. [path] is its file, when it is a file of the source. */
-        fun raw(vararg inputArgs: String, path: String? = null): Int {
+        fun raw(vararg inputArgs: String, path: String? = null, leadMs: Long = 0L): Int {
             args += inputArgs
-            slots += Slot(listOf(Input(inputCount++, path, path?.let { FREEZE_WINDOW_MS })), withAudio = true)
+            slots += Slot(listOf(Input(inputCount++, path, path?.let { FREEZE_WINDOW_MS }, leadMs)), withAudio = true)
             return slots.lastIndex
         }
 
@@ -1107,17 +1144,22 @@ object FFmpegCommandBuilder {
          * times with silence, so that the sound does not move at a file boundary.
          */
         private fun sound(input: Input): String {
-            val rate = mix.sampleRate ?: return "[${input.index}:a]"
+            val start = "[${input.index}:a]" + leadFilter(input.leadMs, input.durationMs, sound = true)
+            val rate = mix.sampleRate ?: return start
             val length = input.durationMs?.let { "atrim=duration=${(it / 1000.0).formatSecs()}," }.orEmpty()
             if (input.path in mix.silentFiles) return "anullsrc=r=$rate:cl=stereo,$length"
-            val sound = "[${input.index}:a]aresample=$rate:async=1:first_pts=0,aformat=sample_rates=$rate:channel_layouts=stereo,"
+            val sound = "${start}aresample=$rate:async=1:first_pts=0,aformat=sample_rates=$rate:channel_layouts=stereo,"
             return sound + if (length.isEmpty()) "" else "apad,$length"
         }
+
+        /** The label of the video of [input], and the filters that each picture of the source gets first. */
+        private fun picture(input: Input): String =
+            "[${input.index}:v]" + (if (interlaced) "$DEINTERLACE," else "") + leadFilter(input.leadMs, input.durationMs, sound = false)
 
         /** The label of the video of [slot]. */
         fun video(slot: Int): String {
             val s = slots[slot]
-            if (s.inputs.size == 1) return "[${s.inputs.single().index}:v]" + frameRate?.let { "fps=$it," }.orEmpty()
+            if (s.inputs.size == 1) return picture(s.inputs.single()) + frameRate?.let { "fps=$it," }.orEmpty()
             s.videoUsed = true
             return "[j${slot}v]"
         }
@@ -1139,7 +1181,7 @@ object FFmpegCommandBuilder {
             s.inputs.forEachIndexed { k, input ->
                 if (s.videoUsed) {
                     val fps = joinFrameRate?.let { ",fps=$it" }.orEmpty()
-                    parts += "[${input.index}:v]setpts=PTS-STARTPTS$fps[j${slot}v$k]"
+                    parts += "${picture(input)}setpts=PTS-STARTPTS$fps[j${slot}v$k]"
                     segments.append("[j${slot}v$k]")
                 }
                 if (s.audioUsed) {

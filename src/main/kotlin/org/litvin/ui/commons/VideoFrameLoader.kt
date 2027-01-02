@@ -11,6 +11,7 @@ import org.litvin.adjustments.GeometryTimeline
 import org.litvin.export.ExportResolution
 import org.litvin.export.ExportResolutionProbe
 import org.litvin.export.TurnedSource
+import org.litvin.export.SourceInterlaceProbe
 import org.litvin.export.SourceToneRangeProbe
 import org.litvin.media.SourceVideo
 import org.litvin.media.mpv.MpvFrameReader
@@ -140,6 +141,7 @@ class VideoFrameLoader(
         /** ffprobe opens the whole file, which takes time for a long video. So the app probes each source only once. */
         private val sourceSizes = ConcurrentHashMap<String, Optional<TurnedSource>>()
         private val toneRanges = ConcurrentHashMap<String, ToneRange>()
+        private val interlacedSources = ConcurrentHashMap<String, Boolean>()
 
         private fun sourceSize(adjustments: AdjustmentsV1, sourcePath: String, width: Int): ExportResolution? =
             turnedSource(adjustments, sourcePath, width)?.resolution
@@ -156,6 +158,10 @@ class VideoFrameLoader(
             val tone = ColorTimeline.allColors(adjustments).any { FfmpegColorAdjustmentStrategy.map(it).hasToneAdjustments }
             if (!tone) return ToneRange.LIMITED
             return toneRanges.getOrPut(sourcePath) { SourceToneRangeProbe.probe(sourcePath, ApplicationLayout.current().ffprobeExecutable) }
+        }
+
+        private fun interlaced(sourcePath: String): Boolean = interlacedSources.getOrPut(sourcePath) {
+            SourceInterlaceProbe.probe(sourcePath, ApplicationLayout.current().ffprobeExecutable)
         }
 
         /**
@@ -177,6 +183,7 @@ class VideoFrameLoader(
                 sourceHeight = source?.resolution?.height,
                 toneRange = toneRange(request.adjustments, request.sourcePath),
                 lgpl = true,
+                interlaced = interlaced(request.sourcePath),
             )
             return reader.read(
                 request.sourcePath, FFmpegCommandBuilder.stillFrameSeekMs(request.atMs), filters, source?.quarterTurns ?: 0,
@@ -195,6 +202,7 @@ class VideoFrameLoader(
                 sourceWidth = sourceSize?.width,
                 sourceHeight = sourceSize?.height,
                 toneRange = toneRange(request.adjustments, request.sourcePath),
+                interlaced = interlaced(request.sourcePath),
             )
             return runForImages(args)?.firstOrNull()
         }

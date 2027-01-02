@@ -19,6 +19,8 @@ import org.litvin.media.OverlayShape
 import org.litvin.media.PlayerStatus
 import org.litvin.media.ReplaySound
 import org.litvin.media.ReplayView
+import org.litvin.media.SeekLead
+import org.litvin.media.SourceVideo
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoErrorViewFactory
 import org.litvin.media.VideoOverlay
@@ -326,6 +328,8 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
             add("hdr-compute-peak" to "no")
             add("hr-seek" to "yes")
             add("hr-seek-framedrop" to "no")
+            // Interlaced video of a camcorder: make full pictures, as the export does. Other videos do not change.
+            add("deinterlace" to "auto")
             add("background-color" to "#000000")
             if (!isMac) add("wid" to wid.toString())
             if (shader != null) add("glsl-shaders" to shader.absolutePath)
@@ -550,7 +554,7 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         source?.longestFrameMs?.let { frameDurationMs = ceil(it).toLong().coerceAtLeast(1L) }
         mpv.setProperty("af", source?.audioFilter.orEmpty())
         val path = source?.mpvPath { SilenceFile.path() } ?: file.absolutePath
-        mpv.command("loadfile", path, "replace", "-1", "start=$startSeconds")
+        mpv.command("loadfile", path, "replace", "-1", "start=$startSeconds" + SeekLead.mpvOption(SourceVideo.of(file.absolutePath)))
     }
 
     override fun setSubtitleFile(file: File): Boolean {

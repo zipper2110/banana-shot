@@ -9,6 +9,10 @@ A case is a folder with case.json and the judged pictures of one play (the form:
   check    the values on the saved pictures against the finds that the app saved for the same pictures.
 Four kinds of finds: the ball in play, another real ball ("otherBalls" of the picture: lying, in a hand, next court), the right
 ball in the wrong picture ("echoFinds": the place of the ball in another picture of the same group), no ball ("falseFinds").
+A find with no ball counts as proven only after a person looked at it: input/looked.json of the case has the place and the kind
+("racket", "hand" ...; "real ball" = a real ball that the case does not list, so the find is not wrong). Other finds have the kind
+null = "not looked at", and the totals show them apart. sheet makes the pictures to look at, looked saves what the person saw.
+
 The groups of the app: 3 pictures with a step of 2 at 60 fps (g, g+2, g+4). Each picture is in exactly one group.
 
 A reason test changes one thing in all 3 pictures of the group and looks if the model sees the ball then:
@@ -39,10 +43,12 @@ Usage:
   python ball_cases.py check <library> --matches <matches.json> --weights <file> [--cases a,b]
   python ball_cases.py table <library> --matches <matches.json>
   python ball_cases.py reasons <library> --matches <matches.json>      (judges the saved values again, no model)
+  python ball_cases.py sheet <library> --matches <matches.json> --out <folder>       (the finds that nobody looked at, no model names)
+  python ball_cases.py looked <library> --matches <matches.json> --out <folder> --by <who>     (reads kinds.json of that folder: {"racket": [0, 4], ...})
 matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; grid = the
 number of a first picture of a group, modulo 6. Without "folder" (the app never ran on it) the full picture is used. folds.json: {"<match>": <weights of a model that did not see this match>}.
 """
-import argparse, glob, hashlib, json, os, subprocess, sys
+import argparse, collections, glob, hashlib, json, os, subprocess, sys
 
 os.environ.setdefault("BALL_PASSES", "dim")
 os.environ.setdefault("BALL_WEIGHTS", "ball_e38.pth")
@@ -505,6 +511,24 @@ def judge(model, root, c, pic, g, limit, name):
     return r
 
 
+def seen_by_person(root, c):
+    f = os.path.join(root, c["folder"], "input", "looked.json")
+    return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else []
+
+
+def sort_finds(r, looked):
+    """Gives each find with no ball its kind (None = not looked at). A real ball goes to otherFinds."""
+    keep = []
+    for f in r["falseFinds"]:
+        q = [e for e in looked if e["frame"] == r["frame"] and np.hypot(e["x"] - f["x"], e["y"] - f["y"]) <= 6]
+        f["kind"] = q[-1]["kind"] if q else None
+        (r["otherFinds"] if f["kind"] == "real ball" else keep).append(f)
+    r["falseFinds"] = keep
+    if r.get("valueAtBall") is None:                # a picture with no ball in play
+        r.update(find=(keep or [None])[0], seen=not keep)
+    return r
+
+
 PRELIMINARY = " Preliminary: the place of the ball in the other pictures is not checked yet."
 
 
@@ -570,7 +594,8 @@ def summary(P, truth):
         q = [r for r, t in zip(P, truth) if not t]
         s.append("No ball in %d pictures; the model calls something a ball in %d of them." % (len(q), sum(bool(r["falseFinds"]) for r in q)))
     if false:
-        s.append("Finds with no ball: %d." % false)
+        late = sum(f.get("kind") is None for r in P for f in r["falseFinds"])
+        s.append("Finds with no ball: %d%s." % (false, " (%d not looked at: these can be real balls)" % late if late else ""))
     echo = sum(len(r["echoFinds"]) for r in P)
     if echo:
         s.append("The right ball in the wrong picture of the group: %d." % echo)
@@ -592,6 +617,56 @@ def old(c, o):
     return o.get("caseState") != used(c)
 
 
+def open_finds(A, C):
+    """The places of the finds that nobody looked at, one for both models, in an order that does not show case or model."""
+    U = {}
+    for c in C:
+        for f in sorted(glob.glob(os.path.join(A.library, c["folder"], "results", "*.json"))):
+            o = json.load(open(f, encoding="utf-8"))
+            if not old(c, o):
+                for r in o["pictures"]:
+                    for q in r["falseFinds"]:
+                        if q.get("kind") is None and not any(k[:2] == (c["folder"], r["frame"]) and np.hypot(k[2] - q["x"], k[3] - q["y"]) <= 6 for k in U):
+                            U[c["folder"], r["frame"], q["x"], q["y"]] = c
+    K = sorted(U)
+    return [(K[i], U[K[i]]) for i in np.random.default_rng(len(K)).permutation(len(K))]
+
+
+def sheet(A, C):
+    """Pictures of 100 x 75 px (of 1920) around each open find, 3 times larger, with four marks around the place."""
+    os.makedirs(A.out, exist_ok=True)
+    K, T, W, H = open_finds(A, C), [], 300, 225
+    for i, ((folder, frame, x, y), c) in enumerate(K):
+        pic = next(p for p in c["pictures"] if p["frame"] == frame)
+        im = cv2.imread(os.path.join(A.library, folder, pic.get("file") or "p%d.png" % frame))
+        s = im.shape[1] / 1920
+        z = cv2.resize(cv2.getRectSubPix(im, (int(100 * s), int(75 * s)), (x * s, y * s)), (W, H), interpolation=cv2.INTER_CUBIC)
+        for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            cv2.line(z, (W // 2 + a * 22, H // 2 + b * 22), (W // 2 + a * 34, H // 2 + b * 34), (0, 0, 255), 2)
+        z = cv2.copyMakeBorder(z, 20, 2, 2, 2, cv2.BORDER_CONSTANT)
+        cv2.putText(z, str(i), (4, 15), 0, 0.5, (255, 255, 255), 1)
+        T.append(z)
+    for a in range(0, len(T), 32):
+        t = T[a:a + 32]
+        t += [np.zeros_like(T[0])] * (-len(t) % 8)
+        cv2.imwrite(os.path.join(A.out, "sheet-%d.png" % (a // 32)), np.vstack([np.hstack(t[j:j + 8]) for j in range(0, len(t), 8)]))
+    json.dump([dict(folder=k[0], frame=k[1], x=k[2], y=k[3]) for k, _ in K], open(os.path.join(A.out, "finds.json"), "w"), indent=1)
+    print("finds that nobody looked at:", len(K), "sheets:", (len(K) + 31) // 32)
+
+
+def looked(A, C):
+    F, kinds = (json.load(open(os.path.join(A.out, n), encoding="utf-8")) for n in ("finds.json", "kinds.json"))
+    k = {i: n for n, v in kinds.items() for i in v}
+    if sorted(k) != list(range(len(F))) or sum(map(len, kinds.values())) != len(F):
+        raise SystemExit("kinds.json must name each of the %d places one time" % len(F))
+    for c in C:
+        new = [dict(frame=f["frame"], x=f["x"], y=f["y"], kind=k[i], by=A.by) for i, f in enumerate(F) if f["folder"] == c["folder"]]
+        if new:
+            f = os.path.join(A.library, c["folder"], "input", "looked.json")
+            json.dump(seen_by_person(A.library, c) + new, open(f, "w", encoding="utf-8"), indent=1)
+    print("saved:", len(F), "- now run: reasons")
+
+
 def about(c, o):
     """The text of a result."""
     T = {p["frame"]: p.get("truth") for p in c["pictures"]}
@@ -607,7 +682,9 @@ def reasons(A, C):
             if old(c, o):
                 print(c["folder"], o["model"], "is old: run it again")
                 continue
+            look = seen_by_person(A.library, c)
             for r in o["pictures"] + o.get("fold", []):
+                sort_finds(r, look)
                 q = r["reason"]
                 if q:
                     n = reason(q["tests"], r["limit"], q["placesKnown"])
@@ -632,13 +709,14 @@ def run(A, C):
         G = json.load(open(f))["groups"]
         J = [p for p in c["pictures"] if p.get("role", "judged") == "judged" and G.get(str(p["frame"]))]
         os.makedirs(os.path.join(A.library, c["folder"], "results"), exist_ok=True)
-        R = [judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name) for p in J]
+        look = seen_by_person(A.library, c)
+        R = [sort_finds(judge(model, A.library, c, p, G[str(p["frame"])], A.limit, A.name), look) for p in J]
         trained = c["match"] in (A.trained or "").split(",")
         o = {"model": A.name, "name": A.title, "limit": A.limit, "trained": trained, "caseState": used(c), "summary": "", "pictures": R}
         if trained and c["match"] in folds:
             if c["match"] not in loaded:
                 loaded[c["match"]] = Model(folds[c["match"]])
-            o["fold"] = [judge(loaded[c["match"]], A.library, c, p, G[str(p["frame"])], A.limit, A.name + "-fold") for p in J]
+            o["fold"] = [sort_finds(judge(loaded[c["match"]], A.library, c, p, G[str(p["frame"])], A.limit, A.name + "-fold"), look) for p in J]
         o["summary"] = about(c, o)
         json.dump(o, open(os.path.join(A.library, c["folder"], "results", A.name + ".json"), "w", encoding="utf-8"), indent=1)
         print(c["folder"], "|", o["summary"], flush=True)
@@ -678,7 +756,7 @@ def check(A, C, M):
 
 def table(A, C):
     """For each tag: in how many judged pictures with a ball each model sees it. A tag is what a person sees, not a reason."""
-    T, names, late, F, R, wide = {}, set(), [], {}, {}, []
+    T, names, late, F, R, wide, K = {}, set(), [], {}, {}, [], []
     for c in C:
         tags = {p["frame"]: (p.get("tags") or ["no tag"]) for p in c["pictures"] if p.get("truth")}
         for f in glob.glob(os.path.join(A.library, c["folder"], "results", "*.json")):
@@ -687,10 +765,12 @@ def table(A, C):
             if old(c, o):
                 late.append(c["folder"] + " " + o["model"])
                 continue
-            q = F.setdefault(o["model"], [0] * 6)
+            q = F.setdefault(o["model"], [0] * 7)
             for r in o["pictures"]:
                 n = len(r["falseFinds"])
-                for i, v in enumerate((1, n, len(r["echoFinds"]), len(r["otherFinds"]), r["frame"] not in tags, r["frame"] not in tags and n > 0)):
+                K += [(o["model"], f) for f in r["falseFinds"]]
+                for i, v in enumerate((1, n, len(r["echoFinds"]), len(r["otherFinds"]), r["frame"] not in tags, r["frame"] not in tags and n > 0,
+                                       sum(f.get("kind") is None for f in r["falseFinds"]))):
                     q[i] += v
                 for t in tags.get(r["frame"], []) + (["ALL"] if r["frame"] in tags else []):
                     e = T.setdefault(t, {}).setdefault(o["model"], [0, 0])
@@ -708,7 +788,9 @@ def table(A, C):
         print("%-16s" % t, *("%-10s" % ("%d of %d" % tuple(T[t].get(n, [0, 0]))) for n in names))
     for n in names:
         if n in F:
-            print("%s: %d pictures; finds with no ball %d, right ball in the wrong picture %d, another real ball %d; pictures with no ball %d, called a ball %d" % ((n,) + tuple(F[n])))
+            print("%s: %d pictures; finds with no ball %d (of these NOT LOOKED AT %d), right ball in the wrong picture %d, another real ball %d; pictures with no ball %d, called a ball %d" % (n, F[n][0], F[n][1], F[n][6], *F[n][2:6]))
+            kinds = collections.Counter(f.get("kind") or "not looked at" for k, f in K if k == n)
+            print("   " + ", ".join("%s %d" % q for q in kinds.most_common()))
     for k in sorted(R):
         print("reason %-10s %-18s" % k, *("%s %d (%d preliminary)" % (n, *R[k].get(n, [0, 0])) for n in names))
     for q in wide:
@@ -718,7 +800,7 @@ def table(A, C):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=("inputs", "run", "check", "table", "reasons"))
+    ap.add_argument("command", choices=("inputs", "run", "check", "table", "reasons", "sheet", "looked"))
     ap.add_argument("library")
     ap.add_argument("--matches", required=True)
     ap.add_argument("--cases", default="")
@@ -728,6 +810,8 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--trained", default="")
     ap.add_argument("--folds")
+    ap.add_argument("--out", help="sheet, looked: the folder of the sheets")
+    ap.add_argument("--by", default="", help="looked: who looked")
     ap.add_argument("--only-old", action="store_true", help="run: only the cases with no result or with an old one")
     A = ap.parse_args()
     C = library(A.library, [q for q in A.cases.split(",") if q])
@@ -745,8 +829,8 @@ def main():
         run(A, C)
     elif A.command == "table":
         table(A, C)
-    elif A.command == "reasons":
-        reasons(A, C)
+    elif A.command in ("reasons", "sheet", "looked"):
+        {"reasons": reasons, "sheet": sheet, "looked": looked}[A.command](A, C)
     else:
         check(A, C, M)
 

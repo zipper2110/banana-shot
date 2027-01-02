@@ -42,6 +42,9 @@ GAP_SHOW: the overlay shows the ball only on flights. ball_3d.flights leaves out
   the chosen path holds the ball (S3, Oksana bench A: 16 of the 17 far losses with a find). The rule: a find of the chosen path at a
   picture with no shown place, between the end of one flight and the start of the next flight, with a gap of at most GAP_N
   pictures, is shown (one place for each picture: the highest peak). It changes only the shown places, not flights or events.
+  GAP_GATE (with GAP_SHOW): the place stays only if the ball can reach it: its distance to the nearest shown place of the flights
+  is at most (pictures between them) x (the larger ball speed at the two shown places around the gap) x 1.5 + 10 px. Lap 18:
+  without it, one find in the stands (600-780 px from both flights) made 15 of 23 jumps on Oksana bench A.
 """
 import json, os
 import numpy as np
@@ -55,6 +58,7 @@ HIT_SPLIT = os.environ.get("HIT_SPLIT") == "1"
 LAST_LINK = os.environ.get("LAST_LINK") == "1"
 GAP_SHOW = os.environ.get("GAP_SHOW") == "1"
 GAP_N = 15                                         # pictures between the end of one flight and the start of the next (60 a second)
+GAP_GATE = os.environ.get("GAP_GATE") == "1"    # reach gate: distance to the nearest shown place <= pictures x larger neighbour speed x 1.5 + 10 px
 LAST_GAP, LAST_S, LAST_SLOW = 60, 36, 0.7          # pictures (1.0 s, 0.6 s at 60 a second), px a picture
 
 
@@ -377,6 +381,24 @@ def fit_edge(work, n):
     json.dump(ov, open(f, "w"), default=float)
 
 
+def _speed(base, k):
+    """Ball speed at shown place k (px a picture) from the shown places next to it (at most 3 pictures away); 0 if none."""
+    v = [np.hypot(*(base[j, 1:] - base[k, 1:])) / ((abs(base[j, 0] - base[k, 0])) * 60) for j in (k - 1, k + 1)
+         if 0 <= j < len(base) and 0 < abs(base[j, 0] - base[k, 0]) <= 3.5 / 60]
+    return max(v) if v else 0.0
+
+
+def _reach(base, t, x, y):
+    """GAP_GATE: can the ball reach (x, y) at time t from the nearest shown place?"""
+    i = int(np.searchsorted(base[:, 0], t))
+    nb = [k for k in (i - 1, i) if 0 <= k < len(base)]
+    if not nb:
+        return False
+    k = min(nb, key=lambda j: abs(base[j, 0] - t))
+    v = max(_speed(base, j) for j in nb)
+    return np.hypot(x - base[k, 1], y - base[k, 2]) <= abs(base[k, 0] - t) * 60 * v * 1.5 + 10
+
+
 def gap_show(work, n):
     """GAP_SHOW (see above): path finds in the short gaps between two flights become shown places."""
     import ball_coverage, detect, lab
@@ -388,6 +410,7 @@ def gap_show(work, n):
     t0 = np.sort([fl["t0"] for fl in ov["flights"]])
     t1 = np.sort([fl["t1"] for fl in ov["flights"]])
     inside = lambda t: any(fl["t0"] - 1e-4 <= t <= fl["t1"] + 1e-4 for fl in ov["flights"])
+    base = np.array(sorted((b[0], b[1], b[2]) for b in ov["ball"]), float).reshape(-1, 3)
     add = {}
     for i in np.flatnonzero(path):
         t = round(float(ft[i]), 3)
@@ -395,6 +418,8 @@ def gap_show(work, n):
             continue
         a, b = t1[t1 < t], t0[t0 > t]
         if not len(a) or not len(b) or (b[0] - a[-1]) * 60 > GAP_N + 0.5 or inside(t):
+            continue
+        if GAP_GATE and not _reach(base, t, d[i, 1], d[i, 2]):
             continue
         if t not in add or d[i, 4] > add[t][0]:
             add[t] = (float(d[i, 4]), [t, round(float(d[i, 1]), 1), round(float(d[i, 2]), 1)])

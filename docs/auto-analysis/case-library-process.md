@@ -49,20 +49,27 @@ The user runs the Advanced detection in the app. **Output:** the work folder of 
 Note the version of the detector.
 
 ### Step 2. Exam
-Before anybody opens the difficult parts, `exam_draw.py` draws 40 moments with a written seed: **30 inside the points** of the
+Before anybody opens the difficult parts, `exam_draw.py` draws the moments with a written seed: **75 inside the points** of the
 app (each point 1 s longer at both ends) and **10 outside them**, each at an equal chance in time. The outside moments count,
-because a point that the app missed must be possible to draw. A worker sets the true place of the ball on **blind sheets**
-(2 moments on a sheet, the page of the bench: the saved finds of the app and the places that move, in a random order, with
-no name of a model). Then `exam_score.py` compares. **Output:** two lines in the exam table, because the two parts have other
+because a point that the app missed must be possible to draw. **The user** sets the true place of the ball on the **click page**
+(`ball_click.py`: a loop of 1.2 s, then the 4K still picture; no find, no letter, no model name). An agent as a blind reader
+failed on 2 January 2027 (the doubles reading: 2 of 5 right in the hidden test, and about 15,500 tokens for each sheet), so the
+click page takes its place. Then `exam_score.py` compares. **Output:** two lines in the exam table, because the two parts have other
 chances and are never added:
 - **in the points (the main number):** ball seen in x of y, ball hidden or not visible to a person (this is no miss), no ball
   in the picture, finds with no ball by kind, tags;
 - **outside the points:** the same, and each ball in play there is play that the app missed.
 
-30 moments show only a large difference (one result can be off by 11 to 15 points), so we read the table over several
-videos, and not one line alone. Cost: about 20 sheets and 7 zooms (where no letter is at the ball); about 57,000 tokens for
-a session that reads them itself, about 125,000 for a reading agent. Test (2 Jan 2027): on 40 Oksana moments with known
-answers the scripts give the known line, and a blind reading agreed in 35 of 40.
+**Why 75 (calculated, S2, 2 Jan 2027):** the exam is also the source of the misses for step 4, because the search of step 3
+does not find misses (see there). About 1 of 5 to 1 of 8 moments in the points is a miss (the Oksana test with e38: 12 of 40,
+more). One third of the plays become check plays, so only 2 of 3 moments can give work cases. 6 misses as an average need 45
+to 72 moments; 6 misses with a chance of 9 of 10 need about 70 to 110. So 75, and 35 more if the first 75 give fewer than 6.
+Cost for the user: one click (or one state key) for each moment, and 5 moments two times (to measure how exact the clicks are):
+about 90 clicks, estimated 15 to 25 minutes (not measured yet; the doubles page gives the first time). No reading tokens.
+
+75 moments show only a large difference in the exam line, so we read the table over several videos, and not one line alone.
+Test (2 Jan 2027): on 40 Oksana moments with known answers the scripts give the known line. `exam_library.py` puts the
+moments into the library (tested on 2 moments).
 
 **These moments go into the library as ordinary play**, with their pictures, true places and tags. So each new video makes the
 regression stronger.
@@ -77,6 +84,10 @@ The worker lists the places where the detector is probably weak:
 - the find has a value near the limit;
 - a find is far from the flight of the ball (probably not a ball);
 - the user commented on the place in the review.
+
+**Test result (2 Jan 2027, Oksana 30 places and Vlad 30 places, `weak_search.py`):** the search finds **lookalikes** (a lone
+find with no ball: 9 of 9 and 9 of 15), but **not misses** (3 of 11 and 2 of 15; limit 3 of 30 not met). So it stays only for
+lookalikes, outside the check plays; the misses come from the random moments of step 2.
 
 This search cannot find each fault. It does not see a find on the racket close beside the ball that counts as seen, a hole that the
 track filled by calculation, the right ball in the wrong picture, or a place that is always 2 to 4 px off. So the exam and the cases
@@ -179,8 +190,8 @@ One line in a table: date, video, detector version, exam result, number of suspi
 we understood, the changes that came from it. After some videos it shows two things: whether the exam results get better, and
 whether new videos still show new kinds of weakness.
 
-**The limits:** about 11 new cases for each video, about 90 MB for each case, and 150,000 tokens of reading (an estimate: about
-90,000 for the exam, 30,000 to 50,000 for the cases). First 5 sheets as a test of the cost. If the work needs more, the worker stops and asks.
+**The limits:** about 11 new cases for each video, about 90 MB for each case, and 50,000 tokens of reading for the cases (an
+estimate). The exam costs no tokens: the user clicks it (about 15 to 25 minutes). First 5 sheets as a test of the cost. If the work needs more, the worker stops and asks.
 
 ## 7. The other layers
 
@@ -203,8 +214,8 @@ when the user is happy with the layer below it.
 |---|---|
 | Format, page, model run, reason tests, second check | ready, in first use |
 | 50 cases | ready; the user has not reviewed them yet |
-| Exam of a new video (step 2) | built: `exam_draw.py`, `exam_score.py` (tested on 40 known Oksana moments). The first exam is the next video that the user films |
-| Search for weak places (step 3) | parts exist (holes in the track, second look); not one tool |
+| Exam of a new video (step 2) | built: `exam_draw.py`, `exam_score.py` (tested on 40 known Oksana moments), `exam_library.py`. Reader: the user on the click page (`ball_click.py`); an agent reader failed on 2 Jan. Missing: the link from the draw to the click page and back (a list for the page, the answers as the table of `exam_score.py`). The first exam is the next video that the user films |
+| Search for weak places (step 3) | `weak_search.py`: good for lookalikes, not for misses (tested on Oksana and Vlad) |
 | Work cases and check cases | split by lot before any change: 39 work cases, 11 check cases. Enough check pictures (10 or more) only for pale wall (24), small and far (12, all from the Vlad hall) and no tag (10). Too few for racket, body, net mesh, shadow, blur, dull colour, white line, second ball, clutter, trees or sky, and "ball in the player's shadow near green clothes" (the ball is dark green beside a green shirt or racket; both models lose it, 2 Jan body study): the next videos fill these kinds first |
 | Training rule | the library has cases from 3 matches that were in a training (Vika, Iliya, Edvard); the page marks them. Their pictures must go out of the next training |
 | Ordinary play in the library | not built. Moments with a known ball place exist: 462 of Oksana, the hand labels of Vlad (11 windows), a part of Igor. Calculated (S2, 80 % power, the versions differ in 10 % of the moments): 700 moments show a gain of 3 points, 1,500 a gain of 2 points; a gain of 1 point needs about 6,000 and stays "not decided". Moments at least 0.5 s apart. Goal: 5 matches or more with different light, court and camera, none over a quarter of the moments. Moments that were chosen from the finds of a model are not ordinary play (so the 36 sure places of Igor stay out). New videos are needed |

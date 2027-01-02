@@ -10,6 +10,22 @@ much we can trust that result. It is a chain of 8 links: if one link fails, the
 whole chain fails. The user found most of the past faults, not the lab, so do the
 checks before the report. Write in Simplified Technical English (`AGENTS.md`).
 
+## Understand first, then change (the user, 2027-01-02)
+
+A change comes from a cause that we saw and can show, and not from a try that made
+a number go up. "The numbers won't give much, the facts do, and the facts should be
+studied and analysed."
+
+1. **Look at the situations.** Take the real cases where the result is wrong. Look at
+   the video, and follow each case through the steps of the code: at which step is it
+   lost, and why there? A place ("near a player") is not a cause.
+2. **Name the cause, and how sure it is:** proven by a small check, likely, or not
+   known. "Not known" is a good answer: study more, do not try a change.
+3. **Write what the change does to this cause,** and what the pictures must show after.
+4. **After the run, look at the same situations first:** did the change do that, for
+   that reason? Only then read the numbers. They check that nothing else broke. A
+   pass or a fail by a number with no known reason is not a result.
+
 ## Select the size first
 
 | Kind | Question | What it can prove | Read |

@@ -2,6 +2,8 @@
 
 Order of the user, 2027-01-01: "keep improving the ball detection, don't stop until I say. Try faster cycles, ... but only as fast as it's really possible to have the proper measurements and the reliable understanding."
 
+**First the cause (order of the user, 2027-01-02).** A lap starts with a cause that we saw in the pictures and followed through the steps (seen by eye, found by the model, in the path, covered by a flight, drawn). No lap starts with "let us try". After the run, look at the same situations first, then at the score. The score checks that nothing else broke.
+
 Goal: a reliable yes or no for an idea in minutes. The truth is made one time by readers, and a script scores each version against it.
 Owner: S5 (bench, model, candidates). S3: the rules for link and track. S2: the answers of the readers. Base of the loop: v6.
 Folder: `D:\bananashot-lab\ws\ball-loop`. All laps are in `laps.tsv`.

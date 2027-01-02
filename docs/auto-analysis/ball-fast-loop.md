@@ -1,6 +1,6 @@
 # The fast loop of the ball work
 
-The process around this loop is in [case-library-process.md](case-library-process.md) and wins over this file (the user, 2027-01-02). The bench here is its regression (step 8).
+The process around this loop is in [case-library-process.md](case-library-process.md) and wins over this file (the user, 2027-01-02). The regression runs on the library and not on this bench. The bench on the matches is only for the seldom acceptance test (the user, 2027-01-02).
 
 Order of the user, 2027-01-01: "keep improving the ball detection, don't stop until I say. Try faster cycles, ... but only as fast as it's really possible to have the proper measurements and the reliable understanding."
 

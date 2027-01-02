@@ -1,6 +1,6 @@
 # The case library process
 
-Status: version 2, 2027-01-02, after an independent review. The user gave the process (section 1). The manager added the rules in section 2 that
+Status: version 3, 2027-01-02. Version 2 had an independent review. Version 3: the regression runs on the library (the user). The user gave the process (section 1). The manager added the rules in section 2 that
 close the gaps. This file is for layer 1a (the raw ball detection). The later layers use the same process (section 7).
 
 ## 1. The idea of the user (2027-01-02)
@@ -17,6 +17,11 @@ For each new video:
 5. We test on these cases. If it works, we do the regression.
 6. We bring the change into the app.
 
+The regression runs on the library too (the user, 2027-01-02):
+
+> "No, the regression should run on the library. The library should have enough data to validate the change. Only the
+> acceptance tests can run on the original match, and it's rarely, not every day."
+
 From time to time we review the library. A case that is wrong or not useful any more becomes a candidate for a change or
 for removal.
 
@@ -31,7 +36,8 @@ library before the fix, and each new match gives its useful cases.
 | If we improve on a case and test on the same case, a pass can be learned by heart. | A new video is first an **exam** for the detector of today, and only then a source of cases. Some cases are check cases: nobody works on them. |
 | A library of failures alone does not show what we break. | Each video also gives a few cases that work today, of conditions that we have too seldom. |
 | A model that was trained on a case does not prove anything on it. | Pictures of the library never go into a training. The page marks a case when its match was in the training. |
-| A better result on pictures is not yet a better result in the app. | The regression also runs the real code of the app on complete matches. |
+| Difficult cases alone do not show what happens in ordinary play. | The library has two parts: **difficult cases** and **ordinary play** (random moments). The regression runs on both. |
+| A better result on pictures is not yet a better result in the app. | The **acceptance test** on a complete match, seldom, and only when the user asks for it or agrees. |
 | The library is on one disk only. | It needs a second copy (open, section 8). |
 
 ## 3. The steps for one video
@@ -57,6 +63,9 @@ chances and are never added:
 videos, and not one line alone. Cost: about 20 sheets and 7 zooms (where no letter is at the ball); about 57,000 tokens for
 a session that reads them itself, about 125,000 for a reading agent. Test (2 Jan 2027): on 40 Oksana moments with known
 answers the scripts give the known line, and a blind reading agreed in 35 of 40.
+
+**These moments go into the library as ordinary play**, with their pictures, true places and tags. So each new video makes the
+regression stronger.
 
 These moments also give the tags of real play. So we learn which conditions are frequent, and not only which are difficult.
 
@@ -115,8 +124,16 @@ from the same seconds of play. They belong to the training data and not to the l
 3. **The check cases**, one time for each candidate. If the work cases get better and the check cases do not, we learned the
    cases by heart. A kind is decided only with 10 or more check pictures. We count each look. After 5 candidates we draw new check
    cases.
-4. **The regression on complete matches:** the real code of the app, on the matches with hand labels. We count the
-   ball places that are right, the wrong places, and the time. The seconds that are in a case do not count here.
+4. **The regression: the complete library**, with the difficult cases and all ordinary play. We count the balls that are seen,
+   the finds with no ball, and the time. Before the run we write how many pictures the decision needs. If the library has too
+   few pictures of a kind, the answer is "the library cannot decide this yet", and we add cases. We do not go to a complete match for it.
+
+**Not a part of the daily work: the acceptance test.** It runs the real code of the app on a complete match, from the video to the
+winners. It is seldom: before a release, or after several changes together, and the user says when. A fault that it finds becomes
+a case of the library first.
+
+A short technical check of the app code stays with each change (the app starts, the result is the same with the change
+switched off). It says nothing about the quality.
 
 A change that is right by the facts can stay with a slightly worse number (rule of the user, 2027-01-02). Then
 the record says which fact, and which cases got worse.
@@ -132,10 +149,11 @@ of the app on one match, and the user can pull it. **Output:** a new detector ve
 | Work cases | yes | yes | no |
 | Check cases | no | one time for each candidate | no |
 | Training pictures (separate) | yes | no | yes |
-| Matches with hand labels | no | regression only | only if they are in the training list |
+| Ordinary play in the library | no | yes, in the regression | no |
+| Complete matches | no | acceptance test only, seldom | only if they are in the training list, and never the seconds of the library |
 | Matches of other people | no | yes, with their written permission | no |
 
-The video itself is opened in the steps 1 to 4, for training pictures in step 7, and for the regression in step 8. In all other work
+The video itself is opened in the steps 1 to 4, for training pictures in step 7, and for the seldom acceptance test. In all other work
 we use the library. No video and no case goes into the public repository. Each case keeps its 4K pictures and the exact input of the model, so it stays complete when the video is
 deleted.
 
@@ -189,6 +207,7 @@ when the user is happy with the layer below it.
 | Search for weak places (step 3) | parts exist (holes in the track, second look); not one tool |
 | Work cases and check cases | split by lot before any change: 39 work cases, 11 check cases. Enough check pictures (10 or more) only for pale wall (24), small and far (12, all from the Vlad hall) and no tag (10). Too few for racket, body, net mesh, shadow, blur, dull colour, white line, second ball, clutter, trees or sky, and "ball in the player's shadow near green clothes" (the ball is dark green beside a green shirt or racket; both models lose it, 2 Jan body study): the next videos fill these kinds first |
 | Training rule | the library has cases from 3 matches that were in a training (Vika, Iliya, Edvard); the page marks them. Their pictures must go out of the next training |
-| Regression on complete matches | exists (`ball-fast-loop.md`, set B) |
+| Ordinary play in the library | not built. Moments with a known ball place exist: 462 of Oksana, the hand labels of Vlad (11 windows), a part of Igor. About 500 pictures show a difference of about 3 points. Only 3 matches, so new videos are needed |
+| Acceptance test on a complete match | the tools exist (`ball-fast-loop.md`); it runs only on the word of the user |
 | Table of section 6, library version number, archive folder | not built |
 | Second copy of the library | none. It is about 4.4 GB on drive D: and cannot go into the public repository. The user decides where it goes |

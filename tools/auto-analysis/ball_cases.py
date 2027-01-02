@@ -25,7 +25,7 @@ Control of each test: the same change at a place with no ball. It must not give 
 Usage:
   python ball_cases.py inputs <library> --matches <matches.json> [--cases a,b]
   python ball_cases.py run <library> --matches <matches.json> --name k1 --title "new model" --weights <file> --limit 0.46
-         [--trained Vika,Iliya] [--folds folds.json] [--cases a,b]
+         [--trained matchA,matchB] [--folds folds.json] [--cases a,b]
   python ball_cases.py check <library> --matches <matches.json> --weights <file> [--cases a,b]
   python ball_cases.py table <library> --matches <matches.json>
 matches.json: {"<match>": {"folder": <detection folder with pts.npy and court.json>, "video": <file>, "grid": 0}}; grid = the

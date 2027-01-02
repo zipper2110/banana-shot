@@ -309,10 +309,28 @@ The conversion took 59 minutes for 65.3 minutes of video.
 - Colors at 6 places: the mean differs by less than 0.06 of 255 levels.
 - Ball, 162 labels: no label lost more than 20 % of its bright ball pixels (`ball.py`).
 - Seen in large crops: the shaded side of a fast ball is partly smoothed away, and its edge is less
-  round. The approved copies show the same, and the copy at 48.7 shows a little of it. The effect on
-  the ball detection is not known from this test.
+  round. The approved copies show the same, and the copy at 48.7 shows a little of it. The check
+  below found no effect on the ball detection.
 
-Not checked: the new file in the app, and the ball detection on it.
+**Ball detection on the copy (2027-01-02, by the detection session).** The plan and the limits were
+written before the run. Data: `D:\bananashot-lab\ws\ball-loop\keep\` (`copy-check.md`,
+`judge.log`). 300 balls with a known place, 150 of them far. The model that decides did not see
+Vika in its training.
+
+| Look | Balls | Seen in the original | Seen in the copy | Lost | New | Limit for "good enough" | Other finds |
+|---|---|---|---|---|---|---|---|
+| Normal | 300 | 294 | 294 | 1 | 1 | 3 lost or fewer | 123 to 124 |
+| Normal | 150 far | 148 | 149 | 0 | 1 | 3 lost or fewer | 67 to 66 |
+| Far look (2 times the size) | 150 far | 142 | 141 | 1 | 0 | 4 lost or fewer (lost less new) | 33 to 36 |
+
+- Result: the copy is good enough for the ball detection on this match. The two other models lose 0
+  balls, but they saw Vika in their training (information only).
+- The 300 balls come from places where the model already saw the ball in the original. So this
+  check can show a loss, and it does not measure the gain of new balls well.
+- Vika is overcast daylight. A match with sun, a bright wall or a hall needs its own check before its
+  original goes.
+
+Not checked: the new file in the app.
 
 ## Changes of the plan (before the first answer)
 

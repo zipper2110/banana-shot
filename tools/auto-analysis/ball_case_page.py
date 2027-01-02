@@ -135,6 +135,7 @@ def read_root(root):
             else:       # a result from before "caseState": the frames must agree
                 old = bool(rf) and (not {q["frame"] for q in pics if q.get("frame") is not None} <= rf or not rf <= frames)
             fn = fk = echo = 0
+            kinds = {}
             for p in pics:
                 r = row_of(rows, p)
                 s = judge(p, r)
@@ -161,7 +162,11 @@ def read_root(root):
                 if p.get("truth") is not None and s not in (None, "hidden"):
                     n += 1; k += s == "seen"
                 bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None and s != "hidden" else 0
-            c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad, "echo": echo}
+                if r is not None and s != "hidden":
+                    for q in p["res"][m]["falseFinds"] + ([r["find"]] if s == "false" and r.get("find") else []):
+                        kinds[q.get("kind") or "other"] = kinds.get(q.get("kind") or "other", 0) + 1
+            c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad, "echo": echo,
+                              "kinds": dict(sorted(kinds.items(), key=lambda x: -x[1]))}
             if old:
                 c["models"][m]["old"] = True
             if not rows:        # an empty result: the run did not judge this case
@@ -394,15 +399,17 @@ const unchecked=c=>c.pictures.some(p=>p.otherBalls===undefined);
 function seenText(c,m){const s=c.models[m];if(!s||s.notRun)return 'no result yet';if(s.old)return 'old result (the case changed after the run)';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
   if(s.fold&&s.fold.of)t+=`; trained without this match: ${s.fold.seen} of ${s.fold.of}`;
   if(s.echo)t+=`, ${s.echo} right ball${s.echo>1?'s':''} marked in the wrong picture`;
-  if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
+  const ks=Object.entries(s.kinds||{}).filter(([k])=>k!=='other').map(([k,n])=>n>1?`${k} ${n}`:k).join(', ');
+  if(s.false)t+=`, ${s.false} find${s.false>1?'s':''} with no ball${ks?` (${esc(ks)})`:''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
 const TEST={size:'the size',detail:'the detail',cut:'the cut-out',brightness:'the brightness',darkness:'the darkness',color:'the colour',background:'the background','detail+background':'the detail and the background together'};
 const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)',hidden:'the ball is hidden behind a player: not counted'};
+function kindsOf(qs){const k=[...new Set((qs||[]).map(q=>q.kind).filter(Boolean))];return k.length?` (${esc(k.join(', '))})`:''}
 function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result yet</div>`;if(r.old)return `<div class="r old">${esc(name(m))}: old result</div>`;
   const v=r.find&&r.find.value!=null&&(r.state==='seen'||r.state==='false')?' '+r.find.value.toFixed(2):r.state==='missed'&&r.valueAtBall!=null?' ('+r.valueAtBall.toFixed(2)+')':'';
   const ff=(r.falseFinds||[]).length,of=(r.otherFinds||[]).length+(r.otherFind?1:0),nf=!r.find&&r.state!=='quiet'?' · no find':'';
   const nc=ff&&p.otherBalls===undefined?' (other balls not checked yet)':'';
   const why=r.state==='missed'||r.state==='false'?`<div class="why">${r.reason?`${proofWord(r.reason)} ${esc(first(r.reason.text))}`:'<span class="note">No reason yet.</span>'}</div>`:'';
-  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} false find${ff>1?'s':''}${nc}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}${(r.echoFinds||[]).length?' · <span style="color:#d2a8ff">ball marked in the wrong picture</span>':''}${why}</div>`}
+  return `<div class="r s-${r.state}">${esc(name(m))}: ${STATE[r.state]}${v}${nf}${ff?` · ${ff} find${ff>1?'s':''} with no ball${kindsOf(r.falseFinds)}${nc}`:''}${of?` · <span style="color:#58a6ff">found another ball</span>`:''}${(r.echoFinds||[]).length?' · <span style="color:#d2a8ff">ball marked in the wrong picture</span>':''}${why}</div>`}
 function proofWord(rs){const w=rs.proof||(rs.sure!=null?`how sure: ${Math.round(100*rs.sure)} %`:''),k=rs.proof==='proven'?'proven':rs.proof==='likely'?'likely':'unknown';
   const t=(rs.reviewed?'Why':'Preliminary reason')+(w&&!new RegExp('^'+w,'i').test(rs.text||'')?` (${esc(w)})`:'');return `<span class="proof ${k}">${t}:</span>`}
 const first=t=>{const m=String(t||'').match(/^.*?[.:](\s|$)/);return m?m[0].trim():String(t||'')};
@@ -502,14 +509,14 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
      <div class="ba">${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div></div>
    <div class="models">${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result yet</div>`;
      if(r.old)return `<div class="panel"><b>${esc(m.name)}: old result</b><div class="note">The case changed after the run of this model, so this result is not shown and not counted. The next run makes it new.</div></div>`;
-     const f=r.find,rs=r.reason,ff=r.falseFinds||[],ef=r.echoFinds||[],disk=rs&&(rs.tests||[]).filter(x=>x.mask==='disk');return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
+     const f=r.find,rs=r.reason,ff=r.falseFinds||[],ef=r.echoFinds||[],disk=rs&&(rs.tests||[]).filter(x=>x.mask==='disk');return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)}${r.state==='false'&&f.kind?', on '+esc(f.kind):''})</span>`:''}
      ${r.state==='seen'&&r.distance!=null?`<div class="note">The find is ${r.distance.toFixed(1)} px from the true place.</div>`:''}
      ${r.fold?`<div class="note">The same model trained without this match: ${STATE[r.fold]}.</div>`:''}
      ${ef.length?`<div class="note" style="color:#d2a8ff">The model found the ball, but marked it in another picture of its group of 3 (purple cross): ${ef.map(q=>q.value.toFixed(2)).join(', ')}. This is not a false find.</div>`:''}
      ${disk&&disk.length?`<div class="note">The ball could not be cut out exactly (${esc([...new Set(disk.flatMap(x=>x.why||[]))].join(', ')||'no cause given')}), so a round disk of its width was changed in the tests of: ${esc([...new Set(disk.map(x=>TEST[x.what]||String(x.what).replace(/\+/g,' and ')))].join(', '))}.</div>`:''}
      ${r.valueAtBall!=null||r.limit!=null?`<div class="note">Value at the ball ${r.valueAtBall!=null?r.valueAtBall.toFixed(2):'–'}; the model needs ${r.limit!=null?r.limit.toFixed(2):'–'} or more.</div>`:''}
      ${!f&&r.state!=='quiet'?`<div class="note">No find in this picture (so no red cross).</div>`:''}
-     ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)).join(', ')} (small red circles)${p.otherBalls===undefined?'; other balls not checked yet':''}</div>`:''}
+     ${ff.length?`<div class="note">${ff.length} other find${ff.length>1?'s':''} that ${ff.length>1?'are':'is'} not the ball: ${ff.map(q=>q.value.toFixed(2)+(q.kind?' on '+esc(q.kind):'')).join(', ')} (small red circles)${p.otherBalls===undefined?'; other balls not checked yet':''}</div>`:''}
      ${(r.otherFinds||[]).length||r.otherFind?`<div class="note" style="color:#58a6ff">The model found another ball (not the ball in play; not wrong).</div>`:''}
      ${r.otherBallsKnown===false?`<div class="note" style="color:var(--warn,#d29922)">The other balls of this picture are not listed yet: a false find can be a real ball.</div>`:''}
      ${r.seenWithin!=null&&p.truth?`<div class="note">A find counts as seen within ${r.seenWithin.toFixed(1)} px of the ball.</div>`:''}
@@ -536,7 +543,7 @@ function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d'
   if(showFind&&r&&!r.old)(r.echoFinds||[]).forEach(q=>{g.strokeStyle='#d2a8ff';g.lineWidth=3;g.beginPath();g.moveTo(q.x-14,q.y-14);g.lineTo(q.x+14,q.y+14);g.moveTo(q.x+14,q.y-14);g.lineTo(q.x-14,q.y+14);g.stroke()});
   if(showFind&&r&&!f){const t=name(model)+': no find';g.font='bold 40px system-ui';g.lineWidth=8;g.strokeStyle='#000';g.strokeText(t,30,60);g.fillStyle='#ff4d4d';g.fillText(t,30,60)}
   if(showFind&&r)(r.falseFinds||[]).forEach(q=>{g.strokeStyle='#ff4d4d';g.lineWidth=3;g.beginPath();g.arc(q.x,q.y,14,0,7);g.stroke();
-    g.font='bold 24px system-ui';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(q.value.toFixed(2),q.x+18,q.y+26);g.fillStyle='#ff4d4d';g.fillText(q.value.toFixed(2),q.x+18,q.y+26)});
+    g.font='bold 24px system-ui';g.lineWidth=5;g.strokeStyle='#000';const lb=q.value.toFixed(2)+(q.kind?' '+q.kind:'');g.strokeText(lb,q.x+18,q.y+26);g.fillStyle='#ff4d4d';g.fillText(lb,q.x+18,q.y+26)});
   const fc=r&&(r.state==='other'||r.otherFind)?'#58a6ff':'#ff4d4d';
   if(showFind&&f){g.strokeStyle=fc;g.lineWidth=4;g.beginPath();g.moveTo(f.x-16,f.y-16);g.lineTo(f.x+16,f.y+16);g.moveTo(f.x+16,f.y-16);g.lineTo(f.x-16,f.y+16);g.stroke();
     if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle=fc;g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}}

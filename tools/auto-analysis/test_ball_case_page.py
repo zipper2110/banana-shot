@@ -42,7 +42,7 @@ class CasePage(unittest.TestCase):
         cases, models = page.read_root(self.root)
         c = cases[0]
         self.assertEqual([p["res"]["today"]["state"] for p in c["pictures"]], ["seen", "missed", "false"])
-        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 2, "false": 1, "echo": 0})
+        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 2, "false": 1, "echo": 0, "kinds": {"other": 1}})
         self.assertEqual(models, [{"model": "today", "name": "today"}])
 
     def test_a_find_on_another_ball_is_not_wrong(self):
@@ -79,7 +79,7 @@ class CasePage(unittest.TestCase):
         c = cases[0]
         self.assertEqual([p["res"]["today"]["state"] for p in c["pictures"]], ["seen", "hidden"])
         self.assertEqual((c["pictures"][1]["hidden"], c["pictures"][0]["hidden"]), (True, False))
-        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 1, "false": 0, "echo": 0})
+        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 1, "false": 0, "echo": 0, "kinds": {}})
 
     def test_a_result_with_other_frames_than_the_case_is_old(self):
         self.case("a", [pic(10), pic(12)], {"today": [{"frame": 10, "find": None}, {"frame": 11, "find": None}],

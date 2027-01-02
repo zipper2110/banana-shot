@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
 class DetectJsonNamesTest {
     private val shot = ChainShot(
         t = 10.2, near = true, how = "hit", end = "in", kmh = 120.0, court = listOf(1.0, 2.0), margin = 0.3, tLast = 10.9, tEnd = 10.8,
-        predicted = PredictedEnd(t = 10.8, end = "in", court = listOf(1.0, 2.0), margin = 0.2, sigma = 0.1), playedOn = true,
+        serve = ChainServe(side = -1), predicted = PredictedEnd(t = 10.8, end = "in", court = listOf(1.0, 2.0), margin = 0.2, sigma = 0.1), playedOn = true,
         outMargin = 0.05, callError = 0.04,
     )
     private val rally = DetectedRally(
@@ -37,7 +37,7 @@ class DetectJsonNamesTest {
     fun `each JSON name is the name of the field`() {
         fun names(value: Any): Set<String> = DetectJson.mapper.readValue(DetectJson.mapper.writeValueAsString(value), Map::class.java).keys.map { it.toString() }.toSet()
         fun fields(value: Any): Set<String> = value::class.primaryConstructor!!.parameters.map { it.name!! }.toSet()
-        listOf(rally, shot, rally.lastShot!!, rally.netHit!!, rally.chain!!, shot.predicted!!, rally.fault!!, rally.view!!).forEach {
+        listOf(rally, shot, shot.serve!!, rally.lastShot!!, rally.netHit!!, rally.chain!!, shot.predicted!!, rally.fault!!, rally.view!!).forEach {
             assertEquals(fields(it), names(it), it::class.simpleName)
         }
     }

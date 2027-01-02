@@ -81,6 +81,12 @@ class CasePage(unittest.TestCase):
         self.assertEqual((c["pictures"][1]["hidden"], c["pictures"][0]["hidden"]), (True, False))
         self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 1, "false": 0})
 
+    def test_a_result_with_other_frames_than_the_case_is_old(self):
+        self.case("a", [pic(10), pic(12)], {"today": [{"frame": 10, "find": None}, {"frame": 11, "find": None}],
+                                            "new": [{"frame": 10, "find": None}, {"frame": 12, "find": None}]})
+        cases, _ = page.read_root(self.root)
+        self.assertEqual((cases[0]["models"]["today"].get("old"), cases[0]["models"]["new"].get("old")), (True, None))
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

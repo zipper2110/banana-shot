@@ -112,6 +112,9 @@ def read_root(root):
                 c.setdefault("training", {})[m] = True
             rows = res.get("pictures", [])
             n = k = bad = 0
+            frames = {q["frame"] for q in every if q.get("frame") is not None}
+            rf = {x["frame"] for x in rows if x.get("frame") is not None}
+            old = bool(rf) and (not {q["frame"] for q in pics if q.get("frame") is not None} <= rf or not rf <= frames)
             for p in pics:
                 r = next((x for x in rows if (x["frame"] == p["frame"] if x.get("frame") is not None and p.get("frame")
                           is not None else abs(x["t"] - p["t"]) < SAME_T)), None)
@@ -131,6 +134,8 @@ def read_root(root):
                     n += 1; k += s == "seen"
                 bad += (s == "false") + len(p["res"][m]["falseFinds"]) if r is not None and s != "hidden" else 0
             c["models"][m] = {"summary": res.get("summary", ""), "seen": k, "of": n, "false": bad}
+            if old:
+                c["models"][m]["old"] = True
         cases.append(c)
     order = sorted(models, key=lambda m: (m != "today" and models[m] != "today's model", m))     # today's model first
     return cases, [{"model": m, "name": models[m]} for m in order]
@@ -305,14 +310,16 @@ td.n{cursor:pointer;color:#58a6ff}.strip{display:grid;grid-template-columns:repe
 .pic{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer}.pic .r{font-size:13px;margin-top:3px;border-radius:4px;padding:1px 5px;border:1px solid var(--line)}
 .models{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 10px}.guide p{margin:4px 0}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
-.big{display:flex;gap:10px;align-items:flex-start}.big .main{flex:1;min-width:0}.big .side{width:260px;flex:0 0 260px;display:flex;flex-direction:column;gap:6px}
-#cv{width:100%;display:block;background:#000;border-radius:6px;touch-action:pan-y}.side canvas,.side img{width:100%;border-radius:4px;background:#000}
+.big{display:flex;gap:10px;align-items:flex-start}.big .zoom{flex:0 0 520px;width:520px}.big .main{flex:1;min-width:0}
+#zm{width:100%;aspect-ratio:1;display:block;background:#000;border-radius:6px}.ba{display:flex;gap:6px;margin-top:6px}.ba>div{flex:1;min-width:0}.ba img{width:100%;border-radius:4px;background:#000}
+#cv{width:100%;display:block;background:#000;border-radius:6px;touch-action:pan-y}.old{background:#3d321a;border-color:var(--part)}#fBtn{display:none}
 .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.rpics{display:flex;gap:8px;overflow-x:auto}.rpics figure{margin:0;flex:0 0 auto;width:min(300px,75vw)}
 .rpics img{width:100%;border-radius:4px}.rpics figcaption{font-size:13px;color:var(--dim)}textarea{width:100%;min-height:64px}
 @media (max-width:700px){header{position:static}header h1{width:100%}.grid{grid-template-columns:1fr 1fr;gap:6px}.card .b{padding:6px;font-size:13px}
- .big{flex-direction:column}.big .side{width:100%;flex:none;flex-direction:row}.big .side>*{flex:1;min-width:0}.strip{grid-template-columns:1fr 1fr}main{padding:8px}}
+ .big{flex-direction:column}.big .zoom{width:100%;flex:none}
+ header.fold #fBtn{display:inline-block}header.fold label,header.fold #count{display:none}header.fold.open label{display:inline-flex;gap:4px;align-items:center}.strip{grid-template-columns:1fr 1fr}main{padding:8px}}
 </style></head><body>
-<header><h1>Hard balls</h1>
+<header><h1>Hard balls</h1><button id="fBtn" onclick="this.parentNode.classList.toggle('open')">Filters</button>
 <label>Tag <select id="fTag"></select></label>
 <label>Kind <select id="fKind"><option value="">all</option><option value="simple">simple (one tag)</option><option value="complex">complex (several tags)</option></select></label>
 <label>Model <select id="fModel"></select></label>
@@ -338,7 +345,7 @@ function kindOf(c){return caseTags(c).filter(t=>t!=='no ball').length<=1?'simple
 function learned(c){const t={};Object.entries(c.training||{}).forEach(([k,v])=>t[k.toLowerCase()]=v);return D.models.filter(m=>t[m.model.toLowerCase()]===true||t[String(m.name).toLowerCase()]===true).map(m=>m.name)}
 function stateOf(c,m){const s=c.models[m];if(!s)return 'na';if(!s.of)return 'nob';return s.seen===s.of?'all':s.seen?'some':'none'}
 const unchecked=c=>c.pictures.some(p=>p.otherBalls===undefined);
-function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see';
+function seenText(c,m){const s=c.models[m];if(!s)return 'no result';let t=(s.old?'old result: ':'')+(s.of?`seen in ${s.seen} of ${s.of} pictures`:'no ball to see');
   if(s.false)t+=`, ${s.false} false find${s.false>1?'s':''}${unchecked(c)?' (other balls not checked yet)':''}`;return t}
 const STATE={seen:'seen',missed:'not seen',quiet:'no ball: no find (right)',false:'no ball: a false find',other:'no ball: found another ball (not wrong)',hidden:'the ball is hidden behind a player: not counted'};
 function resLine(p,m){const r=p.res[m];if(!r)return `<div class="r">${esc(name(m))}: no result</div>`;
@@ -366,12 +373,14 @@ async function start(){
   window.onhashchange=route;route();
 }
 let cond=null;
-function route(){const h=decodeURIComponent(location.hash.slice(1)).split('/');cond=h[0]==='cond'?[h[1],h.slice(2).join('/')]:null;
+function route(){const h=decodeURIComponent(location.hash.slice(1)).split('/');document.querySelector('header').classList.toggle('fold',h[0]==='case');cond=h[0]==='cond'?[h[1],h.slice(2).join('/')]:null;
   if(h[0]==='case'){const c=D.cases.find(x=>x.folder===h[1]);if(c)return h.length>2?showPic(c,+h[2]):showCase(c)}
   if(h[0]==='tag')return showTag(h.slice(1).join('/'));if(h[0]==='own')return showOwn();if(h[0]==='look')return showLook();showList()}
 function go(h){location.hash=h.split('/').map(encodeURIComponent).join('/')}
 function filtered(){const tg=$('fTag').value,k=$('fKind').value,s=$('fState').value,cmp=$('fCmp').value;
   let cs=D.cases.filter(c=>(!tg||caseTags(c).includes(tg))&&(!k||kindOf(c)===k)&&(!s||stateOf(c,model)===s)&&(!cond||(c.conditions||{})[cond[0]]===cond[1]));
+  const grp=c=>{const ms=D.models.map(m=>c.models[m.model]).filter(Boolean);if(ms.some(s=>s.seen<s.of))return 0;
+    return ms.some(s=>s.seen!==ms[0].seen||s.false!==ms[0].false)?1:2};if(!cmp)cs=cs.map((c,i)=>[grp(c),i,c]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
   if(cmp&&model){const d=c=>{const a=c.models[model],b=c.models[cmp];return a&&b?Math.abs(a.seen-b.seen)+Math.abs(a.false-b.false):0};cs.sort((a,b)=>d(b)-d(a))}
   return cs}
 const NOTAG='no tag (easy)',NOBALL='no ball in play',HIDDEN='ball hidden (not counted)';
@@ -395,7 +404,7 @@ function guide(){return `<div class="panel guide"><p><b>What this is:</b> short 
 function showList(){const cs=filtered(),cmp=$('fCmp').value,nl=looks().length;$('count').textContent=cs.length+' of '+D.cases.length+' cases';
   $('main').innerHTML=guide()+tagTable()+condTable()+(cond?`<div class="bar"><span class="chip some">${esc(cond[0])}: ${esc(cond[1])}</span><button onclick="go('')">Show all cases</button></div>`:'')+`<div class="bar"><b>Cases</b>${nl?`<button onclick="go('look')">Things that look like a ball (${nl})</button>`:''}${D.single?'<span class="note">Read only: comments need the page on the PC.</span>':`<button onclick="go('own')">Add my own case</button>`}</div>
    <div class="grid">${cs.map(c=>{const a=c.models[model],b=c.models[cmp],ch=cmp&&a&&b&&(a.seen!==b.seen||a.false!==b.false);
-    const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>`).join(''):'<span class="chip">no model result yet</span>';
+    const chips=D.models.length?D.models.map(m=>`<span class="chip ${stateOf(c,m.model)}">${esc(m.name)}: ${seenText(c,m.model)}</span>${(c.models[m.model]||{}).old?'<span class="chip old">old</span>':''}`).join(''):'<span class="chip">no model result yet</span>';
     return `<div class="card ${ch?'changed':''}" onclick="go('case/${jsq(c.folder)}')"><canvas class="cut" width="480" height="270" data-c="${esc(c.folder)}"></canvas>
      <div class="b"><div class="kind">${kindOf(c)} · ${c.pictures.length} picture${c.pictures.length>1?'s':''}${ch?' · changed':''}${rv(c).comment?' · 💬':''}${learned(c).length?' · ⚠ learned by '+esc(learned(c).join(', ')):''}</div><div>${esc(c.title||c.id)}</div>
      <div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div><div>${caseTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div>${chips}</div></div></div>`}).join('')||'<p class="note">No case fits the filter.</p>'}</div>`;
@@ -433,12 +442,9 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
     <button id="bT" class="${showTruth?'on':''}">Green ring: true place</button><button id="bF" class="${showFind?'on':''}">Red cross: find of the model</button>${(p.lookalikes||[]).length||(p.otherBalls||[]).length?`<button id="bL" class="${showMarks?'on':''}">${(p.lookalikes||[]).length?'Orange: looks like a ball':''}${(p.lookalikes||[]).length&&(p.otherBalls||[]).length?' · ':''}${(p.otherBalls||[]).length?'Blue: another ball':''}</button>`:''}</div>
    <div class="note">${esc(c.title||c.id)} · ${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:p.hidden?'the ball is in play but hidden behind a player':'no ball in this picture'}</div>
    <div class="bar">${D.models.map(m=>`<button data-m="${esc(m.model)}" class="${m.model===model?'on':''}">${esc(m.name)}</button>`).join('')}</div>
-   <div class="big"><div class="main"><canvas id="cv" width="1920" height="1080"></canvas></div>
-    <div class="side"><div><div class="note">Zoom on the ball</div><canvas id="zm" width="300" height="300"></canvas></div>
-     ${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div>
-   ${p.note?`<p class="note">Note: ${esc(p.note)}</p>`:''}${(p.lookalikes||[]).length?`<div class="panel"><b>Things that look like a ball</b> <span class="note">(not the ball)</span><div>${p.lookalikes.map(l=>`<span class="tag" style="border-color:#f0883e">${esc(l.what)}</span>`).join('')}</div></div>`:''}
-   <div class="panel"><b>Tags</b> <span class="note">(what makes it hard)</span><div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}${D.single?'':` <a href="#" data-rm="${esc(x)}" title="Remove">✕</a>`}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}${D.single?'':` <a href="#" data-back="${esc(x)}">undo</a>`}</span>`).join('')}</div>
-    ${D.single?'':`<div class="bar"><input id="tagNew" list="tagList" placeholder="Add a tag" style="width:180px"><datalist id="tagList">${TAGS.map(x=>`<option value="${x}">`).join('')}</datalist><button id="tagAdd">Add</button><span class="note">Your tags go to your comments; the case does not change.</span></div>`}</div>
+   <div class="big"><div class="zoom"><div class="note">Zoom on the ball</div><canvas id="zm" width="520" height="520"></canvas></div>
+    <div class="main"><div class="note">The whole picture</div><canvas id="cv" width="1920" height="1080"></canvas>
+     <div class="ba">${p.before?`<div><div class="note">The picture before</div><img src="${src(c,p.before)}"></div>`:''}${p.after?`<div><div class="note">The picture after</div><img src="${src(c,p.after)}"></div>`:''}</div></div></div>
    <div class="models">${D.models.map(m=>{const r=p.res[m.model];if(!r)return `<div class="panel"><b>${esc(m.name)}</b>: no result</div>`;
      const f=r.find,rs=r.reason,ff=r.falseFinds||[];return `<div class="panel"><b>${esc(m.name)}: ${STATE[r.state]}</b>${f&&f.value!=null?` <span class="note">(value of the find ${f.value.toFixed(2)})</span>`:''}
      ${r.valueAtBall!=null||r.limit!=null?`<div class="note">Value at the ball ${r.valueAtBall!=null?r.valueAtBall.toFixed(2):'–'}; the model needs ${r.limit!=null?r.limit.toFixed(2):'–'} or more.</div>`:''}
@@ -448,7 +454,11 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
      ${r.otherBallsKnown===false?`<div class="note" style="color:var(--warn,#d29922)">The other balls of this picture are not listed yet: a false find can be a real ball.</div>`:''}
      ${r.seenWithin!=null&&p.truth?`<div class="note">A find counts as seen within ${r.seenWithin.toFixed(1)} px of the ball.</div>`:''}
      ${r.state==='missed'||r.state==='false'?(rs?`<p>${proofWord(rs)} ${esc(rs.text)}</p>
-      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption${/\(seen\)/.test(q.caption||'')?' style="color:var(--ok);font-weight:600"':''}>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}</div>`;
+      <div class="rpics">${(rs.pictures||[]).map(q=>`<figure><img src="${src(c,'results/'+q.file)}"><figcaption${/\(seen\)/.test(q.caption||'')?' style="color:var(--ok);font-weight:600"':''}>${esc(q.caption||'')}</figcaption></figure>`).join('')}</div>`:'<p class="note">No reason is given for this picture yet.</p>'):''}</div>`}).join('')}</div>
+   ${p.note?`<p class="note">Note: ${esc(p.note)}</p>`:''}${(p.lookalikes||[]).length?`<div class="panel"><b>Things that look like a ball</b> <span class="note">(not the ball)</span><div>${p.lookalikes.map(l=>`<span class="tag" style="border-color:#f0883e">${esc(l.what)}</span>`).join('')}</div></div>`:''}
+   <div class="panel"><b>Tags</b> <span class="note">(what makes it hard)</span><div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}${D.single?'':` <a href="#" data-rm="${esc(x)}" title="Remove">✕</a>`}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}${D.single?'':` <a href="#" data-back="${esc(x)}">undo</a>`}</span>`).join('')}</div>
+    ${D.single?'':`<div class="bar"><input id="tagNew" list="tagList" placeholder="Add a tag" style="width:180px"><datalist id="tagList">${TAGS.map(x=>`<option value="${x}">`).join('')}</datalist><button id="tagAdd">Add</button><span class="note">Your tags go to your comments; the case does not change.</span></div>`}</div>
+`;
   $('pPrev').onclick=()=>step(-1);$('pNext').onclick=()=>step(1);
   $('bT').onclick=()=>{showTruth=!showTruth;showPic(c,ci)};if($('bL'))$('bL').onclick=()=>{showMarks=!showMarks;showPic(c,ci)};$('bF').onclick=()=>{showFind=!showFind;showPic(c,ci)};
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{model=b.dataset.m;$('fModel').value=model;showPic(c,ci)});
@@ -459,7 +469,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
 function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d');g.drawImage(im,0,0,1920,1080);const r=model?p.res[model]:null,f=r&&r.find,tr=p.truth;
   if(showMarks)(p.lookalikes||[]).forEach(l=>{g.strokeStyle='#f0883e';g.lineWidth=4;g.beginPath();g.moveTo(l.x,l.y-20);g.lineTo(l.x+20,l.y);g.lineTo(l.x,l.y+20);g.lineTo(l.x-20,l.y);g.closePath();g.stroke();
     g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(l.what,l.x+24,l.y+30);g.fillStyle='#f0883e';g.fillText(l.what,l.x+24,l.y+30)});
-  if(showTruth&&tr){g.strokeStyle='#3fb950';g.lineWidth=4;g.beginPath();g.arc(tr.x,tr.y,22,0,7);g.stroke()}
+  if(showTruth&&tr){g.strokeStyle='#3fb950';g.lineWidth=2;g.beginPath();g.arc(tr.x,tr.y,Math.max(26,(p.widthPx||0)+14),0,7);g.stroke()}
   if(showMarks)(p.otherBalls||[]).forEach(o=>{g.strokeStyle='#58a6ff';g.lineWidth=4;g.beginPath();g.arc(o.x,o.y,20,0,7);g.stroke();
     g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';const w=o.what||'another ball';g.strokeText(w,o.x+24,o.y+30);g.fillStyle='#58a6ff';g.fillText(w,o.x+24,o.y+30)});
   if(showFind&&r)(r.otherFinds||[]).forEach(q=>{g.strokeStyle='#58a6ff';g.lineWidth=3;g.beginPath();g.moveTo(q.x-12,q.y-12);g.lineTo(q.x+12,q.y+12);g.moveTo(q.x+12,q.y-12);g.lineTo(q.x-12,q.y+12);g.stroke()});
@@ -471,11 +481,11 @@ function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d'
     if(f.value!=null){g.font='bold 30px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(f.value.toFixed(2),f.x+22,f.y-20);g.fillStyle=fc;g.fillText(f.value.toFixed(2),f.x+22,f.y-20)}}
   drawZoom(im,p)}
 function drawZoom(im,p){const cv=$('zm');if(!cv)return;const r=model?p.res[model]:null,f=r&&r.find,tr=p.truth;
-  const lk=(p.lookalikes||[])[0],z=cv.getContext('2d'),c=tr||f||lk||{x:960,y:540},s=50,k=300/(2*s),sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
-  z.drawImage(im,(c.x-s)*sx,(c.y-s)*sy,2*s*sx,2*s*sy,0,0,300,300);z.lineWidth=2;
-  if(showTruth&&tr){z.strokeStyle='#3fb950';z.beginPath();z.arc((tr.x-c.x+s)*k,(tr.y-c.y+s)*k,18,0,7);z.stroke()}
+  const lk=(p.lookalikes||[])[0],z=cv.getContext('2d'),c=tr||f||lk||{x:960,y:540},s=50,k=cv.width/(2*s),sx=im.naturalWidth/1920,sy=im.naturalHeight/1080;
+  z.drawImage(im,(c.x-s)*sx,(c.y-s)*sy,2*s*sx,2*s*sy,0,0,cv.width,cv.height);z.lineWidth=1.5;
+  if(showTruth&&tr){z.strokeStyle='#3fb950';z.beginPath();z.arc((tr.x-c.x+s)*k,(tr.y-c.y+s)*k,Math.max(22,((p.widthPx||4)/2+4)*k),0,7);z.stroke()}
   if(showMarks)(p.lookalikes||[]).forEach(l=>{const x=(l.x-c.x+s)*k,y=(l.y-c.y+s)*k;z.strokeStyle='#f0883e';z.beginPath();z.moveTo(x,y-12);z.lineTo(x+12,y);z.lineTo(x,y+12);z.lineTo(x-12,y);z.closePath();z.stroke()});
-  if(showFind&&f){const x=(f.x-c.x+s)*k,y=(f.y-c.y+s)*k;z.strokeStyle='#ff4d4d';z.beginPath();z.moveTo(x-9,y-9);z.lineTo(x+9,y+9);z.moveTo(x+9,y-9);z.lineTo(x-9,y+9);z.stroke()}}
+  if(showFind&&f){const x=(f.x-c.x+s)*k,y=(f.y-c.y+s)*k;z.strokeStyle='#ff4d4d';z.beginPath();z.moveTo(x-14,y-14);z.lineTo(x-5,y-5);z.moveTo(x+5,y+5);z.lineTo(x+14,y+14);z.moveTo(x+14,y-14);z.lineTo(x+5,y-5);z.moveTo(x-5,y+5);z.lineTo(x-14,y+14);z.stroke()}}
 function step(d){if(!cur)return;const n=ci+d;if(n<0||n>=cur.pictures.length)return;go('case/'+cur.folder+'/'+n)}
 async function tagOp(c,p,tag,op){tag=(tag||'').trim();if(!tag)return;await post({case:c.folder,t:p.t,tag,op});showPic(c,ci)}
 async function post(body){const r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});D.review=await r.json();return D.review}

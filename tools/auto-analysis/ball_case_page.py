@@ -76,6 +76,7 @@ def judge(pic, r):
     return "missed"
 
 
+CLICK = ""      # the folder of the blind click page (serve --click; ball_click.py), served at /click
 NOTICE = ""     # one line at the top of the served page (serve --notice); the single file has none
 
 
@@ -283,9 +284,17 @@ def serve(root, port, browser=True):
                 f = safe(root, p[len("/files/"):])
                 if f:
                     return self.send(200, open(f, "rb").read(), "image/png" if f.lower().endswith(".png") else "image/jpeg")
+            if CLICK and p.startswith("/click"):
+                import ball_click
+                if ball_click.get(self, CLICK, p):
+                    return
             self.send(404, b"not found", "text/plain")
 
         def do_POST(self):
+            if CLICK and self.path.startswith("/click"):
+                import ball_click
+                if ball_click.post(self, CLICK, self.path, self.rfile.read(int(self.headers.get("Content-Length", 0)))):
+                    return
             if self.path != "/review":
                 return self.send(404, b"not found", "text/plain")
             e = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -640,14 +649,15 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve"); s.add_argument("root"); s.add_argument("--port", type=int, default=8797); s.add_argument("--no-browser", action="store_true")
     s.add_argument("--notice", default="", help="one line at the top of the page, for example about a known fault")
+    s.add_argument("--click", default="", help="the folder of the blind click page (ball_click.py build), served at /click")
     g = sub.add_parser("single"); g.add_argument("root"); g.add_argument("--out", required=True); g.add_argument("--cases", default="")
     g.add_argument("--width", type=int, default=960)
     g.add_argument("--side", type=int, default=400, help="width of the pictures before and after and of the reasons")
     g.add_argument("--match", default="", help='only the cases of one match ("Oksana"), or all others ("!Oksana")')
     a = ap.parse_args()
     if a.cmd == "serve":
-        global NOTICE
-        NOTICE = a.notice
+        global NOTICE, CLICK
+        NOTICE, CLICK = a.notice, a.click
         serve(a.root, a.port, not a.no_browser)
     else:
         single(a.root, a.out, [x for x in a.cases.split(",") if x] or None, a.width, a.side, a.match)

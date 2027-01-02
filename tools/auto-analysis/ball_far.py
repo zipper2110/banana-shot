@@ -1,5 +1,5 @@
 """Ball round 1 (2026-12-30): the far part of the picture at two times the scale, and weak finds at the ends of the
-track pieces. Lab module; the app does not use it yet. It is NOT a part of ball_wasb.py, because each change there
+track pieces. Lab module; the app uses only the far part (app_*, the setting "ballFar" of detect.py). It is NOT a part of ball_wasb.py, because each change there
 changes the key of all saved ball files (hours of GPU for each analyzed video).
 
   run(mid, start, dur)     the passes of the app (picture and dim() at scale 0.35) and the far part (the picture down
@@ -74,6 +74,76 @@ def frames(mid, start, dur):
     finally:
         p.stdout.close()
         p.wait()
+
+
+# ---- the far part in the app (detect.py, setting "ballFar", off by default). The pictures and the finds come from the code of
+# the ball stage (ball_wasb.run with the decoder of this run), so a turned video, a 10-bit video and a computer with no
+# NVIDIA GPU work as in the ball stage. One pass (the picture), only in the clips.
+CLIP_PRE, CLIP_POST, PART = 1.5, 1.0, 14400        # s before and after a clip; the longest part (places)
+
+
+def app_plan(clips, times, step):
+    """The parts [(f0, f1)] of the far look: the places (indices of times) of the clips [(start s, end s)]. Each part has whole
+    groups of step places on the grid of the ball file. Clips that touch are one part; a long one is cut."""
+    out, end = [], len(times) // step * step
+    for a, b in sorted(clips):
+        f0 = int(np.searchsorted(times, a - CLIP_PRE)) // step * step
+        f1 = min(-(-int(np.searchsorted(times, b + CLIP_POST)) // step) * step, end)
+        if f0 >= f1:
+            continue
+        if out and f0 <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], f1)
+        else:
+            out.append([f0, f1])
+    return [(f, min(f + PART // step * step, f1)) for f0, f1 in out for f in range(f0, f1, PART // step * step)]
+
+
+def app_run(mid, f0, f1, video, pts, stride, net, count=None):
+    """The finds of the far part in the places f0 to f1 (f1 not included): rows place - f0, x, y, score, peak.
+    video[f] = the picture of the video at place f, pts = the times of these pictures (s). stride: 2 for a place each 1/60 s,
+    1 for a place each 1/30 s. count: a list; the number of the pictures that came is added to it."""
+    v = np.asarray(video[f0:f1])
+    a, last = int(v[0]), int(v[-1])
+    ss = 0 if a == 0 else (float(pts[a - 1]) + float(pts[a])) / 2       # the seek starts at picture a (detect.ball_plan)
+    dur = (float(pts[last + 1]) if last + 1 < len(pts) else float(pts[-1]) + 0.1) - ss + 0.02
+    box = (*far_box(mid), int(1920 * FAR_SCALE), int(1080 * FAR_SCALE))
+    keep = {k: getattr(B, k) for k in ("frames", "crop_box", "PASSES", "FPS", "PROGRESS")}
+    seen = [0]
+
+    def places(*args, **kw):
+        it, pos, pic = iter(keep["frames"](*args, **kw)), a - 1, None
+        for j in v:
+            while pos < j:
+                pic = next(it, None)
+                if pic is None:
+                    return
+                pos += 1
+            seen[0] += 1
+            yield pic
+        for _ in it:                               # to the end of the decode, so that ffmpeg ends
+            pass
+    B.frames, B.crop_box, B.PASSES, B.FPS, B.PROGRESS = places, lambda *x, **k: box, ["far"], None, None
+    try:
+        return B.run(mid, ss, dur, scale=FAR_SCALE, stride=stride, save=False, net=net, quiet=True)
+    finally:
+        for k, q in keep.items():
+            setattr(B, k, q)
+        if count is not None:
+            count.append(seen[0])
+
+
+def app_join(near, far):
+    """The rows of the ball file with the finds of the far part: of two finds within MERGE_R px the one with the higher peak. A
+    picture with no find in the far part keeps its rows."""
+    by = {}
+    for r in far:
+        by.setdefault(int(r[0]), []).append((*map(float, r[1:5]), 1.0))
+    old = {}
+    for r in near[np.isin(near[:, 0], list(by))]:
+        old.setdefault(int(r[0]), []).append((*map(float, r[1:5]), 1.0))
+    new = np.array([(f, *b) for f in by for b in B.merge_passes([old.get(f, []), by[f]])[:6]], np.float32).reshape(-1, 5)
+    out = np.concatenate([near[~np.isin(near[:, 0], list(by))], new]).astype(np.float32)
+    return out[np.argsort(out[:, 0], kind="stable")]
 
 
 def weak_blobs(hm):

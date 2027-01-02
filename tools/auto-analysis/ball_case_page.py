@@ -29,11 +29,136 @@ Usage:
 single makes one HTML file with the data and the pictures in it, for sending to a phone (read only: no comments).
 The server answers only on this computer (127.0.0.1) and only for the page, the case data and the case pictures.
 """
-import argparse, base64, datetime, hashlib, http.server, json, os, re, socket, sys, urllib.parse, webbrowser
+import argparse, base64, datetime, hashlib, http.server, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.parse, webbrowser
 
 NEAR_PX = 8.0          # a find within this distance (px of a 1920 x 1080 picture) of the true place sees the ball
 SAME_T = 0.005         # s: a result belongs to the judged picture of the same time
 OTHER_PX = 12.0        # a find within this distance (px of 1920 x 1080) of another ball of the picture finds that ball
+
+
+NO_PNG = False         # act as if no 4K PNG file is there (serve/single --no-png): the 4K picture comes from the piece
+FULL_CACHE = os.path.join(tempfile.gettempdir(), "bananashot-case4k")   # 4K JPEG pictures decoded from the pieces
+FULL_CACHE_BYTES = 200 * 1000 * 1000
+FULL_QUALITY = 95
+SERVE_THREADS = 4       # decode threads of the served page: only when the user opens a case with no PNG
+
+
+def png_of(root, folder, p):
+    """The 4K PNG file of the picture p, or None (no file, or NO_PNG)."""
+    f = os.path.join(root, folder, p["file"]) if p.get("file") else None
+    return f if f and not NO_PNG and os.path.isfile(f) else None
+
+
+def has_piece(root, case):
+    return bool(case.get("piece")) and case.get("pieceFirst") is not None and os.path.isfile(os.path.join(root, case["piece"]))
+
+
+def piece_iter(root, case, frames, threads=1):
+    """Yields (frame, 4K BGR picture) for the frames from the piece of the case (FORMAT.md version 3): the picture number in
+    the piece is frame - pieceFirst; the turn is the turn of the PNG files ("pieceNoautorotate"). One ffmpeg pass (the served page uses 4 threads
+    for a short time, so that the zoom comes in about 2 s),
+    one picture in memory at a time. Nothing when the case has no piece."""
+    import numpy as np
+    if not has_piece(root, case):
+        return
+    first = int(case["pieceFirst"])
+    idx = sorted({int(f) - first for f in frames if f is not None and int(f) - first >= 0})
+    if not idx:
+        return
+    w, h = case.get("size") or (3840, 2160)
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-threads", str(threads)] + (["-noautorotate"] if case.get("pieceNoautorotate") else []) + \
+          ["-i", os.path.join(root, case["piece"]), "-vf", "select=" + "+".join("eq(n\\,%d)" % i for i in idx),
+           "-fps_mode", "passthrough", "-frames:v", str(len(idx)), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        for i in idx:
+            b = pr.stdout.read(w * h * 3)
+            if len(b) < w * h * 3:
+                break
+            yield i + first, np.frombuffer(b, np.uint8).reshape(h, w, 3)
+    finally:
+        pr.stdout.close(); pr.kill(); pr.wait()
+
+
+class FullPictures:
+    """The 4K pictures of the served page when the PNG file is not there: decoded from the piece, all pictures of a case in one
+    pass in the background, kept as JPEG (quality 95) in FULL_CACHE, at most FULL_CACHE_BYTES (the oldest go first)."""
+
+    def __init__(self, root):
+        self.root, self.lock, self.busy = root, threading.Lock(), {}
+
+    def case(self, folder):
+        return load(os.path.join(self.root, folder, "case.json"), None)
+
+    def path(self, folder, case, frame):
+        st = os.stat(os.path.join(self.root, case["piece"]))
+        tag = hashlib.sha1(("%s|%s|%s|%s" % (st.st_size, st.st_mtime, case.get("pieceFirst"), case.get("pieceNoautorotate"))).encode()).hexdigest()[:8]
+        return os.path.join(FULL_CACHE, "%s_%s_%s.jpg" % (folder, frame, tag))
+
+    def start(self, folder):
+        """Starts the decode of the case in the background (once); returns the event that is set when it ends, or None."""
+        case = self.case(folder)
+        if not case or not has_piece(self.root, case):
+            return None
+        want = [p["frame"] for p in case.get("pictures", []) if p.get("role", "judged") == "judged" and p.get("frame") is not None
+                and not png_of(self.root, folder, p) and not os.path.isfile(self.path(folder, case, p["frame"]))]
+        with self.lock:
+            if folder in self.busy:
+                return self.busy[folder]
+            ev = threading.Event()
+            if not want:
+                ev.set(); return ev
+            self.busy[folder] = ev
+
+        def run():
+            import cv2
+            try:
+                os.makedirs(FULL_CACHE, exist_ok=True)
+                for f, im in piece_iter(self.root, case, want, SERVE_THREADS):
+                    out = self.path(folder, case, f)
+                    cv2.imwrite(out + ".tmp.jpg", im, [cv2.IMWRITE_JPEG_QUALITY, FULL_QUALITY])
+                    os.replace(out + ".tmp.jpg", out)
+                self.prune()
+            finally:
+                with self.lock:
+                    self.busy.pop(folder, None)
+                ev.set()
+        threading.Thread(target=run, daemon=True).start()
+        return ev
+
+    def get(self, folder, name):
+        """The JPEG bytes of the 4K picture with the file name [name] of the case, or None."""
+        case = self.case(folder)
+        p = next((q for q in (case or {}).get("pictures", []) if q.get("file") == name), None)
+        if p is None or not has_piece(self.root, case):
+            return None
+        out = self.path(folder, case, p["frame"])
+        if not os.path.isfile(out):
+            ev, t0 = self.start(folder), time.time()
+            while ev and not ev.is_set() and not os.path.isfile(out) and time.time() - t0 < 120:
+                ev.wait(0.05)                    # the pictures come one after the other: give this one when it is there
+            if not os.path.isfile(out):          # a picture of the case that is not judged: decode it alone
+                for f, im in piece_iter(self.root, case, [p["frame"]], SERVE_THREADS):
+                    import cv2
+                    os.makedirs(FULL_CACHE, exist_ok=True)
+                    cv2.imwrite(out + ".tmp.jpg", im, [cv2.IMWRITE_JPEG_QUALITY, FULL_QUALITY]); os.replace(out + ".tmp.jpg", out)
+        if not os.path.isfile(out):
+            return None
+        os.utime(out)
+        return open(out, "rb").read()
+
+    def prune(self):
+        with self.lock:
+            fs = sorted((os.stat(f).st_mtime, os.path.getsize(f), f) for f in
+                        (os.path.join(FULL_CACHE, n) for n in os.listdir(FULL_CACHE) if n.endswith(".jpg") and ".tmp" not in n))
+            total = sum(x[1] for x in fs)
+            for _, size, f in fs:
+                if total <= FULL_CACHE_BYTES:
+                    break
+                try:
+                    os.remove(f); total -= size
+                except OSError:
+                    pass
 
 
 def load(p, default=None):
@@ -113,6 +238,7 @@ def read_root(root):
             p.setdefault("tags", [])
             p.setdefault("lookalikes", [])
             p["hidden"] = hidden(p)
+            p["full"] = bool(png_of(root, d, p)) or has_piece(root, c)    # a 4K picture for the zoom is there
             for k, dk in (("before", -step), ("after", step)):
                 q = by_frame.get(p["frame"] + dk) if p.get("frame") is not None else None
                 if not p.get(k) and q is not None:
@@ -261,6 +387,7 @@ def review_update(r, e, now):
 def serve(root, port, browser=True):
     root = os.path.normpath(root)
     rpath = os.path.join(root, "review.json")
+    full = FullPictures(root)
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -280,8 +407,18 @@ def serve(root, port, browser=True):
                                                   "conditions": conditions(root, cases), "nearPx": NEAR_PX, "notice": NOTICE,
                                                   "frequency": frequency(root)}).encode(),
                                  "application/json")
+            if p.startswith("/prefetch/"):              # the page opened a case: decode its 4K pictures when there is no PNG
+                full.start(urllib.parse.unquote(p[len("/prefetch/"):]).strip("/").replace("..", ""))
+                return self.send(200, b"ok", "text/plain")
             if p.startswith("/files/"):
                 f = safe(root, p[len("/files/"):])
+                if f and NO_PNG and f.lower().endswith(".png"):
+                    f = None
+                if not f and p.lower().endswith(".png"):
+                    rel = urllib.parse.unquote(p[len("/files/"):]).strip("/").split("/")
+                    b = full.get(rel[0], rel[-1]) if len(rel) == 2 and ".." not in rel[0] else None
+                    if b:
+                        return self.send(200, b, "image/jpeg")
                 if f:
                     return self.send(200, open(f, "rb").read(), "image/png" if f.lower().endswith(".png") else "image/jpeg")
             if CLICK and p.startswith("/click"):
@@ -366,8 +503,22 @@ def single(root, out, only=None, width=960, side=400, match=""):
                 im = cv2.resize(im, (w, int(im.shape[0] * w / im.shape[1])), interpolation=cv2.INTER_AREA)
             ok, b = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 75])
             files[rel] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
+    def zooms(c, p, im):
+        """The zoom cuts of the picture p from its 4K picture im, for each centre that the zoom can have: the ball, else
+        the find of a model, else the first look-alike."""
+        ctrs = [p["truth"]] if p.get("truth") else [r["find"] for r in p["res"].values() if r.get("find")] + \
+            (p.get("lookalikes") or [])[:1] + [{"x": 960, "y": 540}]
+        p["zooms"] = []
+        for q in ctrs if im is not None else []:
+            if any(abs(z["x"] - q["x"]) < 1e-6 and abs(z["y"] - q["y"]) < 1e-6 for z in p["zooms"]):
+                continue
+            key = "%s/zoom/%s_%d.jpg" % (c["folder"], p.get("frame", p["t"]), len(p["zooms"]))
+            ok, b = cv2.imencode(".jpg", zoom_cut(im, q["x"], q["y"]), [cv2.IMWRITE_JPEG_QUALITY, 88])
+            files[key] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
+            p["zooms"].append({"key": key, "x": q["x"], "y": q["y"]})
     for c in cases:
         for p in c["pictures"]:
+            p["zooms"] = []
             embed(c["folder"] + "/" + (p.get("view") or p["file"]), width)
             for k in ("before", "after"):
                 if p.get(k):
@@ -375,18 +526,13 @@ def single(root, out, only=None, width=960, side=400, match=""):
             for r in p["res"].values():
                 for q in (r.get("reason") or {}).get("pictures", []):
                     embed(c["folder"] + "/results/" + q["file"], side)
-            # each centre that the zoom can have: the ball, else the find of a model, else the first look-alike
-            ctrs = [p["truth"]] if p.get("truth") else [r["find"] for r in p["res"].values() if r.get("find")] + \
-                (p.get("lookalikes") or [])[:1] + [{"x": 960, "y": 540}]
-            im = cv2.imread(os.path.join(root, c["folder"], p["file"]))
-            p["zooms"] = []
-            for q in ctrs if im is not None else []:
-                if any(abs(z["x"] - q["x"]) < 1e-6 and abs(z["y"] - q["y"]) < 1e-6 for z in p["zooms"]):
-                    continue
-                key = "%s/zoom/%s_%d.jpg" % (c["folder"], p.get("frame", p["t"]), len(p["zooms"]))
-                ok, b = cv2.imencode(".jpg", zoom_cut(im, q["x"], q["y"]), [cv2.IMWRITE_JPEG_QUALITY, 88])
-                files[key] = "data:image/jpeg;base64," + base64.b64encode(b.tobytes()).decode()
-                p["zooms"].append({"key": key, "x": q["x"], "y": q["y"]})
+            png = png_of(root, c["folder"], p)
+            if png:
+                zooms(c, p, cv2.imread(png))
+        # the 4K pictures with no PNG: from the piece, all of the case in one pass, one picture in memory at a time
+        by = {p.get("frame"): p for p in c["pictures"] if not png_of(root, c["folder"], p)}
+        for f, im in piece_iter(root, c, list(by)):
+            zooms(c, by[f], im)
     data = {"cases": cases, "models": models, "review": load(os.path.join(root, "review.json"), {}),
             "conditions": conditions(root, cases), "frequency": frequency(root),
             "nearPx": NEAR_PX, "files": files, "single": True,
@@ -543,7 +689,7 @@ function picCard(c,p,i,extra){const t=tagsOf(c,p);return `<div class="pic" oncli
   <div class="note">${extra||''}${hms(p.t)} · ${p.truth?SEEN[p.seen||'yes']:p.hidden?'ball hidden':'no ball'}${(p.lookalikes||[]).length?' · '+p.lookalikes.length+' look-alike'+(p.lookalikes.length>1?'s':''):''}</div>
   <div>${t.all.map(x=>`<span class="tag ${t.add.includes(x)?'user':''}">${esc(x)}</span>`).join('')}${t.remove.map(x=>`<span class="tag gone">${esc(x)}</span>`).join('')}</div>${D.models.map(m=>resLine(p,m.model)).join('')}</div>`}
 function drawCuts(){document.querySelectorAll('canvas.cut[data-i]').forEach(cv=>{const c=D.cases.find(x=>x.folder===cv.dataset.c);cutout(cv,c,c.pictures[+cv.dataset.i],180)})}
-function showCase(c){$('count').textContent='';const r=rv(c),same=D.cases.filter(x=>x!==c&&c.play&&x.play===c.play);
+function showCase(c){$('count').textContent='';if(!D.files)fetch('/prefetch/'+encodeURIComponent(c.folder)).catch(()=>{});const r=rv(c),same=D.cases.filter(x=>x!==c&&c.play&&x.play===c.play);
   $('main').innerHTML=`<div class="bar"><button onclick="go('')">◀ All cases</button><span class="kind">${kindOf(c)}</span></div>
    <h2 style="margin:4px 0">${esc(c.title||c.id)}</h2><div class="note">${esc(c.match||'')}${c.point?' · point '+esc(c.point):''} · ${hms((c.pictures[0]||{}).t)}</div>
    <p>${esc(c.description||'')}</p>${c.found?`<p class="note">How it was found: ${esc(c.found)}</p>`:''}
@@ -566,7 +712,7 @@ function showLook(){$('count').textContent='';const L=looks();
     <div><span class="tag" style="border-color:#f0883e">${esc(l.what)}</span></div><div class="note">${esc(c.title||c.id)}<br>${hms(p.t)}</div></div>`).join('')}</div>`;
   document.querySelectorAll('canvas.cut[data-l]').forEach(cv=>{const [c,p,,l]=L[+cv.dataset.l];const q=Object.assign({},p,{truth:{x:l.x,y:l.y}});cutout(cv,c,q,220,'#f0883e')});scrollTo(0,0)}
 let cur=null,ci=0;
-function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const p=c.pictures[ci],t=tagsOf(c,p);$('count').textContent='';
+function showPic(c,i){if(cur!==c&&!D.files)fetch('/prefetch/'+encodeURIComponent(c.folder)).catch(()=>{});cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const p=c.pictures[ci],t=tagsOf(c,p);$('count').textContent='';
   $('main').innerHTML=`<div class="bar"><button onclick="go('case/${jsq(c.folder)}')">◀ The case</button>
     <button id="pPrev" ${ci?'':'disabled'}>◀ Picture</button><span>${ci+1} of ${c.pictures.length}</span><button id="pNext" ${ci<c.pictures.length-1?'':'disabled'}>Picture ▶</button>
     <button id="bT" class="${showTruth?'on':''}">Green ring: true place</button><button id="bF" class="${showFind?'on':''}">Red cross: find of the model</button>${(p.lookalikes||[]).length||(p.otherBalls||[]).length?`<button id="bL" class="${showMarks?'on':''}">${(p.lookalikes||[]).length?'Orange: looks like a ball':''}${(p.lookalikes||[]).length&&(p.otherBalls||[]).length?' · ':''}${(p.otherBalls||[]).length?'Blue: another ball':''}</button>`:''}</div>
@@ -601,7 +747,7 @@ function showPic(c,i){cur=c;ci=Math.max(0,Math.min(i,c.pictures.length-1));const
   if(!D.single){$('tagAdd').onclick=()=>tagOp(c,p,$('tagNew').value,'add');
     document.querySelectorAll('[data-rm]').forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.rm;tagOp(c,p,x,t.add.includes(x)?'clear':'remove')});
     document.querySelectorAll('[data-back]').forEach(a=>a.onclick=e=>{e.preventDefault();tagOp(c,p,a.dataset.back,'clear')})}
-  const im=new Image();im.onload=()=>{drawBig(im,p);if(!D.files&&p.view){const full=new Image();full.onload=()=>{if(cur===c&&c.pictures[ci]===p)drawZoom(full,p)};full.src=src(c,p.file)}};im.src=src(c,shown(p));scrollTo(0,0)}
+  const im=new Image();im.onload=()=>{drawBig(im,p);if(!D.files&&p.view&&p.full){const full=new Image();full.onload=()=>{if(cur===c&&c.pictures[ci]===p)drawZoom(full,p)};full.src=src(c,p.file)}};im.src=src(c,shown(p));scrollTo(0,0)}
 function drawBig(im,p){const cv=$('cv');if(!cv)return;const g=cv.getContext('2d');g.drawImage(im,0,0,1920,1080);const r=model&&p.res[model]&&!p.res[model].old?p.res[model]:null,f=r&&r.find,tr=p.truth;
   if(showMarks)(p.lookalikes||[]).forEach(l=>{g.strokeStyle='#f0883e';g.lineWidth=4;g.beginPath();g.moveTo(l.x,l.y-20);g.lineTo(l.x+20,l.y);g.lineTo(l.x,l.y+20);g.lineTo(l.x-20,l.y);g.closePath();g.stroke();
     g.font='bold 26px system-ui';g.lineWidth=6;g.strokeStyle='#000';g.strokeText(l.what,l.x+24,l.y+30);g.fillStyle='#f0883e';g.fillText(l.what,l.x+24,l.y+30)});
@@ -649,12 +795,16 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve"); s.add_argument("root"); s.add_argument("--port", type=int, default=8797); s.add_argument("--no-browser", action="store_true")
     s.add_argument("--notice", default="", help="one line at the top of the page, for example about a known fault")
+    s.add_argument("--no-png", action="store_true", help="act as if no 4K PNG file is there: the zoom picture comes from the piece")
     s.add_argument("--click", default="", help="the folder of the blind click page (ball_click.py build), served at /click")
     g = sub.add_parser("single"); g.add_argument("root"); g.add_argument("--out", required=True); g.add_argument("--cases", default="")
     g.add_argument("--width", type=int, default=960)
     g.add_argument("--side", type=int, default=400, help="width of the pictures before and after and of the reasons")
+    g.add_argument("--no-png", action="store_true", help="act as if no 4K PNG file is there: the zoom cuts come from the piece")
     g.add_argument("--match", default="", help='only the cases of one match ("Oksana"), or all others ("!Oksana")')
     a = ap.parse_args()
+    global NO_PNG
+    NO_PNG = a.no_png
     if a.cmd == "serve":
         global NOTICE, CLICK
         NOTICE, CLICK = a.notice, a.click

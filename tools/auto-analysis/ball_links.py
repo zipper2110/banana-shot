@@ -352,12 +352,13 @@ def _extend(c, t, end):
     return np.stack(out, 1)
 
 
-def fit_edge(work, n):
+def fit_edge(work, n, blobs=None):
+    """blobs: the ball file of the run. detect.py gives it: when detect.py runs as the main script, "import detect" is a
+    second copy of the module with no match range, so its ball_window names the file of the full video."""
     import ball_coverage, detect, lab
     f = os.path.join(work, "overlay.json")
     ov = json.load(open(f))
-    start, dur = detect.ball_window(n)
-    d, ft, _, _, path = ball_coverage.stage_rows(work, lab.blob_file(work, start, dur))
+    d, ft, _, _, path = ball_coverage.stage_rows(work, blobs or lab.blob_file(work, *detect.ball_window(n)))
     shown = {round(b[0], 3) for b in ov["ball"]}
     ev, add = ov["events"], {}
     for fl in ov["flights"]:

@@ -42,7 +42,7 @@ class CasePage(unittest.TestCase):
         cases, models = page.read_root(self.root)
         c = cases[0]
         self.assertEqual([p["res"]["today"]["state"] for p in c["pictures"]], ["seen", "missed", "false"])
-        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 2, "false": 1})
+        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 2, "false": 1, "echo": 0})
         self.assertEqual(models, [{"model": "today", "name": "today"}])
 
     def test_a_find_on_another_ball_is_not_wrong(self):
@@ -79,7 +79,7 @@ class CasePage(unittest.TestCase):
         c = cases[0]
         self.assertEqual([p["res"]["today"]["state"] for p in c["pictures"]], ["seen", "hidden"])
         self.assertEqual((c["pictures"][1]["hidden"], c["pictures"][0]["hidden"]), (True, False))
-        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 1, "false": 0})
+        self.assertEqual(c["models"]["today"], {"summary": "s", "seen": 1, "of": 1, "false": 0, "echo": 0})
 
     def test_a_result_with_other_frames_than_the_case_is_old(self):
         self.case("a", [pic(10), pic(12)], {"today": [{"frame": 10, "find": None}, {"frame": 11, "find": None}],
@@ -112,6 +112,22 @@ class CasePage(unittest.TestCase):
         cases, _ = page.read_root(self.root)
         self.assertTrue(cases[0]["models"]["today"]["notRun"])
 
+    def test_conditions_use_the_case_lists_and_the_tags_of_the_pictures(self):
+        self.case("a", [pic(10, tags=("racket",)), pic(12)], conditions={"light": "sun, hard shadows"})
+        self.case("b", [pic(10, tags=("racket", "blur"))], conditions={"light": "sun, hard shadows"})
+        rows = [{"condition": "light", "value": "sun with hard shadows", "cases": ["a", "b", "gone"]},
+                {"condition": "around the ball", "value": "racket"},
+                {"condition": "around the ball", "value": "free (no tag)"},
+                {"condition": "around the ball", "value": "clutter (chairs, bags)"}]
+        with open(os.path.join(self.root, "conditions.json"), "w", encoding="utf-8") as o:
+            json.dump(rows, o)
+        cases, _ = page.read_root(self.root)
+        got = {r["value"]: (r["cases"], r["ids"], r["few"]) for r in page.conditions(self.root, cases)}
+        self.assertEqual(got["sun with hard shadows"], (2, ["a", "b"], True))
+        self.assertEqual(got["racket"], (2, ["a", "b"], True))
+        self.assertEqual(got["free (no tag)"], (1, ["a"], True))
+        self.assertEqual(got["clutter (chairs, bags)"], (0, [], False))
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})
@@ -132,7 +148,7 @@ class CasePage(unittest.TestCase):
         self.case("a", [pic(1)], conditions={"light": "sun"})
         self.case("b", [pic(1)], conditions={"light": "sun"})
         cases, _ = page.read_root(self.root)
-        self.assertEqual(page.conditions(self.root, cases), [{"condition": "light", "value": "sun", "videos": ["A"], "cases": 2}])
+        self.assertEqual(page.conditions(self.root, cases), [{"condition": "light", "value": "sun", "videos": ["A"], "ids": ["a", "b"], "cases": 2, "few": True}])
         save([{"condition": "light", "value": "evening lamps", "videos": []}], os.path.join(self.root, "conditions.json"))
         self.assertEqual(page.conditions(self.root, cases)[0]["cases"], 0)
 

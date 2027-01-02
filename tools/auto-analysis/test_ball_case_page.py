@@ -139,6 +139,17 @@ class CasePage(unittest.TestCase):
         self.assertAlmostEqual(ys.mean(), 259.5, delta=1.0)
         self.assertEqual(int(page.zoom_cut(im, 5.0, 5.0)[0, 0, 0]), 0)      # outside the picture: black
 
+    def test_the_frequency_table_counts_the_moments_of_each_tag(self):
+        os.makedirs(os.path.join(self.root, "freq"))
+        save([{"match": "A", "tags": ["racket", "blur"], "today": True, "K1": False},
+              {"match": "B", "tags": ["racket"], "today": False, "K1": True},
+              {"match": "A", "tags": [], "today": True, "K1": True}], os.path.join(self.root, "freq", "tagged.json"))
+        f = page.frequency(os.path.join(self.root, "ball"))
+        self.assertEqual((f["moments"], f["matches"]), (3, ["A", "B"]))
+        self.assertEqual([(r["tag"], r["n"], r["today"], r["new"]) for r in f["rows"]],
+                         [("racket", 2, 1, 1), ("blur", 1, 1, 0), ("no tag", 1, 1, 1), ("all", 3, 2, 2)])
+        self.assertIsNone(page.frequency(os.path.join(self.root, "nothing", "ball")))
+
     def test_the_find_of_a_picture_with_no_ball_is_one_false_find(self):
         self.case("a", [pic(10, truth=None)], {"today": [{"frame": 10, "find": {"x": 5, "y": 5, "value": 0.8}, "seen": False,
                                                          "falseFinds": [{"x": 5, "y": 5, "value": 0.8}, {"x": 9, "y": 9, "value": 0.6}]}]})

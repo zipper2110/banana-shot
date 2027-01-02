@@ -1,6 +1,6 @@
 # The case library process
 
-Status: version 1, 2027-01-02. The user gave the process (section 1). The manager added the rules in section 2 that
+Status: version 2, 2027-01-02, after an independent review. The user gave the process (section 1). The manager added the rules in section 2 that
 close the gaps. This file is for layer 1a (the raw ball detection). The later layers use the same process (section 7).
 
 ## 1. The idea of the user (2027-01-02)
@@ -43,10 +43,12 @@ The user runs the Advanced detection in the app. **Output:** the work folder of 
 Note the version of the detector.
 
 ### Step 2. Exam
-Before anybody opens the difficult parts, a worker takes 40 random moments inside the points, at equal chances, and sets
-the true place of the ball by eye. Then a script compares. **Output:** one line in the exam table: ball seen in x of 40,
-finds with no ball, the kinds of the misses. 40 moments show only a large difference (one result can be off by 11 to
-15 points), so we read the table over several videos, and not one line alone.
+Before anybody opens the difficult parts, a script draws 40 random moments. It draws them over the whole play time and not only
+inside the points that the app found, because a point that the app missed must count too. A worker sets the true place of
+the ball on **blind sheets**: the places that all models and the movement in the picture suggest, in a random order, with no
+name of a model. Then a script compares. **Output:** one line in the exam table: ball seen in x of y, ball hidden or not
+visible to a person (this is no miss), no ball in the picture, finds with no ball, and the kinds of the misses. 40 moments
+show only a large difference (one result can be off by 11 to 15 points), so we read the table over several videos, and not one line alone.
 
 These moments also give the tags of real play. So we learn which conditions are frequent, and not only which are difficult.
 
@@ -58,6 +60,10 @@ The worker lists the places where the detector is probably weak:
 - the find has a value near the limit;
 - a find is far from the flight of the ball (probably not a ball);
 - the user commented on the place in the review.
+
+This search cannot find each fault. It does not see a find on the racket close beside the ball that counts as seen, a hole that the
+track filled by calculation, the right ball in the wrong picture, or a place that is always 2 to 4 px off. So the exam and the cases
+that work today stay necessary, and the worker looks at these finds on a zoom too.
 
 **Output:** a list with time and reason, sorted by kind. A place on the list is a suspicion and not a fault.
 
@@ -75,7 +81,10 @@ user.
 
 ### Step 5. Check the cases
 A second worker measures the places and the tags without seeing the values of the first one. A place that is wrong is corrected
-before any model runs. Each third new case of a kind becomes a **check case**. **Output:** the new version number of the
+before any model runs. The second worker also looks at each find with no ball, because it can be a real ball that lies on the court.
+Then the second worker draws the **check cases** by lot: about one third of each kind. Cases of the same play stay
+together. Cases from a match that was in a training are never check cases. The second worker keeps the list, and the page hides the results
+of the check cases from the people who do the improvement. **Output:** the new version number of the
 library.
 
 ### Step 6. Understand
@@ -92,12 +101,14 @@ from the same seconds of play. They belong to the training data and not to the l
 
 ### Step 8. Test, in this order
 1. **The cases of this kind.** Look at the pictures first, then count.
-2. **The complete library.** List each case that got better and each case that got worse. Each worse case needs a reason in
-   words.
+2. **All work cases.** List each case that got better and each case that got worse. Each worse case needs a reason in
+   words. Count the finds with no ball in all pictures with the same weight as the misses: most cases are misses, so a
+   change that only marks more places looks good here and is not.
 3. **The check cases**, one time for each candidate. If the work cases get better and the check cases do not, we learned the
-   cases by heart.
+   cases by heart. A kind is decided only with 10 or more check pictures. We count each look. After 5 candidates we draw new check
+   cases.
 4. **The regression on complete matches:** the real code of the app, on the matches with hand labels. We count the
-   ball places that are right, the wrong places, and the time.
+   ball places that are right, the wrong places, and the time. The seconds that are in a case do not count here.
 
 A change that is right by the facts can stay with a slightly worse number (rule of the user, 2027-01-02). Then
 the record says which fact, and which cases got worse.
@@ -114,10 +125,10 @@ of the app on one match, and the user can pull it. **Output:** a new detector ve
 | Check cases | no | one time for each candidate | no |
 | Training pictures (separate) | yes | no | yes |
 | Matches with hand labels | no | regression only | only if they are in the training list |
-| Matches of other people | no | yes, with their permission | no |
+| Matches of other people | no | yes, with their written permission | no |
 
 The video itself is opened in the steps 1 to 4, for training pictures in step 7, and for the regression in step 8. In all other work
-we use the library. Each case keeps its 4K pictures and the exact input of the model, so it stays complete when the video is
+we use the library. No video and no case goes into the public repository. Each case keeps its 4K pictures and the exact input of the model, so it stays complete when the video is
 deleted.
 
 ## 5. The review of the library
@@ -142,8 +153,8 @@ One line in a table: date, video, detector version, exam result, number of suspi
 we understood, the changes that came from it. After some videos it shows two things: whether the exam results get better, and
 whether new videos still show new kinds of weakness.
 
-**The limits:** about 11 new cases for each video, about 90 MB for each case. The worker writes the number of pictures to
-look at before the start. If the work needs more, the worker stops and asks.
+**The limits:** about 11 new cases for each video, about 90 MB for each case, and 150,000 tokens of reading (an estimate: about
+90,000 for the exam, 30,000 to 50,000 for the cases). First 5 sheets as a test of the cost. If the work needs more, the worker stops and asks.
 
 ## 7. The other layers
 
@@ -168,7 +179,7 @@ when the user is happy with the layer below it.
 | 50 cases | ready; the user has not reviewed them yet |
 | Exam of a new video (step 2) | not built |
 | Search for weak places (step 3) | parts exist (holes in the track, second look); not one tool |
-| Work cases and check cases | not split yet |
+| Work cases and check cases | split by lot before any change: 39 work cases, 11 check cases. Enough check pictures (10 or more) only for pale wall (24), small and far (12, all from the Vlad hall) and no tag (10). Too few for racket, body, net mesh, shadow, blur, dull colour, white line, second ball, clutter, trees or sky: the next videos fill these kinds first |
 | Training rule | the library has cases from 3 matches that were in a training (Vika, Iliya, Edvard); the page marks them. Their pictures must go out of the next training |
 | Regression on complete matches | exists (`ball-fast-loop.md`, set B) |
 | Table of section 6, library version number, archive folder | not built |

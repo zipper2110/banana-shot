@@ -108,8 +108,9 @@ data class MatchSummary(
     /**
      * The sentences in the app language, with the player [names]: the result, what decided it, then each player. With
      * [pointsOf], each sentence about a player gets its points ([SummaryPoints]). The result and a speed get no points.
+     * [number] gives the number of the point at an index, as the Points tab shows it ([StatsReport.pointNumber]).
      */
-    fun lines(names: PerPlayer<String>, pointsOf: SummaryPoints? = null): List<Line> {
+    fun lines(names: PerPlayer<String>, pointsOf: SummaryPoints? = null, number: (Int) -> Int = { it + 1 }): List<Line> {
         fun pointsFor(fact: SummaryFact, player: Int, weak: Boolean) = pointsOf?.of(fact.topic, player, weak).orEmpty()
         val result = when {
             winner == 0 -> null
@@ -132,7 +133,7 @@ data class MatchSummary(
             }) +
             players +
             workLines(names) +
-            listOfNotNull(serveCheckFrom?.let { Line(tr("stats.summary.serveCheck", "point" to it + 1), 0, points = listOf(it)) })
+            listOfNotNull(serveCheckFrom?.let { Line(tr("stats.summary.serveCheck", "point" to number(it)), 0, points = listOf(it)) })
     }
 
     /** The title "What to work on" and one line for each fact of [work], with the points that went wrong. */

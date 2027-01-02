@@ -9,6 +9,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringEngine
+import org.litvin.scoring.ServePacks
 
 /** The statistics of a project: for the full match, and for each set. */
 data class StatsReport(
@@ -30,6 +31,21 @@ data class StatsReport(
     val scoreTimeline: ScoringEngine.Timeline = timeline,
 ) {
     val hasScoredPoints: Boolean get() = match.scoredPoints > 0
+
+    /**
+     * The number of each point as the Points tab shows it. In advanced mode, the fault clips and the let clips of a
+     * point have the number of that point (its pack), as in [PointEndings]. In basic mode, each clip has its own number.
+     */
+    private val numbers: List<Int> by lazy {
+        val packs = if (score.isAdvanced) ServePacks.of(points, score.outcomes, score.details) else null
+        points.mapIndexed { index, point -> packs?.of(point.id)?.number ?: (index + 1) }
+    }
+
+    /** The number that the Points tab shows for the point at [index] of [points]. */
+    fun pointNumber(index: Int): Int = numbers.getOrNull(index) ?: (index + 1)
+
+    /** The points in [range] as the Points tab counts them: a fault clip and its point count one time. */
+    fun pointCount(range: IntRange): Int = range.filter { it in points.indices }.map { numbers[it] }.distinct().size
 
     /**
      * True when a point has a typed score (Override score). Then the score and the marked points can disagree,

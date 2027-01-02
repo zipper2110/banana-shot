@@ -6,7 +6,7 @@ import org.litvin.scoring.PerPlayer
 /** One scored point on the momentum chart. */
 data class MomentumPoint(
     val pointId: String,
-    /** The number of the point in the project, from 1. */
+    /** The number of the point as the Points tab shows it ([StatsReport.pointNumber]). */
     val number: Int,
     /** The set of the point, from 1. */
     val set: Int,
@@ -52,7 +52,7 @@ data class Momentum(
                 if (lastSet != 0 && set != lastSet) setStarts += points.size
                 lastSet = set
                 difference += if (winner == 1) 1 else -1
-                points += MomentumPoint(point.id, index + 1, set, winner, difference)
+                points += MomentumPoint(point.id, report.pointNumber(index), set, winner, difference)
             }
             return Momentum(points, setStarts)
         }

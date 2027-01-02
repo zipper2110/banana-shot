@@ -474,10 +474,13 @@ class SwingStatsPanel(
         table.showScopes(report.setScores(), scope, report.hasRallyGames)
         val stats = if (scope == 0) report.match else report.sets[scope - 1]
         coverage.lines = listOfNotNull(
-            tr("stats.coverage.scored", "scored" to stats.scoredPoints, "total" to stats.points)
-                .takeIf { stats.scoredPoints < stats.points },
-            tr("stats.coverage.afterEnd", "count" to report.pointsAfterMatchEnd)
-                .takeIf { report.pointsAfterMatchEnd > 0 },
+            // The points as the Points tab counts them: a serve fault clip is a part of its point, not a point with no winner
+            report.pointCount(scopeRange(report)).let { total ->
+                tr("stats.coverage.scored", "scored" to stats.scoredPoints, "total" to total).takeIf { stats.scoredPoints < total }
+            },
+            report.pointCount(report.points.size - report.pointsAfterMatchEnd until report.points.size).let { count ->
+                tr("stats.coverage.afterEnd", "count" to count).takeIf { count > 0 }
+            },
         )
         overridesNote.lines = listOfNotNull(tr("stats.coverage.overrides").takeIf { report.hasScoreOverrides })
         // The app only suggests: the note changes nothing in the score
@@ -538,7 +541,7 @@ class SwingStatsPanel(
                 // The statistics already have the server of the detection: only the scoreboard is wrong
                 val statsServer = report.timeline.serverOfPoint.getOrNull(swapFrom)
                 val key = if (statsServer != null && statsServer != scoreServer) "stats.coverage.scoreboardServer" else "stats.coverage.otherServer"
-                serversNote.lines = listOf(tr(key, "point" to swapFrom + 1))
+                serversNote.lines = listOf(tr(key, "point" to report.pointNumber(swapFrom)))
                 if (scoreServer == null) {
                     serversNote.setAction(null)
                 } else {
@@ -548,7 +551,7 @@ class SwingStatsPanel(
             }
             fix != null -> {
                 serversPointId = fix.pointId
-                serversNote.lines = listOf(tr("stats.coverage.serverSet", "name" to fix.name, "point" to fix.index + 1))
+                serversNote.lines = listOf(tr("stats.coverage.serverSet", "name" to fix.name, "point" to report.pointNumber(fix.index)))
                 serversNote.setAction(tr("stats.coverage.undo")) { undoServer(fix) }
             }
             else -> {
@@ -636,13 +639,13 @@ class SwingStatsPanel(
         fun open(index: Int): (() -> Unit)? = report.points.getOrNull(index)?.id?.let { id -> { onOpenPoint(id) } }
         table.summary.show(
             title,
-            summary?.lines(names, pointsOf).orEmpty().map { line ->
+            summary?.lines(names, pointsOf, report::pointNumber).orEmpty().map { line ->
                 SummaryRow.Item(
                     line.text, if (line.player == 0) null else colors[line.player], ring = line.weak,
                     onClick = line.pointIndex?.let(::open),
                     // The line of the serve check opens its one point; a sentence about a player shows its points
                     points = if (line.player == 0) emptyList() else line.points.mapNotNull { index ->
-                        open(index)?.let { SummaryRow.PointLink(index + 1, it) }
+                        open(index)?.let { SummaryRow.PointLink(report.pointNumber(index), it) }
                     },
                     heading = line.heading,
                 )

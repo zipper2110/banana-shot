@@ -148,6 +148,9 @@ from the same seconds of play. They belong to the training data and not to the l
    - fault play: 1 or more new finds with no ball, or a new echo (the ball of another picture of the group);
    - pass: fault plays + lost plays are not more than gained plays, and 0 plays with a picture with no ball called a ball.
      A play can count on more than one side. The pictures are a second line (the size for the user), never the decision.
+   Compare the candidate with the base model on the same check cases only. Never compare the share seen on the check side with
+   the share on the work side: the lot can give sides of another difficulty (the Vlad ordinary check plays: 95 % seen by K1,
+   the work plays 90 %, by chance).
    The 9 check plays of today are a guard against gross faults only, and never prove a gain. The number we want (calculated,
    S2): **30 check plays** soon, so that a candidate with new faults in 1 of 10 plays fails with a chance of about 96 %; and
    about **250 check plays** to prove a gain (sign test, 5 %, power 80 %, when 1 of 5 plays changes and 2 of 3 changes are

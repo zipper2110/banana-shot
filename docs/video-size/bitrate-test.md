@@ -11,6 +11,7 @@
   The user did the test on 2026-12-28, 21:11 to 21:29. The playback was smooth (0.3 to 2.4 % lost frames).
   The user decided for 36.6 Mbit/s. An independent review of the result was not done.
   One match is converted (2026-12-29, see link 8), and the user replaced the original with it.
+  Vika is converted too (2027-01-02). The user did not look at it yet.
 - Data and scripts: `D:\bananashot-lab\ws\bitrate\` (`code\` has the scripts and the
   page).
 
@@ -223,7 +224,21 @@ excluded.
   go on 2026-12-29, with the order "do not delete the original". Steps 1 to 3 are done (see
   below). Step 4: on 2026-12-29 the user removed the original and put the converted match on D.
   It is `D:\PXL_20261020_1_Iliya_36.6.mp4`. The original has no copy on D now.
-- The other 8 matches have no go. Each deletion of an original needs a word of the user.
+- 2027-01-02: the user asked for the next conversion ("Also let's run the video conversion to
+  reduce the size, as we did with one already"). The first one is Vika (see below). The user
+  did not look at it yet.
+- The other 7 matches are not started. The manager proposes this order: Edvard, Vlad, Oksana, the
+  doubles of 26 December, Igor, Yana_Ilya_Masha, Yana. The user did not agree to it yet.
+- Each deletion of an original needs a word of the user.
+
+### Which file has which content
+
+The lab files cannot see from a name that the content changed. So each exchange is here.
+
+| Match | Lab id | Original | Converted file | Exchange |
+|---|---|---|---|---|
+| Iliya | m1020 | `D:\PXL_20261020_1_Iliya.mp4`, removed by the user | `D:\PXL_20261020_1_Iliya_36.6.mp4` | 2026-12-29, with a new name |
+| Vika | m1015 | `D:\PXL_20261015_1_Vika.mp4`, in its place | `C:\bananashot-video\PXL_20261015_1_Vika_36.6.mp4` | none |
 
 ### The converted match (2026-12-29)
 
@@ -263,6 +278,41 @@ is different: they do not accept a saved detection result of the old file for th
 
 Not checked: the new file in the app. The app asks for the video only when the old file is not
 in its place, so the simplest exchange is a new file with the old name in the old place.
+
+### The second converted match: Vika (2027-01-02)
+
+The same encoder settings as for Iliya. `convert.py` has two changes: it stops when the drive of
+the output has under 10 GB free, and it keeps the exact start time of the sound
+(`-movie_timescale 48000`). Without the second change, the sound started 0.4 ms too early, and
+the check of the 30 s try stopped the job. Results: `convert\vika.log` and `convert\compare_vika\`.
+The conversion took 59 minutes for 65.3 minutes of video.
+
+| Check | Original | Converted |
+|---|---|---|
+| Size | 31.93 GB | 17.77 GB (44 % less) |
+| Video bitrate | 64.8 Mbit/s | 36.1 Mbit/s; 32.2 to 39.3 in each 10 s |
+| Frames | 235,271 | the same, with the same times and keyframes |
+| Sound | 183,776 packets | the same packets, with the same times |
+
+| Test part | Item | Approved copy | Converted match |
+|---|---|---|---|
+| 1712.0 to 1742.0 s | Bitrate | 36.00 | 36.65 |
+| | Ball | 0.944 | 0.950 |
+| | Far player | 0.948 | 0.947 |
+| 2758.5 to 2788.5 s | Bitrate | 36.42 | 37.11 |
+| | Ball | 0.965 | 0.962 |
+| | Far player | 0.943 | 0.943 |
+
+- Full picture at 16 places: PSNR 37.9 to 40.2 dB. This day match has more fine texture (trees,
+  court) than the night match of Iliya (43.9 to 44.8 dB), so the same bitrate keeps less of it. The fine
+  detail is 9 to 18 % less, and the change from frame to frame is 12 to 45 % less.
+- Colors at 6 places: the mean differs by less than 0.06 of 255 levels.
+- Ball, 162 labels: no label lost more than 20 % of its bright ball pixels (`ball.py`).
+- Seen in large crops: the shaded side of a fast ball is partly smoothed away, and its edge is less
+  round. The approved copies show the same, and the copy at 48.7 shows a little of it. The effect on
+  the ball detection is not known from this test.
+
+Not checked: the new file in the app, and the ball detection on it.
 
 ## Changes of the plan (before the first answer)
 

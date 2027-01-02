@@ -5,7 +5,8 @@
 
 It reads only what an Advanced run saves (the finds of the app, the flights and events, the points). Each item is a
 suspicion, not a fault. The signs (the kinds):
-  hole        inside a point, no find over the limit for 0.15 s or more; the place is between the finds before and after
+  hole        inside a point, 3 or more pictures (up to 0.5 s) with no find over the limit, and the ball found at both ends;
+              the place is between the ends
   event       a bounce or a hit of the flights has no find over the limit within 15 px and 3 pictures
   weak        the best find of a picture is just under the limit (limit - 0.15 to the limit), inside a point
   jump        the best finds of two pictures close in time are more than 80 px apart: one of them is probably not the ball
@@ -39,12 +40,14 @@ def best_per_picture(rows):
     return B
 
 
-def search(work, limit, second=None):
+def search(work, limit, second=None, windows=None, second_limit=None):
     rows, base, fname = app_finds(work)
     pts = np.load(os.path.join(work, "pts.npy"))
     tt = lambda s: float(pts[min(base + s, len(pts) - 1)])
     r = json.load(open(os.path.join(work, "result.json")))
     pts_in = sorted((p["start"], p["end"]) for p in r.get("rallies", []) + r.get("possible", []))
+    if windows:                       # only these pieces [first frame, last frame] count (for example the bench windows)
+        pts_in = sorted((float(pts[a]), float(pts[b])) for a, b in windows)
     inside = lambda t: any(a <= t <= b for a, b in pts_in)
     over = rows[rows[:, 4] >= limit]
     B = best_per_picture(over)
@@ -52,11 +55,14 @@ def search(work, limit, second=None):
     items = []
     S = sorted(B)
     # hole
+    sup = lambda s, d: any((s + d * k) in B and np.hypot(B[s + d * k][0] - B[s][0], B[s + d * k][1] - B[s][1]) < 60 for k in (1, 2, 3))
     for a, b in zip(S, S[1:]):
         ta, tb = tt(a), tt(b)
-        if tb - ta >= 0.15 and inside((ta + tb) / 2):
-            x = (B[a][0] + B[b][0]) / 2; y = (B[a][1] + B[b][1]) / 2
-            items.append(("hole", (ta + tb) / 2, base + (a + b) // 2, x, y, "no find over %.2f for %.2f s" % (limit, tb - ta), tb - ta))
+        # 3 or more pictures with no find, up to 0.5 s, and the ball found at both ends (a find with a near find before / after)
+        if b - a - 1 >= 3 and tb - ta <= 0.5 and inside((ta + tb) / 2) and sup(a, -1) and sup(b, 1):
+            m = (a + b) // 2; f = (m - a) / (b - a)
+            x = B[a][0] + f * (B[b][0] - B[a][0]); y = B[a][1] + f * (B[b][1] - B[a][1])
+            items.append(("hole", tt(m), base + m, x, y, "no find over %.2f for %d pictures (place: between the ends)" % (limit, b - a - 1), b - a - 1))
     # jump
     for a, b in zip(S, S[1:]):
         if b - a <= 3 and inside(tt(a)):
@@ -89,7 +95,7 @@ def search(work, limit, second=None):
     # second look
     if second:
         R2 = np.load(second)
-        for q in R2[R2[:, 4] >= limit]:
+        for q in R2[R2[:, 4] >= (second_limit or limit)]:
             t = tt(int(q[0]))
             a = rows[rows[:, 0] == q[0]]
             if inside(t) and not (len(a) and (np.hypot(a[:, 1] - q[1], a[:, 2] - q[2]) <= 7).any()):
@@ -164,6 +170,88 @@ def sheets(plays, out, video, work, n):
                         [cv2.IMWRITE_JPEG_QUALITY, 85])
 
 
+
+def net_line(work):
+    """the image line of the net on the ground (1920 px): two points, from the court homography (image -> court, the net at
+    court y = 0); None without a court"""
+    f = os.path.join(work, "court.json")
+    if not os.path.exists(f):
+        return None
+    Hi = np.linalg.inv(np.array(json.load(open(f))["H"]))
+    P = [Hi @ np.array([x, 0.0, 1.0]) for x in (-6.0, 6.0)]
+    return [(q[0] / q[2], q[1] / q[2]) for q in P]
+
+
+def measures(plays, work, video):
+    """simple measures of each place, for the groups: the width of the yellow part (1920 px; 0 = no yellow part), the
+    brightness of the place against the ring around it, the distance to the nearest player box (pose of the nearest second)
+    and the distance to the net line"""
+    import cv2
+    sys.path.insert(0, "D:/bananashot-lab/cases/tools")
+    import common
+    common.VID["search"] = video; common._P["search"] = np.load(os.path.join(work, "pts.npy"))
+    pts = common._P["search"]
+    pose = np.load(os.path.join(work, "pose.npy")) if os.path.exists(os.path.join(work, "pose.npy")) else None
+    kf = np.loadtxt(os.path.join(work, "kf_times.csv")) if pose is not None else None
+    net = net_line(work)
+    out = []
+    for (k, t, pic, x, y, why), n, st in plays:
+        im = next(common.decode("search", pic, pic))[1]
+        X, Y = int(round(2 * x)), int(round(2 * y))
+        c = im[max(0, Y - 30):Y + 31, max(0, X - 30):X + 31]
+        h = cv2.cvtColor(c, cv2.COLOR_BGR2HSV)
+        m = ((h[:, :, 0] >= 20) & (h[:, :, 0] <= 50) & (h[:, :, 1] >= 60) & (h[:, :, 2] >= 80)).astype(np.uint8)
+        nn, lab_, stt, cen = cv2.connectedComponentsWithStats(m)
+        cy, cx = Y - max(0, Y - 30), X - max(0, X - 30)
+        best = [i for i in range(1, nn) if np.hypot(cen[i][0] - cx, cen[i][1] - cy) <= 12]
+        width = max((stt[i, 2] + stt[i, 3]) / 4 for i in best) if best else 0.0          # mean side / 2 = 1920 px
+        g = cv2.cvtColor(c, cv2.COLOR_BGR2GRAY).astype(float)
+        yy, xx = np.mgrid[:g.shape[0], :g.shape[1]]
+        r = np.hypot(yy - cy, xx - cx)
+        bright = float(g[r <= 5].mean() - g[(r >= 12) & (r <= 24)].mean())
+        dp = None
+        if pose is not None:
+            sec = int(np.argmin(np.abs(kf - t))) + 1          # kf/00001.jpg = the first line of kf_times.csv = pose number 1
+            P = pose[(pose[:, 0] == sec) & (pose[:, 5] >= 0.3)]
+            if len(P):
+                dx = np.maximum(np.maximum(P[:, 1] - x, 0), x - P[:, 3]); dy = np.maximum(np.maximum(P[:, 2] - y, 0), y - P[:, 4])
+                dp = float(np.hypot(dx, dy).min())
+        dn = None
+        if net:
+            (ax, ay), (bx, by) = net
+            dn = float(abs((by - ay) * x - (bx - ax) * y + bx * ay - by * ax) / np.hypot(bx - ax, by - ay))
+        out.append(dict(kind=k, t=round(t, 2), pic=pic, x=round(x, 1), y=round(y, 1), why=why, items=n, strength=st,
+                        width=round(width, 1), bright=round(bright, 1), player=None if dp is None else round(dp),
+                        net=None if dn is None else round(dn)))
+    return out
+
+
+def group_of(m):
+    """the group of a place by the simple measures (no reason of a fault, only what the picture shows)"""
+    size = "no yellow" if m["width"] == 0 else ("small" if m["width"] < 4 else "large")
+    light = "bright" if m["bright"] > 15 else ("dark" if m["bright"] < -15 else "even")
+    where = "player" if m["player"] is not None and m["player"] < 30 else ("net" if m["net"] is not None and m["net"] < 40 else "open")
+    return "%s / %s / %s" % (size, light, where)
+
+
+def pick(M, n):
+    """n places: the strongest of each group (strength as a rank inside its kind), group by group in turn"""
+    for k in {m["kind"] for m in M}:
+        L = sorted([m for m in M if m["kind"] == k], key=lambda m: -m["strength"])
+        for i, m in enumerate(L):
+            m["rank"] = i / max(1, len(L))
+    G = collections.defaultdict(list)
+    for m in M:
+        m["group"] = group_of(m); G[m["group"]].append(m)
+    for g in G.values():
+        g.sort(key=lambda m: m["rank"])
+    out = []
+    while len(out) < n and any(G.values()):
+        for g in sorted(G, key=lambda g: -len(G[g])):
+            if G[g] and len(out) < n:
+                out.append(G[g].pop(0))
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("work"); ap.add_argument("out")
@@ -171,10 +259,13 @@ def main():
     ap.add_argument("--second")
     ap.add_argument("--pictures", type=int, default=0); ap.add_argument("--video")
     ap.add_argument("--exam"); ap.add_argument("--match")
+    ap.add_argument("--windows", help="a JSON list of [first frame, last frame]: only these pieces count")
+    ap.add_argument("--second-limit", type=float)
+    ap.add_argument("--pick", type=int, default=0, help="measure all places, group them and pick this number for a look (pick.json)")
     ap.add_argument("--top", type=int, default=20, help="the strongest plays of each kind that the list keeps (0 = all)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    plays, pts_in, fname = search(a.work, a.limit, a.second)
+    plays, pts_in, fname = search(a.work, a.limit, a.second, json.load(open(a.windows)) if a.windows else None, a.second_limit)
     every = plays
     plays = top(plays, a.top)
     with open(os.path.join(a.out, "list.tsv"), "w", encoding="utf-8") as f:
@@ -192,6 +283,13 @@ def main():
                 k, v["found"], v["plays"], 100 * v["share"], 100 * v["control"], " | not found: " + ", ".join(v["missed"]) if v["missed"] else ""))
     if a.pictures:
         sheets(plays, a.out, a.video, a.work, a.pictures)
+    if a.pick:
+        M = measures(every, a.work, a.video)
+        json.dump(M, open(os.path.join(a.out, "measures.json"), "w"), indent=0)
+        P = pick(M, a.pick)
+        json.dump(P, open(os.path.join(a.out, "pick.json"), "w"), indent=1)
+        print("groups:", dict(collections.Counter(m["group"] for m in M)))
+        print("picked:", dict(collections.Counter(m["group"] for m in P)))
 
 
 if __name__ == "__main__":

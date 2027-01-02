@@ -511,12 +511,13 @@ def install():
         if not getattr(ball_tracks.link, "_s3", False):
             new = link_back(ball_tracks.link)
             ball_tracks.link = ball_3d.link = ball_events.link = new
-    if (FIT_EDGE or GAP_SHOW) and not getattr(detect.write_overlay, "_s3", False):
+    edge = FIT_EDGE and not getattr(detect, "FIT_EDGE", False)       # detect.py runs fit_edge itself when its switch is on
+    if (edge or GAP_SHOW) and not getattr(detect.write_overlay, "_s3", False):
         orig = detect.write_overlay
 
         def write_overlay(work, n, full, serves, net_ev=()):
             orig(work, n, full, serves, net_ev)
-            if FIT_EDGE:
+            if edge:
                 fit_edge(work, n)
             if GAP_SHOW:
                 gap_show(work, n)

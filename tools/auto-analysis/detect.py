@@ -1611,6 +1611,11 @@ def add_net_hits(out, net):
 # when it moves. 0 = the court model at the start of the flight, which is not the camera of the fit when the phone moves.
 CAMERA_DRAW = os.environ.get("CAMERA_DRAW", os.environ.get("CAMERA_TIME", "1")) == "1"     # follows the fit, if it is not set
 BALL_NEAR_PX = 25.0        # a detection is the ball of a flight if it is this near to the fitted path
+# FIT_EDGE (S3, ball_links.fit_edge; held change of the manager, 2027-01-02): between the end of a flight and its event
+# (at most 0.2 s), a find of the chosen path within 6 px of the curve is drawn as a ball place. S2's check: 18 of 20 in
+# the pictures are the ball, 2 not sure, 0 wrong; bench v6 +2.0 points of coverage, 0 losses. Only the drawn ball
+# changes. On by default; FIT_EDGE=0 gives the overlay of before.
+FIT_EDGE = os.environ.get("FIT_EDGE", "1") == "1"
 
 
 BALL_WEIGHTS = "ball_e38.pth"   # the default weights of the ball detector (E38)
@@ -1805,6 +1810,9 @@ def write_overlay(work, n, full, serves, net_ev=()):
     json.dump({"version": 2 if "events" in full else 1, "width": 1920, "height": 1080, "court": court, "ball": ball, "ballOther": ball_other, "flights": flights,
                "events": ev, "serves": sv, "poses": overlay_poses(work)},
               open(W("overlay.json"), "w"), default=float)
+    if FIT_EDGE:
+        import ball_links
+        ball_links.fit_edge(work, n)
     say("@overlay", W("overlay.json"))
 
 

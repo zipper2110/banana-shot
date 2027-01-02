@@ -111,7 +111,8 @@ user.
 A second worker measures the places and the tags without seeing the values of the first one. A place that is wrong is corrected
 before any model runs. The second worker also looks at each find with no ball, because it can be a real ball that lies on the court.
 Then the second worker draws the **check cases** by lot: about one third of each kind. Cases of the same play stay
-together. Cases from a match that was in a training are never check cases. The second worker keeps the list, and the page hides the results
+together. Cases from a match that was in a training are never check cases. A new case goes to the split first, and the models run
+on it only after the split; the worker who improves sees no results of the check cases. The second worker keeps the list, and the page hides the results
 of the check cases from the people who do the improvement. **Output:** the new version number of the
 library.
 

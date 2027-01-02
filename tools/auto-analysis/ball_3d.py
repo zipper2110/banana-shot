@@ -18,6 +18,7 @@ from scipy.optimize import least_squares
 import lab
 import ball_guard
 from ball_tracks import link, moving
+import ball_events
 from ball_events import select, kinks, court_H, Scale
 
 G = 9.81
@@ -57,6 +58,59 @@ def camera(Hm, w=W, h=HGT):
         C = -R.T @ t
     P = T @ np.diag([f, f, 1.0]) @ np.concatenate([R, t[:, None]], 1)
     return P, f, C
+
+
+# CAMERA_TIME: the fit of a window (30 s) uses one camera, the court model at t_ref. Where the phone moves, the finds of
+# the later seconds are then up to 24 px beside that camera (Oksana: 17 % of the flights over 5 px). With 1, the finds
+# move into the picture of the camera at t_ref before the fit, and the picture places of the result move back.
+# On by default (held repair 1 of the manager, 2027-01-02; record: ws/ball-loop/cam/plan.md). 0 = the fit of before,
+# bit for bit (controls O-00 and T-00 of S5).
+CAMERA_TIME = os.environ.get("CAMERA_TIME", "1") == "1"
+
+
+class Steady:
+    """The movement of the camera in the picture, from the court models of the match. A phone that turns or zooms, and
+    does not change its place, moves each point of the picture with the homography of the ground, at each height."""
+    EDGE = 5.0                                     # s: a court model is exact from EDGE after its start to EDGE before its end
+
+    def __init__(self, ws, t_ref):
+        inv = np.linalg.inv(np.array(ball_events.window_at(ws, t_ref)["H"], np.float64))
+        nodes = []
+        for w in sorted(ws, key=lambda w: w["t0"]):
+            M, e = inv @ np.array(w["H"], np.float64), min(self.EDGE, (w["t1"] - w["t0"]) / 2)
+            nodes += [(w["t0"] + e, M)] if w["t0"] + e >= w["t1"] - e else [(w["t0"] + e, M), (w["t1"] - e, M)]
+        self.t = np.array([t for t, _ in nodes])
+        self.M = np.array([M for _, M in nodes])
+        self.back = np.linalg.inv(self.M)
+
+    def _move(self, M, t, xy):
+        t, xy = np.asarray(t, np.float64), np.asarray(xy, np.float64).reshape(-1, 2)
+        j = np.clip(np.searchsorted(self.t, t), 1, max(1, len(self.t) - 1))
+        if len(self.t) < 2:
+            i, j, a = np.zeros(len(xy), int), np.zeros(len(xy), int), np.zeros(len(xy))
+        else:
+            i = j - 1
+            a = np.clip((t - self.t[i]) / np.maximum(self.t[j] - self.t[i], 1e-9), 0, 1)
+        h = np.concatenate([xy, np.ones((len(xy), 1))], 1)
+        p, q = np.einsum("nij,nj->ni", M[i], h), np.einsum("nij,nj->ni", M[j], h)
+        return (1 - a)[:, None] * p[:, :2] / p[:, 2:] + a[:, None] * q[:, :2] / q[:, 2:]
+
+    def to_ref(self, t, xy):
+        """Places of the picture at the times t -> the picture of the camera at t_ref."""
+        return self._move(self.M, t, xy)
+
+    def to_picture(self, t, xy):
+        """The way back (the error against to_ref is far below 1 px)."""
+        return self._move(self.back, t, xy)
+
+
+def steady(mid, t_ref):
+    """The camera movement for a fit with the court model at t_ref, or None: no court track, or the switch is off."""
+    p = os.path.join(lab.mdir(mid), ball_events.COURT_TRACK or "court_track.json")
+    if not CAMERA_TIME or not os.path.exists(p):
+        return None
+    court_H(mid, t_ref)                            # reads the court models of the match
+    return Steady(ball_events._TRACK[mid], t_ref) if ball_events._TRACK.get(mid) else None
 
 
 def project(P, X):
@@ -833,6 +887,10 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     PHYS_CTX.update(mid=mid, w0=float(w0))               # E368: the window of the audio serve fit
     Hm = court_H(mid, t_ref)
     P, f, C = camera(Hm)
+    cam = steady(mid, t_ref)
+    if cam is not None:                                  # CAMERA_TIME
+        rows = np.array(rows, np.float64)
+        rows[:, 1:3] = cam.to_ref(w0 + rows[:, 0] / 60, rows[:, 1:3])
     if STILL_MASK:                                       # A189
         rows = rows[still_mask(rows)]
     for turn in range(ball_guard.ROUNDS if GUARD else 1):
@@ -894,8 +952,18 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
             if o.get(key) is not None:
                 o[key] = ev_map.get(o[key])
     last = path[-1] if len(path) else None
-    return {"coverage": cov, "kinks": kinks_out, "flights": fls, "events": ev_out,
+    res = {"coverage": cov, "kinks": kinks_out, "flights": fls, "events": ev_out,
             "lastSeen": None if last is None else [w0 + float(last[0]) / 60, float(last[1]), float(last[2])]}
+    if cam is not None:                                  # CAMERA_TIME: the picture places go back to the picture of their time
+        for e in ev_out:
+            e["px"] = cam.to_picture([e["t"]], e["px"])[0].round(1).tolist()
+        for k in kinks_out:
+            k[1:3] = cam.to_picture([k[0]], k[1:3])[0].tolist()
+        if res["lastSeen"]:
+            res["lastSeen"][1:] = cam.to_picture([res["lastSeen"][0]], res["lastSeen"][1:])[0].tolist()
+        for o in fls:
+            o["camT"] = float(t_ref)                     # the camera of p0 and v0, for the curve in the overlay
+    return res
 
 
 def run_points(mid, scale="0.35", out=None):

@@ -1607,6 +1607,9 @@ def add_net_hits(out, net):
                            "serve": bool(h["sinceStart"] is not None and h["sinceStart"] < 3.0)}
 
 
+# CAMERA_DRAW: the curve of a flight in the overlay uses the camera of its fit (ball_3d.CAMERA_TIME), and follows the phone
+# when it moves. 0 = the court model at the start of the flight, which is not the camera of the fit when the phone moves.
+CAMERA_DRAW = os.environ.get("CAMERA_DRAW", os.environ.get("CAMERA_TIME", "1")) == "1"     # follows the fit, if it is not set
 BALL_NEAR_PX = 25.0        # a detection is the ball of a flight if it is this near to the fitted path
 
 
@@ -1699,8 +1702,17 @@ def write_overlay(work, n, full, serves, net_ev=()):
         return np.array(min(track, key=lambda w: abs((w["t0"] + w["t1"]) / 2 - t))["H"])
 
     def G_at(t):                                                         # the model of the ground positions
-        w = min(track, key=lambda w: abs((w["t0"] + w["t1"]) / 2 - t))
+        w = ball_events.window_at(track, t) if CAMERA_DRAW else min(track, key=lambda w: abs((w["t0"] + w["t1"]) / 2 - t))
         return np.array((w.get("ground", w) if full.get("groundFix") else w)["H"])
+
+    steady = {}
+
+    def fit_camera(f):
+        """CAMERA_DRAW: the camera of the fit of f, and the movement of the phone since then (None: the fit did not use it)."""
+        t = f.get("camT", full["start"] + (f["t0"] - full["start"]) // ball_full.CHUNK * ball_full.CHUNK)
+        if t not in steady:
+            steady[t] = flight_camera(np.array(ball_events.window_at(track, t)["H"])), ball_3d.Steady(track, t)
+        return steady[t][0], steady[t][1] if "camT" in f else None
     start, dur = ball_window(n)                                          # A81: the ball file of the range
     d = np.load(lab.blob_file(work, start, dur))
     d = d[np.argsort(d[:, 0], kind="stable")]
@@ -1714,7 +1726,7 @@ def write_overlay(work, n, full, serves, net_ev=()):
         end = events[be]["t"] if be is not None else (land_t if land_t is not None else f["t1"])
         end = min(max(end, f["t0"]), f["t0"] + 4.0)
         ts = np.append(np.arange(0.0, end - f["t0"] - 1e-6, 1 / 30.0), end - f["t0"])
-        P = flight_camera(H_at(f["t0"]))
+        P, move = fit_camera(f) if CAMERA_DRAW else (flight_camera(H_at(f["t0"])), None)
         if P is None:                                                    # A74: a court window with no camera
             return []
         fit = f.get("evFit", f)
@@ -1729,6 +1741,9 @@ def write_overlay(work, n, full, serves, net_ev=()):
                 break
             # The place of the ball over the court in m (x across, y along) is for the ball on the court diagram.
             out.append([round(float(f["t0"] + a), 3), round(float(u / w), 1), round(float(v / w), 1), round(float(q[0]), 2), round(float(q[1]), 2)])
+        if move is not None and out:                                     # each point in the picture of its own time
+            for o, xy in zip(out, move.to_picture([o[0] for o in out], [o[1:3] for o in out])):
+                o[1:3] = [round(float(v), 1) for v in xy]
         return out
     flights = []
     for f in full["flights"]:
@@ -1742,7 +1757,7 @@ def write_overlay(work, n, full, serves, net_ev=()):
             land_t, land_m = e1["t"], e1["court"]
         elif e1 is not None and e1["kind"] == "end":                     # E17d: the landing of the event fit, or none (the fit comes down before the last detection)
             land_t, land_m = (e1["t"], e1["court"]) if e1["court"] is not None else (None, None)
-        land = court_auto.to_img(G_at(f["t0"]), [land_m])[0] if land_m and land_t is not None else None
+        land = court_auto.to_img(G_at(f["t1"] if CAMERA_DRAW else f["t0"]), [land_m])[0] if land_m and land_t is not None else None
         flights.append({"t0": round(f["t0"], 3), "t1": round(f["t1"], 3), "landT": None if land_t is None else round(float(land_t), 3),
                         "land": None if land is None else [round(float(land[0]), 1), round(float(land[1]), 1)],
                         "speedKmh": round(3.6 * float(np.linalg.norm(f["v0"])), 1), "good": bool(f["n"] >= 8 and f["rms"] < 5),

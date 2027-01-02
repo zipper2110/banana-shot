@@ -45,6 +45,44 @@ GAP_SHOW: the overlay shows the ball only on flights. ball_3d.flights leaves out
   GAP_GATE (with GAP_SHOW): the place stays only if the ball can reach it: its distance to the nearest shown place of the flights
   is at most (pictures between them) x (the larger ball speed at the two shown places around the gap) x 1.5 + 10 px. Lap 18:
   without it, one find in the stands (600-780 px from both flights) made 15 of 23 jumps on Oksana bench A.
+MOVE_NET: ball_tracks._moving needs a summed path of MIN_PATH (60 px) or more. The summed path adds the jitter of the finds,
+  so a clean short piece at a bounce or a hit (41-56 px, straight, 4-10 px a picture; S3 cause 5, Oksana set A: 29:19.87,
+  45:25.51, 64:47.56) is dropped, and a ball that lies in the net gets 35-50 px from its jitter only. The rule: a piece that
+  fails only the path limit passes when it is straight (net shift / summed path >= NET_STRAIGHT) and its net shift is
+  NET_SPEED px a picture or more. The other limits (samples, length, mean speed) do not change, and no kept piece is
+  dropped. The sizes come from the noise of lying balls (15 tracks dropped by moving() with 30 finds or more, windows of
+  5 to 15 finds): the net shift is 3.1 px a picture at the 99.9th percentile; with straightness >= 0.9 too, 6 of 4,094
+  windows pass (ws/s3/r2/moving/noise.py).
+KINK_PX: ball_events.kinks makes a cut at every track break with no test, and tests the kinks in a track in "local m/s"
+  (px/s divided by the ground scale of the picture row). A ball in the air sits on a far row, so the smooth slowdown of a
+  ball that flies away passes KINK. So one hit gives 2 to 4 cuts (S2, 2 Jan 2027: 5 cases on pictures). The rule (S2) tests
+  each kink of the main call again in the picture: the path finds in +-PX_WIN pictures (up to +-PX_WMAX when a side has
+  fewer than PX_SIDE finds); one third-order curve in time for x and for y, against two third-order curves that meet at a
+  split point (the best find in the window). Third order: a ballistic flight seen by a camera is not a parabola in the
+  picture (perspective, drag); with second order, smooth flights gave false kinks. The kink stays when one curve fails by
+  PX_FAIL x the find noise or more AND the split lowers the squared error by PX_STAT x noise^2 or more (chi-square, 6 terms,
+  0.999, with the search over the split point). It goes when it fails, or when the best split is within PX_NEAR pictures
+  of another kink (the change is there). With too few finds the kink does not change. It only removes kinks, never adds:
+  in 2 to 2.5 x the noise a soft event and a noisy smooth flight are not separated (S3 kinkpx, Oksana set A: 13 of 149
+  windows with no event pass). The noise PX_SIGMA = 0.60 px (1920 px frame) is the median rms of one curve in 149 windows
+  of flights with no kink (ws/s3/r2/kinkpx/kinktest.py). Oksana set A: 22 of 137 kinks go; S2's 5 cases: 3 of 14 cuts go.
+HIT_SPLIT=2 (the general form, S2 design D3, 2 Jan 2027): at a hit the tracker and kinks() often give 2 to 4 cuts (a cut
+  at each track break, false kinks in the smooth flight), so a short piece of fewer than 8 finds lies between the two
+  flights and makes no flight: the ball at the contact is not drawn (S3 cause C1: 30 of the 136 losses of Oksana set A).
+  HIT_SPLIT=1 works only when the two flights meet at one cut, so it skips exactly these cases. The rule (more_kinks
+  wrapper): a cluster is a run of short pieces (fewer than min_pts finds) between two long pieces, at most HS_GAP pictures
+  from the last find before to the first find after. All path finds from HS_CTX pictures before the cluster to HS_CTX
+  pictures after it are fitted with 3 stories: no event (one ballistic curve), one event (a shared point in space at a
+  time th), two events (a bounce on the ground, z = 0, and a contact, in either order). The fit is linear: each
+  piece has gravity and the drag (integrated from the velocity of the round before), each find
+  weighted to its pixel error, and 3 rounds without the finds more than HS_OUT px from the curve (a racket, the body). The event times go over each
+  picture of the cluster (one event: also each half picture). The choice: the pixel error, each find's squared error capped at HS_CUT^2 (a find off the
+  curve costs the same in each story), with the standard information rule BIC: 2n ln(SSE / 2n) + k ln(2n), k = 6 + 4
+  for each event (3 velocities and 1 time). Fixed before any count. The kinks of the cluster are then replaced by the
+  kinks of the chosen story: none (the two long pieces become one flight), one, or two. The flights, the events and the
+  joint fit at the one cut (HIT_SPLIT=1, on with 2) run as before on these kinks, so the ball up to the contact is part
+  of a fitted flight; the overlay shows a find only near the curve of a flight. HS_LOGFILE=<file>: one JSON line for
+  each cluster (lab).
 """
 import json, os
 import numpy as np
@@ -54,12 +92,278 @@ EDGE_S, EDGE_PX, EDGE_FIT = 0.20, float(os.environ.get("EDGE_PX", "6")), 8      
 EDGE_ANY = os.environ.get("EDGE_ANY") == "1"      # FIT_EDGE takes any find, not only a path find. REJECTED (lap 5): 5 of 15 racket or body
 LINK_BACK = os.environ.get("LINK_BACK") == "1"
 BACK_SHARE = 3
-HIT_SPLIT = os.environ.get("HIT_SPLIT") == "1"
+HIT_SPLIT = os.environ.get("HIT_SPLIT") in ("1", "2")
+HIT_STORY = os.environ.get("HIT_SPLIT") == "2"
+HS_GAP, HS_CTX, HS_CUT, HS_OUT = 30, 24, 6.0, 12.0    # pictures (60 a second), pictures, px, px
+HS_LOG = []
+
+
+def _drag_shift(v0, T):
+    """The shift (m) of the drag from the path with gravity only, for a ball that starts with v0 (m/s): times (s) on a grid
+    of 1/240 s from 0 to T, shifts (len, 3). Two rounds: the drag of the gravity-only velocity, then of that velocity plus
+    the first drag (the error is of the order of the drag squared)."""
+    import ball_3d
+    dt = 1 / 240.0
+    ts = np.arange(0.0, max(T, 0.0) + 2 * dt, dt)
+    v = np.asarray(v0, float)[None, :] + np.outer(ts, [0.0, 0.0, -ball_3d.G])
+    dv = np.zeros_like(v)
+    for _ in range(2):
+        u = v + dv
+        a = -ball_3d.DRAG * np.linalg.norm(u, axis=1)[:, None] * u
+        dv = np.vstack([np.zeros((1, 3)), np.cumsum(0.5 * (a[1:] + a[:-1]) * dt, 0)])
+    dx = np.vstack([np.zeros((1, 3)), np.cumsum(0.5 * (dv[1:] + dv[:-1]) * dt, 0)])
+    return ts, dx
+
+
+def _story(P, tf, xy, taus, bounce=None):
+    """The linear story fit. tf: times of the finds (s), xy: px, taus: event times (s, sorted), bounce: the index in taus
+    of the event on the ground or None. Each piece has gravity and a known drag shift: the drag of the start velocity of
+    the round before, integrated on a fine time grid (_drag_shift; the first round: gravity only). Returns (pixel errors (n, 2), the event positions (K, 3))
+    or None."""
+    import ball_3d
+    K, n = len(taus), len(tf)
+    npar = 3 + 3 * (K + 1)
+    edges = np.array([tf.min() - 1e-9] + list(taus) + [np.inf])
+    vel = [None] * (K + 1)
+    gz = np.array([0.0, 0.0, -0.5 * ball_3d.G])
+
+    def design(t):
+        """X(t) = A q + c for the times t: (len(t), 3, npar), (len(t), 3)."""
+        t = np.atleast_1d(np.asarray(t, float))
+        A, c = np.zeros((len(t), 3, npar)), np.zeros((len(t), 3))
+        A[:, :, :3] = np.eye(3)
+        for j in range(K + 1):
+            d = np.clip(t, edges[j], edges[j + 1]) - edges[j]
+            A[:, :, 3 + 3 * j:6 + 3 * j] = d[:, None, None] * np.eye(3)
+            c += (d * d)[:, None] * gz
+            if vel[j] is not None:
+                c += np.stack([np.interp(d, shift[j][0], shift[j][1][:, i]) for i in range(3)], 1)
+        return A, c
+    M = np.stack([P[0] - xy[:, :1] * P[2], P[1] - xy[:, 1:2] * P[2]], 1)          # (n, 2, 4): m . (X, 1) = 0
+    w, use = np.ones(n), np.ones(n, bool)
+    for _ in range(4):
+        A, c = design(tf)
+        rows = np.einsum("nrk,nkp->nrp", M[:, :, :3], A)
+        rhs = -M[:, :, 3] - np.einsum("nrk,nk->nr", M[:, :, :3], c)
+        R, r = (rows * w[:, None, None])[use].reshape(-1, npar), (rhs * w[:, None])[use].ravel()
+        if bounce is not None:
+            Ab, cb = design([taus[bounce]])
+            R, r = np.vstack([R, 25.0 * Ab[0, 2]]), np.append(r, -25.0 * cb[0, 2])      # 25 px for 1 m (ANCHOR_W)
+        if len(r) < npar + 2:
+            return None
+        q = np.linalg.lstsq(R, r, rcond=None)[0]
+        X = np.einsum("nkp,p->nk", A, q) + c
+        h = X @ P[:, :3].T + P[:, 3]
+        if np.any(h[:, 2] * h[0, 2] <= 0):
+            return None
+        e = h[:, :2] / h[:, 2:3] - xy
+        w = 1.0 / np.abs(h[:, 2])
+        use = np.hypot(e[:, 0], e[:, 1]) <= HS_OUT
+        if use.sum() < 6:
+            return None
+        vel = [q[3 + 3 * j:6 + 3 * j].copy() for j in range(K + 1)]
+        shift = [_drag_shift(vel[j], min(edges[j + 1], tf.max()) - edges[j] if j < K else tf.max() - edges[j]) for j in range(K + 1)]
+    Ae, ce = design(np.array(taus)) if K else (np.zeros((0, 3, npar)), np.zeros((0, 3)))
+    return e, (np.einsum("nkp,p->nk", Ae, q) + ce)
+
+
+def _bic(e, k):
+    n2 = 2 * len(e)
+    sse = float(np.minimum((e ** 2).sum(1), HS_CUT ** 2).sum()) + 1e-6
+    return n2 * np.log(sse / n2) + k * np.log(n2)
+
+
+def hit_story(orig):
+    """Wraps ball_3d.more_kinks: see HIT_SPLIT=2."""
+    import ball_3d
+
+    def more_kinks(path, kk, P, sc, *a, **k):
+        kk = orig(path, kk, P, sc, *a, **k)
+        if len(kk) < 2:
+            return kk
+        f = path[:, 0]
+        cuts = [-1e9] + [float(x[0]) for x in kk] + [1e9]
+        segs = [(len(path[(f > a0 + 1) & (f < b0 - 1)]) >= 8) for a0, b0 in zip(cuts[:-1], cuts[1:])]
+        drop, add, i = set(), [], 0
+        while i < len(segs) - 1:
+            if not segs[i]:
+                i += 1
+                continue
+            j = i + 1
+            while j < len(segs) and not segs[j]:
+                j += 1
+            if j == len(segs) or j - i < 2:                       # no long piece after, or one cut only (HIT_SPLIT=1)
+                i = j
+                continue
+            ks = list(range(i, j))                                # the kinks between the long pieces i and j
+            fa = f[(f > cuts[i] + 1) & (f < cuts[i + 1] - 1)][-1]       # the last find of the long piece before
+            fb = f[(f > cuts[j] + 1) & (f < cuts[j + 1] - 1)][0]        # the first find of the long piece after
+            if fb - fa <= HS_GAP:
+                res = _choose(path, P, fa, fb)
+                if res is not None:
+                    drop.update(ks)
+                    for fe in res["events"]:
+                        ix = int(np.searchsorted(f, fe))
+                        if 0 < ix < len(path) - 1:
+                            add.append(ball_3d.kink_row(path, ix, sc))
+                    res.update(w0=ball_3d.PHYS_CTX.get("w0"), fa=float(fa), fb=float(fb), kinks=[float(kk[x][0]) for x in ks])
+                    HS_LOG.append(res)
+                    if os.environ.get("HS_LOGFILE"):
+                        with open(os.environ["HS_LOGFILE"], "a") as fh:
+                            fh.write(json.dumps(res, default=float) + "\n")
+            i = j
+        if not drop:
+            return kk
+        keep = [x for n_, x in enumerate(kk) if n_ not in drop] + add
+        kk = np.array(keep, np.float32).reshape(-1, 10)
+        return kk[np.argsort(kk[:, 0], kind="stable")]
+    more_kinks._s3 = True
+    return more_kinks
+
+
+def _choose(path, P, fa, fb):
+    """The 3 stories over the finds from fa - HS_CTX to fb + HS_CTX (frames). Returns the chosen story or None."""
+    f = path[:, 0]
+    m = (f >= fa - HS_CTX) & (f <= fb + HS_CTX)
+    tf, xy = f[m] / 60.0, path[m, 1:3].astype(np.float64)
+    grid = np.arange(fa - 2, fb + 2.01, 0.5)                   # event frames: at each find and between finds (one event)
+    grid2 = np.arange(fa - 2, fb + 2.01, 2.0)                  # two events: each 2 pictures, then each picture near the best
+    best = []
+    r = _story(P, tf, xy, [])
+    if r is not None:
+        best.append((_bic(r[0], 6), [], None, r))
+    one = None
+    for g in grid:
+        r = _story(P, tf, xy, [g / 60.0])
+        if r is not None and (one is None or _bic(r[0], 10) < one[0]):
+            one = (_bic(r[0], 10), [g], None, r)
+    if one:
+        best.append(one)
+    two = None
+
+    def try2(g1, g2, b):
+        nonlocal two
+        if g2 - g1 < 3:
+            return
+        r = _story(P, tf, xy, [g1 / 60.0, g2 / 60.0], bounce=b)
+        if r is not None and (two is None or _bic(r[0], 14) < two[0]):
+            two = (_bic(r[0], 14), [g1, g2], b, r)
+    for x, g1 in enumerate(grid2):                             # a coarse pass each 2 pictures, then +-1 picture around the best
+        for g2 in grid2[x + 1:]:
+            for b in (0, 1):
+                try2(g1, g2, b)
+    if two:
+        (c1, c2), b0 = two[1], two[2]
+        for d1 in (-1.0, 0.0, 1.0):
+            for d2 in (-1.0, 0.0, 1.0):
+                if d1 or d2:
+                    try2(c1 + d1, c2 + d2, b0)
+    if two:
+        best.append(two)
+    if not best:
+        return None
+    s = min(best, key=lambda x: x[0])
+    e, X = s[3]
+    return dict(model=len(s[1]), events=[float(g) for g in s[1]], bounce=s[2], z=[round(float(z), 2) for z in X[:, 2]],
+                rms=round(float(np.sqrt((e ** 2).sum(1).mean())), 2), bic=[round(float(b[0]), 1) for b in best], n=int(m.sum()))
+
+
 LAST_LINK = os.environ.get("LAST_LINK") == "1"
 GAP_SHOW = os.environ.get("GAP_SHOW") == "1"
 GAP_N = 15                                         # pictures between the end of one flight and the start of the next (60 a second)
 GAP_GATE = os.environ.get("GAP_GATE") == "1"    # reach gate: distance to the nearest shown place <= pictures x larger neighbour speed x 1.5 + 10 px
 LAST_GAP, LAST_S, LAST_SLOW = 60, 36, 0.7          # pictures (1.0 s, 0.6 s at 60 a second), px a picture
+KINK_PX = os.environ.get("KINK_PX") == "1"
+PX_WIN, PX_WMAX, PX_SIDE, PX_NEAR, PX_FAIL, PX_STAT, PX_SIGMA = 8, 15, 4, 3, 2.0, 30.0, 0.60
+KINK_LOG = []         # (kinks in, kinks out) of each main call (for the lab)
+
+
+def _px_terms(t, split=None):
+    if split is None:
+        return np.c_[np.ones_like(t), t, t * t, t ** 3]
+    b, a = t < 0, t >= 0
+    return np.c_[np.ones_like(t), t * b, t * t * b, t ** 3 * b, t * a, t * t * a, t ** 3 * a]
+
+
+def _px_sse(A, z):
+    c = np.linalg.lstsq(A, z, rcond=None)[0]
+    return float(((A @ c - z) ** 2).sum())
+
+
+def px_kink(f, x, y, fk):
+    """The picture test at frame fk. f, x, y: the path (frames, px). None (no data) or (rms1, drop in SSE / sigma^2, split)."""
+    for w in range(PX_WIN, PX_WMAX + 1):
+        m = np.abs(f - fk) <= w + 1e-6
+        t0 = f[m] - fk
+        if (t0 < 0).sum() >= PX_SIDE and (t0 > 0).sum() >= PX_SIDE:
+            break
+    else:
+        return None
+    X, Y, n = x[m], y[m], int(m.sum())
+    A1 = _px_terms(t0)
+    s1 = _px_sse(A1, X) + _px_sse(A1, Y)
+    best = None
+    for s in t0[2:-2]:
+        A2 = _px_terms(t0 - s, True)
+        s2 = _px_sse(A2, X) + _px_sse(A2, Y)
+        if best is None or s2 < best[1]:
+            best = (float(s), s2)
+    return (s1 / (2 * n)) ** 0.5, (s1 - best[1]) / PX_SIGMA ** 2, best[0]
+
+
+def kink_px(orig):
+    """Wraps kinks (as ball_3d uses it): see KINK_PX. Only the main call (thr None) is tested."""
+    def kinks(path, sc, thr=None):
+        kk = orig(path, sc, thr)
+        if thr is not None or len(kk) == 0:
+            return kk
+        f, x, y = path[:, 0].astype(np.float64), path[:, 1].astype(np.float64), path[:, 2].astype(np.float64)
+        keep = np.ones(len(kk), bool)
+        for i, k in enumerate(kk):
+            r = px_kink(f, x, y, float(k[0]))
+            if r is None:
+                continue
+            rms1, stat, split = r
+            if rms1 < PX_FAIL * PX_SIGMA or stat < PX_STAT:
+                keep[i] = False
+            elif abs(split) > PX_NEAR:
+                at = float(k[0]) + split
+                keep[i] = not any(abs(float(o[0]) - at) <= PX_NEAR for j, o in enumerate(kk) if j != i)
+        KINK_LOG.append((len(kk), int(keep.sum())))
+        return kk[keep]
+    kinks._s3 = True
+    return kinks
+
+
+MOVE_NET = os.environ.get("MOVE_NET") == "1"
+NET_STRAIGHT, NET_SPEED = 0.9, 3.1                # net shift / summed path; net shift in px a picture (noise of lying balls)
+
+
+MOVE_LOG = []         # the number of added pieces in each call (for the lab)
+
+
+def move_net(orig):
+    """Wraps ball_tracks._moving: see MOVE_NET."""
+    import ball_tracks as bt
+
+    def _moving(tracks):
+        out = orig(tracks)
+        kept = {id(t) for t in out}
+        add = set()
+        for t in tracks:
+            if id(t) in kept or len(t) < bt.MIN_SAMPLES or t[-1, 0] - t[0, 0] < bt.MIN_LEN - 1:
+                continue
+            span = float(t[-1, 0] - t[0, 0])
+            path = float(np.hypot(np.diff(t[:, 1]), np.diff(t[:, 2])).sum())
+            net = float(np.hypot(t[-1, 1] - t[0, 1], t[-1, 2] - t[0, 2]))
+            if path < bt.MIN_PATH and path / span >= bt.MIN_SPEED and net >= NET_STRAIGHT * path and net / span >= NET_SPEED:
+                add.add(id(t))
+        if not add:
+            return out
+        MOVE_LOG.append(len(add))
+        return [t for t in tracks if id(t) in kept or id(t) in add]      # the order of the input, as orig
+    _moving._s3 = True
+    return _moving
 
 
 def last_link(orig):
@@ -487,6 +791,14 @@ def link_back(orig):
 
 def install():
     import detect
+    if KINK_PX:
+        import ball_3d
+        if not getattr(ball_3d.kinks, "_s3", False):
+            ball_3d.kinks = kink_px(ball_3d.kinks)
+    if MOVE_NET:
+        import ball_tracks
+        if not getattr(ball_tracks._moving, "_s3", False):
+            ball_tracks._moving = move_net(ball_tracks._moving)
     if LAST_LINK:
         import ball_3d
         if not getattr(ball_3d.moving, "_s3", False):
@@ -507,6 +819,10 @@ def install():
         import ball_3d
         if not getattr(ball_3d.flights, "_s3", False):
             ball_3d.flights = hit_split(ball_3d.flights)
+    if HIT_STORY:
+        import ball_3d
+        if not getattr(ball_3d.more_kinks, "_s3", False):
+            ball_3d.more_kinks = hit_story(ball_3d.more_kinks)
     if LINK_BACK:
         import ball_tracks, ball_3d, ball_events
         if not getattr(ball_tracks.link, "_s3", False):

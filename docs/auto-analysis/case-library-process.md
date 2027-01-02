@@ -135,6 +135,17 @@ from the same seconds of play. They belong to the training data and not to the l
 3. **The check cases**, one time for each candidate. If the work cases get better and the check cases do not, we learned the
    cases by heart. A kind is decided only with 10 or more check pictures. We count each look. After 5 candidates we draw new check
    cases.
+   **The unit of the check is the play** (rule of 2 Jan 2027, for all next looks), because the pictures of one play are not
+   independent (candidate 2 gained 3 balls, all in one play). Cases of one play count as one.
+   - gained play: the candidate sees 1 or more balls that the base does not see;
+   - lost play: the candidate loses 1 or more balls that the base sees;
+   - fault play: 1 or more new finds with no ball, or a new echo (the ball of another picture of the group);
+   - pass: fault plays + lost plays are not more than gained plays, and 0 plays with a picture with no ball called a ball.
+     A play can count on more than one side. The pictures are a second line (the size for the user), never the decision.
+   The 9 check plays of today are a guard against gross faults only, and never prove a gain. The number we want (calculated,
+   S2): **30 check plays** soon, so that a candidate with new faults in 1 of 10 plays fails with a chance of about 96 %; and
+   about **250 check plays** to prove a gain (sign test, 5 %, power 80 %, when 1 of 5 plays changes and 2 of 3 changes are
+   gains). A third of the plays are check plays, so the library needs about 90 and about 750 plays for this.
 4. **The regression: the complete library**, with the difficult cases and all ordinary play. We count the balls that are seen,
    the finds with no ball, and the time. Before the run we write how many pictures the decision needs. If the library has too
    few pictures of a kind, the answer is "the library cannot decide this yet", and we add cases. We do not go to a complete match for it.
